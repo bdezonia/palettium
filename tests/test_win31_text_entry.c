@@ -204,6 +204,45 @@ int main(void)
          (LPVOID)font_area,(LPVOID)mode,0,0,opaque,6);
     assert(ext==0x00080010UL);
     assert(pixels[3]==9 && pixels[0]==2);
+    /* Disjoint valid rectangles are a successful empty intersection. */
+    {
+        unsigned axis,opt,bkm;
+        for (axis=0;axis<3u;++axis) for (opt=4u;opt<=6u;opt+=2u)
+            for (bkm=1u;bkm<=2u;++bkm) {
+                clip[0]=0; clip[1]=0; clip[2]=8; clip[3]=8;
+                opaque[0]=(axis==1u)?0:12;
+                opaque[1]=(axis==0u)?0:12;
+                opaque[2]=opaque[0]+8; opaque[3]=opaque[1]+8;
+                mode[1]=(short)bkm;
+                memset(pixels,5,sizeof(pixels));
+                ext=ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,2,
+                    font_area,mode,0,0,opaque,(WORD)opt);
+                assert(ext==0x00080010UL);
+                for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==5);
+                ext=ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,-2,
+                    font_area,mode,0,0,opaque,(WORD)opt);
+                assert(ext==0x00080010UL);
+                for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==5);
+            }
+        ext=ExtTextOut(&host.pdevice,0,0,clip,0,0,0,mode,0,0,opaque,6);
+        assert(ext==1UL);
+        for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==5);
+        clip[0]=8; clip[1]=0; clip[2]=16; clip[3]=8;
+        opaque[0]=0; opaque[1]=0; opaque[2]=8; opaque[3]=8;
+        ext=ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,2,
+                    font_area,mode,0,0,opaque,6);
+        assert(ext==0x00080010UL);
+        for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==5);
+        /* A malformed INPUT rectangle is still rejected. */
+        opaque[0]=9;
+        ext=ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,2,
+                    font_area,mode,0,0,opaque,6);
+        assert(ext==0x80000000UL);
+        for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==5);
+        clip[0]=0; clip[1]=0; clip[2]=32; clip[3]=24;
+        opaque[0]=0; opaque[1]=0; opaque[2]=16; opaque[3]=8;
+        mode[1]=1;
+    }
     /* Exercise the ACTUAL cursor exports against the ACTUAL text wrapper:
      * mouse movement cannot write video memory until CheckCursor runs,
      * and drawing behind cursor must update saved-under correctly. */

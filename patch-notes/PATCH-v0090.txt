@@ -1,0 +1,11 @@
+Palettium v0090 (incremental over v0089)
+
+Fix empty intersections of valid Win16 text clipping rectangles, preserving
+normal extents and no-pixel-write behavior. Add bounded glyph failure context
+and regression tests of actual text entry wrappers. No scanline batching,
+cursor, hardware, activation or licensing changes. v0089 Calculator speed
+accepted in VM; subsequent window-control hang remains unisolated. Full
+clean host suite passes; native build and runtime retest pending.
+
+Apply from repository root and verify checksums/CHECKSUMS-v0090.sha256.
+Rebuild PALWIN31.DRV, retain RenderTrace=0. See docs/v0090-text-clip.md.

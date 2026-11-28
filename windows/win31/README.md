@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | Standard and Enhanced desktop startup validated; application performance under test |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | Standard and Enhanced desktop startup validated; Calculator rendering speed accepted with v0089; resize/control hang under investigation |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -133,8 +133,10 @@ Keep this guide current rather than appending milestone history.
 
 The memory DDB adapter currently supports single-segment 1/8bpp bitmaps
 only; large Paint canvases and other huge bitmaps are not validated.
-Calculator and Paint application coverage is still under test. See the
-[scanline-series cursor experiment](../../docs/v0089-scanline-cursor.md)
-for performance testing with `RenderTrace=0`. If Standard
+Calculator initial rendering performance was accepted in the v0089 runtime
+test; an upper-right window-control click hung a subsequent session.
+[v0090 text clipping](../../docs/v0090-text-clip.md) fixes a reproduced
+empty-intersection failure, but the hang is not yet isolated. Paint remains
+untested in this phase. Keep `RenderTrace=0` for performance testing. If Standard
 startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
 the guest SYSTEM.INI before debugging framebuffer initialization.

@@ -1155,6 +1155,13 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
                 if (clip.top<opaque.top) clip.top=opaque.top;
                 if (clip.right>opaque.right) clip.right=opaque.right;
                 if (clip.bottom>opaque.bottom) clip.bottom=opaque.bottom;
+                /* Both inputs were individually validated. Their
+                 * intersection may be empty on either axis. Represent
+                 * that as a zero-area rectangle, not reversed bounds.
+                 * The shared renderer rejects malformed input, but a
+                 * valid empty clip must succeed without writing pixels. */
+                if (clip.right<clip.left) clip.right=clip.left;
+                if (clip.bottom<clip.top) clip.bottom=clip.top;
             }
         }
     }
@@ -1237,8 +1244,30 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
             if (next>maximum) maximum=next;
             if (pass==1 && count>0 &&
                 !rg_gdi_text_glyph(target,(int)cursor,y,clip_use,&glyph,
-                                   pal_win16_glyph_read,&fb,fg))
+                                   pal_win16_glyph_read,&fb,fg)) {
+#if defined(PAL_WIN31_BOOTTRACE)
+                /* Only on bounded failure, never on the hot path. */
+                if (pal_text_fail_budget) {
+                    pal_boottrace_hex("TEXT GLYPH FAIL OPTIONS",options);
+                    pal_boottrace_hex("TEXT GLYPH FAIL COUNT",(unsigned)count);
+                    pal_boottrace_hex("TEXT GLYPH FAIL X",(unsigned)cursor);
+                    pal_boottrace_hex("TEXT GLYPH FAIL Y",(unsigned)y);
+                    pal_boottrace_hex("TEXT GLYPH FAIL WIDTH",glyph.width);
+                    pal_boottrace_hex("TEXT GLYPH FAIL HEIGHT",glyph.height);
+                    pal_boottrace_hex("TEXT GLYPH FAIL FG",fg);
+                    pal_boottrace_hex("TEXT GLYPH FAIL FORMAT",target->surface.format);
+                    pal_boottrace_hex("TEXT GLYPH FAIL DEST W",target->surface.width);
+                    pal_boottrace_hex("TEXT GLYPH FAIL DEST H",target->surface.height);
+                    if (clip_use) {
+                        pal_boottrace_hex("TEXT GLYPH FAIL CLIP L",(unsigned)clip.left);
+                        pal_boottrace_hex("TEXT GLYPH FAIL CLIP T",(unsigned)clip.top);
+                        pal_boottrace_hex("TEXT GLYPH FAIL CLIP R",(unsigned)clip.right);
+                        pal_boottrace_hex("TEXT GLYPH FAIL CLIP B",(unsigned)clip.bottom);
+                    }
+                }
+#endif
                 return pal_text_fail(12u);
+            }
             cursor=next;
         }
         if (pass==0) {
