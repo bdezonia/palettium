@@ -6,7 +6,7 @@
 #include "../windows/win31/palddi.c"
 static DWORD flags;
 static unsigned vram,trial,startup,hook,repaint;
-static int render_trace=-1,hang_trace=-1;
+static int render_trace=-1,hang_trace=-1,cursor_timer=-1;
 static const char *vdd,*grabber;
 static unsigned enhanced_reads;
 volatile unsigned pal_boottrace_busy,pal_boottrace_suspended;
@@ -18,6 +18,7 @@ int GetPrivateProfileInt(const char *section,const char *key,int fallback,const 
     if (!strcmp(key,"TrialEnable")) return trial;
     if (!strcmp(key,"RenderTrace")) return render_trace<0?fallback:render_trace;
     if (!strcmp(key,"HangTrace")) return hang_trace<0?fallback:hang_trace;
+    if (!strcmp(key,"CursorTimer")) return cursor_timer<0?fallback:cursor_timer;
     ++enhanced_reads;
     if (!strcmp(key,"EnhancedStartup")) return startup;
     if (!strcmp(key,"EnhancedHook")) return hook;
@@ -140,6 +141,10 @@ int main(void)
     CHECK(pal_win16_install_ready() && !pal_render_trace && pal_hang_trace);
     hang_trace=0; render_trace=1;
     CHECK(pal_win16_install_ready() && pal_render_trace && !pal_hang_trace);
+    CHECK(pal_cursor_timer);
+    cursor_timer=0; CHECK(pal_win16_install_ready() && !pal_cursor_timer);
+    cursor_timer=1; CHECK(pal_win16_install_ready() && pal_cursor_timer);
+    puts("PASS: cursor timer diagnostic profile defaults on and can be disabled");
     puts("PASS: quiet rendering profile preserves unified activation and shutdown");
     puts("PASS: actual unified activate/Disable dispatch with mocked platform services");
     return 0;

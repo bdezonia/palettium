@@ -137,7 +137,9 @@ Calculator initial rendering performance was accepted in the v0089 runtime
 test; an upper-right window-control click hung a subsequent session.
 [v0090 text clipping](../../docs/v0090-text-clip.md) fixes a reproduced
 empty-intersection failure and removed the observed 000C messages, but the
-window-control hang persists. For that freeze only, use [v0091 hang tracing](../../docs/v0091-hang-trace.md). Paint remains
+window-control hang persists in quiet mode, but did not reproduce with
+[v0091 hang tracing](../../docs/v0091-hang-trace.md). The next controlled
+experiment is [cursor timer isolation](../../docs/v0092-cursor-timer.md). Paint remains
 untested in this phase. Keep `RenderTrace=0` for performance testing. If Standard
 startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
 the guest SYSTEM.INI before debugging framebuffer initialization.

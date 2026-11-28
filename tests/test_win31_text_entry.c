@@ -277,10 +277,20 @@ int main(void)
     SetCursor(cursor_shape);
     assert(pixels[0]==0u);
     offset_pointer=0;
+    /* Diagnostic mode: timer entry leaves the mailbox pending, but
+     * the normal task drawing boundary still applies the queued move. */
+    pal_cursor_timer=0;
     MoveCursor(3u,0u);
-    assert(pixels[3]==5u); /* deferred, no mouse IRQ hardware write */
+    assert(pixels[3]==5u && pixels[0]==0u);
     CheckCursor();
-    assert(pixels[3]==0u);
+    assert(pixels[3]==5u && pixels[0]==0u && pal_win16_cursor.incoming.ready);
+    assert(Pixel(&host.pdevice,3,0,0,0)==5u);
+    assert(pixels[3]==0u && pixels[0]==5u && !pal_win16_cursor.incoming.ready);
+    pal_cursor_timer=1;
+    MoveCursor(0u,0u); CheckCursor();
+    assert(pixels[0]==0u && pixels[3]==5u);
+    MoveCursor(3u,0u); CheckCursor();
+    assert(pixels[3]==0u && pixels[0]==5u);
     /* Observe actual pixel dispatch at cursor's opaque pixel, not just
      * final visual equivalence (which would miss a hide/show cycle). */
     host.device.ops.pixel=count_cursor_pixel;

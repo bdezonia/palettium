@@ -135,6 +135,9 @@ static PAL_Win16ET4K pal_native_adapter;
 /* Driver-owned, persistent: never allocate a 4 KiB saved-under block
  * on the small Win16 stack. Used only after GDI publishes a screen host. */
 static PAL_Cursor16 pal_win16_cursor;
+/* Diagnostic only: leave the mouse mailbox and task-side compositing
+ * active, but optionally suppress all work in the timer DDI. */
+static unsigned pal_cursor_timer=1u;
 #ifdef PAL_WIN31_ENH_HOOK
 static volatile unsigned pal_hook_recovery_enabled;
 static volatile unsigned pal_hook_recovered_fg;
@@ -652,6 +655,10 @@ void FAR PASCAL MoveCursor(WORD x,WORD y)
 }
 void FAR PASCAL CheckCursor(void)
 {
+    if (!pal_cursor_timer) {
+        PAL_CURSOR_COUNT(pal_cursor_checks);
+        return;
+    }
 #ifdef PAL_WIN31_ENH_HOOK
     pal_hook_sync();
 #endif
@@ -697,6 +704,9 @@ static int pal_win16_install_ready(void)
     /* Never change the route of an already published session. */
     if (pal_active_host) return 0;
     pal_unified_enhanced=(flags & 0x0031UL)==0x0021UL;
+    pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
+                                          "SYSTEM.INI") != 0;
+    pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
 #ifdef PAL_WIN31_BOOTTRACE
     pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",1,
                                          "SYSTEM.INI") != 0;

@@ -1,0 +1,8 @@
+Palettium v0092 — cursor timer isolation
+
+Base: v0091. The Calculator freeze did not reproduce with HangTrace=1.
+Add CursorTimer=0 (unified profile only) to suppress CheckCursor work,
+leaving task-side composition, mouse publication, and scan batching intact.
+Default 1 preserves normal behavior. No raster or banking changes.
+See docs/v0092-cursor-timer.md for the controlled runtime test and limits.
+Clean host test-all PASS; native build and runtime pending.
