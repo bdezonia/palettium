@@ -1,0 +1,8 @@
+Palettium v0091 — diagnostic late-session hang trace
+
+Base: v0090. Keep v0089 cursor batching and v0090 text clip correction.
+The runtime hang persists without the previous 000C text failures.
+Add opt-in HangTrace=1 to unified profile, independent of RenderTrace=0.
+Trace ordinary DDI entry/return past initial budgets; no new cursor IRQ I/O.
+See docs/v0091-hang-trace.md for test procedure and limitations.
+Clean host test-all PASS. Native build/runtime pending.

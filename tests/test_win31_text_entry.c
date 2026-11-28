@@ -66,12 +66,17 @@ static unsigned test_fp_off(const void *p)
 static unsigned trace_pixels, trace_nonzero, trace_hash;
 static unsigned source_pixels, source_nonzero, source_hash;
 static int trace_source;
+static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
+    if (!strcmp(event,"DDI BitBlt ENTER")) ++hang_blt_enter;
+    if (!strcmp(event,"DIB ENTER")) ++hang_dib_enter;
     if (!strcmp(event,"BMP SOURCE")) trace_source=1;
     if (!strcmp(event,"BMP DEST AFTER")) trace_source=0;
 }
 void pal_boottrace_hex(const char *event,unsigned value)
 {
+    if (!strcmp(event,"DDI BitBlt RETURN LO")) ++hang_blt_return;
+    if (!strcmp(event,"DIB RETURN")) ++hang_dib_return;
     if (!strcmp(event,"BMP SAMPLE PIXELS")) {
         if (trace_source) source_pixels=value; else trace_pixels=value;
     } else if (!strcmp(event,"BMP NONZERO")) {
@@ -383,7 +388,24 @@ int main(void)
         assert(DeviceBitmapBits(&source_header,0,0,64,dib_data,dib_header,0,0)==64u);
         assert(pal_dib_trace_budget==dib);
         assert(!memcmp(bitmap_source+16,bitmap_dest+12,256));
+        /* Late hang tracing must survive exhausted budgets without
+         * restoring pixel sampling or changing the drawing result. */
+        pal_ddi_trace_budget=pal_dib_trace_budget=0;
+        hang_blt_enter=hang_blt_return=hang_dib_enter=hang_dib_return=0;
+        pal_hang_trace=1;
+        assert(BitBlt(&dest_header,0,0,&source_header,0,0,32,64,
+                      0x00CC0020UL,0,0));
+        assert(DeviceBitmapBits(&source_header,0,0,64,dib_data,dib_header,0,0)==64u);
+        assert(hang_blt_enter==1u && hang_blt_return==1u);
+        assert(hang_dib_enter==1u && hang_dib_return==1u);
+        assert(source_pixels==0u && trace_pixels==0u);
+        assert(!pal_ddi_trace_budget && !pal_dib_trace_budget);
+        assert(pal_bitmap_trace_budget==budget);
+        assert(!memcmp(bitmap_source+16,bitmap_dest+12,256));
+        pal_hang_trace=0;
+        pal_ddi_trace_budget=ddi; pal_dib_trace_budget=dib;
         pal_render_trace=1;
+        puts("PASS: late hang trace survives exhausted DDI and DIB budgets");
         puts("PASS: quiet rendering skips DDI, bitmap sampling and DIB traces");
     }
 #endif

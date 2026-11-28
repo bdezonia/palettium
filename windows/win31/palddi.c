@@ -101,6 +101,8 @@ static int pal_far_range(PAL_U16 offset, PAL_U32 bytes)
  * rendering traces are disabled. Do not compile out BOOTTRACE: the
  * experimental Enhanced recovery path currently depends on it. */
 static unsigned pal_render_trace = 1u;
+/* Explicit diagnostic override for a late-session freeze. No IRQ logging. */
+static unsigned pal_hang_trace;
 static unsigned pal_ddi_trace_budget = 256u;
 static unsigned pal_color_trace_budget = 24u;
 #ifdef PAL_WIN31_ENH_HOOK
@@ -116,6 +118,10 @@ static int pal_ddi_trace_enter(const char *name)
 #endif
     pal_hook_trace_live(); /* independent of the ordinary DDI trace budget */
 #endif
+    if (pal_hang_trace) {
+        pal_boottrace(name);
+        return 1;
+    }
     if (!pal_render_trace || !pal_ddi_trace_budget) return 0;
     --pal_ddi_trace_budget;
     pal_boottrace(name);
@@ -694,7 +700,10 @@ static int pal_win16_install_ready(void)
 #ifdef PAL_WIN31_BOOTTRACE
     pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",1,
                                          "SYSTEM.INI") != 0;
+    pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
+                                       "SYSTEM.INI") != 0;
     pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
+    if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
 #endif
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
@@ -1003,13 +1012,23 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
 {
     WORD result;
     int traced=0;
+#if defined(PAL_WIN31_BOOTTRACE)
+    int hang_traced=0;
+#endif
     (void)drawmode;
 #ifdef PAL_WIN31_ENH_HOOK
     pal_hook_sync();
 #endif
 #if defined(PAL_WIN31_BOOTTRACE)
     PAL_CURSOR_COUNT(pal_perf_dib);
-    if (pal_render_trace && pal_dib_trace_budget) {
+    if (pal_hang_trace) {
+        hang_traced=pal_ddi_trace_enter("DIB ENTER");
+        if (hang_traced) {
+            pal_boottrace_hex("DIB GET",get);
+            pal_boottrace_hex("DIB START",start);
+            pal_boottrace_hex("DIB SCANS",scans);
+        }
+    } else if (pal_render_trace && pal_dib_trace_budget) {
         --pal_dib_trace_budget;
         traced=1;
         pal_boottrace("DIB ENTER");
@@ -1028,7 +1047,7 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
 #endif
     result=pal_win16_dib_impl(dest,get,start,scans,data,info,translate,traced);
 #if defined(PAL_WIN31_BOOTTRACE)
-    if (traced) pal_boottrace_hex("DIB RETURN",result);
+    if (traced || hang_traced) pal_boottrace_hex("DIB RETURN",result);
 #endif
     return result;
 }
@@ -1732,7 +1751,7 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
 {
     DWORD result;
     int traced = pal_ddi_trace_enter("DDI RealizeObject ENTER");
-    if (traced) pal_trace_object_target(dest);
+    if (traced && pal_render_trace) pal_trace_object_target(dest);
     if (traced) pal_boottrace_hex("  style", (unsigned)style);
     if (traced) pal_boottrace_hex("  (input != 0)", (unsigned)(input != 0));
     if (traced) pal_boottrace_hex("  (output != 0)", (unsigned)(output != 0));
@@ -1923,7 +1942,10 @@ WORD FAR PASCAL Output(LPVOID dest, WORD style, WORD count,
     case 80u: case 81u: PAL_CURSOR_COUNT(pal_perf_hint); break;
     default: PAL_CURSOR_COUNT(pal_perf_other_output); break;
     }
-    if (traced) pal_boottrace_hex("  style", (unsigned)style);
+    if (traced) {
+        pal_boottrace_hex("  style", (unsigned)style);
+        if (pal_hang_trace) pal_boottrace_hex("OUTPUT COUNT",(unsigned)count);
+    }
     result = pal_trace_impl_Output(dest, style, count, points, pen, brush, drawmode, cliprect);
     if (traced) pal_boottrace_hex("DDI Output RETURN LO", (unsigned)result);
     return result;
@@ -2289,12 +2311,14 @@ DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
 {
     DWORD result;
     int traced = 0;
-    if (pal_render_trace && pal_color_trace_budget) {
+    if (pal_hang_trace) {
+        traced = pal_ddi_trace_enter("DDI ColorInfo ENTER");
+    } else if (pal_render_trace && pal_color_trace_budget) {
         --pal_color_trace_budget;
         traced = pal_ddi_trace_enter("DDI ColorInfo ENTER");
     }
     if (traced) {
-        pal_trace_object_target(device);
+        if (pal_render_trace) pal_trace_object_target(device);
         pal_boottrace_hex("COLOR INPUT LO", (unsigned)color);
         pal_boottrace_hex("COLOR INPUT HI", (unsigned)(color >> 16));
         pal_boottrace_hex("COLOR FORWARD", (unsigned)(physical != 0));
