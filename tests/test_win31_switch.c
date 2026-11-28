@@ -17,7 +17,9 @@ int main(void)
     assert(!pal_switch_resume(&last,1,&card,&cursor));
     cursor.composing=0;
     assert(!pal_switch_resume(&last,0,&card,&cursor));
+    cursor.scan_active=cursor.scan_hidden=1;
     assert(pal_switch_resume(&last,1,&card,&cursor));
+    assert(!cursor.scan_active && !cursor.scan_hidden);
     assert(last==1&&!card.bank_valid&&!cursor.image.visible&&!cursor.image.device);
     assert(card.read_bank==3&&card.write_bank==4&&cursor.screen==&device);
     assert(cursor.image.has_shape&&cursor.wants_shape&&cursor.draw_depth==1);

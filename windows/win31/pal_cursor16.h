@@ -29,6 +29,10 @@ typedef struct PAL_Cursor16 {
      * Counts are per bind/session, not individual framebuffer writes. */
     unsigned hide_shape, hide_full, hide_overlap, hide_move, shows;
     unsigned shape_reuse, transparent_skip;
+    /* GDI's paired scanline hints: defer only redisplay after actual
+     * overlap, not the draw guard or mailbox across DDI calls. */
+    volatile unsigned scan_active, scan_hidden;
+    unsigned scan_batches, scan_deferrals;
 } PAL_Cursor16;
 
 /* Wire header is six little-endian signed WORDs, masks are two consecutive
@@ -46,4 +50,6 @@ void pal_cursor16_begin_draw(PAL_Cursor16 *);
 void pal_cursor16_hold(PAL_Cursor16 *);
 void pal_cursor16_exclude_rect(PAL_Cursor16 *,int,int,int,int);
 void pal_cursor16_end_draw(PAL_Cursor16 *);
+void pal_cursor16_scan_begin(PAL_Cursor16 *);
+void pal_cursor16_scan_end(PAL_Cursor16 *);
 #endif

@@ -133,6 +133,8 @@ Keep this guide current rather than appending milestone history.
 
 The memory DDB adapter currently supports single-segment 1/8bpp bitmaps
 only; large Paint canvases and other huge bitmaps are not validated.
-Calculator and Paint application coverage is still under test. If Standard
+Calculator and Paint application coverage is still under test. See the
+[scanline-series cursor experiment](../../docs/v0089-scanline-cursor.md)
+for performance testing with `RenderTrace=0`. If Standard
 startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
 the guest SYSTEM.INI before debugging framebuffer initialization.

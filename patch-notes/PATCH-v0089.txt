@@ -1,0 +1,12 @@
+Palettium v0089 (incremental over v0088)
+
+Use the existing GDI scanline begin/end hints to reduce cursor flicker and
+repeated saved-under I/O during synthesized filled shapes. Do not retain the
+per-draw guard across scanlines. Real motion may show the cursor at its new
+position; normal unbind and foreground invalidation clear the series.
+Add shutdown-only batch/deferral counts and host tests. No renderer, hardware
+backend, license, activation or installation changes. Native build and VM
+performance verification pending.
+
+Apply from the repository root and verify checksums/CHECKSUMS-v0089.sha256.
+Build PALWIN31.DRV as before; keep RenderTrace=0. See docs/v0089-scanline-cursor.md.

@@ -170,6 +170,41 @@ int main(void)
     assert(!cursor.incoming.ready);
     pal_cursor16_unbind(&cursor);
     irq_target=0;
+    /* A paired GDI series hides on first real overlap only. A stationary
+     * mouse IRQ and timer checks do not prematurely restore the cursor. */
+    assert(pal_cursor16_set(&cursor,wire,76));
+    pal_cursor16_bind(&cursor,&banked);
+    pal_cursor16_post_move(&cursor,254,102);
+    pal_cursor16_check(&cursor);
+    pal_cursor16_scan_begin(&cursor);
+    for (i=0;i<32u;++i) {
+        pal_cursor16_hold(&cursor);
+        pal_cursor16_exclude_rect(&cursor,254,102,4,1);
+        vram[102UL*640UL+254UL]=(rg_u8)i;
+        pal_cursor16_end_draw(&cursor);
+        assert(!cursor.draw_depth && !cursor.image.visible);
+        pal_cursor16_post_move(&cursor,254,102);
+        pal_cursor16_check(&cursor);
+        assert(!cursor.image.visible);
+    }
+    assert(cursor.hide_overlap==1u && cursor.shows==1u &&
+           cursor.scan_deferrals==32u && cursor.scan_batches==1u);
+    pal_cursor16_scan_end(&cursor);
+    assert(cursor.image.visible && cursor.shows==2u && !cursor.scan_active);
+    pal_cursor16_scan_begin(&cursor);
+    pal_cursor16_hold(&cursor);
+    pal_cursor16_exclude_rect(&cursor,254,102,4,1);
+    pal_cursor16_end_draw(&cursor);
+    assert(!cursor.image.visible);
+    pal_cursor16_post_move(&cursor,300,102);
+    pal_cursor16_check(&cursor);
+    assert(cursor.image.visible && cursor.image.x==300 && !cursor.scan_hidden);
+    assert(vram[102UL*640UL+254UL]==31u);
+    pal_cursor16_scan_end(&cursor);
+    assert(cursor.image.visible);
+    pal_cursor16_scan_begin(&cursor);
+    pal_cursor16_unbind(&cursor);
+    assert(!cursor.scan_active && !cursor.scan_hidden);
     /* All-transparent 32x32 cursor does no video I/O, even while moving. */
     shape(wire,32,32,0,0);
     memset(wire+12,0xff,128u);

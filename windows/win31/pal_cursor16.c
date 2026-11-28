@@ -89,6 +89,7 @@ void pal_cursor16_unbind(PAL_Cursor16 *s)
     ++s->draw_depth; /* prevent timer DDI while detaching framebuffer */
     rg_cursor_hide(&s->image);
     s->screen=0;
+    s->scan_active=s->scan_hidden=0;
     s->incoming.ready=0;
     s->snapshot.ready=0;
     s->draw_depth=0;
@@ -101,6 +102,7 @@ void pal_cursor16_bind(PAL_Cursor16 *s,RG_Device *screen)
     ++s->draw_depth;
     s->hide_shape=s->hide_full=s->hide_overlap=s->hide_move=0;
     s->shows=s->shape_reuse=s->transparent_skip=0;
+    s->scan_batches=s->scan_deferrals=0;
     s->screen=screen;
     s->incoming.ready=1;
     --s->draw_depth;
@@ -164,13 +166,19 @@ void pal_cursor16_check(PAL_Cursor16 *s)
     if (s->draw_depth || !s->screen) { s->composing=0; return; }
     pal_irq_consume(&s->incoming,&s->snapshot);
     if (s->snapshot.ready) {
+        /* A real move may redisplay immediately between scanlines.
+         * A repeated publication of the same location cannot undo the
+         * exclusion for the rest of the series. */
+        if (s->x!=s->snapshot.x || s->y!=s->snapshot.y)
+            s->scan_hidden=0;
         s->x=s->snapshot.x;
         s->y=s->snapshot.y;
         s->snapshot.ready=0;
     }
     if (!s->wants_shape) hide_counted(s,&s->hide_shape);
-    else if (!s->image.visible || s->image.x!=s->x ||
-             s->image.y!=s->y) {
+    else if (!(s->scan_active && s->scan_hidden) &&
+             (!s->image.visible || s->image.x!=s->x ||
+             s->image.y!=s->y)) {
         if (s->image.visible) count_event(&s->hide_move);
         if (rg_cursor_show(&s->image,s->screen,s->x,s->y))
             count_event(&s->shows);
@@ -199,8 +207,10 @@ void pal_cursor16_exclude_rect(PAL_Cursor16 *s,int x,int y,int w,int h)
     bottom=top+s->image.height;
     if ((long)x<right && (long)x+w>left &&
         (long)y<bottom && (long)y+h>top) {
-        if (rg_cursor_intersects(&s->image,x,y,w,h))
+        if (rg_cursor_intersects(&s->image,x,y,w,h)) {
             hide_counted(s,&s->hide_overlap);
+            if (s->scan_active) s->scan_hidden=1;
+        }
         else count_event(&s->transparent_skip);
     }
 }
@@ -208,5 +218,27 @@ void pal_cursor16_end_draw(PAL_Cursor16 *s)
 {
     if (!s || !s->draw_depth) return;
     --s->draw_depth;
-    if (!s->draw_depth) pal_cursor16_check(s);
+    if (!s->draw_depth) {
+        if (s->scan_active && s->scan_hidden && s->wants_shape)
+            count_event(&s->scan_deferrals);
+        pal_cursor16_check(s);
+    }
+}
+/* BEGINNSCAN/ENDNSCAN are paired GDI hints. Never retain draw_depth
+ * across calls: a mouse move and foreground recovery remain possible.
+ * No I/O at BEGIN unless recovering from an unexpected duplicate hint. */
+void pal_cursor16_scan_begin(PAL_Cursor16 *s)
+{
+    if (!s || !s->screen) return;
+    if (s->scan_active) pal_cursor16_scan_end(s);
+    s->scan_hidden=0;
+    s->scan_active=1;
+    count_event(&s->scan_batches);
+}
+void pal_cursor16_scan_end(PAL_Cursor16 *s)
+{
+    if (!s || !s->scan_active) return;
+    s->scan_active=0;
+    s->scan_hidden=0;
+    pal_cursor16_check(s);
 }

@@ -358,6 +358,8 @@ static void pal_cursor_trace_snapshot(int force)
         pal_boottrace_hex("CURSOR SHOWS",pal_win16_cursor.shows);
         pal_boottrace_hex("CURSOR SHAPE REUSE",pal_win16_cursor.shape_reuse);
         pal_boottrace_hex("CURSOR TRANSPARENT SKIP",pal_win16_cursor.transparent_skip);
+        pal_boottrace_hex("CURSOR SCAN BATCHES",pal_win16_cursor.scan_batches);
+        pal_boottrace_hex("CURSOR SCAN DEFERRALS",pal_win16_cursor.scan_deferrals);
         pal_boottrace_hex("PERF OUTPUT SCANLINE",pal_perf_scan);
         pal_boottrace_hex("PERF OUTPUT RECT",pal_perf_rect);
         pal_boottrace_hex("PERF OUTPUT POLYLINE",pal_perf_poly);
@@ -1751,7 +1753,7 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         return (WORD)-1;
     if (!pal_win16_device(dest,&mdevice,&mbits,&target))
         return (WORD)-1;
-    /* Win3.x bracketing hints have no drawn pixels and can be ignored. */
+    /* Hints draw no pixels; the wrapper manages screen cursor batching. */
     if (style == 80u || style == 81u) return 1u;
     if ((style != 4u && style != 6u && style != 18u) ||
         count < 2u || count > 16384u || !points || !drawmode ||
@@ -1855,12 +1857,26 @@ WORD FAR PASCAL Output(LPVOID dest, WORD style, WORD count,
 #endif
 {
     WORD result;
-    if (style==80u || style==81u) return
-        pal_win16_output_impl(dest,style,count,points,pen,brush,drawmode,
-                               cliprect);
+    if (style==80u || style==81u) {
+        result=pal_win16_output_impl(dest,style,count,points,pen,brush,
+                                     drawmode,cliprect);
+        if (style==81u) pal_cursor16_scan_end(&pal_win16_cursor);
+        else if (result==1u && pal_active_host && dest &&
+                 pal_ddi_far_token((PAL_U16)FP_SEG(dest),
+                   (PAL_U16)FP_OFF(dest))==pal_active_host->ddi.screen_token)
+            pal_cursor16_scan_begin(&pal_win16_cursor);
+        else pal_cursor16_scan_end(&pal_win16_cursor);
+        return result;
+    }
+    /* Unrelated Output or a failed scan aborts a stale series. */
+    if (style!=4u || !pal_active_host || !dest ||
+        pal_ddi_far_token((PAL_U16)FP_SEG(dest),
+          (PAL_U16)FP_OFF(dest))!=pal_active_host->ddi.screen_token)
+        pal_cursor16_scan_end(&pal_win16_cursor);
     pal_cursor_draw_hold();
     result=pal_win16_output_impl(dest,style,count,points,pen,brush,
                                   drawmode,cliprect);
+    if (result!=1u) pal_cursor16_scan_end(&pal_win16_cursor);
     pal_cursor_draw_end();
     return result;
 }

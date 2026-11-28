@@ -14,6 +14,8 @@ static int pal_switch_resume(volatile unsigned *last, unsigned foreground,
     card->bank_valid=0;
     cursor->image.visible=0;
     cursor->image.device=0;
+    /* A foreground epoch invalidates any interrupted scan series too. */
+    cursor->scan_active=cursor->scan_hidden=0;
     *last=foreground;
     return 1;
 }
