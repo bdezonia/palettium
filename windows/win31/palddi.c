@@ -717,6 +717,10 @@ static int pal_win16_install_ready(void)
     /* Never change the route of an already published session. */
     if (pal_active_host) return 0;
     pal_unified_enhanced=(flags & 0x0031UL)==0x0021UL;
+    pal_win16_cursor.mailbox386=PAL_ENH_ACTIVE &&
+        GetPrivateProfileInt("Palettium","CursorMailbox386",0,"SYSTEM.INI") != 0;
+    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
+                                               "CURSOR MAILBOX LEGACY");
     pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
                                           "SYSTEM.INI") != 0;
     pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");

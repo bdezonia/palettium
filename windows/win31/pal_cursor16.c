@@ -47,6 +47,26 @@ static void pal_irq_consume(PAL_Move16 *move, PAL_Move16 *snapshot);
     "mov word ptr [si],0" \
     0xeb 0x01 0xcf 0x0e 0xe8 0xfb 0xff \
     parm [si] [di] modify [bx];
+/* 386-only alternative: a single 32-bit instruction publishes or samples
+ * the complete X/Y pair. No CLI, IRET or ready-flag acknowledgement.
+ * On the single-CPU target, interrupt callbacks run between instructions.
+ * The containing DGROUP is fixed/preloaded in the unified driver.
+ * Preserve all 32 bits of EAX, even though this is a 16-bit compiler.
+ * Raw operand-size prefixes keep the rest of the module 286-compatible.
+ * push eax; push dx; push ax; pop eax; mov [si+2],eax; pop eax.
+ */
+static void pal_irq_publish386(PAL_Move16 *move, short x, short y);
+#pragma aux pal_irq_publish386 = \
+    0x66 0x50 0x52 0x50 0x66 0x58 \
+    0x66 0x89 0x44 0x02 0x66 0x58 \
+    parm [si] [ax] [dx] modify [];
+/* push eax; mov eax,[si+2]; mov [di+2],eax; pop eax. */
+static void pal_irq_consume386(PAL_Move16 *move, PAL_Move16 *snapshot);
+#pragma aux pal_irq_consume386 = \
+    0x66 0x50 0x66 0x8b 0x44 0x02 \
+    0x66 0x89 0x45 0x02 0x66 0x58 \
+    "mov word ptr [di],1" \
+    parm [si] [di] modify [];
 #else
 /* Host simulator: actual atomicity is provided only by the Win16 DDK
  * critical sequence above; tests cannot establish interrupt safety. */
@@ -66,6 +86,15 @@ static void pal_irq_consume(PAL_Move16 *move, PAL_Move16 *snapshot)
     snapshot->x=move->x;
     snapshot->y=move->y;
     move->ready=0;
+}
+/* Flat host behavioral model only, not a concurrent implementation. */
+static void pal_irq_publish386(PAL_Move16 *move, short x, short y)
+{
+    move->x=x; move->y=y;
+}
+static void pal_irq_consume386(PAL_Move16 *move, PAL_Move16 *snapshot)
+{
+    snapshot->x=move->x; snapshot->y=move->y; snapshot->ready=1;
 }
 #endif
 
@@ -164,7 +193,8 @@ int pal_cursor16_set(PAL_Cursor16 *s, const rg_u8 *p,unsigned available)
 void pal_cursor16_post_move(PAL_Cursor16 *s,short x,short y)
 {
     if (!s) return;
-    pal_irq_publish(&s->incoming,x,y);
+    if (s->mailbox386) pal_irq_publish386(&s->incoming,x,y);
+    else pal_irq_publish(&s->incoming,x,y);
 }
 /* Nonblocking ownership claim shared by cursor composition and deferred
  * foreground recovery. Never clear another invocation's claim. Recheck
@@ -194,7 +224,8 @@ int pal_cursor16_try_hold_idle(PAL_Cursor16 *s)
 void pal_cursor16_check(PAL_Cursor16 *s)
 {
     if (!pal_cursor16_claim_idle(s)) return;
-    pal_irq_consume(&s->incoming,&s->snapshot);
+    if (s->mailbox386) pal_irq_consume386(&s->incoming,&s->snapshot);
+    else pal_irq_consume(&s->incoming,&s->snapshot);
     if (s->snapshot.ready) {
         /* A real move may redisplay immediately between scanlines.
          * A repeated publication of the same location cannot undo the

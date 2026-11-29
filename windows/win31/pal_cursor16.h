@@ -21,6 +21,8 @@ typedef struct PAL_Cursor16 {
     RG_Cursor image;
     RG_Device *screen;
     PAL_Move16 incoming, snapshot;
+    /* Opt-in 386 latest-position mailbox. Only set before activation. */
+    unsigned mailbox386;
     volatile unsigned composing;
     int x, y;
     volatile unsigned draw_depth;

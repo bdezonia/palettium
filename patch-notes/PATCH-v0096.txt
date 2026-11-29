@@ -1,0 +1,4 @@
+Palettium v0096, on v0095: optional Enhanced-only 386 latest-position
+cursor mailbox without CLI/IRET. No renderer, hook, VDD, or cursor timer
+algorithm changes. Default off. See docs/v0096-cursor-mailbox386.md.
+Clean host suite PASS; native build/runtime pending.

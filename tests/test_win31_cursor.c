@@ -235,6 +235,40 @@ int main(void)
     pal_cursor16_check(&cursor);
     pal_cursor16_unbind(&cursor);
     assert(reads==read_before && writes==write_before);
+    /* 386 latest-position route: no ready-bit acknowledgement, so even a
+     * publication during drawing cannot be erased by a subsequent check. */
+    memset(&cursor,0,sizeof(cursor));
+    cursor.mailbox386=1;
+    shape(wire,8,8,0,0);
+    assert(pal_cursor16_set(&cursor,wire,76));
+    pal_cursor16_bind(&cursor,&banked);
+    pal_cursor16_post_move(&cursor,254,102);
+    pal_cursor16_check(&cursor);
+    assert(cursor.image.visible && cursor.image.x==254);
+    read_before=reads; write_before=writes;
+    pal_cursor16_check(&cursor);
+    assert(reads==read_before && writes==write_before);
+    pal_cursor16_hold(&cursor);
+    pal_cursor16_post_move(&cursor,-12,20);
+    pal_cursor16_post_move(&cursor,260,103);
+    pal_cursor16_check(&cursor);
+    assert(cursor.image.x==254);
+    pal_cursor16_end_draw(&cursor);
+    assert(cursor.image.x==260 && cursor.image.y==103);
+    pal_cursor16_scan_begin(&cursor);
+    pal_cursor16_hold(&cursor);
+    pal_cursor16_exclude_rect(&cursor,260,103,4,1);
+    pal_cursor16_end_draw(&cursor);
+    assert(!cursor.image.visible);
+    pal_cursor16_check(&cursor);
+    assert(!cursor.image.visible);
+    pal_cursor16_scan_end(&cursor);
+    assert(cursor.image.visible);
+    pal_cursor16_post_move(&cursor,-32768,32767);
+    pal_cursor16_check(&cursor);
+    assert(cursor.x==-32768 && cursor.y==32767);
+    pal_cursor16_unbind(&cursor);
+    puts("PASS: 386 mailbox behavioral model, stationary/queued moves and scan batching");
     puts("PASS: Win3.x CURSORSHAPE, atomic-mailbox model, nested compositor guard, banked save-under");
     return 0;
 }

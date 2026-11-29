@@ -147,3 +147,7 @@ readback pointer; native timing behavior remains unverified. Paint remains
 untested in this phase. Keep `RenderTrace=0` for performance testing. If Standard
 startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
 the guest SYSTEM.INI before debugging framebuffer initialization.
+
+EnhancedRuntime=0 also reproduced the window-control hang. See
+[v0096 mailbox experiment](../../docs/v0096-cursor-mailbox386.md) for
+an optional Enhanced-only cursor publication path with the timer intact.

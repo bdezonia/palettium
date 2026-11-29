@@ -9,7 +9,7 @@ static unsigned vram,trial,startup,hook,repaint;
 static int render_trace=-1,hang_trace=-1,cursor_timer=-1,scan_batch=-1;
 static const char *vdd,*grabber;
 static unsigned enhanced_reads;
-static int enh_runtime=-1;
+static int enh_runtime=-1,mailbox386=-1;
 volatile unsigned pal_boottrace_busy,pal_boottrace_suspended;
 DWORD GetWinFlags(void) { return flags; }
 int GetPrivateProfileInt(const char *section,const char *key,int fallback,const char *filename)
@@ -21,6 +21,7 @@ int GetPrivateProfileInt(const char *section,const char *key,int fallback,const 
     if (!strcmp(key,"HangTrace")) return hang_trace<0?fallback:hang_trace;
     if (!strcmp(key,"CursorTimer")) return cursor_timer<0?fallback:cursor_timer;
     if (!strcmp(key,"CursorScanBatch")) return scan_batch<0?fallback:scan_batch;
+    if (!strcmp(key,"CursorMailbox386")) return mailbox386<0?fallback:mailbox386;
     ++enhanced_reads;
     if (!strcmp(key,"EnhancedRuntime")) return enh_runtime<0?fallback:enh_runtime;
     if (!strcmp(key,"EnhancedStartup")) return startup;
@@ -159,6 +160,14 @@ int main(void)
     /* Same binary and native mode gate, but no Enhanced callbacks or
      * vector installation at level zero; level one installs the passive
      * observer without resolving/arming USER. No DOS switch is promised. */
+    CHECK(!pal_win16_cursor.mailbox386);
+    mailbox386=1;
+    CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
+    flags=0x0c29;
+    CHECK(pal_win16_install_ready() && pal_win16_cursor.mailbox386);
+    mailbox386=0;
+    CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
+    puts("PASS: 386 mailbox opt-in is restricted to the Enhanced route");
     flags=0x0c29; plan_assessment=PAL_VDD_UNVERIFIED;
     queries=installs=removes=resolves=0;
     enh_runtime=3; CHECK(!pal_win16_install_ready());
