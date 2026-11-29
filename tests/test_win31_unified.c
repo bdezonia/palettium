@@ -66,6 +66,9 @@ int pal_screen_host_gdi_snapshot(PAL_ScreenHost *h,PAL_U32 token,PAL_PDEVICE *p)
 { (void)h; (void)token; memset(p,0,sizeof(*p)); return 1; }
 void pal_cursor16_bind(PAL_Cursor16 *c,RG_Device *d) { c->screen=d; }
 void pal_cursor16_unbind(PAL_Cursor16 *c) { c->screen=0; }
+int pal_cursor16_try_hold_idle(PAL_Cursor16 *c)
+{ if (!c->screen || c->composing || c->draw_depth) return 0;
+  c->draw_depth=1; return 1; }
 int pal_et4k_session_start_published(PAL_ET4KSession *s,ET4K_Port p,
     const PAL_ET4KPlan *plan,PAL_U32 token,PAL_ET4KPublish publish,
     void *ctx,int auth)

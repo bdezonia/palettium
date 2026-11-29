@@ -48,6 +48,9 @@ void pal_cursor16_begin_draw(PAL_Cursor16 *);
  * Exclude every screen source/destination rectangle before touching VRAM.
  * End with the ordinary end_draw; full begin_draw is still conservative. */
 void pal_cursor16_hold(PAL_Cursor16 *);
+/* Nonblocking claim for foreground recovery only, transferring idle
+ * compositor ownership to draw_depth=1. Caller releases that depth. */
+int pal_cursor16_try_hold_idle(PAL_Cursor16 *);
 void pal_cursor16_exclude_rect(PAL_Cursor16 *,int,int,int,int);
 void pal_cursor16_end_draw(PAL_Cursor16 *);
 void pal_cursor16_scan_begin(PAL_Cursor16 *);

@@ -20,6 +20,11 @@ static int signed_word(const rg_u8 *p)
  */
 #if defined(__WATCOMC__) && !defined(__386__)
 typedef char PAL_Move16_must_be_six_bytes[(sizeof(PAL_Move16)==6u)?1:-1];
+/* A memory XCHG is atomic on the supported x86 CPUs. No spinning and
+ * no interrupt masking during the actual cursor/VRAM operations. */
+static unsigned pal_irq_claim(volatile unsigned *busy);
+#pragma aux pal_irq_claim = "mov ax,1" "xchg ax,[si]" \
+    parm [si] value [ax] modify [ax];
 static void pal_irq_publish(PAL_Move16 *move, short x, short y);
 #pragma aux pal_irq_publish = \
     "pushf" \
@@ -45,6 +50,12 @@ static void pal_irq_consume(PAL_Move16 *move, PAL_Move16 *snapshot);
 #else
 /* Host simulator: actual atomicity is provided only by the Win16 DDK
  * critical sequence above; tests cannot establish interrupt safety. */
+static unsigned pal_irq_claim(volatile unsigned *busy)
+{
+    unsigned previous=*busy;
+    *busy=1;
+    return previous;
+}
 static void pal_irq_publish(PAL_Move16 *move, short x, short y)
 {
     move->x=x; move->y=y; move->ready=1;
@@ -155,15 +166,34 @@ void pal_cursor16_post_move(PAL_Cursor16 *s,short x,short y)
     if (!s) return;
     pal_irq_publish(&s->incoming,x,y);
 }
+/* Nonblocking ownership claim shared by cursor composition and deferred
+ * foreground recovery. Never clear another invocation's claim. Recheck
+ * draw depth after claiming, before using any framebuffer state. */
+static int pal_cursor16_claim_idle(PAL_Cursor16 *s)
+{
+    if (!s || s->draw_depth || s->composing || !s->screen) return 0;
+    if (pal_irq_claim(&s->composing)) return 0;
+    if (s->draw_depth || !s->screen) {
+        s->composing=0;
+        return 0;
+    }
+    return 1;
+}
+int pal_cursor16_try_hold_idle(PAL_Cursor16 *s)
+{
+    if (!pal_cursor16_claim_idle(s)) return 0;
+    /* Transfer ownership to draw_depth before releasing composing. */
+    s->draw_depth=1;
+    s->composing=0;
+    return 1;
+}
 /* Timer/idle compositor. Claim the guard before touching VRAM, so nested
  * timer interrupts and calls from end_draw cannot reenter the compositor.
  * The queue take atomically reads X/Y/ready and clears ready in the same
  * critical interval: a newer mouse IRQ cannot be erased by our take. */
 void pal_cursor16_check(PAL_Cursor16 *s)
 {
-    if (!s || s->draw_depth || s->composing || !s->screen) return;
-    s->composing=1;
-    if (s->draw_depth || !s->screen) { s->composing=0; return; }
+    if (!pal_cursor16_claim_idle(s)) return;
     pal_irq_consume(&s->incoming,&s->snapshot);
     if (s->snapshot.ready) {
         /* A real move may redisplay immediately between scanlines.

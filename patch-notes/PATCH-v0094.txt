@@ -1,0 +1,7 @@
+Palettium v0094 — cursor ownership hardening
+
+Base v0093. Quiet-mode Calculator hang reproduced with scan batching disabled.
+Atomic nonblocking cursor claim, shared recovery ownership, and direct saved-under
+pixel readback without a stack-local output pointer. No new INI settings or
+rendering performance rollback. Clean host test-all PASS; native tests pending.
+See docs/v0094-cursor-ownership.md.

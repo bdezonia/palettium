@@ -148,9 +148,9 @@ static volatile unsigned pal_hook_recovered_fg;
  * The existing draw-depth guard excludes the timer compositor. */
 static void pal_hook_sync(void)
 {
-    if (!pal_hook_recovery_enabled || pal_win16_cursor.draw_depth ||
-        pal_win16_cursor.composing) return;
-    ++pal_win16_cursor.draw_depth;
+    if (!pal_hook_recovery_enabled ||
+        pal_hook_read(PAL_HOOK_FG)==pal_hook_recovered_fg) return;
+    if (!pal_cursor16_try_hold_idle(&pal_win16_cursor)) return;
     if (pal_hook_read(PAL_HOOK_FOCUS)==2u)
         (void)pal_switch_resume(&pal_hook_recovered_fg,
             pal_hook_read(PAL_HOOK_FG), &pal_native_session.card,

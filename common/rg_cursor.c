@@ -111,7 +111,7 @@ int rg_cursor_show(RG_Cursor *c,RG_Device *d,int x,int y)
 {
     unsigned xx,yy,bits_width;
     long xpos,ypos;
-    rg_pixel old,mask,value;
+    rg_pixel old,mask,value,*saved;
     if (!c || !c->has_shape || !cursor_device_ok(d)) return 0;
     if (c->visible) rg_cursor_hide(c);
     c->device=d;c->x=x;c->y=y;
@@ -123,14 +123,17 @@ int rg_cursor_show(RG_Cursor *c,RG_Device *d,int x,int y)
         if (cursor_transparent(c,xx,yy)) continue;
         xpos=(long)x-(long)c->hot_x+(long)xx;
         ypos=(long)y-(long)c->hot_y+(long)yy;
-        old=0;
+        /* The Win16 timer can use a foreign stack. Pass the persistent
+         * saved-under slot, not a near pointer to an automatic variable,
+         * across the pixel-read call. This is also valid on flat hosts. */
+        saved=&c->saved[yy*RG_CURSOR_MAX_WIDTH+xx];
+        *saved=0;
         if (xpos>=0 && xpos<(long)d->surface.width &&
             ypos>=0 && ypos<(long)d->surface.height &&
-            !rg_get_pixel(d,(int)xpos,(int)ypos,&old)) {
+            !rg_get_pixel(d,(int)xpos,(int)ypos,saved)) {
             c->device=0;
             return 0;
         }
-        c->saved[yy*RG_CURSOR_MAX_WIDTH+xx]=old;
     }
     c->visible=1;
     for (yy=0;yy<c->height;++yy) for (xx=0;xx<c->width;++xx) {

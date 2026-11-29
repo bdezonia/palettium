@@ -24,6 +24,9 @@ static void wr(void *ctx,rg_offset off,rg_u8 value)
         ++irq_calls;
         pal_cursor16_post_move(irq_target,260,102);
         pal_cursor16_check(irq_target);
+        assert(irq_target->composing);
+        assert(!pal_cursor16_try_hold_idle(irq_target));
+        assert(irq_target->composing && !irq_target->draw_depth);
     }
 }
 static void word(rg_u8 *p,int value)
@@ -127,6 +130,19 @@ int main(void)
     pal_cursor16_check(&cursor);
     pal_cursor16_end_draw(&cursor);
     assert(cursor.image.visible && reads==read_before && writes==write_before);
+    /* An idle recovery claim blocks composition without hiding or losing
+     * movement. It cannot be stolen by another recovery or timer call. */
+    assert(pal_cursor16_try_hold_idle(&cursor));
+    assert(cursor.draw_depth==1u && !cursor.composing);
+    assert(!pal_cursor16_try_hold_idle(&cursor));
+    pal_cursor16_post_move(&cursor,255,102);
+    pal_cursor16_check(&cursor);
+    assert(cursor.image.x==254 && cursor.incoming.ready);
+    --cursor.draw_depth; /* recovery caller releases without composing */
+    pal_cursor16_post_move(&cursor,254,102);
+    pal_cursor16_check(&cursor);
+    assert(!cursor.draw_depth && !cursor.composing && !cursor.incoming.ready);
+    assert(reads==read_before && writes==write_before);
     /* Nested full draw must still hide after an outer non-hiding hold. */
     pal_cursor16_hold(&cursor);
     pal_cursor16_begin_draw(&cursor);

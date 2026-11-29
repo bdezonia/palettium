@@ -139,8 +139,10 @@ test; an upper-right window-control click hung a subsequent session.
 empty-intersection failure and removed the observed 000C messages, but the
 window-control hang persists in quiet mode, but did not reproduce with
 [v0091 hang tracing](../../docs/v0091-hang-trace.md). [Cursor timer isolation](../../docs/v0092-cursor-timer.md) made the mouse
-unusable in the VM; keep `CursorTimer=1`. The next experiment is
-[scan batching isolation](../../docs/v0093-scan-batch.md). Paint remains
+unusable in the VM; keep `CursorTimer=1`. [Scan batching isolation](../../docs/v0093-scan-batch.md) reproduced the hang
+with batching disabled. [Cursor ownership hardening](../../docs/v0094-cursor-ownership.md)
+adds an atomic, nonblocking compositor claim and avoids a stack-local pixel
+readback pointer; native timing behavior remains unverified. Paint remains
 untested in this phase. Keep `RenderTrace=0` for performance testing. If Standard
 startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
 the guest SYSTEM.INI before debugging framebuffer initialization.

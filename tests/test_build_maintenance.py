@@ -77,7 +77,8 @@ def check_win16_recipe():
     assert cursor.count('"pushf"') == 2 and cursor.count('"cli"') == 2
     assert cursor.count("0xeb 0x01 0xcf 0x0e 0xe8 0xfb 0xff") == 2
     assert '"sti"' not in cursor and "s->writing" not in cursor
-    assert "s->composing=1" in cursor and "s->composing=0" in cursor
+    assert '"xchg ax,[si]"' in cursor and "pal_irq_claim(&s->composing)" in cursor
+    assert "s->composing=0" in cursor
     loader = (ROOT / "windows/win31/palload.c").read_text()
     assert 'LoadLibrary("C:\\\\PALTEST\\\\PALSTAGE.DRV")' in loader
     assert 'GetProcAddress(module,"ENABLE")' in loader
