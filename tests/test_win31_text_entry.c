@@ -336,6 +336,21 @@ int main(void)
     assert(!pal_win16_cursor.image.visible);
     assert(Output(&host.pdevice,4,0,0,0,&solid,mode,clip)==(WORD)-1);
     assert(pal_win16_cursor.image.visible && !pal_win16_cursor.scan_active);
+    /* Disable only scan batching. Hints still succeed; the timer
+     * continues consuming movement and overlap exclusion remains intact. */
+    pal_cursor_scan_batch=0;
+    assert(Output(&host.pdevice,80,0,0,0,0,0,0)==1u);
+    assert(!pal_win16_cursor.scan_active);
+    assert(Output(&host.pdevice,4,3,pts,0,&solid,mode,clip)==1u);
+    assert(pal_win16_cursor.image.visible && !pal_win16_cursor.draw_depth);
+    MoveCursor(0u,0u); CheckCursor();
+    assert(pal_win16_cursor.image.visible && pal_win16_cursor.image.x==0);
+    MoveCursor(3u,0u); CheckCursor();
+    assert(pal_win16_cursor.image.visible && pal_win16_cursor.image.x==3);
+    assert(Output(&host.pdevice,81,0,0,0,0,0,0)==1u);
+    assert(!pal_win16_cursor.scan_active);
+    assert(Pixel(&host.pdevice,3,0,0,0)==255u);
+    pal_cursor_scan_batch=1;
     /* Restore the preexisting test's initial saved-under value. */
     assert(Pixel(&host.pdevice,3,0,5,mode)==5u);
     host.device.ops.pixel=rg_software_pixel;

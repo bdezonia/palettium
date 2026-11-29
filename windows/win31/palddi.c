@@ -138,6 +138,8 @@ static PAL_Cursor16 pal_win16_cursor;
 /* Diagnostic only: leave the mouse mailbox and task-side compositing
  * active, but optionally suppress all work in the timer DDI. */
 static unsigned pal_cursor_timer=1u;
+/* Diagnostic isolation of scanline batching, independent of timer. */
+static unsigned pal_cursor_scan_batch=1u;
 #ifdef PAL_WIN31_ENH_HOOK
 static volatile unsigned pal_hook_recovery_enabled;
 static volatile unsigned pal_hook_recovered_fg;
@@ -707,6 +709,10 @@ static int pal_win16_install_ready(void)
     pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
                                           "SYSTEM.INI") != 0;
     pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
+    pal_cursor_scan_batch=GetPrivateProfileInt("Palettium","CursorScanBatch",1,
+                                               "SYSTEM.INI") != 0;
+    pal_boottrace(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
+                                        "CURSOR SCAN BATCH OFF");
 #ifdef PAL_WIN31_BOOTTRACE
     pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",1,
                                          "SYSTEM.INI") != 0;
@@ -1919,7 +1925,7 @@ WORD FAR PASCAL Output(LPVOID dest, WORD style, WORD count,
         result=pal_win16_output_impl(dest,style,count,points,pen,brush,
                                      drawmode,cliprect);
         if (style==81u) pal_cursor16_scan_end(&pal_win16_cursor);
-        else if (result==1u && pal_active_host && dest &&
+        else if (pal_cursor_scan_batch && result==1u && pal_active_host && dest &&
                  pal_ddi_far_token((PAL_U16)FP_SEG(dest),
                    (PAL_U16)FP_OFF(dest))==pal_active_host->ddi.screen_token)
             pal_cursor16_scan_begin(&pal_win16_cursor);

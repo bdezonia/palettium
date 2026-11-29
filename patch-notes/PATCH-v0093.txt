@@ -1,0 +1,7 @@
+Palettium v0093 — scan batching isolation
+
+Base: v0092. Timer-off experiment was unusable. Keep CursorTimer=1.
+Add CursorScanBatch=0 to independently disable scanline cursor deferral
+in unified PALWIN31. Default 1 preserves previous behavior. No renderer,
+IRQ or banking changes. Host clean test-all PASS, native tests pending.
+See docs/v0093-scan-batch.md.
