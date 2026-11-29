@@ -1,0 +1,5 @@
+Palettium v0095: Enhanced runtime isolation, on v0094.
+Add EnhancedRuntime=0/1/2 to PALWIN31 (default 2). Preserve original
+activation keys and OEM VDD requirements; no rendering/cursor changes.
+Test level 0 first (no hook or USER repaint). No DOS switching at 0/1.
+See docs/v0095-enhanced-isolation.md. Native build and runtime pending.

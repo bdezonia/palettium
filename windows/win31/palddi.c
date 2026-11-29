@@ -81,9 +81,18 @@ static PAL_ScreenHost *pal_active_host = 0;
  * Enable(style=0). Existing single-mode variants retain their gates. */
 #ifdef PAL_WIN31_UNIFIED
 static unsigned pal_unified_enhanced;
+/* Diagnostic route: 0 startup only, 1 passive hook, 2 native repaint.
+ * Keep all authorization gates and OEM VDD/grabber checks unchanged. */
+static unsigned pal_enh_runtime=2u;
+#define PAL_ENH_RUNTIME pal_enh_runtime
 #define PAL_ENH_ACTIVE (pal_unified_enhanced != 0u)
 #elif defined(PAL_WIN31_ENH_STARTUP)
 #define PAL_ENH_ACTIVE 1
+#ifdef PAL_WIN31_NATIVE_REPAINT
+#define PAL_ENH_RUNTIME 2u
+#elif defined(PAL_WIN31_ENH_HOOK)
+#define PAL_ENH_RUNTIME 1u
+#endif
 #else
 #define PAL_ENH_ACTIVE 0
 #endif
@@ -205,7 +214,7 @@ done:
 /* Resident assembly supplies driver DS and saves registers/flags. */
 void PAL_HOOK_CALL pal_native_repaint_event(void)
 {
-    pal_native_repaint_try();
+    if (PAL_ENH_ACTIVE && PAL_ENH_RUNTIME==2u) pal_native_repaint_try();
 }
 static void pal_native_repaint_resolve(void)
 {
@@ -542,12 +551,12 @@ static int pal_win16_activate(LPVOID destination)
                        PAL_ENH_ACTIVE ? PAL_ET4K_AUTH_ENH_STARTUP :
                                         PAL_ET4K_AUTH_STANDARD);
 #ifdef PAL_WIN31_ENH_HOOK
-        if (succeeded && PAL_ENH_ACTIVE) {
+        if (succeeded && PAL_ENH_ACTIVE && PAL_ENH_RUNTIME!=0u) {
             unsigned status,selector,count;
             /* Install only AFTER a complete successful publication. No
              * hook can escape a failed hardware startup transaction. */
 #ifdef PAL_WIN31_NATIVE_REPAINT
-            pal_native_repaint_resolve();
+            if (PAL_ENH_RUNTIME==2u) pal_native_repaint_resolve();
 #endif
             pal_boottrace("HOOK INSTALL ENTER");
             status=pal_hook_install();
@@ -675,8 +684,10 @@ void FAR PASCAL CheckCursor(void)
 void FAR PASCAL UserRepaintDisable(WORD disable)
 {
 #ifdef PAL_WIN31_NATIVE_REPAINT
-    pal_repaint_permission(&pal_repaint,disable);
-    if (!pal_repaint.blocked) pal_native_repaint_try();
+    if (PAL_ENH_ACTIVE && PAL_ENH_RUNTIME==2u) {
+        pal_repaint_permission(&pal_repaint,disable);
+        if (!pal_repaint.blocked) pal_native_repaint_try();
+    }
 #else
     (void)disable;
 #endif
@@ -724,6 +735,15 @@ static int pal_win16_install_ready(void)
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
     if (PAL_ENH_ACTIVE) {
+        pal_enh_runtime=(unsigned)GetPrivateProfileInt("Palettium",
+                                "EnhancedRuntime",2,"SYSTEM.INI");
+        pal_boottrace_hex("ENH RUNTIME MODE",pal_enh_runtime);
+        if (pal_enh_runtime>2u) {
+            pal_boottrace("ENH RUNTIME INVALID");
+            return 0;
+        }
+        if (pal_enh_runtime==0u) pal_boottrace("ENH STARTUP ONLY NO HOOK");
+        else if (pal_enh_runtime==1u) pal_boottrace("ENH PASSIVE HOOK ONLY");
 #endif
     vdd[0]=0; grabber[0]=0;
     key=(unsigned)GetPrivateProfileInt("Palettium","EnhancedStartup",0,"SYSTEM.INI");
@@ -2241,7 +2261,8 @@ void FAR PASCAL Disable(LPVOID physical_device)
 #endif
     pal_boottrace("DISABLE ENTER");
 #ifdef PAL_WIN31_ENH_HOOK
-    if (PAL_ENH_ACTIVE && pal_active_host == &pal_native_session.host) {
+    if (PAL_ENH_ACTIVE && PAL_ENH_RUNTIME!=0u &&
+        pal_active_host == &pal_native_session.host) {
         unsigned status;
 #if defined(PAL_WIN31_BOOTTRACE)
         pal_hook_sync();

@@ -9,6 +9,7 @@ static unsigned vram,trial,startup,hook,repaint;
 static int render_trace=-1,hang_trace=-1,cursor_timer=-1,scan_batch=-1;
 static const char *vdd,*grabber;
 static unsigned enhanced_reads;
+static int enh_runtime=-1;
 volatile unsigned pal_boottrace_busy,pal_boottrace_suspended;
 DWORD GetWinFlags(void) { return flags; }
 int GetPrivateProfileInt(const char *section,const char *key,int fallback,const char *filename)
@@ -21,6 +22,7 @@ int GetPrivateProfileInt(const char *section,const char *key,int fallback,const 
     if (!strcmp(key,"CursorTimer")) return cursor_timer<0?fallback:cursor_timer;
     if (!strcmp(key,"CursorScanBatch")) return scan_batch<0?fallback:scan_batch;
     ++enhanced_reads;
+    if (!strcmp(key,"EnhancedRuntime")) return enh_runtime<0?fallback:enh_runtime;
     if (!strcmp(key,"EnhancedStartup")) return startup;
     if (!strcmp(key,"EnhancedHook")) return hook;
     if (!strcmp(key,"EnhancedRepaint")) return repaint;
@@ -154,6 +156,34 @@ int main(void)
     puts("PASS: scan batching profile independently defaults on and can be disabled");
     puts("PASS: cursor timer diagnostic profile defaults on and can be disabled");
     puts("PASS: quiet rendering profile preserves unified activation and shutdown");
+    /* Same binary and native mode gate, but no Enhanced callbacks or
+     * vector installation at level zero; level one installs the passive
+     * observer without resolving/arming USER. No DOS switch is promised. */
+    flags=0x0c29; plan_assessment=PAL_VDD_UNVERIFIED;
+    queries=installs=removes=resolves=0;
+    enh_runtime=3; CHECK(!pal_win16_install_ready());
+    enh_runtime=0; CHECK(pal_win16_install_ready());
+    CHECK(pal_win16_activate(&dest) && PAL_ENH_ACTIVE);
+    CHECK(queries==1 && !installs && !resolves && !pal_repaint.armed);
+    CHECK(!pal_hook_recovery_enabled && !pal_hook_live_enabled);
+    f=pal_repaint.disables;
+    UserRepaintDisable(1); pal_native_repaint_event();
+    CHECK(pal_repaint.disables==f && !pal_repaint.calls);
+    Disable(&dest); CHECK(!removes && !pal_active_host);
+    enh_runtime=1; CHECK(pal_win16_install_ready());
+    CHECK(pal_win16_activate(&dest));
+    CHECK(queries==3 && installs==1 && !resolves && !pal_repaint.armed);
+    CHECK(pal_hook_recovery_enabled && pal_hook_live_enabled);
+    UserRepaintDisable(1); pal_native_repaint_event();
+    CHECK(pal_repaint.disables==f && !pal_repaint.calls);
+    Disable(&dest); CHECK(removes==1 && !pal_active_host);
+    enh_runtime=2; CHECK(pal_win16_install_ready());
+    CHECK(pal_win16_activate(&dest));
+    CHECK(queries==5 && installs==2 && resolves==1 && pal_repaint.armed);
+    UserRepaintDisable(1); CHECK(pal_repaint.disables==f+1);
+    UserRepaintDisable(0);
+    Disable(&dest); CHECK(removes==2 && !pal_active_host);
+    puts("PASS: same-binary Enhanced startup-only/passive/native routing and callbacks");
     puts("PASS: actual unified activate/Disable dispatch with mocked platform services");
     return 0;
 }

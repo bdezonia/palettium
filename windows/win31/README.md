@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | Standard and Enhanced desktop startup validated; Calculator rendering speed accepted with v0089; resize/control hang under investigation |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | Standard and Enhanced desktop startup validated; Calculator rendering speed accepted with v0089; Calculator/Clock window controls pass in Standard, hang in Enhanced (v0094) |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -43,6 +43,7 @@ suppress detailed drawing diagnostics while retaining startup, shutdown,
 notification changes and bounded failures. Default is 1 (verbose). See
 [performance isolation](../../docs/v0087-calc-trace.md) and
 [shutdown drawing/cursor counts](../../docs/v0088-cursor-profile.md).
+For the Enhanced window-control hang, see [runtime isolation](../../docs/v0095-enhanced-isolation.md).
 Keep tracing enabled for diagnostic sessions. Native driver link audits
 check expected exports, module name and KERNEL-only imports. PALXHOOK,
 PALXRPT and PALWIN31 also require the resident-segment audit.
