@@ -69,6 +69,7 @@ static unsigned test_fp_off(const void *p)
 
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned trace_pixels, trace_nonzero, trace_hash;
+static unsigned history_trace_count, history_trace_shapes;
 static unsigned source_pixels, source_nonzero, source_hash;
 static int trace_source;
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
@@ -80,6 +81,8 @@ void pal_boottrace(const char *event) {
 }
 void pal_boottrace_hex(const char *event,unsigned value)
 {
+    if (!strcmp(event,"CURSOR HISTORY COUNT")) history_trace_count=value;
+    if (!strcmp(event,"CURSOR HISTORY SHAPE")) ++history_trace_shapes;
     if (!strcmp(event,"DDI BitBlt RETURN LO")) ++hang_blt_return;
     if (!strcmp(event,"DIB RETURN")) ++hang_dib_return;
     if (!strcmp(event,"BMP SAMPLE PIXELS")) {
@@ -282,6 +285,38 @@ int main(void)
     SetCursor(cursor_shape);
     assert(pixels[0]==0u);
     offset_pointer=0;
+#if defined(PAL_WIN31_BOOTTRACE)
+    assert(pal_cursor_history_used==1u && pal_cursor_history[0].calls==2u);
+    assert(pal_cursor_history[0].visible==2u);
+    /* A monochrome inverse tool cursor is distinct from the arrow;
+     * exercise actual exported SetCursor, not a diagnostic-only fixture. */
+    cursor_shape[12]=0xffu;
+    cursor_shape[44]=0x80u;
+    SetCursor(cursor_shape);
+    assert(pixels[0]==250u);
+    assert(pal_cursor_history_used==2u && pal_cursor_history[1].counts[3]==1u);
+    assert(pal_cursor_history[1].visible==1u);
+    cursor_shape[44]=0x40u; /* same counts, different mask */
+    SetCursor(cursor_shape);
+    assert(pal_cursor_history_used==3u && pixels[1]==250u);
+    cursor_shape[44]=0;
+    cursor_shape[12]=0x7fu;
+    SetCursor(cursor_shape);
+    assert(pal_cursor_history_used==3u && pal_cursor_history[0].calls==3u);
+    assert(pixels[0]==0u && pixels[1]==5u);
+    pal_cursor_trace_snapshot(1);
+    assert(history_trace_count==3u && history_trace_shapes==3u);
+    /* Saturate history with distinct hotspots; old records still update. */
+    for (i=1;i<=PAL_CURSOR_HISTORY_MAX;++i) {
+        cursor_shape[0]=(unsigned char)i;
+        SetCursor(cursor_shape);
+    }
+    assert(pal_cursor_history_used==PAL_CURSOR_HISTORY_MAX);
+    assert(pal_cursor_history_overflow==3u);
+    cursor_shape[0]=0;
+    SetCursor(cursor_shape);
+    assert(pal_cursor_history[0].calls==4u && pixels[0]==0u);
+#endif
     /* Diagnostic mode: timer entry leaves the mailbox pending, but
      * the normal task drawing boundary still applies the queued move. */
     pal_cursor_timer=0;

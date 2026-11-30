@@ -297,6 +297,84 @@ static unsigned pal_cursor_trace_seen;
 static unsigned pal_cursor_masks_logged, pal_cursor_mask_budget=8u;
 static unsigned pal_cursor_raw_counts[4], pal_cursor_decoded_counts[4];
 static unsigned pal_cursor_mask_mismatches;
+/* Diagnostic history: distinguish a drawing-tool cursor from the last
+ * arrow at shutdown. Bounded resident storage; no DOS/file I/O here.
+ * Hash is over the accepted raw mask bytes (including row padding).
+ * Header and mask population also participate in the key. */
+#define PAL_CURSOR_HISTORY_MAX 16u
+typedef struct PAL_CursorHistory {
+    PAL_U32 hash;
+    unsigned header[6], counts[4];
+    unsigned calls, visible, scan_hidden, mismatches;
+} PAL_CursorHistory;
+static PAL_CursorHistory pal_cursor_history[PAL_CURSOR_HISTORY_MAX];
+static unsigned pal_cursor_history_used, pal_cursor_history_overflow;
+static void pal_cursor_history_record(const unsigned char *raw,unsigned need)
+{
+    PAL_U32 hash=2166136261UL;
+    PAL_CursorHistory *entry;
+    unsigned i,j;
+    for (i=PAL_CURSOR16_HEADER;i<need;++i)
+        hash=(PAL_U32)((hash ^ (PAL_U32)raw[i])*16777619UL);
+    for (i=0;i<pal_cursor_history_used;++i) {
+        entry=&pal_cursor_history[i];
+        if (entry->hash!=hash) continue;
+        for (j=0;j<6u;++j)
+            if (entry->header[j]!=pal_cursor_header[j]) break;
+        if (j!=6u) continue;
+        for (j=0;j<4u;++j)
+            if (entry->counts[j]!=pal_cursor_raw_counts[j]) break;
+        if (j==4u) break;
+    }
+    if (i==pal_cursor_history_used) {
+        if (i==PAL_CURSOR_HISTORY_MAX) {
+            if (pal_cursor_history_overflow!=0xffffu)
+                ++pal_cursor_history_overflow;
+            return;
+        }
+        entry=&pal_cursor_history[pal_cursor_history_used++];
+        entry->calls=entry->visible=entry->scan_hidden=entry->mismatches=0;
+        entry->hash=hash;
+        for (j=0;j<6u;++j) entry->header[j]=pal_cursor_header[j];
+        for (j=0;j<4u;++j) entry->counts[j]=pal_cursor_raw_counts[j];
+    }
+    entry=&pal_cursor_history[i];
+    if (entry->calls!=0xffffu) ++entry->calls;
+    if (pal_win16_cursor.image.visible && entry->visible!=0xffffu)
+        ++entry->visible;
+    if (pal_win16_cursor.scan_hidden && entry->scan_hidden!=0xffffu)
+        ++entry->scan_hidden;
+    if (pal_cursor_mask_mismatches>entry->mismatches)
+        entry->mismatches=pal_cursor_mask_mismatches;
+}
+/* Called only at ordinary task-time shutdown, not in cursor exports. */
+static void pal_cursor_history_trace(void)
+{
+    unsigned i;
+    const PAL_CursorHistory *entry;
+    pal_boottrace_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
+    pal_boottrace_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
+    for (i=0;i<pal_cursor_history_used;++i) {
+        entry=&pal_cursor_history[i];
+        pal_boottrace_hex("CURSOR HISTORY SHAPE",i+1u);
+        pal_boottrace_hex("SHAPE HASH HI",(unsigned)(entry->hash>>16));
+        pal_boottrace_hex("SHAPE HASH LO",(unsigned)(entry->hash&0xffffUL));
+        pal_boottrace_hex("SHAPE HOT X",entry->header[0]);
+        pal_boottrace_hex("SHAPE HOT Y",entry->header[1]);
+        pal_boottrace_hex("SHAPE WIDTH",entry->header[2]);
+        pal_boottrace_hex("SHAPE HEIGHT",entry->header[3]);
+        pal_boottrace_hex("SHAPE STRIDE",entry->header[4]);
+        pal_boottrace_hex("SHAPE COLOR",entry->header[5]);
+        pal_boottrace_hex("SHAPE BLACK",entry->counts[0]);
+        pal_boottrace_hex("SHAPE WHITE",entry->counts[1]);
+        pal_boottrace_hex("SHAPE TRANSPARENT",entry->counts[2]);
+        pal_boottrace_hex("SHAPE INVERT",entry->counts[3]);
+        pal_boottrace_hex("SHAPE CALLS",entry->calls);
+        pal_boottrace_hex("SHAPE IMMEDIATE VISIBLE",entry->visible);
+        pal_boottrace_hex("SHAPE SCAN HIDDEN",entry->scan_hidden);
+        pal_boottrace_hex("SHAPE MASK MISMATCHES",entry->mismatches);
+    }
+}
 static void pal_cursor_measure_masks(const unsigned char *raw,
                                      const RG_Cursor *image)
 {
@@ -371,6 +449,7 @@ static void pal_cursor_trace_snapshot(int force)
     pal_boottrace_hex("CURSOR X",(unsigned)pal_win16_cursor.x);
     pal_boottrace_hex("CURSOR Y",(unsigned)pal_win16_cursor.y);
     if (force) {
+        pal_cursor_history_trace();
         pal_boottrace_hex("CURSOR HIDES SHAPE",pal_win16_cursor.hide_shape);
         pal_boottrace_hex("CURSOR HIDES FULL",pal_win16_cursor.hide_full);
         pal_boottrace_hex("CURSOR HIDES OVERLAP",pal_win16_cursor.hide_overlap);
@@ -469,6 +548,9 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
     source=(const unsigned char *)&image;
     target=(unsigned char FAR *)gdi_pdevice;
     for (i=0; i<sizeof(image); ++i) target[i]=source[i];
+#if defined(PAL_WIN31_BOOTTRACE)
+    pal_cursor_history_used=pal_cursor_history_overflow=0;
+#endif
     pal_cursor16_bind(&pal_win16_cursor,&host->device);
     pal_active_host=host;
     pal_boottrace_hex("PDEVICE TYPE", (unsigned)target[0] | ((unsigned)target[1]<<8));
@@ -651,6 +733,9 @@ void FAR PASCAL SetCursor(LPVOID shape)
         /* Shape changes need not wait for another GDI drawing call.
          * Existing compositor guard still defers if drawing is active. */
         pal_cursor16_check(&pal_win16_cursor);
+#if defined(PAL_WIN31_BOOTTRACE)
+        pal_cursor_history_record(raw,need);
+#endif
     } else {
         PAL_CURSOR_COUNT(pal_cursor_rejects);
     }

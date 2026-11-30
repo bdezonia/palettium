@@ -133,11 +133,14 @@ Keep this guide current rather than appending milestone history.
 ### Application compatibility
 
 The memory DDB adapter supports single-segment and conventional row-segmented
-1/8bpp huge bitmaps in host tests. v0099 advertises RC_BITMAP64; native
-validation remains pending. Paint failed immediately above 64 KiB with
-no bitmap rejection in both modes under v0098. See
-[large bitmap support](../../docs/v0099-huge-bitmaps.md). Pending separately:
-filled-rectangle hang, absent radio/check glyphs, text failure 0004.
+1/8bpp huge bitmaps. v0099 advertises RC_BITMAP64; native Paint large
+canvas support passed in both Windows modes. See
+[large bitmap support](../../docs/v0099-huge-bitmaps.md). v0100 captures
+bounded cursor shape history at shutdown to diagnose the missing Paint
+drawing cursor. See [cursor history](../../docs/v0100-paint-cursor.md).
+Filled rectangles no longer hung in the reported Standard-mode test;
+outline color and Enhanced rectangles need verification. Pending separately:
+absent radio/check glyphs and text failure 0004.
 DIB transfer buffers are still single-segment; DDB storage is distinct.
 Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the

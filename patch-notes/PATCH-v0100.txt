@@ -1,0 +1,5 @@
+Palettium v0100, overlay on v0099: record validated native huge bitmap
+support and add bounded shutdown cursor shape history for Paint.
+Diagnostic only, no compositor, hardware or runtime gate changes.
+Host test-all PASS; native build and runtime pending. See
+ docs/v0100-paint-cursor.md for results, limitations and test instructions.

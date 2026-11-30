@@ -26,10 +26,10 @@ See [hardware binding](docs/hardware-api.md) and the
 | Area | Status |
 | --- | --- |
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
-| Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, host-tested), screen drawing, text, palette, DIB operations and software cursor; partial DDI coverage |
+| Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, DIB operations and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; no VESA dependency |
-| Windows 3.1 Standard mode | Combined driver v0097/v0098: desktop, Calculator/Clock window controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | Combined driver v0097/v0098: desktop, Calculator/Clock window controls and shutdown validated; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
+| Windows 3.1 Standard mode | Combined driver v0099: Paint large canvas and shutdown validated; Calculator/Clock window controls validated in v0098; full-screen DOS return validated in v0096 |
+| Windows 3.1 Enhanced mode | Combined driver v0099: Paint large canvas and shutdown validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -78,8 +78,11 @@ link audits or actual VM testing.
 
 1. Validate consolidated defaults and isolate Paint compatibility issues one
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).
-   Remaining symptoms: filled-rectangle hang, missing radio/check glyphs,
-   nonfatal text failure.
+   Large canvas fixed in v0099 in both modes. Next: disappearing Paint
+   drawing-tool cursor (see [cursor history](docs/v0100-paint-cursor.md)).
+   Filled rectangles no longer hang in the reported Standard test; outline
+   color and Enhanced rectangles remain unverified. Missing radio/check
+   glyphs and nonfatal text failure remain pending.
    Resume shared rendering performance work after compatibility, and complete
    video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
