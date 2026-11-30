@@ -28,7 +28,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, DIB operations and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; no VESA dependency |
-| Windows 3.1 Standard mode | Combined driver v0099: Paint large canvas and shutdown validated; Calculator/Clock window controls validated in v0098; full-screen DOS return validated in v0096 |
+| Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
 | Windows 3.1 Enhanced mode | Combined driver v0099: Paint large canvas and shutdown validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
@@ -78,12 +78,10 @@ link audits or actual VM testing.
 
 1. Validate consolidated defaults and isolate Paint compatibility issues one
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).
-   Large canvas fixed in v0099 in both modes. Next: disappearing Paint
-   drawing-tool cursor (see [cursor history](docs/v0100-paint-cursor.md) and
-   [small bitmap trace](docs/v0101-mask-trace.md)). v0101 native trace
-   isolates no-op PATINVERT and Output on cleared monochrome masks.
-   [v0102](docs/v0102-mono-objects.md) corrects solid object monochrome
-   conversion; host regression passes, native validation pending.
+   Large canvas fixed in v0099 in both modes. [v0102](docs/v0102-mono-objects.md)
+   corrects solid object monochrome conversion and resolves disappearing
+   Paint drawing cursors in Standard mode; Enhanced validation pending.
+   Next: missing radio/check glyphs ([v0103 control bitmap trace](docs/v0103-control-bitmaps.md)).
    Filled rectangles no longer hang in the reported Standard test; outline
    color and Enhanced rectangles remain unverified. Missing radio/check
    glyphs and nonfatal text failure remain pending.

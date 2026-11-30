@@ -115,6 +115,9 @@ static unsigned pal_hang_trace;
 /* Temporary, bounded task-side tracing of small DDB operations. */
 #define PAL_MASK_TRACE_MAX 192u
 static unsigned pal_mask_trace, pal_mask_serial, pal_mask_dropped;
+/* Independent budget for small control glyph transfers, not cursor masks. */
+#define PAL_CONTROL_TRACE_MAX 256u
+static unsigned pal_control_trace, pal_control_serial, pal_control_dropped;
 static unsigned pal_ddi_trace_budget = 256u;
 static unsigned pal_color_trace_budget = 24u;
 #ifdef PAL_WIN31_ENH_HOOK
@@ -359,6 +362,8 @@ static void pal_cursor_history_trace(void)
     const PAL_CursorHistory *entry;
     pal_boottrace_hex("MASK TRACE EVENTS",pal_mask_serial);
     pal_boottrace_hex("MASK TRACE DROPPED",pal_mask_dropped);
+    pal_boottrace_hex("CONTROL TRACE EVENTS",pal_control_serial);
+    pal_boottrace_hex("CONTROL TRACE DROPPED",pal_control_dropped);
     pal_boottrace_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
     pal_boottrace_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
     for (i=0;i<pal_cursor_history_used;++i) {
@@ -560,6 +565,7 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
 #if defined(PAL_WIN31_BOOTTRACE)
     pal_cursor_history_used=pal_cursor_history_overflow=0;
     pal_mask_serial=pal_mask_dropped=0;
+    pal_control_serial=pal_control_dropped=0;
 #endif
     pal_cursor16_bind(&pal_win16_cursor,&host->device);
     pal_active_host=host;
@@ -830,9 +836,12 @@ static int pal_win16_install_ready(void)
                                        "SYSTEM.INI") != 0;
     pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
     if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
-    pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",1,
+    pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
                                       "SYSTEM.INI") != 0;
     pal_boottrace(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
+    pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",1,
+                                         "SYSTEM.INI") != 0;
+    pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
 #endif
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
@@ -1022,7 +1031,7 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
  * No new file calls from mouse callbacks. Log one compact line per sample.
  * FAR range checks do not prove selector validity; same GDI-owned memory
  * contract as the actual raster operation. */
-static int pal_mask_small(LPVOID operand, PAL_BITMAP16 *b)
+static int pal_mask_header(LPVOID operand, PAL_BITMAP16 *b)
 {
     unsigned i;
     const unsigned char FAR *from;
@@ -1034,7 +1043,12 @@ static int pal_mask_small(LPVOID operand, PAL_BITMAP16 *b)
         *(const WORD FAR *)operand!=0u) return 0;
     from=(const unsigned char FAR *)operand; to=(unsigned char *)b;
     for (i=0;i<sizeof(*b);++i) to[i]=from[i];
-    return b->bmWidth>0 && b->bmWidth<=64 && b->bmHeight>0 && b->bmHeight<=64;
+    return 1;
+}
+static int pal_mask_small(LPVOID operand, PAL_BITMAP16 *b)
+{
+    return pal_mask_header(operand,b) && b->bmWidth>0 && b->bmWidth<=64 &&
+           b->bmHeight>0 && b->bmHeight<=64;
 }
 static void pal_mask_words(const char *label,const unsigned *v,unsigned count)
 {
@@ -1048,6 +1062,61 @@ static void pal_mask_words(const char *label,const unsigned *v,unsigned count)
     }
     msg[n]=0;
     pal_boottrace(msg);
+}
+/* Observe the glyph rectangle rather than the entire DDB. In particular,
+ * USER may assemble an OEM resource into a much wider memory bitmap.
+ * Only ordinary, validated memory is sampled; no screen reads, no huge
+ * selectors, and no dereference of an ignored source or brush. */
+static unsigned pal_control_operand(LPVOID p,PAL_BITMAP16 *b)
+{
+    if (!p || !pal_active_host || !pal_active_host->running) return 0u;
+    if (pal_ddi_far_token((PAL_U16)FP_SEG(p),(PAL_U16)FP_OFF(p))==
+        pal_active_host->ddi.screen_token) return 2u;
+    if (pal_mask_header(p,b)) return 1u;
+    return 3u;
+}
+static void pal_control_region(const char *label,unsigned serial,
+                               unsigned kind,const PAL_BITMAP16 *b,
+                               int x,int y,int w,int h)
+{
+    PAL_BitmapAddress a;
+    unsigned v[12],i,j,pixel,min=255u,max=0u,n=0u;
+    unsigned long offset;
+    PAL_U32 hash=2166136261UL;
+    const unsigned char FAR *raw;
+    v[0]=serial; v[1]=kind;
+    for (i=2u;i<12u;++i) v[i]=0xffffu;
+    if (kind==1u) {
+        v[2]=(unsigned)b->bmWidth; v[3]=(unsigned)b->bmHeight;
+        v[4]=b->bmBitsPixel; v[5]=(unsigned)b->bmWidthBytes;
+        v[6]=pal_ddi_memory_bitmap_reason(b);
+        if (v[6]==0u && pal_ddi_bitmap_address_init(&a,b) &&
+            !a.segment_bytes && x>=0 && y>=0 && w>0 && h>0 &&
+            (long)x+w<=b->bmWidth && (long)y+h<=b->bmHeight) {
+            raw=(const unsigned char FAR *)MK_FP((unsigned)(a.address>>16),
+                                                  (unsigned)(a.address&65535UL));
+            for (j=0u;j<(unsigned)h;++j) for (i=0u;i<(unsigned)w;++i) {
+                offset=((unsigned long)(unsigned)y+j)*(unsigned)b->bmWidthBytes;
+                if (b->bmBitsPixel==1u) {
+                    offset+=((unsigned)x+i)/8u;
+                    pixel=(raw[(unsigned)offset]>>(7u-(((unsigned)x+i)&7u)))&1u;
+                } else pixel=raw[(unsigned)(offset+(unsigned)x+i)];
+                if (pixel) ++n;
+                if (pixel<min) min=pixel;
+                if (pixel>max) max=pixel;
+                hash=(PAL_U32)((hash^(PAL_U32)pixel)*16777619UL);
+            }
+            v[7]=n; v[8]=min; v[9]=max;
+            v[10]=(unsigned)(hash>>16); v[11]=(unsigned)hash;
+        }
+    }
+    pal_mask_words(label,v,12u);
+}
+static int pal_control_size(int w,int h)
+{
+    /* VGA checkbox cells are 14x13; allow other small control dimensions
+     * and short horizontal atlas copies without logging general blits. */
+    return w>=7 && w<=256 && h>=12 && h<=15;
 }
 static unsigned pal_mask_begin(void)
 {
@@ -1887,7 +1956,8 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
 {
     BOOL result;
     int traced = pal_ddi_trace_enter("DDI BitBlt ENTER");
-    PAL_BITMAP16 md,ms;
+    PAL_BITMAP16 md,ms,cd,cs;
+    unsigned control_op=0,ckd=0,cks=0,cv[9];
     unsigned mask_op=0, mv[9], code=rg_gdi_rop3_code((unsigned long)rop);
     int ds=0,ss=0;
     if (pal_mask_trace && width>0 && height>0 && dest) {
@@ -1915,6 +1985,33 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
             }
         }
     }
+    if (pal_control_trace && dest && pal_control_size(width,height)) {
+        if (pal_control_serial==PAL_CONTROL_TRACE_MAX) {
+            if (pal_control_dropped!=0xffffu) ++pal_control_dropped;
+        } else {
+            control_op=++pal_control_serial;
+            ckd=pal_control_operand(dest,&cd);
+            if ((code&0x33u)!=((code>>2)&0x33u))
+                cks=pal_control_operand(src,&cs);
+            cv[0]=control_op; cv[1]=code; cv[2]=(unsigned)dx; cv[3]=(unsigned)dy;
+            cv[4]=(unsigned)sx; cv[5]=(unsigned)sy; cv[6]=(unsigned)width;
+            cv[7]=(unsigned)height; cv[8]=(unsigned)(brush!=0);
+            pal_mask_words("CTRL BLT",cv,9u);
+            pal_control_region("CTRL SRC",control_op,cks,&cs,sx,sy,width,height);
+            pal_control_region("CTRL DST",control_op,ckd,&cd,dx,dy,width,height);
+            /* Record DRAWMODE exactly when a mixed-format transfer needs it.
+             * Do not read it for unrelated or source-independent operations. */
+            if ((ckd==2u || (ckd==1u && pal_ddi_memory_bitmap_ok(&cd))) &&
+                (cks==2u || (cks==1u && pal_ddi_memory_bitmap_ok(&cs))) &&
+                (ckd==2u?8u:cd.bmBitsPixel)!=(cks==2u?8u:cs.bmBitsPixel) &&
+                PAL_FAR_FITS(drawmode,12UL)) {
+                const WORD FAR *w=(const WORD FAR *)drawmode;
+                cv[0]=control_op; cv[1]=w[2]; cv[2]=w[3];
+                cv[3]=w[4]; cv[4]=w[5]; cv[5]=w[1];
+                pal_mask_words("CTRL MODE",cv,6u);
+            }
+        }
+    }
     PAL_CURSOR_COUNT(pal_perf_blt);
     if (traced) {
         pal_boottrace_hex("BLT ROP3", (unsigned)((rop >> 16) & 255UL));
@@ -1930,6 +2027,12 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
     if (mask_op) {
         if (ds) pal_mask_sample("MASK AFTER",mask_op,&md);
         pal_mask_result(mask_op,(unsigned)result);
+    }
+    if (control_op) {
+        if (ckd==1u)
+            pal_control_region("CTRL AFTER",control_op,ckd,&cd,dx,dy,width,height);
+        cv[0]=control_op; cv[1]=(unsigned)result;
+        pal_mask_words("CTRL RESULT",cv,2u);
     }
     return result;
 }

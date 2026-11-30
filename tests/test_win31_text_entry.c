@@ -76,8 +76,28 @@ static unsigned mask_blt,mask_dib,mask_output,mask_before,mask_after,mask_src;
 static unsigned mask_last_result, mask_last_op, mask_last_ones;
 static unsigned mask_object_count, mask_object_values[10];
 static PAL_U32 mask_last_hash;
+static unsigned ctrl_src[12], ctrl_dst[12], ctrl_after[12], ctrl_mode[6];
+static unsigned ctrl_result,ctrl_calls,ctrl_mode_calls,ctrl_op;
+static void parse_control(const char *p,unsigned *v,unsigned n)
+{
+    unsigned i;
+    for (i=0;i<n;++i) {
+        assert(*p==' ' && sscanf(p+1,"%4x",&v[i])==1);
+        p+=5;
+    }
+    assert(!*p);
+}
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
+    if (!strncmp(event,"CTRL SRC ",9)) parse_control(event+8,ctrl_src,12u);
+    if (!strncmp(event,"CTRL DST ",9)) parse_control(event+8,ctrl_dst,12u);
+    if (!strncmp(event,"CTRL AFTER ",11)) parse_control(event+10,ctrl_after,12u);
+    if (!strncmp(event,"CTRL MODE ",10)) {
+        parse_control(event+9,ctrl_mode,6u); ++ctrl_mode_calls;
+    }
+    if (!strncmp(event,"CTRL RESULT ",12)) {
+        assert(sscanf(event+12,"%x %x",&ctrl_op,&ctrl_result)==2); ++ctrl_calls;
+    }
     if (!strncmp(event,"MASK BLT ",9)) ++mask_blt;
     if (!strncmp(event,"MASK DIB ",9)) ++mask_dib;
     if (!strncmp(event,"MASK OUTPUT ",12)) ++mask_output;
@@ -766,6 +786,50 @@ int main(void)
         assert(huge_segments[0][65280]==0xa5u);
     }
     puts("PASS: actual BitBlt and DIB band wrappers across huge DDB selectors");
+#if defined(PAL_WIN31_BOOTTRACE)
+    /* A 14x13 glyph in a 128-pixel-wide 1bpp sheet: prior mask trace
+     * skipped the entire source due to its width. Use non-byte-aligned
+     * source X, different foreground/background, no VRAM sampling. */
+    memset(&source_header,0,sizeof(source_header));
+    source_header.bmWidth=128; source_header.bmHeight=13;
+    source_header.bmWidthBytes=16; source_header.bmWidthPlanes=208;
+    source_header.bmPlanes=1; source_header.bmBitsPixel=1;
+    source_header.bmBits=0x00300010UL;
+    memset(bitmap_source+16,0,208);
+    bitmap_source[17]=2u; /* pixel x=14, y=0 */
+    memset(pixels,0x55,sizeof(pixels));
+    mode[2]=255; mode[3]=0; mode[4]=0; mode[5]=0;
+    pal_mask_trace=0; pal_render_trace=0; pal_control_trace=1;
+    pal_control_serial=pal_control_dropped=0;
+    assert(BitBlt(&host.pdevice,0,0,&source_header,14,0,14,13,
+                  0x00CC0020UL,0,mode));
+    assert(ctrl_calls==1u && ctrl_op==1u && ctrl_result==1u);
+    assert(ctrl_src[1]==1u && ctrl_src[2]==128u && ctrl_src[4]==1u &&
+           ctrl_src[6]==0u && ctrl_src[7]==1u && ctrl_src[8]==0u && ctrl_src[9]==1u);
+    assert(ctrl_dst[1]==2u && ctrl_dst[7]==0xffffu);
+    assert(ctrl_mode_calls==1u && ctrl_mode[1]==255u && ctrl_mode[3]==0u);
+    assert(pixels[0]==255u && pixels[1]==0u && pixels[14]==0x55u);
+    memset(&dest_header,0,sizeof(dest_header));
+    dest_header.bmWidth=14; dest_header.bmHeight=13;
+    dest_header.bmWidthBytes=2; dest_header.bmWidthPlanes=26;
+    dest_header.bmPlanes=1; dest_header.bmBitsPixel=1;
+    dest_header.bmBits=0x0040000cUL;
+    memset(bitmap_dest+12,0,26);
+    assert(BitBlt(&dest_header,0,0,&source_header,14,0,14,13,0x00CC0020UL,0,0));
+    assert(ctrl_after[7]==1u && ctrl_after[10]==ctrl_src[10] && ctrl_after[11]==ctrl_src[11]);
+    assert(!BitBlt(&host.pdevice,0,0,&source_header,14,0,14,13,0x00B8074AUL,&solid,mode));
+    assert(ctrl_result==0u);
+    /* Source-independent operation must not read the supplied source. */
+    assert(BitBlt(&host.pdevice,0,0,(LPVOID)1,0,0,14,13,0x00FF0062UL,0,0));
+    assert(ctrl_src[1]==0u && ctrl_result==1u);
+    pal_control_serial=PAL_CONTROL_TRACE_MAX;
+    assert(BitBlt(&host.pdevice,0,0,0,0,0,14,13,0x00000042UL,0,0));
+    assert(pal_control_dropped==1u && ctrl_calls==4u);
+    pal_control_trace=0;
+    assert(BitBlt(&host.pdevice,0,0,0,0,0,14,13,0x00FF0062UL,0,0));
+    assert(pal_control_dropped==1u && ctrl_calls==4u);
+    puts("PASS: control glyph region, wide source, screen/memory, mixed colors, refusal, budget and quiet switch");
+#endif
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,2,

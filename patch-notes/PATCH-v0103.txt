@@ -1,0 +1,5 @@
+Palettium v0103 (overlay on v0102): native Standard Paint drawing cursors
+validated. Missing radio/check glyphs remain. Add independent bounded
+control-sized BitBlt trace, disable previous mask trace by default,
+preserve all drawing and mode-switching behavior. Host test-all PASS;
+Watcom/native runtime pending. See docs/v0103-control-bitmaps.md.
