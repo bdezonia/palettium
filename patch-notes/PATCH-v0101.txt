@@ -1,0 +1,4 @@
+Palettium v0101, overlay on v0100: record native cursor history results;
+add bounded task-time small memory bitmap trace correlated with cursor
+hash history. Diagnostic only; no rendering or mode-switch logic changes.
+Host test-all PASS; native build/runtime pending. See docs/v0101-mask-trace.md.

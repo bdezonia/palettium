@@ -138,6 +138,9 @@ canvas support passed in both Windows modes. See
 [large bitmap support](../../docs/v0099-huge-bitmaps.md). v0100 captures
 bounded cursor shape history at shutdown to diagnose the missing Paint
 drawing cursor. See [cursor history](../../docs/v0100-paint-cursor.md).
+v0101 adds bounded small memory bitmap tracing (`MaskTrace=1` by default
+for PALWIN31; `MaskTrace=0` disables it). Keep `RenderTrace=0`. See
+[mask trace](../../docs/v0101-mask-trace.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
 absent radio/check glyphs and text failure 0004.

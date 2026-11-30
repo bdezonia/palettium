@@ -79,7 +79,9 @@ link audits or actual VM testing.
 1. Validate consolidated defaults and isolate Paint compatibility issues one
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).
    Large canvas fixed in v0099 in both modes. Next: disappearing Paint
-   drawing-tool cursor (see [cursor history](docs/v0100-paint-cursor.md)).
+   drawing-tool cursor (see [cursor history](docs/v0100-paint-cursor.md) and
+   [small bitmap trace](docs/v0101-mask-trace.md)). v0100 native logs show
+   completely transparent masks in both modes; the origin is not yet known.
    Filled rectangles no longer hang in the reported Standard test; outline
    color and Enhanced rectangles remain unverified. Missing radio/check
    glyphs and nonfatal text failure remain pending.
