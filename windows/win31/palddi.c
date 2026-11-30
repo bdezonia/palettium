@@ -718,7 +718,7 @@ static int pal_win16_install_ready(void)
     if (pal_active_host) return 0;
     pal_unified_enhanced=(flags & 0x0031UL)==0x0021UL;
     pal_win16_cursor.mailbox386=PAL_ENH_ACTIVE &&
-        GetPrivateProfileInt("Palettium","CursorMailbox386",0,"SYSTEM.INI") != 0;
+        GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI") != 0;
     pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
                                                "CURSOR MAILBOX LEGACY");
     pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
@@ -729,7 +729,7 @@ static int pal_win16_install_ready(void)
     pal_boottrace(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
                                         "CURSOR SCAN BATCH OFF");
 #ifdef PAL_WIN31_BOOTTRACE
-    pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",1,
+    pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",0,
                                          "SYSTEM.INI") != 0;
     pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
                                        "SYSTEM.INI") != 0;

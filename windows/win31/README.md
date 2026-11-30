@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | Standard and Enhanced desktop startup validated; Calculator rendering speed accepted with v0089; Calculator/Clock window controls pass in Standard, hang in Enhanced (v0094) |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0096 validated in both modes: Calculator/Clock window controls, DOS return, responsive cursor and clean shutdown |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -36,15 +36,15 @@ sh windows/win31/build-palwin31.sh # combined experiment
 ```
 
 Build only the variant needed for a given experiment. Products go in
-`tests/exes/`. The activation builds default to tracing; PALTRIAL alone supports
+`tests/exes/`. The older activation builds default to tracing; PALTRIAL alone supports
 `PAL_TRIAL_TRACE=0` for an untraced build.
-For PALWIN31 only, set `[Palettium] RenderTrace=0` in SYSTEM.INI to
-suppress detailed drawing diagnostics while retaining startup, shutdown,
-notification changes and bounded failures. Default is 1 (verbose). See
+PALWIN31 defaults to quiet rendering (`RenderTrace=0`) while retaining
+startup, shutdown, notification changes and bounded failures. Set
+`RenderTrace=1` for verbose drawing diagnostics. See
 [performance isolation](../../docs/v0087-calc-trace.md) and
 [shutdown drawing/cursor counts](../../docs/v0088-cursor-profile.md).
-For the Enhanced window-control hang, see [runtime isolation](../../docs/v0095-enhanced-isolation.md).
-Keep tracing enabled for diagnostic sessions. Native driver link audits
+For the resolved Enhanced window-control hang, see [v0097 baseline](../../docs/v0097-baseline.md).
+Enable detailed tracing only when needed; it can change timing. Native driver link audits
 check expected exports, module name and KERNEL-only imports. PALXHOOK,
 PALXRPT and PALWIN31 also require the resident-segment audit.
 
@@ -133,21 +133,16 @@ Keep this guide current rather than appending milestone history.
 ### Application compatibility
 
 The memory DDB adapter currently supports single-segment 1/8bpp bitmaps
-only; large Paint canvases and other huge bitmaps are not validated.
-Calculator initial rendering performance was accepted in the v0089 runtime
-test; an upper-right window-control click hung a subsequent session.
-[v0090 text clipping](../../docs/v0090-text-clip.md) fixes a reproduced
-empty-intersection failure and removed the observed 000C messages, but the
-window-control hang persists in quiet mode, but did not reproduce with
-[v0091 hang tracing](../../docs/v0091-hang-trace.md). [Cursor timer isolation](../../docs/v0092-cursor-timer.md) made the mouse
-unusable in the VM; keep `CursorTimer=1`. [Scan batching isolation](../../docs/v0093-scan-batch.md) reproduced the hang
-with batching disabled. [Cursor ownership hardening](../../docs/v0094-cursor-ownership.md)
-adds an atomic, nonblocking compositor claim and avoids a stack-local pixel
-readback pointer; native timing behavior remains unverified. Paint remains
-untested in this phase. Keep `RenderTrace=0` for performance testing. If Standard
-startup reports `GATE BLOCKED` and `KEY=0000`, check `TrialEnable=4401` in
-the guest SYSTEM.INI before debugging framebuffer initialization.
+only; large Paint canvases and other huge bitmaps are not validated. Paint
+previously showed a black canvas and hung on a filled rectangle; investigate
+one symptom at a time. Calculator rendering speed was accepted in v0089.
+The Enhanced window-control hang stopped reproducing in v0096 with the
+386 mailbox, including the full runtime configuration. Standard mode uses
+the legacy mailbox and passed its regression. DOS applications are full-screen
+only in Standard mode; Alt+Enter window toggling is Enhanced-only.
 
-EnhancedRuntime=0 also reproduced the window-control hang. See
-[v0096 mailbox experiment](../../docs/v0096-cursor-mailbox386.md) for
-an optional Enhanced-only cursor publication path with the timer intact.
+The v0097 default configuration is documented in
+[baseline and handoff](../../docs/v0097-baseline.md). Diagnostic switches
+remain available but normally need not be specified. Keep all authorization
+keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
+`TrialEnable=4401` before debugging framebuffer initialization.

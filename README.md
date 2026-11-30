@@ -28,8 +28,8 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps, screen drawing, text, palette, DIB operations and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; no VESA dependency |
-| Windows 3.1 Standard mode | Experimental desktop runtime validated in 86Box |
-| Windows 3.1 Enhanced mode | Experimental desktop, native repaint, full-screen/windowed DOS switching (five repeated transitions), and normal shutdown runtime validated on the 512 KiB OEM reference configuration |
+| Windows 3.1 Standard mode | Combined driver v0096: desktop, Calculator/Clock window controls, full-screen DOS return and shutdown validated in 86Box |
+| Windows 3.1 Enhanced mode | Combined driver v0096: desktop, Calculator/Clock window controls, three foreground recoveries with native repaint and shutdown validated on the 512 KiB OEM reference configuration |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -76,8 +76,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-1. Consolidate and validate the Standard/Enhanced build, then complete video
-   ownership and switch hardening.
+1. Validate the consolidated defaults, then investigate Paint compatibility
+   and complete video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
 3. Reuse the framework for WfW 3.11, Windows 95 and Windows 98.
 4. Extend chipset and display-format support and demonstrate hardware

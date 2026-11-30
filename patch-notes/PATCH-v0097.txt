@@ -1,0 +1,6 @@
+Palettium v0097, on v0096: consolidate validated dual-mode defaults.
+PALWIN31 defaults RenderTrace=0 and CursorMailbox386=1 (Enhanced only).
+Retain all explicit diagnostic overrides, mode restrictions and authorization
+keys. No rendering, cursor, bank, hook or repaint algorithm changes.
+Update READMEs, handoff and runtime evidence. Clean host test-all PASS;
+native v0097 build/runtime pending. See docs/v0097-baseline.md.

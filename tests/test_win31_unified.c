@@ -140,6 +140,17 @@ int main(void)
     CHECK(pal_win16_install_ready() && pal_win16_activate(&dest));
     CHECK(queries==3 && installs==1 && resolves==1 && !pal_hook_recovery_enabled);
     Disable(&dest); CHECK(removes==1 && stops==3);
+    /* Missing optional keys select the exact v0096 runtime-validated
+     * settings. Explicit diagnostic overrides still work. */
+    CHECK(pal_win16_install_ready() && !pal_render_trace && !pal_hang_trace);
+    CHECK(pal_cursor_timer && pal_cursor_scan_batch && !pal_win16_cursor.mailbox386);
+    flags=0x0c29;
+    CHECK(pal_win16_install_ready() && PAL_ENH_ACTIVE && PAL_ENH_RUNTIME==2u);
+    CHECK(pal_cursor_timer && pal_cursor_scan_batch && pal_win16_cursor.mailbox386);
+    CHECK(!pal_render_trace && !pal_hang_trace);
+    flags=0x0c19;
+    CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
+    puts("PASS: absent diagnostic keys choose validated mode-specific defaults");
     render_trace=0;
     CHECK(pal_win16_install_ready() && !pal_render_trace && !pal_hang_trace);
     CHECK(pal_win16_activate(&dest));
@@ -167,7 +178,7 @@ int main(void)
     CHECK(pal_win16_install_ready() && pal_win16_cursor.mailbox386);
     mailbox386=0;
     CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
-    puts("PASS: 386 mailbox opt-in is restricted to the Enhanced route");
+    puts("PASS: 386 mailbox default and override are restricted to the Enhanced route");
     flags=0x0c29; plan_assessment=PAL_VDD_UNVERIFIED;
     queries=installs=removes=resolves=0;
     enh_runtime=3; CHECK(!pal_win16_install_ready());
