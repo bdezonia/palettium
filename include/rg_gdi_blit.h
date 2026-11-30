@@ -1,7 +1,6 @@
 #ifndef RG_GDI_BLIT_H
 #define RG_GDI_BLIT_H
-/* Portable bridge from Win3.x ROP3 to the Palettium two-input engine.
- * v0014 deliberately handles only operations independent of brush pattern.
+/* Portable GDI raster bridge: binary fast paths and solid-pattern ROP3.
  * Return 1 for performed, 0 for unsupported/invalid (no writes).
  * This is NOT a Windows DDI pointer decoder.
  */
@@ -22,6 +21,13 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
  * PATINVERT/DSTINVERT. INDEX1/INDEX8, no source object required. */
 int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
                        unsigned long win_rop, unsigned pattern);
+/* All 256 ROP3 truth tables for INDEX1/INDEX8 with a solid brush.
+ * Pattern is a destination-format value. Source-independent operations
+ * ignore src. Identical backing stores must be passed as one device. */
+int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
+                        int dx,int dy,int sx,int sy,int width,int height,
+                        unsigned long win_rop,unsigned pattern,
+                        unsigned text_color,unsigned background_color);
 /* Map a physical 8bpp palette index into a monochrome output bit.
  * The DDK's white/background bit is 1. */
 unsigned rg_gdi_mono_color(unsigned physical, unsigned background_color);

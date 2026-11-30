@@ -142,14 +142,17 @@ v0101 adds bounded small memory bitmap tracing (optional `MaskTrace=1`,
 now off by default). Keep `RenderTrace=0`. See
 [mask trace](../../docs/v0101-mask-trace.md). v0102 corrects the
 monochrome pen/brush color conversion used by Output and solid-pattern
-BitBlt; Paint cursors confirmed working in Standard, Enhanced pending.
+BitBlt; Paint cursors confirmed working in both modes.
 See [monochrome objects](../../docs/v0102-mono-objects.md).
 v0103 defaults to bounded `ControlTrace=1` for the missing control glyph
 investigation; `ControlTrace=0` disables it. See
 [control bitmap trace](../../docs/v0103-control-bitmaps.md).
+v0104 adds [solid-brush ternary ROP3](../../docs/v0104-solid-rop3.md)
+for all 256 truth tables on indexed 1/8bpp surfaces. Native validation pending.
 Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
-absent radio/check glyphs and text failure 0004.
+radio/check glyph fix validation, suspect circle/filled-circle drawing and
+foreground/background color behavior, and text failure 0004.
 DIB transfer buffers are still single-segment; DDB storage is distinct.
 Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the

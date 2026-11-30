@@ -34,6 +34,76 @@ static void reference(int dx,int dy,int sx,int sy,int ww,int hh,unsigned rop3)
         b[ty*W+tx]=rg_gdi_rop3_byte(rop3,0,s,d);
     }
 }
+/* Independent bitwise oracle, not the implementation's truth evaluator. */
+static unsigned oracle(unsigned code,unsigned p,unsigned s,unsigned d)
+{
+    unsigned bit, out=0;
+    for(bit=1u;bit<=128u;bit*=2u) {
+        unsigned index=(p&bit?4u:0u)+(s&bit?2u:0u)+(d&bit?1u:0u);
+        if(code&(1u<<index)) out|=bit;
+    }
+    return out;
+}
+static void ternary(void)
+{
+    unsigned code,k,i,j,mask,p,s,d,expected,dep;
+    int x,y,dx,dy,sx,sy,w,h;
+    rg_pixel value;
+    static const unsigned patterns[]={0,255,0x3c,0xa5};
+    /* Every truth table, all combinations of indexed 1/8bpp surfaces,
+     * both uniform and mixed-bit patterns, clipped source/destination. */
+    for(code=0;code<256u;++code) for(k=0;k<4u;++k)
+        for(i=0;i<4u;++i) {
+            seed();
+            if(i&1u) assert(rg_init(&da,a,32,16,4,64,RG_FMT_INDEX1));
+            if(i&2u) assert(rg_init(&db,b,32,16,4,64,RG_FMT_INDEX1));
+            mask=(i&1u)?1u:255u;
+            p=patterns[k]&mask;
+            dep=(code&0x33u)!=((code>>2)&0x33u);
+            dx=-2; dy=1; sx=2; sy=-1; w=14; h=8;
+            memcpy(backup,a,sizeof(a));
+            assert(rg_gdi_blit_pattern(&da,&db,dx,dy,sx,sy,w,h,
+                    (unsigned long)code<<16,p,0x12,0x92));
+            for(y=0;y<(int)da.surface.height;++y)
+                for(x=0;x<(int)da.surface.width;++x) {
+                    j=(unsigned)y*(unsigned)da.surface.stride;
+                    d=(i&1u)?(backup[j+(unsigned)x/8u]>>(7u-(unsigned)x%8u))&1u:backup[j+(unsigned)x];
+                    expected=d;
+                    if(x>=dx && x<dx+w && y>=dy && y<dy+h &&
+                       (!dep || (x-dx+sx>=0 && x-dx+sx<(int)db.surface.width &&
+                                 y-dy+sy>=0 && y-dy+sy<(int)db.surface.height))) {
+                        s=0;
+                        if(dep) {
+                            assert(rg_get_pixel(&db,x-dx+sx,y-dy+sy,&value));
+                            s=(unsigned)value;
+                            if(i==2u) s=s?0x92u:0x12u;
+                            else if(i==1u) s=s==0x92u?1u:0u;
+                        }
+                        expected=oracle(code,p,s,d)&mask;
+                    }
+                    assert(rg_get_pixel(&da,x,y,&value) && value==expected);
+                }
+        }
+    /* Preserve old source data for all directions of in-place overlap. */
+    for(code=0;code<256u;++code) for(k=0;k<4u;++k) {
+        seed();
+        dx=(k&1u)?7:3; sx=(k&1u)?3:7;
+        dy=(k&2u)?5:2; sy=2;
+        assert(rg_gdi_blit_pattern(&da,&da,dx,dy,sx,sy,14,9,
+                 (unsigned long)code<<16,0x3cu,0,0));
+        for(y=0;y<H;++y) for(x=0;x<W;++x) {
+            d=b[y*W+x]; expected=d;
+            if(x>=dx && x<dx+14 && y>=dy && y<dy+9)
+                expected=oracle(code,0x3c,b[(y-dy+sy)*W+x-dx+sx],d);
+            assert(a[y*W+x]==expected);
+        }
+    }
+    seed();
+    assert(!rg_gdi_blit_pattern(&da,&db,0,0,0,0,8,8,0x00B80000UL,256,0,0));
+    assert(!rg_gdi_blit_pattern(&da,0,0,0,0,0,8,8,0x00B80000UL,0x3c,0,0));
+    assert(!memcmp(a,b,sizeof(a)));
+    puts("PASS: all 256 solid ROP3, four depth pairs, clipping, overlap and invalid operands");
+}
 int main(void)
 {
     unsigned rop;
@@ -100,6 +170,7 @@ int main(void)
     assert(!memcmp(a,backup,32));
     assert(!rg_gdi_blit_solid(&da,0,0,32,8,0x00CC0020UL,0));
     assert(!memcmp(a,backup,32));
+    ternary();
     puts("PASS: GDI BitBlt bridge: 32 overlap/clipping cases, 16 ROP2 reductions, hardware override, safe rejection, source-independent solid ROPs");
     return 0;
 }

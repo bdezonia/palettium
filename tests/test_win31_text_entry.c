@@ -817,18 +817,32 @@ int main(void)
     memset(bitmap_dest+12,0,26);
     assert(BitBlt(&dest_header,0,0,&source_header,14,0,14,13,0x00CC0020UL,0,0));
     assert(ctrl_after[7]==1u && ctrl_after[10]==ctrl_src[10] && ctrl_after[11]==ctrl_src[11]);
+    /* Native trace 0042: nonempty mono atlas, bg FF/fg 00, B8.
+     * A mixed-bit solid pattern must replace zero-source pixels and
+     * preserve one-source pixels. This failed with v0103. */
+    solid.foreground=0x3cu;
+    memset(pixels,0x55,sizeof(pixels));
+    assert(BitBlt(&host.pdevice,0,0,&source_header,14,0,14,13,0x00B8074AUL,&solid,mode));
+    assert(ctrl_result==1u && pixels[0]==0x55u && pixels[1]==0x3cu && pixels[14]==0x55u);
+    assert(!BitBlt(&host.pdevice,0,0,&source_header,14,0,14,13,0x00B8074AUL,0,mode));
+    assert(ctrl_result==0u && pixels[1]==0x3cu);
+    solid.style=RG_BRUSH_HATCHED;
     assert(!BitBlt(&host.pdevice,0,0,&source_header,14,0,14,13,0x00B8074AUL,&solid,mode));
-    assert(ctrl_result==0u);
+    assert(ctrl_result==0u && pixels[1]==0x3cu);
+    solid.style=RG_BRUSH_SOLID;
+    assert(BitBlt(&host.pdevice,0,0,&host.pdevice,1,0,2,1,0x00B8074AUL,&solid,0));
+    assert(pixels[0]==((0x55u&0x3cu)|(0x3cu&~0x3cu)));
+
     /* Source-independent operation must not read the supplied source. */
     assert(BitBlt(&host.pdevice,0,0,(LPVOID)1,0,0,14,13,0x00FF0062UL,0,0));
     assert(ctrl_src[1]==0u && ctrl_result==1u);
     pal_control_serial=PAL_CONTROL_TRACE_MAX;
     assert(BitBlt(&host.pdevice,0,0,0,0,0,14,13,0x00000042UL,0,0));
-    assert(pal_control_dropped==1u && ctrl_calls==4u);
+    assert(pal_control_dropped==1u && ctrl_calls==6u);
     pal_control_trace=0;
     assert(BitBlt(&host.pdevice,0,0,0,0,0,14,13,0x00FF0062UL,0,0));
-    assert(pal_control_dropped==1u && ctrl_calls==4u);
-    puts("PASS: control glyph region, wide source, screen/memory, mixed colors, refusal, budget and quiet switch");
+    assert(pal_control_dropped==1u && ctrl_calls==6u);
+    puts("PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch");
 #endif
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;

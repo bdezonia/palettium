@@ -117,3 +117,63 @@ int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
     }
     return 1;
 }
+
+/* Full ROP3 with a realized solid pattern. Existing binary and fill paths
+ * remain available; mixed-bit patterns use a clipped, overlap-safe loop.
+ * Callers must identify identical backing surfaces as the same device. */
+int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
+                        int dx,int dy,int sx,int sy,int width,int height,
+                        unsigned long win_rop,unsigned pattern,
+                        unsigned text_color,unsigned background_color)
+{
+    unsigned code=rg_gdi_rop3_code(win_rop), mask, truth, converted;
+    RG_PixelFormat df,sf;
+    long l=0,t=0,r=width,b=height,q,x,y,x0,x1,xs,y0,y1,ys;
+    rg_pixel from,old;
+    if (!dst || width<=0 || height<=0) return 0;
+    df=dst->surface.format;
+    if (df==RG_FMT_INDEX1) mask=1u;
+    else if (df==RG_FMT_INDEX8) mask=255u;
+    else return 0;
+    if (pattern>mask) return 0;
+    if ((code&0x33u)==((code>>2)&0x33u))
+        return rg_gdi_blit_solid(dst,dx,dy,width,height,win_rop,pattern);
+    if (rg_gdi_rop3_to_rop2(code)>=0)
+        return rg_gdi_blit_color(dst,src,dx,dy,sx,sy,width,height,
+                                 win_rop,text_color,background_color);
+    /* Uniform pattern bits reduce to a binary truth table without any
+     * new per-pixel work. This includes every monochrome destination. */
+    if (pattern==0u || pattern==mask) {
+        truth=pattern?code>>4:code&15u;
+        return rg_gdi_blit_color(dst,src,dx,dy,sx,sy,width,height,
+            (unsigned long)(truth|(truth<<4))<<16,text_color,background_color);
+    }
+    if (!src || !dst->ops.pixel || !dst->surface.width || !dst->surface.height ||
+        !src->surface.width || !src->surface.height ||
+        (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
+        (!src->surface.pixels && (!src->vram.read_byte || !src->vram.write_byte)) ||
+        text_color>255u || background_color>255u) return 0;
+    sf=src->surface.format;
+    if (sf!=RG_FMT_INDEX1 && sf!=RG_FMT_INDEX8) return 0;
+    q=-(long)dx; if(l<q) l=q;
+    q=-(long)sx; if(l<q) l=q;
+    q=(long)dst->surface.width-dx; if(r>q) r=q;
+    q=(long)src->surface.width-sx; if(r>q) r=q;
+    q=-(long)dy; if(t<q) t=q;
+    q=-(long)sy; if(t<q) t=q;
+    q=(long)dst->surface.height-dy; if(b>q) b=q;
+    q=(long)src->surface.height-sy; if(b>q) b=q;
+    if(l>=r || t>=b) return 1;
+    if(dst==src && dy>sy) { y0=b-1; y1=t-1; ys=-1; }
+    else { y0=t; y1=b; ys=1; }
+    if(dst==src && dy==sy && dx>sx) { x0=r-1; x1=l-1; xs=-1; }
+    else { x0=l; x1=r; xs=1; }
+    for(y=y0;y!=y1;y+=ys) for(x=x0;x!=x1;x+=xs) {
+        if(!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from) ||
+           !rg_get_pixel(dst,(int)(dx+x),(int)(dy+y),&old)) return 0;
+        converted=sf==RG_FMT_INDEX1?(from?background_color:text_color):(unsigned)from;
+        dst->ops.pixel(dst,(int)(dx+x),(int)(dy+y),
+            rg_gdi_rop3_byte(code,(rg_u8)pattern,(rg_u8)converted,(rg_u8)old));
+    }
+    return 1;
+}

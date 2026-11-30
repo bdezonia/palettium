@@ -1,0 +1,6 @@
+Palettium v0104 (overlay v0103): Enhanced trace identifies 27 failed B8
+control image blits. Add shared all-256 solid-pattern ROP3 for indexed
+1/8bpp with binary fast paths and clipped overlap-safe fallback, and
+connect Win16 adapter. Cursor correction validated both modes in v0102.
+Control trace retained. Clean host test-all PASS; native build/runtime
+pending. See docs/v0104-solid-rop3.md.

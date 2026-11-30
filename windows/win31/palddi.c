@@ -1818,11 +1818,27 @@ static void pal_trace_bitmap_region(RG_Device *d, PAL_Win16Bits *bits,
 }
 #endif
 
+/* Decode a realized solid pattern; use object (not bitmap) mono mapping. */
+static int pal_win16_solid_pattern(LPVOID brush,RG_Device *d,unsigned *value)
+{
+    RG_Brush b;
+    unsigned i;
+    const unsigned char FAR *from;
+    unsigned char *to;
+    if (!brush || !PAL_FAR_FITS(brush,sizeof(b))) return 0;
+    from=(const unsigned char FAR *)brush; to=(unsigned char *)&b;
+    for(i=0;i<sizeof(b);++i) to[i]=from[i];
+    if(!rg_brush_valid(&b) || b.style!=RG_BRUSH_SOLID) return 0;
+    *value=b.foreground;
+    if(d->surface.format==RG_FMT_INDEX1)
+        return pal_object_mono_color(&pal_active_host->palette,*value,value);
+    return 1;
+}
+
 /* DDK: BitBlt(dest,dx,dy,src,sx,sy,w,h,rop,brush,drawmode).
  * Same-screen keeps the existing hardware blit path. All 1/8bpp
  * memory combinations use shared software/hardware RG_Device operations.
- * Source-independent solid patterns are supported; arbitrary three-operand
- * and patterned-brush ROP3 still refuse without writing. */
+ * All solid-pattern ROP3 are supported; non-solid patterns still refuse. */
 static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
                        LPVOID src, short sx, short sy,
                        short width, short height, DWORD rop,
@@ -1831,8 +1847,9 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     PAL_U32 dt, st;
     PAL_Win16Bits dbits, sbits;
     RG_Device dmem, smem, *d, *s;
-    unsigned text=0, background=0;
+    unsigned text=0, background=0, pattern=0;
     unsigned code=rg_gdi_rop3_code((unsigned long)rop);
+    int needs_pattern=(code&15u)!=(code>>4);
 #if defined(PAL_WIN31_BOOTTRACE)
     int trace_bitmap=0;
     BOOL result;
@@ -1842,32 +1859,15 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     /* Ignore source entirely whenever the truth table does not depend on
      * it.  Previously PATINVERT and DSTINVERT with NULL source failed. */
     if ((code & 0x33u)==((code>>2)&0x33u)) {
-        RG_Brush b;
-        unsigned i, value=0;
-        const unsigned char FAR *from;
-        unsigned char *to;
         if (!pal_win16_device(dest,&dmem,&dbits,&d)) return FALSE;
-        if ((code & 15u)!=(code>>4)) {
-            if (!brush || !PAL_FAR_FITS(brush,sizeof(b))) return FALSE;
-            from=(const unsigned char FAR *)brush;
-            to=(unsigned char *)&b;
-            for (i=0;i<sizeof(b);++i) to[i]=from[i];
-            if (!rg_brush_valid(&b) || b.style != RG_BRUSH_SOLID) return FALSE;
-            value=b.foreground;
-            if (d->surface.format == RG_FMT_INDEX1) {
-                /* A realized solid brush is not a color bitmap. Its
-                 * monochrome value does not depend on DRAWMODE bkColor. */
-                if (!pal_object_mono_color(&pal_active_host->palette,value,&value))
-                    return FALSE;
-            }
-        }
-        return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,value)
+        if (needs_pattern && !pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+        return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,pattern)
                    ? TRUE : FALSE;
     }
     if (!src) return FALSE;
     dt=pal_ddi_far_token((PAL_U16)FP_SEG(dest),(PAL_U16)FP_OFF(dest));
     st=pal_ddi_far_token((PAL_U16)FP_SEG(src),(PAL_U16)FP_OFF(src));
-    if (dt == pal_active_host->ddi.screen_token && dt == st)
+    if (!needs_pattern && dt == pal_active_host->ddi.screen_token && dt == st)
         return pal_screen_host_bitblt(pal_active_host,dt,dx,dy,st,sx,sy,
                                       width,height,(unsigned long)rop)
                    ? TRUE : FALSE;
@@ -1890,6 +1890,11 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     }
     if (d->surface.format != s->surface.format &&
         !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
+    if (needs_pattern) {
+        if (!pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+        return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,width,height,
+                  (unsigned long)rop,pattern,text,background)?TRUE:FALSE;
+    }
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_render_trace && pal_bitmap_trace_budget && d!=&pal_active_host->device &&
         s!=&pal_active_host->device) {
