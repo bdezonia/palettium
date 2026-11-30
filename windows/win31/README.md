@@ -132,10 +132,13 @@ Keep this guide current rather than appending milestone history.
 
 ### Application compatibility
 
-The memory DDB adapter currently supports single-segment 1/8bpp bitmaps
-only; large Paint canvases and other huge bitmaps are not validated. Paint
-previously showed a black canvas and hung on a filled rectangle; investigate
-one symptom at a time; see [canvas diagnostics](../../docs/v0098-paint-canvas.md).
+The memory DDB adapter supports single-segment and conventional row-segmented
+1/8bpp huge bitmaps in host tests. v0099 advertises RC_BITMAP64; native
+validation remains pending. Paint failed immediately above 64 KiB with
+no bitmap rejection in both modes under v0098. See
+[large bitmap support](../../docs/v0099-huge-bitmaps.md). Pending separately:
+filled-rectangle hang, absent radio/check glyphs, text failure 0004.
+DIB transfer buffers are still single-segment; DDB storage is distinct.
 Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the
 386 mailbox, including the full runtime configuration. Standard mode uses

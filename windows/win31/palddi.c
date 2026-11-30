@@ -796,9 +796,7 @@ static int pal_win16_install_ready(void)
  * them only after checking the first WORD and the 64 KiB header boundary.
  * The bits themselves are accessed with offset-preserving callbacks, never
  * by casting a Win16 far pointer to a flat/near RG_Surface.pixels. */
-typedef struct PAL_Win16Bits {
-    PAL_U32 address;
-} PAL_Win16Bits;
+typedef PAL_BitmapAddress PAL_Win16Bits;
 
 static rg_u8 pal_win16_bits_read(void *ctx, rg_offset offset)
 {
@@ -817,8 +815,25 @@ static void pal_win16_bits_write(void *ctx, rg_offset offset, rg_u8 value)
     *p=value;
 }
 
+/* Only huge operands take this path. Keep small bitmap accesses as before. */
+static rg_u8 pal_win16_huge_read(void *ctx, rg_offset offset)
+{
+    PAL_U16 selector, within;
+    if (!pal_ddi_bitmap_address((PAL_Win16Bits *)ctx,offset,&selector,&within))
+        return 0;
+    return *(const rg_u8 FAR *)MK_FP(selector,within);
+}
+
+static void pal_win16_huge_write(void *ctx, rg_offset offset, rg_u8 value)
+{
+    PAL_U16 selector, within;
+    if (pal_ddi_bitmap_address((PAL_Win16Bits *)ctx,offset,&selector,&within))
+        *(rg_u8 FAR *)MK_FP(selector,within)=value;
+}
+
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned pal_bitmap_fail_budget=8u;
+static unsigned pal_huge_bitmap_budget=4u;
 static unsigned pal_mode_fail_budget=8u;
 static unsigned pal_text_fail_budget=12u;
 static DWORD pal_text_fail(unsigned reason)
@@ -857,7 +872,7 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
     from=(const unsigned char FAR *)operand;
     to=(unsigned char *)&bitmap;
     for (i=0; i<sizeof(bitmap); ++i) to[i]=from[i];
-    if (!pal_ddi_memory_bitmap_ok(&bitmap)) {
+    if (!pal_ddi_bitmap_address_init(bits,&bitmap)) {
 #if defined(PAL_WIN31_BOOTTRACE)
         if (pal_bitmap_fail_budget) {
             --pal_bitmap_fail_budget;
@@ -879,10 +894,26 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
 #endif
         return 0;
     }
-    bits->address=bitmap.bmBits;
-    io.read_byte=pal_win16_bits_read;
-    io.write_byte=pal_win16_bits_write;
+    if (bits->segment_bytes) {
+        io.read_byte=pal_win16_huge_read;
+        io.write_byte=pal_win16_huge_write;
+    } else {
+        io.read_byte=pal_win16_bits_read;
+        io.write_byte=pal_win16_bits_write;
+    }
     if (!pal_ddi_bitmap_device(storage,&bitmap,io,bits)) return 0;
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (bits->segment_bytes && pal_huge_bitmap_budget) {
+        --pal_huge_bitmap_budget;
+        pal_boottrace_hex("HUGE BITMAP WIDTH",(unsigned)bitmap.bmWidth);
+        pal_boottrace_hex("HUGE BITMAP HEIGHT",(unsigned)bitmap.bmHeight);
+        pal_boottrace_hex("HUGE BITMAP BPP",bitmap.bmBitsPixel);
+        pal_boottrace_hex("HUGE BITMAP STRIDE",(unsigned)bitmap.bmWidthBytes);
+        pal_boottrace_hex("HUGE BITMAP SEL STEP",bits->increment);
+        pal_boottrace_hex("HUGE BITMAP SCANS",(unsigned)bitmap.bmScanSegment);
+        pal_boottrace_hex("HUGE BITMAP FILL",(unsigned)bitmap.bmFillBytes);
+    }
+#endif
     *result=storage;
     return 1;
 }
@@ -895,7 +926,8 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
  * at its first supplied scan, not at the beginning of the whole DIB.
  * Use the shared pixel API for DDB access. Unsupported formats return -1
  * (GDI simulation); malformed requests return 0. No GDI imports needed.
- * First implementation: uncompressed indexed 1/4/8bpp, single segment. */
+ * Uncompressed indexed 1/4/8bpp, single-segment DIB transfer buffer;
+ * DDB destination may span selectors. */
 static unsigned pal_dib_word(const unsigned char FAR *p)
 {
     return (unsigned)p[0] | ((unsigned)p[1]<<8);
@@ -1459,7 +1491,7 @@ static void pal_trace_bitmap_region(RG_Device *d, PAL_Win16Bits *bits,
     pal_boottrace_hex("BMP STRIDE",(unsigned)d->surface.stride);
     pal_boottrace_hex("BMP BITS SEL",(unsigned)(bits->address>>16));
     pal_boottrace_hex("BMP BITS OFF",(unsigned)bits->address);
-    if (d->surface.capacity<=8192UL) {
+    if (!bits->segment_bytes && d->surface.capacity<=8192UL) {
         const unsigned char FAR *raw=(const unsigned char FAR *)MK_FP(
             (unsigned)(bits->address>>16),(unsigned)(bits->address&65535UL));
         unsigned raw_nonzero=0, j;
@@ -1549,7 +1581,9 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
         if (d->surface.width != s->surface.width ||
             d->surface.height != s->surface.height ||
             d->surface.stride != s->surface.stride ||
-            d->surface.format != s->surface.format) return FALSE;
+            d->surface.format != s->surface.format ||
+            dbits.segment_bytes != sbits.segment_bytes ||
+            dbits.increment != sbits.increment) return FALSE;
         s=d;
     }
     if (d->surface.format != s->surface.format &&

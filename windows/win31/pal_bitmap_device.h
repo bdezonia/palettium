@@ -2,7 +2,8 @@
 #define PAL_BITMAP_DEVICE_H
 /* Win3.x memory BITMAP -> generic RG_Device adapter. The Windows 16-bit
  * segment:offset is NOT a host pointer. Callers supply checked byte I/O
- * for a single 64K segment; this module never assumes a flat address. */
+ * for logical byte offsets (padding excluded); this module never assumes
+ * a flat address. */
 #include "pal_bitmap.h"
 #include "rgfx.h"
 

@@ -1,4 +1,4 @@
-/* Regression for Win3.x single-segment PBITMAP: 1/8bpp, ROP, GDI colors. */
+/* Regression for Win3.x small and huge PBITMAP: 1/8bpp, ROP, GDI colors. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -145,9 +145,72 @@ static void test_output_and_blit(void)
     for (i=0;i<W;++i) assert(GET(&mono,(int)i,1)==(i&1u));
     assert(!m.bad && !c.bad);
 }
+/* Fake selector array, with untouched padding and an independent oracle
+ * for row placement. Native callbacks use the same address helper. */
+static unsigned char huge_data[5][65536UL];
+static PAL_BitmapAddress huge_address;
+static rg_u8 huge_read(void *p, rg_offset logical)
+{
+    PAL_U16 sel, off;
+    unsigned index;
+    assert(pal_ddi_bitmap_address((PAL_BitmapAddress *)p,logical,&sel,&off));
+    assert(sel>=0x1237u && (sel-0x1237u)%8u==0u);
+    index=(sel-0x1237u)/8u;
+    assert(index<5u);
+    return huge_data[index][off];
+}
+static void huge_write(void *p, rg_offset logical, rg_u8 value)
+{
+    PAL_U16 sel, off;
+    unsigned index;
+    assert(pal_ddi_bitmap_address((PAL_BitmapAddress *)p,logical,&sel,&off));
+    assert(sel>=0x1237u && (sel-0x1237u)%8u==0u);
+    index=(sel-0x1237u)/8u;
+    assert(index<5u);
+    huge_data[index][off]=value;
+}
+static void test_huge(void)
+{
+    PAL_BITMAP16 b;
+    RG_Device d;
+    RG_VramOps io;
+    unsigned x,y,j;
+    memset(&b,0,sizeof(b));
+    b.bmWidth=640; b.bmHeight=480; b.bmWidthBytes=640;
+    b.bmBitsPixel=8; b.bmPlanes=1; b.bmBits=0x12370000UL;
+    b.bmWidthPlanes=307200UL; b.bmSegmentIndex=8;
+    b.bmScanSegment=102; b.bmFillBytes=256;
+    io.read_byte=huge_read; io.write_byte=huge_write;
+    memset(huge_data,0xA5,sizeof(huge_data));
+    assert(pal_ddi_bitmap_address_init(&huge_address,&b));
+    assert(pal_ddi_bitmap_device(&d,&b,io,&huge_address));
+    assert(rg_gdi_blit_solid(&d,0,0,640,480,0x00F00021UL,255));
+    for (y=0;y<480u;++y) for (x=0;x<640u;++x)
+        assert(huge_data[y/102u][(y%102u)*640UL+x]==255u);
+    for (j=0;j<4u;++j) for (x=65280u;x<65536UL;++x)
+        assert(huge_data[j][x]==0xA5u);
+    for (x=46080u;x<65536UL;++x) assert(huge_data[4][x]==0xA5u);
+    assert(rg_put_pixel(&d,0,101,17));
+    assert(rg_put_pixel(&d,0,102,31));
+    assert(rg_gdi_blit_color(&d,&d,0,102,0,101,1,2,0x00CC0020UL,0,0));
+    assert(GET(&d,0,102)==17 && GET(&d,0,103)==31);
+    assert(huge_data[0][65280]==0xA5u);
+    /* Huge monochrome: row 32768 is outside supported signed height;
+     * use 8192 pixels (1024 bytes) and 65 rows instead. */
+    b.bmWidth=8192; b.bmHeight=65; b.bmWidthBytes=1024;
+    b.bmBitsPixel=1; b.bmWidthPlanes=66560UL;
+    b.bmScanSegment=64; b.bmFillBytes=0;
+    memset(huge_data,0,sizeof(huge_data));
+    assert(pal_ddi_bitmap_address_init(&huge_address,&b));
+    assert(pal_ddi_bitmap_device(&d,&b,io,&huge_address));
+    assert(rg_put_pixel(&d,8191,63,1));
+    assert(rg_put_pixel(&d,0,64,1));
+    assert(huge_data[0][65535]==1 && huge_data[1][0]==128);
+    assert(GET(&d,8191,63)==1 && GET(&d,0,64)==1);
+}
 int main(void)
 {
-    test_validation(); test_output_and_blit();
-    puts("PASS: Win31 1/8bpp PBITMAP segment bounds, packed pixels, Output, mono/color BitBlt, overlap");
+    test_validation(); test_output_and_blit(); test_huge();
+    puts("PASS: Win31 1/8bpp PBITMAP segment bounds, packed pixels, Output, mono/color BitBlt, overlap, huge selector mapping and padding");
     return 0;
 }

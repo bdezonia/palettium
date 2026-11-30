@@ -32,7 +32,7 @@ typedef struct PAL_BITMAP16 {
 #define PAL_TARGET_SCREEN  2
 
 /* Caller supplies the first word, not an untrusted near pointer cast.
- * Supports single-segment 1bpp monochrome and 8bpp indexed bitmaps.
+ * Supports single-segment and row-segmented 1/8bpp bitmaps.
  * No pixel access, no mode switching, and no GDI exports occur here. */
 int pal_ddi_bitmap_layout_ok(void);
 /* Diagnostic reason codes; zero means accepted by the current adapter. */
@@ -45,7 +45,20 @@ int pal_ddi_bitmap_layout_ok(void);
 #define PAL_BMP_TOO_LARGE       6u
 #define PAL_BMP_BAD_PLANE_BYTES 7u
 #define PAL_BMP_SEGMENT_WRAP    8u
-#define PAL_BMP_SEGMENTED       9u
+#define PAL_BMP_SEGMENTED       9u /* inconsistent huge layout */
+#define PAL_BMP_SELECTOR_WRAP  10u
+
+/* Logical byte stream excludes inter-segment padding. Prepared once per
+ * operand; small bitmaps retain their original direct native callbacks. */
+typedef struct PAL_BitmapAddress {
+    PAL_U32 address;
+    PAL_U32 capacity;
+    PAL_U32 segment_bytes; /* zero for single segment */
+    PAL_U16 increment;
+} PAL_BitmapAddress;
+int pal_ddi_bitmap_address_init(PAL_BitmapAddress *a, const PAL_BITMAP16 *bmp);
+int pal_ddi_bitmap_address(const PAL_BitmapAddress *a, unsigned long offset,
+                           PAL_U16 *selector, PAL_U16 *within);
 unsigned pal_ddi_memory_bitmap_reason(const PAL_BITMAP16 *bmp);
 int pal_ddi_memory_bitmap_ok(const PAL_BITMAP16 *bmp);
 int pal_ddi_target_kind(PAL_U16 first_word,

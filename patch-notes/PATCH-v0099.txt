@@ -1,0 +1,5 @@
+Palettium v0099, overlay on v0098: implement conventional row-segmented
+Win16 1/8bpp memory DDBs, allow exact 64 KiB, advertise RC_BITMAP64.
+Preserve direct single-segment path, both modes and hardware separation.
+Host test-all PASS; native build and VM validation pending. See
+ docs/v0099-huge-bitmaps.md for limitations, runtime tests and bug backlog.

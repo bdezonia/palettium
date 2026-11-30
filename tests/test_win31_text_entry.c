@@ -17,8 +17,13 @@
 static unsigned char font_area[256];
 static unsigned char bitmap_source[512], bitmap_dest[512];
 static PAL_BITMAP16 source_header, dest_header;
+static unsigned char huge_segments[2][65536UL];
 void *paldiag_test_mk_fp(unsigned selector,unsigned offset)
 {
+    if (selector==0x50u || selector==0x58u) {
+        assert(offset<65536UL);
+        return huge_segments[(selector-0x50u)/8u]+offset;
+    }
     if (selector==0x30u || selector==0x40u) {
         assert(offset<sizeof(bitmap_source));
         return (selector==0x30u?bitmap_source:bitmap_dest)+offset;
@@ -545,6 +550,36 @@ int main(void)
     assert(dib_out[4]==24u && dib_out[5]==25u && dib_out[6]==26u && dib_out[7]==0u);
     assert(DeviceBitmapBits(&dest_header,0,0,2,dib_out,dib_header,0,0)==2u);
     assert(bitmap_dest[12]==24u && bitmap_dest[16]==21u);
+    /* Actual DDI wrappers on simulated huge selectors, including a
+     * bottom-up DIB band that straddles the DDB's segment boundary. */
+    memset(&dest_header,0,sizeof(dest_header));
+    dest_header.bmWidth=320; dest_header.bmHeight=240;
+    dest_header.bmWidthBytes=320; dest_header.bmWidthPlanes=76800UL;
+    dest_header.bmPlanes=1; dest_header.bmBitsPixel=8;
+    dest_header.bmBits=0x00500000UL; dest_header.bmSegmentIndex=8;
+    dest_header.bmScanSegment=204; dest_header.bmFillBytes=256;
+    memset(huge_segments,0xa5,sizeof(huge_segments));
+    assert(BitBlt(&dest_header,0,0,0,0,0,320,240,0x00FF0062UL,0,0));
+    assert(huge_segments[0][65279]==255u && huge_segments[1][0]==255u);
+    assert(huge_segments[1][11519]==255u && huge_segments[1][11520]==0xa5u);
+    assert(huge_segments[0][65280]==0xa5u);
+    huge_segments[0][64960]=17u;
+    huge_segments[1][0]=31u;
+    assert(BitBlt(&dest_header,0,204,&dest_header,0,203,1,2,
+                  0x00CC0020UL,0,0));
+    assert(huge_segments[1][0]==17u && huge_segments[1][320]==31u);
+    {
+        unsigned char band[640], out[640];
+        make_dib(320,240,8);
+        for(i=0;i<256u;++i) dib_word(40+2*i,i);
+        memset(band,41,320); memset(band+320,73,320);
+        assert(DeviceBitmapBits(&dest_header,0,35,2,band,dib_header,0,0)==2u);
+        assert(huge_segments[1][0]==41u && huge_segments[0][64960]==73u);
+        assert(DeviceBitmapBits(&dest_header,1,35,2,out,dib_header,0,0)==2u);
+        assert(!memcmp(band,out,sizeof(band)));
+        assert(huge_segments[0][65280]==0xa5u);
+    }
+    puts("PASS: actual BitBlt and DIB band wrappers across huge DDB selectors");
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,2,
