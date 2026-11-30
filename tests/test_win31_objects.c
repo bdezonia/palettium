@@ -37,6 +37,11 @@ int main(void)
     rg_u8 reference[W*H];
     assert(pal_object_layout_ok());
     rg_palette_init(&palette);
+    assert(pal_object_mono_color(&palette,0u,&bg) && bg==0u);
+    assert(pal_object_mono_color(&palette,255u,&bg) && bg==1u);
+    assert(pal_object_mono_color(&palette,1u,&bg) && bg==0u);
+    assert(!pal_object_mono_color(&palette,256u,&bg));
+    assert(!pal_object_mono_color(&palette,0u,0));
     for (i=0; i<256u; ++i) table[i] = (unsigned short)i;
     table[20]=111;
     assert(rg_palette_set_translation(&palette,table));

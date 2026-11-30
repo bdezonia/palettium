@@ -140,7 +140,9 @@ bounded cursor shape history at shutdown to diagnose the missing Paint
 drawing cursor. See [cursor history](../../docs/v0100-paint-cursor.md).
 v0101 adds bounded small memory bitmap tracing (`MaskTrace=1` by default
 for PALWIN31; `MaskTrace=0` disables it). Keep `RenderTrace=0`. See
-[mask trace](../../docs/v0101-mask-trace.md).
+[mask trace](../../docs/v0101-mask-trace.md). v0102 corrects the
+monochrome pen/brush color conversion used by Output and solid-pattern
+BitBlt; native validation pending. See [monochrome objects](../../docs/v0102-mono-objects.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
 absent radio/check glyphs and text failure 0004.

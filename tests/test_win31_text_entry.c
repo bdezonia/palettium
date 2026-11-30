@@ -74,6 +74,7 @@ static unsigned source_pixels, source_nonzero, source_hash;
 static int trace_source;
 static unsigned mask_blt,mask_dib,mask_output,mask_before,mask_after,mask_src;
 static unsigned mask_last_result, mask_last_op, mask_last_ones;
+static unsigned mask_object_count, mask_object_values[10];
 static PAL_U32 mask_last_hash;
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
@@ -89,6 +90,14 @@ void pal_boottrace(const char *event) {
              &v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&v[6],&v[7],&v[8],
              &v[9],&v[10],&v[11])==12);
         mask_last_ones=v[9]; mask_last_hash=((PAL_U32)v[10]<<16)|v[11];
+    }
+    if (!strncmp(event,"MASK OBJECT ",12)) {
+        ++mask_object_count;
+        assert(sscanf(event+12,"%x %x %x %x %x %x %x %x %x %x",
+            &mask_object_values[0],&mask_object_values[1],&mask_object_values[2],
+            &mask_object_values[3],&mask_object_values[4],&mask_object_values[5],
+            &mask_object_values[6],&mask_object_values[7],&mask_object_values[8],
+            &mask_object_values[9])==10);
     }
     if (!strncmp(event,"MASK RESULT ",12))
         assert(sscanf(event+12,"%x %x",&mask_last_op,&mask_last_result)==2);
@@ -615,6 +624,79 @@ int main(void)
         assert(pixels[i]==(i>=67u && i<76u?0xaau:0x55u));
     assert(BitBlt(&host.pdevice,3,2,0,0,0,9,1,0x005A0049UL,&solid,0));
     for(i=0;i<sizeof(pixels);++i) assert(pixels[i]==0x55u);
+    /* Reproduce v0101 native Paint mask synthesis: the AND half is
+     * all white; clear XOR half, then draw white into it. A GDI mono
+     * DRAWMODE background of 1 is not the INDEX8 palette index 255.
+     * Before v0102, these calls returned success but left XOR all zero.
+     * Both a mono and a color realization must work on a mono bitmap. */
+    {
+        PAL_LogicalPen lp;
+        PAL_LogicalBrush lb;
+        RG_Pen whitepen, blackpen;
+        RG_Brush whitebrush, blackbrush;
+        unsigned char maskshape[12u+256u];
+        memset(&lp,0,sizeof(lp)); memset(&lb,0,sizeof(lb));
+        lp.width.x=1; lp.color=0x00ffffffUL;
+        lb.color=0x00ffffffUL;
+        assert(RealizeObject(&dest_header,1,&lp,&whitepen,0)==sizeof(whitepen));
+        assert(RealizeObject(&host.pdevice,2,&lb,&whitebrush,0)==sizeof(whitebrush));
+        assert(whitepen.color==255u && whitebrush.foreground==255u);
+        lp.color=lb.color=0;
+        assert(RealizeObject(&host.pdevice,1,&lp,&blackpen,0)==sizeof(blackpen));
+        assert(RealizeObject(&dest_header,2,&lb,&blackbrush,0)==sizeof(blackbrush));
+        dest_header.bmHeight=32; dest_header.bmWidthPlanes=128;
+        memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=2;
+        mode[2]=1; mode[4]=0;
+#if defined(PAL_WIN31_BOOTTRACE)
+        pal_mask_trace=1; pal_mask_serial=0; mask_object_count=0;
+#endif
+        assert(BitBlt(&dest_header,0,0,0,0,0,32,32,0x00000042UL,0,0));
+        assert(BitBlt(&dest_header,0,0,0,0,0,3,2,0x005A0049UL,&whitebrush,mode));
+        assert(bitmap_dest[12]==0xe0 && bitmap_dest[16]==0xe0);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(mask_object_count==1u && mask_object_values[4]==255u &&
+               mask_object_values[5]==1u && mask_object_values[1]==0xffffu);
+#endif
+        /* The identical PATINVERT cancels; white also works with no mode. */
+        assert(BitBlt(&dest_header,0,0,0,0,0,3,2,0x005A0049UL,&whitebrush,0));
+        for(i=0;i<128u;++i) assert(bitmap_dest[12+i]==0u);
+        assert(BitBlt(&dest_header,0,0,0,0,0,3,2,0x005A0049UL,&whitebrush,mode));
+        /* White horizontal/vertical line and rectangle with black interior. */
+        pts[0].x=4; pts[0].y=0; pts[1].x=8; pts[1].y=0;
+        assert(Output(&dest_header,18,2,pts,&whitepen,0,mode,0)==1u);
+        assert(bitmap_dest[12]==0xef);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(mask_object_values[1]==255u && mask_object_values[2]==1u &&
+               mask_object_values[7]==13u && mask_object_values[8]==1u);
+        pal_mask_trace=0;
+#endif
+        pts[0].x=8; pts[0].y=2; pts[1].x=8; pts[1].y=6;
+        assert(Output(&dest_header,18,2,pts,&whitepen,0,mode,0)==1u);
+        assert(bitmap_dest[12+2*4+1]==0x80 && bitmap_dest[12+5*4+1]==0x80);
+        pts[0].x=16; pts[0].y=8; pts[1].x=20; pts[1].y=12;
+        assert(Output(&dest_header,6,2,pts,&whitepen,&blackbrush,mode,0)==1u);
+        assert(bitmap_dest[12+8*4+2]==0xf0 && bitmap_dest[12+9*4+2]==0x90);
+        /* Reusing the same black pen with black bkColor must not turn it white. */
+        mode[2]=0;
+        pts[0].x=4; pts[0].y=0; pts[1].x=8; pts[1].y=0;
+        assert(Output(&dest_header,18,2,pts,&blackpen,0,mode,0)==1u);
+        assert(bitmap_dest[12]==0xe0);
+        assert(BitBlt(&dest_header,0,0,0,0,0,3,2,0x005A0049UL,&blackbrush,mode));
+        assert(bitmap_dest[12]==0xe0 && bitmap_dest[16]==0xe0);
+        /* The actual cursor export must display the newly created XOR mask. */
+        memset(maskshape,0,sizeof(maskshape));
+        maskshape[4]=32; maskshape[6]=32; maskshape[8]=4;
+        maskshape[10]=1; maskshape[11]=1;
+        memset(maskshape+12,0xff,128);
+        memcpy(maskshape+140,bitmap_dest+12,128);
+        memset(pixels,0x55,sizeof(pixels));
+        pal_cursor16_bind(&pal_win16_cursor,&host.device);
+        MoveCursor(0,0); CheckCursor(); SetCursor(maskshape);
+        assert(pixels[0]==0xaa && pixels[1]==0xaa && pixels[2]==0xaa && pixels[3]==0x55);
+        SetCursor(0); assert(pixels[0]==0x55);
+        pal_cursor16_unbind(&pal_win16_cursor);
+        puts("PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor");
+    }
     /* DWORD padding, odd-width nibble decoding, logical-index preservation. */
     dest_header.bmWidth=3; dest_header.bmHeight=2;
     dest_header.bmWidthBytes=4; dest_header.bmWidthPlanes=8;

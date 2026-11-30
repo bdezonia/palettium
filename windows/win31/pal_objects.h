@@ -28,4 +28,9 @@ int pal_object_layout_ok(void);
  * 0xFF00iiii, a GDI logical palette index requiring translation. */
 int pal_object_background(const RG_Palette *palette, PAL_U32 specified,
                           unsigned *physical);
+/* Convert a realized INDEX8 object color to a native monochrome bit.
+ * Unlike a color-bitmap transfer, solid pen/brush colors are independent
+ * of the current DRAWMODE background. */
+int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
+                          unsigned *bit);
 #endif

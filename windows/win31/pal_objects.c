@@ -30,3 +30,16 @@ int pal_object_background(const RG_Palette *palette, PAL_U32 specified,
     *physical = index;
     return 1;
 }
+
+int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
+                          unsigned *bit)
+{
+    RG_Color rgb;
+    unsigned sum;
+    if (!bit || !rg_palette_get_entry(palette,physical,&rgb)) return 0;
+    /* Match the existing monochrome ColorInfo nearest black/white policy.
+     * The sum is bounded by 765 and fits even a Win16 unsigned int. */
+    sum=(unsigned)rgb.red+(unsigned)rgb.green+(unsigned)rgb.blue;
+    *bit=sum>=383u ? 1u : 0u;
+    return 1;
+}

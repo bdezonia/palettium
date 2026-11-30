@@ -1083,6 +1083,45 @@ static void pal_mask_sample(const char *label,unsigned serial,
     }
     pal_mask_words(label,v,12u);
 }
+/* Log object operands only on a selected monochrome draw. These are
+ * the private INDEX8 object colors before conversion. FFFF means absent
+ * or invalid. Read DRAWMODE only when the caller supplies a fitting range. */
+static void pal_mask_objects(unsigned serial,LPVOID pen,LPVOID brush,
+                             LPVOID mode)
+{
+    RG_Pen p;
+    RG_Brush b;
+    const unsigned char FAR *src;
+    unsigned char *dst;
+    unsigned i,v[10],bit;
+    v[0]=serial;
+    for (i=1u;i<10u;++i) v[i]=0xffffu;
+    if (PAL_FAR_FITS(pen,sizeof(p))) {
+        src=(const unsigned char FAR *)pen; dst=(unsigned char *)&p;
+        for (i=0;i<sizeof(p);++i) dst[i]=src[i];
+        if (rg_pen_valid(&p)) {
+            v[1]=p.color;
+            if (pal_active_host && pal_object_mono_color(
+                &pal_active_host->palette,p.color,&bit)) v[2]=bit;
+            v[3]=p.style;
+        }
+    }
+    if (PAL_FAR_FITS(brush,sizeof(b))) {
+        src=(const unsigned char FAR *)brush; dst=(unsigned char *)&b;
+        for (i=0;i<sizeof(b);++i) dst[i]=src[i];
+        if (rg_brush_valid(&b)) {
+            v[4]=b.foreground;
+            if (pal_active_host && pal_object_mono_color(
+                &pal_active_host->palette,b.foreground,&bit)) v[5]=bit;
+            v[6]=b.style;
+        }
+    }
+    if (PAL_FAR_FITS(mode,12UL)) {
+        const WORD FAR *w=(const WORD FAR *)mode;
+        v[7]=w[0]; v[8]=w[2]; v[9]=w[3];
+    }
+    pal_mask_words("MASK OBJECT",v,10u);
+}
 static void pal_mask_result(unsigned serial,unsigned result)
 {
     unsigned v[2];
@@ -1747,8 +1786,10 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
             if (!rg_brush_valid(&b) || b.style != RG_BRUSH_SOLID) return FALSE;
             value=b.foreground;
             if (d->surface.format == RG_FMT_INDEX1) {
-                if (!pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
-                value=rg_gdi_mono_color(value,background);
+                /* A realized solid brush is not a color bitmap. Its
+                 * monochrome value does not depend on DRAWMODE bkColor. */
+                if (!pal_object_mono_color(&pal_active_host->palette,value,&value))
+                    return FALSE;
             }
         }
         return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,value)
@@ -1861,6 +1902,10 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
             pal_mask_words("MASK BLT",mv,9u);
             if (ss) pal_mask_sample("MASK SRC",mask_op,&ms);
             if (ds) pal_mask_sample("MASK BEFORE",mask_op,&md);
+            if (ds && md.bmBitsPixel==1u &&
+                (code&0x33u)==((code>>2)&0x33u) &&
+                (code&15u)!=(code>>4))
+                pal_mask_objects(mask_op,0,brush,0);
             /* Only read colors where the real DDI consumes the DRAWMODE. */
             if (ds && ss && md.bmBitsPixel!=ms.bmBitsPixel &&
                 PAL_FAR_FITS(drawmode,12UL)) {
@@ -2137,18 +2182,25 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         if (!rg_brush_valid(&near_brush)) return (WORD)-1;
     }
     if (target->surface.format == RG_FMT_INDEX1) {
-        unsigned text=0, background=0;
-        if (!pal_win16_mode_colors(drawmode,&text,&background))
-            return (WORD)-1;
-        /* Win3.x monochrome 1=background, 0=other (text). */
-        if (pen)
-            near_pen.color=(unsigned short)rg_gdi_mono_color(
-                                      near_pen.color,background);
-        if (brush) {
-            near_brush.foreground=(unsigned short)rg_gdi_mono_color(
-                                      near_brush.foreground,background);
-            near_brush.background=(unsigned short)rg_gdi_mono_color(
-                                      near_brush.background,background);
+        unsigned bit;
+        /* Our physical objects always hold INDEX8 palette indices,
+         * including objects cached by GDI for reuse on a monochrome DDB.
+         * Reduce their actual colors to black/white before applying ROP2.
+         * Do NOT use the color-bitmap background-match conversion here. */
+        if (pen && near_pen.style!=RG_PEN_NULL) {
+            if (!pal_object_mono_color(&pal_active_host->palette,
+                                       near_pen.color,&bit)) return (WORD)-1;
+            near_pen.color=(unsigned short)bit;
+        }
+        if (brush && near_brush.style!=RG_BRUSH_HOLLOW) {
+            if (!pal_object_mono_color(&pal_active_host->palette,
+                         near_brush.foreground,&bit)) return (WORD)-1;
+            near_brush.foreground=(unsigned short)bit;
+            if (near_brush.style==RG_BRUSH_HATCHED) {
+                if (!pal_object_mono_color(&pal_active_host->palette,
+                         near_brush.background,&bit)) return (WORD)-1;
+                near_brush.background=(unsigned short)bit;
+            }
         }
     }
     if (style == 4u) {
@@ -2241,6 +2293,8 @@ WORD FAR PASCAL Output(LPVOID dest, WORD style, WORD count,
             mv[3]=(unsigned)(pen!=0); mv[4]=(unsigned)(brush!=0);
             pal_mask_words("MASK OUTPUT",mv,5u);
             pal_mask_sample("MASK BEFORE",mask_op,&mb);
+            if (mb.bmBitsPixel==1u && (style==4u || style==6u || style==18u))
+                pal_mask_objects(mask_op,pen,brush,drawmode);
         }
     }
     switch (style) {

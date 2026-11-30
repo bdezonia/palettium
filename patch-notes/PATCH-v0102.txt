@@ -1,0 +1,6 @@
+Palettium v0102 (overlay on v0101): candidate correction for monochrome
+solid pen/brush raster operands. Native trace isolates no-op mask draws;
+new regression fails on v0101 and passes on v0102. Add selected object
+operand trace, preserve driver ABI, common renderer and both Win16 modes.
+Host test-all PASS; native build and runtime pending.
+See docs/v0102-mono-objects.md.

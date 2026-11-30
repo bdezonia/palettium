@@ -80,8 +80,10 @@ link audits or actual VM testing.
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).
    Large canvas fixed in v0099 in both modes. Next: disappearing Paint
    drawing-tool cursor (see [cursor history](docs/v0100-paint-cursor.md) and
-   [small bitmap trace](docs/v0101-mask-trace.md)). v0100 native logs show
-   completely transparent masks in both modes; the origin is not yet known.
+   [small bitmap trace](docs/v0101-mask-trace.md)). v0101 native trace
+   isolates no-op PATINVERT and Output on cleared monochrome masks.
+   [v0102](docs/v0102-mono-objects.md) corrects solid object monochrome
+   conversion; host regression passes, native validation pending.
    Filled rectangles no longer hang in the reported Standard test; outline
    color and Enhanced rectangles remain unverified. Missing radio/check
    glyphs and nonfatal text failure remain pending.
