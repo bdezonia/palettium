@@ -76,8 +76,10 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-1. Validate the consolidated defaults, then investigate Paint compatibility
-   and complete video ownership and switch hardening.
+1. Validate consolidated defaults and isolate Paint compatibility issues one
+   at a time (see [canvas investigation](docs/v0098-paint-canvas.md)).
+   Resume shared rendering performance work after compatibility, and complete
+   video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
 3. Reuse the framework for WfW 3.11, Windows 95 and Windows 98.
 4. Extend chipset and display-format support and demonstrate hardware

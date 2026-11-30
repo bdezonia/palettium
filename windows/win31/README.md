@@ -135,7 +135,8 @@ Keep this guide current rather than appending milestone history.
 The memory DDB adapter currently supports single-segment 1/8bpp bitmaps
 only; large Paint canvases and other huge bitmaps are not validated. Paint
 previously showed a black canvas and hung on a filled rectangle; investigate
-one symptom at a time. Calculator rendering speed was accepted in v0089.
+one symptom at a time; see [canvas diagnostics](../../docs/v0098-paint-canvas.md).
+Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the
 386 mailbox, including the full runtime configuration. Standard mode uses
 the legacy mailbox and passed its regression. DOS applications are full-screen

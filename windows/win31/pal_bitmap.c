@@ -15,27 +15,35 @@ int pal_ddi_bitmap_layout_ok(void)
            offsetof(PAL_BITMAP16, reserved2) == 30u;
 }
 
-int pal_ddi_memory_bitmap_ok(const PAL_BITMAP16 *bmp)
+unsigned pal_ddi_memory_bitmap_reason(const PAL_BITMAP16 *bmp)
 {
     unsigned long total, row;
-    if (!bmp || !pal_ddi_bitmap_layout_ok()) return 0;
+    if (!bmp || !pal_ddi_bitmap_layout_ok()) return PAL_BMP_BAD_LAYOUT;
     if (bmp->bmType != 0 || bmp->bmWidth <= 0 || bmp->bmHeight <= 0 ||
-        bmp->bmWidthBytes <= 0 || bmp->bmPlanes != 1 ||
-        (bmp->bmBitsPixel != 1 && bmp->bmBitsPixel != 8) ||
-        (bmp->bmBits >> 16) < 4UL) return 0;
+        bmp->bmWidthBytes <= 0) return PAL_BMP_BAD_GEOMETRY;
+    if (bmp->bmPlanes != 1 ||
+        (bmp->bmBitsPixel != 1 && bmp->bmBitsPixel != 8))
+        return PAL_BMP_BAD_FORMAT;
+    if ((bmp->bmBits >> 16) < 4UL) return PAL_BMP_BAD_SELECTOR;
     row = ((unsigned long)(unsigned)bmp->bmWidth *
            (unsigned long)bmp->bmBitsPixel + 7UL) / 8UL;
-    if ((unsigned long)(unsigned)bmp->bmWidthBytes < row) return 0;
+    if ((unsigned long)(unsigned)bmp->bmWidthBytes < row)
+        return PAL_BMP_BAD_STRIDE;
     total = (unsigned long)(unsigned)bmp->bmHeight *
             (unsigned long)(unsigned)bmp->bmWidthBytes;
-    /* First version: single-segment 1-bit and 8-bit memory bitmaps.
-     * Don't pretend a >64 KB DDB is directly addressable in Win16.
-     * Windows-specific segmented access will be added separately. */
-    if (total > 65535UL || bmp->bmWidthPlanes != total ||
-        (bmp->bmBits & 65535UL) + total > 65536UL) return 0;
-    /* ScanSegment and FillBytes are unused for non-huge bitmaps. */
-    if (bmp->bmSegmentIndex != 0) return 0;
-    return 1;
+    /* Preserve the v0097 acceptance predicate exactly. Report the first
+     * failing condition, not a claim about the validity of a huge DDB. */
+    if (total > 65535UL) return PAL_BMP_TOO_LARGE;
+    if (bmp->bmWidthPlanes != total) return PAL_BMP_BAD_PLANE_BYTES;
+    if ((bmp->bmBits & 65535UL) + total > 65536UL)
+        return PAL_BMP_SEGMENT_WRAP;
+    if (bmp->bmSegmentIndex != 0) return PAL_BMP_SEGMENTED;
+    return PAL_BMP_OK;
+}
+
+int pal_ddi_memory_bitmap_ok(const PAL_BITMAP16 *bmp)
+{
+    return pal_ddi_memory_bitmap_reason(bmp) == PAL_BMP_OK;
 }
 
 int pal_ddi_target_kind(PAL_U16 first_word,

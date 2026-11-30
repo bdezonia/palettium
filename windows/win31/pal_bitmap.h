@@ -35,6 +35,18 @@ typedef struct PAL_BITMAP16 {
  * Supports single-segment 1bpp monochrome and 8bpp indexed bitmaps.
  * No pixel access, no mode switching, and no GDI exports occur here. */
 int pal_ddi_bitmap_layout_ok(void);
+/* Diagnostic reason codes; zero means accepted by the current adapter. */
+#define PAL_BMP_OK              0u
+#define PAL_BMP_BAD_LAYOUT      1u
+#define PAL_BMP_BAD_GEOMETRY    2u
+#define PAL_BMP_BAD_FORMAT      3u
+#define PAL_BMP_BAD_SELECTOR    4u
+#define PAL_BMP_BAD_STRIDE      5u
+#define PAL_BMP_TOO_LARGE       6u
+#define PAL_BMP_BAD_PLANE_BYTES 7u
+#define PAL_BMP_SEGMENT_WRAP    8u
+#define PAL_BMP_SEGMENTED       9u
+unsigned pal_ddi_memory_bitmap_reason(const PAL_BITMAP16 *bmp);
 int pal_ddi_memory_bitmap_ok(const PAL_BITMAP16 *bmp);
 int pal_ddi_target_kind(PAL_U16 first_word,
                         const PAL_BITMAP16 *bmp,

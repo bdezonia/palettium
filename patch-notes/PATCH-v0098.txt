@@ -1,0 +1,6 @@
+Palettium v0098, on v0097: Paint black-canvas diagnostic. Classify memory
+bitmap rejection reasons without changing acceptance or pixel access.
+Existing bounded log gains a reason code. Add host tests for Paint-sized
+bitmaps and all reason codes. Clean host test-all PASS; native pending.
+See docs/v0098-paint-canvas.md. Preserve both modes; performance remains
+on roadmap.

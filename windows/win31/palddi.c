@@ -861,6 +861,8 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
 #if defined(PAL_WIN31_BOOTTRACE)
         if (pal_bitmap_fail_budget) {
             --pal_bitmap_fail_budget;
+            pal_boottrace_hex("BITMAP REJECT REASON",
+                pal_ddi_memory_bitmap_reason(&bitmap));
             pal_boottrace_hex("BITMAP REJECT WIDTH",(unsigned)bitmap.bmWidth);
             pal_boottrace_hex("BITMAP HEIGHT",(unsigned)bitmap.bmHeight);
             pal_boottrace_hex("BITMAP STRIDE",(unsigned)bitmap.bmWidthBytes);
