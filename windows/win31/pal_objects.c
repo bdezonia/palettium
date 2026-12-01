@@ -14,7 +14,7 @@ int pal_object_layout_ok(void)
            sizeof(RG_PhysicalColor) == 4u &&
            sizeof(RG_Pen) == 12u && offsetof(RG_Pen,color) == 4u &&
            offsetof(RG_Pen,width) == 8u &&
-           sizeof(RG_Brush) == 84u && offsetof(RG_Brush,foreground) == 4u &&
+           sizeof(RG_Brush) == 276u && offsetof(RG_Brush,foreground) == 4u &&
            offsetof(RG_Brush,background) == 8u && offsetof(RG_Brush,tile) == 20u;
 }
 

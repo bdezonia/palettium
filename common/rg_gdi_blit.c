@@ -204,17 +204,20 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
         !brush || brush->signature!=RG_BRUSH_SIGNATURE ||
         brush->style!=RG_BRUSH_PATTERN || brush->phase_x>7u || brush->phase_y>7u) return 0;
     df=dst->surface.format;
-    if (df==RG_FMT_INDEX1) mask=1u;
-    else if (df==RG_FMT_INDEX8) mask=255u;
-    else return 0;
+    if (!dst->surface.pixel_ops ||
+        brush->pattern_depth!=dst->surface.pixel_ops->bits_per_pixel) return 0;
+    mask=dst->surface.pixel_ops->mask;
     for (i=0;i<64u;++i) if (brush->tile[i]>mask) return 0;
     sf=df;
     if (uses_source) {
         if (!src || !src->surface.width || !src->surface.height ||
             (!src->surface.pixels && !src->vram.read_byte) ||
-            text_color>255u || background_color>255u) return 0;
+            !src->surface.pixel_ops) return 0;
         sf=src->surface.format;
-        if (sf!=RG_FMT_INDEX1 && sf!=RG_FMT_INDEX8) return 0;
+        if ((df==RG_FMT_INDEX1 || df==RG_FMT_INDEX8) &&
+            (text_color>255UL || background_color>255UL)) return 0;
+        if (sf!=df && !((sf==RG_FMT_INDEX1 && df==RG_FMT_INDEX8) ||
+                        (sf==RG_FMT_INDEX8 && df==RG_FMT_INDEX1))) return 0;
         q=-(long)sx; if(l<q) l=q;
         q=-(long)sy; if(t<q) t=q;
         q=(long)src->surface.width-sx; if(r>q) r=q;

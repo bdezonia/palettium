@@ -44,7 +44,9 @@ int rg_brush_valid(const RG_Brush *brush)
     return brush && brush->signature == RG_BRUSH_SIGNATURE &&
            brush->style <= RG_BRUSH_PATTERN &&
            (brush->style != RG_BRUSH_PATTERN || brush->pattern_depth == 1u ||
-            brush->pattern_depth == 8u) &&
+            brush->pattern_depth == 2u || brush->pattern_depth == 4u ||
+            brush->pattern_depth == 8u || brush->pattern_depth == 16u ||
+            brush->pattern_depth == 24u || brush->pattern_depth == 32u) &&
            brush->hatch <= 5u && brush->phase_x < 8u &&
            brush->phase_y < 8u;
 }
@@ -62,7 +64,7 @@ int rg_brush_valid_for_format(const RG_Brush *brush, RG_PixelFormat format)
     unsigned i;
     if (!ops || !rg_brush_valid(brush)) return 0;
     if (brush->style==RG_BRUSH_PATTERN) {
-        if (format!=RG_FMT_INDEX1 && format!=RG_FMT_INDEX8) return 0;
+        if (brush->pattern_depth!=ops->bits_per_pixel) return 0;
         for (i=0;i<64u;++i) if (brush->tile[i]>ops->mask) return 0;
         return 1;
     }
@@ -128,18 +130,41 @@ int rg_brush_hatch_foreground(const RG_Brush *brush, int x, int y)
     }
 }
 
+static void rg_pattern_init(RG_Brush *candidate, unsigned depth,
+                            unsigned phase_x, unsigned phase_y)
+{
+    memset(candidate,0,sizeof(*candidate));
+    candidate->signature=RG_BRUSH_SIGNATURE;
+    candidate->style=RG_BRUSH_PATTERN;
+    candidate->pattern_depth=(unsigned short)depth;
+    candidate->phase_x=(unsigned short)(phase_x&7u);
+    candidate->phase_y=(unsigned short)(phase_y&7u);
+}
+
+int rg_brush_realize_pattern_physical(RG_PixelFormat format,
+                                      const rg_pixel *tile,
+                                      unsigned phase_x,unsigned phase_y,RG_Brush *out)
+{
+    RG_Brush candidate;
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(format);
+    unsigned i;
+    if (!out || !tile || !ops) return 0;
+    rg_pattern_init(&candidate,ops->bits_per_pixel,phase_x,phase_y);
+    for(i=0;i<64u;++i) {
+        if(tile[i]>ops->mask) return 0;
+        candidate.tile[i]=(RG_PhysicalColor)tile[i];
+    }
+    *out=candidate;
+    return 1;
+}
+
 int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
                              unsigned phase_x, unsigned phase_y, RG_Brush *out)
 {
     RG_Brush candidate;
     unsigned i;
     if (!out || !tile || (depth!=1u && depth!=8u)) return 0;
-    memset(&candidate,0,sizeof(candidate));
-    candidate.signature=RG_BRUSH_SIGNATURE;
-    candidate.style=RG_BRUSH_PATTERN;
-    candidate.pattern_depth=(unsigned short)depth;
-    candidate.phase_x=(unsigned short)(phase_x&7u);
-    candidate.phase_y=(unsigned short)(phase_y&7u);
+    rg_pattern_init(&candidate,depth,phase_x,phase_y);
     for (i=0;i<64u;++i) {
         if (depth==1u && tile[i]>1u) return 0;
         candidate.tile[i]=tile[i];
@@ -148,7 +173,7 @@ int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
     return 1;
 }
 
-unsigned rg_brush_pattern_pixel(const RG_Brush *brush, int x, int y)
+rg_pixel rg_brush_pattern_pixel(const RG_Brush *brush, int x, int y)
 {
     return RG_BRUSH_TILE_AT(brush,x,y);
 }

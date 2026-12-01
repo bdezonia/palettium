@@ -2018,6 +2018,7 @@ static int pal_win16_resolve_tile(RG_Brush *b,RG_Device *d,LPVOID mode)
 {
     unsigned i, fg=0, bg=0, value;
     int mono=d->surface.format==RG_FMT_INDEX1;
+    if (b->pattern_depth!=1u && b->pattern_depth!=8u) return 0;
     if (b->pattern_depth==1u) {
         if (!pal_win16_mode_colors(mode,&fg,&bg)) return 0;
         if (mono) {
@@ -2027,13 +2028,14 @@ static int pal_win16_resolve_tile(RG_Brush *b,RG_Device *d,LPVOID mode)
         }
     }
     for(i=0;i<64u;++i) {
-        value=b->tile[i];
+        if (b->tile[i]>255UL) return 0;
+        value=(unsigned)b->tile[i];
         if(b->pattern_depth==1u) {
             if(value>1u) return 0;
             value=value?bg:fg;
         } else if(mono && !pal_object_mono_color(&pal_active_host->palette,
                                                 value,&value)) return 0;
-        b->tile[i]=(rg_u8)value;
+        b->tile[i]=(RG_PhysicalColor)value;
     }
     b->pattern_depth=mono?1u:8u;
     return 1;

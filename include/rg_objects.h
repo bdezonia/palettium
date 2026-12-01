@@ -1,7 +1,7 @@
 #ifndef RG_OBJECTS_H
 #define RG_OBJECTS_H
 /* Raw physical pen/brush objects with 32-bit colors.
- * Pointer-free private Win16 layout; byte tiles retain their old scope. */
+ * Pointer-free private Win16 layout; owned full-width raw tiles. */
 #include "rg_palette.h"
 #include <limits.h>
 #if ULONG_MAX == 0xffffffffUL
@@ -38,8 +38,8 @@ typedef struct RG_Brush {
     unsigned short hatch;
     unsigned short phase_x;
     unsigned short phase_y;
-    unsigned short pattern_depth; /* 1 or 8 for bitmap pattern */
-    rg_u8 tile[64]; /* owned 8x8 pixels, row major */
+    unsigned short pattern_depth; /* storage bits per pixel */
+    RG_PhysicalColor tile[64]; /* owned 8x8 pixels, row major */
 } RG_Brush;
 
 /* Raw destination-format pixel constructors; no implicit conversion. */
@@ -60,12 +60,17 @@ int rg_brush_realize(const RG_Palette *palette, unsigned style,
                      rg_pixel logical_foreground, unsigned physical_background,
                      unsigned hatch, unsigned phase_x, unsigned phase_y,
                      RG_Brush *out);
+/* Physical tiles are already translated to the destination representation. */
+int rg_brush_realize_pattern_physical(RG_PixelFormat format,
+                                      const rg_pixel *tile,
+                                      unsigned phase_x, unsigned phase_y, RG_Brush *out);
+/* Legacy Win16 byte tile constructor; adapter resolves mono masks. */
 int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
                              unsigned phase_x, unsigned phase_y, RG_Brush *out);
 /* Pattern address remains anchored to absolute device coordinates. */
 #define RG_BRUSH_TILE_AT(b,x,y) ((b)->tile[(((unsigned)(y)+(b)->phase_y)&7u)*8u+ \
                                       (((unsigned)(x)+(b)->phase_x)&7u)])
-unsigned rg_brush_pattern_pixel(const RG_Brush *brush, int x, int y);
+rg_pixel rg_brush_pattern_pixel(const RG_Brush *brush, int x, int y);
 int rg_pen_valid(const RG_Pen *pen);
 int rg_brush_valid(const RG_Brush *brush);
 /* Return whether a hatch pixel is foreground, using absolute device coords.

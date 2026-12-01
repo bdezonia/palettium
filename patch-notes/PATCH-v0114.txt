@@ -1,0 +1,6 @@
+Palettium v0114 (apply over v0113)
+Full-width owned bitmap patterns, all ten raw formats, patterned ROP3 and geometry.
+Private brush size 276 bytes; full native rebuild required.
+Clean complete host regression PASS (108 PASS messages).
+Native build/runtime pending; shared text generalization next.
+See docs/v0114-full-width-tiles.md.

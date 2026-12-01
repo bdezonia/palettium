@@ -31,7 +31,9 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
                         unsigned long win_rop,rg_pixel pattern,
                         rg_pixel text_color,rg_pixel background_color);
 /* Tiled ROP3. Valid tile must already be converted to the destination
- * format. Source-independent operations ignore src. */
+ * format, with matching storage depth. Same-format all ten formats;
+ * legacy INDEX1/INDEX8 mixed transfers only. Source-independent operations
+ * ignore src. Identical backing stores must be passed as one device. */
 int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
                      int dx,int dy,int sx,int sy,int width,int height,
                      unsigned long win_rop,const RG_Brush *brush,
