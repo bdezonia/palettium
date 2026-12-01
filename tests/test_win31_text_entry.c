@@ -117,7 +117,7 @@ static unsigned ctrl_result,ctrl_calls,ctrl_mode_calls,ctrl_op;
 static unsigned save_get[9],save_source[8],save_buffer[5],save_result[2];
 static unsigned save_src_lo[9],save_src_hi[9],save_out_lo[9],save_out_hi[9];
 static unsigned save_palette[4],save_calls;
-static unsigned draw_realize[8],draw_output[9],draw_text[9],draw_color[7],draw_blt[6];
+static unsigned draw_realize[8],draw_output[9],draw_text[9],draw_color[7],draw_blt[6],draw_logical[11];
 static void parse_control(const char *p,unsigned *v,unsigned n)
 {
     unsigned i;
@@ -132,6 +132,7 @@ void pal_boottrace(const char *event) {
     if (!strncmp(event,"DRAW REALIZE ",13)) parse_control(event+12,draw_realize,8u);
     if (!strncmp(event,"DRAW OUTPUT ",12)) parse_control(event+11,draw_output,9u);
     if (!strncmp(event,"DRAW TEXT ",10)) parse_control(event+9,draw_text,9u);
+    if (!strncmp(event,"DRAW LOGICAL ",13)) parse_control(event+12,draw_logical,11u);
     if (!strncmp(event,"DRAW COLOR ",11)) parse_control(event+10,draw_color,7u);
     if (!strncmp(event,"DRAW BLT ",9)) parse_control(event+8,draw_blt,6u);
     if (!strncmp(event,"SAVE GET ",9)) parse_control(event+8,save_get,9u);
@@ -242,7 +243,7 @@ int main(void)
     WORD mouse_info[2];
     RG_Brush solid;
     PAL_POINT16 pts[3];
-    short mode[12];
+    short mode[16];
     short clip[4],opaque[4],widths[2];
     DWORD ext;
     WORD glyph_widths[3]={1000u,1000u,1000u};
@@ -773,6 +774,38 @@ int main(void)
         pal_cursor16_unbind(&pal_win16_cursor);
         puts("PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor");
     }
+    /* Native v0108 DRAW TEXT 0001 ... bk=0, text=1: these are
+     * physical monochrome bits, not color-to-mono BitBlt matches. */
+    {
+        unsigned f,b,opaque_mode;
+        dest_header.bmWidth=32; dest_header.bmHeight=32;
+        dest_header.bmWidthBytes=4; dest_header.bmWidthPlanes=128;
+        dest_header.bmBitsPixel=1;
+        memset(mode,0,sizeof(mode)); mode[0]=13;
+        for (f=0; f<2; ++f) for (b=0; b<2; ++b)
+            for (opaque_mode=1; opaque_mode<=2; ++opaque_mode) {
+                mode[1]=(short)opaque_mode;
+                mode[2]=(short)b; mode[4]=(short)f;
+                memset(bitmap_dest+12,b?0:255,128);
+                assert(ExtTextOut(&dest_header,0,0,0,(LPSTR)str,2,
+                           font_area,mode,0,0,0,0)==0x00080010UL);
+                /* A begins with row 00011000. */
+                assert(bitmap_dest[12]==(unsigned char)((f?0x18u:0u)|
+                    ((opaque_mode==2?b:!b)?0xe7u:0u)));
+                assert(bitmap_dest[12+7u*4u]==
+                    (unsigned char)((opaque_mode==2?b:!b)?255u:0u));
+            }
+        /* White may also be represented by FF in physical drawmode. */
+        mode[1]=2; mode[2]=0; mode[4]=255;
+        assert(ExtTextOut(&dest_header,0,0,0,(LPSTR)str,2,
+                   font_area,mode,0,0,0,0)==0x00080010UL);
+        assert(bitmap_dest[12]==0x18u);
+        mode[2]=255; mode[4]=0;
+        assert(ExtTextOut(&dest_header,0,0,0,(LPSTR)str,2,
+                   font_area,mode,0,0,0,0)==0x00080010UL);
+        assert(bitmap_dest[12]==0xe7u);
+        puts("PASS: mono text honors independent physical background and foreground in both modes");
+    }
     /* DWORD padding, odd-width nibble decoding, logical-index preservation. */
     dest_header.bmWidth=3; dest_header.bmHeight=2;
     dest_header.bmWidthBytes=4; dest_header.bmWidthPlanes=8;
@@ -1077,6 +1110,7 @@ int main(void)
 #endif
         memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=2;
         mode[2]=0; mode[4]=(short)redindex;
+        mode[12]=0; mode[13]=0; mode[14]=255; mode[15]=0;
         pts[0].x=5;pts[0].y=216;pts[1].x=15;pts[1].y=222;
         assert(Output(&dest_header,6,2,pts,&cyanpen,&redbrush,mode,0)==1u);
         assert(huge_segments[0][216u*300u+5u]==254u);
@@ -1095,6 +1129,8 @@ int main(void)
         assert(row[30]==0u && row[33]==249u && row[34]==249u);
 #if defined(PAL_WIN31_BOOTTRACE)
         assert(draw_text[0]==0x208u && draw_text[5]==0u && draw_text[7]==249u);
+        assert(draw_logical[0]==0x208u && draw_logical[5]==249u &&
+               draw_logical[9]==255u && draw_logical[10]==0u);
 #endif
         assert(BitBlt(&dest_header,50,219,0,0,0,5,1,0x00f00021UL,&redbrush,0));
         assert(huge_segments[1][350]==249u);

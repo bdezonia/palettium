@@ -123,7 +123,7 @@ static unsigned pal_control_trace, pal_control_serial, pal_control_dropped;
 static unsigned pal_save_trace, pal_save_serial, pal_save_dropped;
 static unsigned pal_save_palette_calls, pal_save_color_calls;
 /* Distinct color states, separate budgets per DDI. Task-side only. */
-#define PAL_DRAW_TRACE_KINDS 5u
+#define PAL_DRAW_TRACE_KINDS 6u
 #define PAL_DRAW_TRACE_MAX 128u
 static unsigned pal_draw_trace;
 static unsigned pal_draw_count[PAL_DRAW_TRACE_KINDS];
@@ -1698,6 +1698,16 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
         v[2]=options; v[3]=w[0]; v[4]=w[1];
         v[5]=w[2]; v[6]=w[3]; v[7]=w[4]; v[8]=w[5];
         pal_draw_record(2u,"DRAW TEXT",v,9u);
+        /* Win3.1 DRAWMODE has logical RGB values at +24/+28.
+         * Compare these with physical inputs before any conversion.
+         * The DDK requires the full structure for GDI text calls. */
+        if (PAL_FAR_FITS(drawmode,32UL)) {
+            unsigned lv[11];
+            lv[0]=v[0]; lv[1]=v[1]; lv[2]=v[2];
+            lv[3]=w[2]; lv[4]=w[3]; lv[5]=w[4]; lv[6]=w[5];
+            lv[7]=w[12]; lv[8]=w[13]; lv[9]=w[14]; lv[10]=w[15];
+            pal_draw_record(5u,"DRAW LOGICAL",lv,11u);
+        }
     }
 #endif
     if (!pal_win16_mode_colors(drawmode,&fg,&bg)) return pal_text_fail(104u);
@@ -1705,8 +1715,18 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
     bgmode=(unsigned)mode[1];
     if (bgmode!=1u && bgmode!=2u) return pal_text_fail(1u);
     if (target->surface.format==RG_FMT_INDEX1) {
-        fg=rg_gdi_mono_color(fg,bg);
-        bg=1u; /* GDI monochrome: set bit is background */
+        /* A text draw to a mono device already has physical colors.
+         * Honor both bits independently. The BitBlt background-match
+         * rule is for color-to-mono transfers, not text glyphs.
+         * Accept FF as the conventional all-white physical byte too.
+         * Retain the previous mapping for other color-index pairs
+         * until native traces establish their intended representation. */
+        if ((fg<=1u || fg==255u) && (bg<=1u || bg==255u)) {
+            fg=fg!=0u; bg=bg!=0u;
+        } else {
+            fg=rg_gdi_mono_color(fg,bg);
+            bg=1u;
+        }
     }
     if (clip_rect) {
         if (!pal_win16_rect(clip_rect,&clip)) return pal_text_fail(2u);

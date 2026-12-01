@@ -1,0 +1,6 @@
+v0109 incremental over v0108
+- Native v0108 pen/outline correction validated in Enhanced.
+- Correct independent physical monochrome text background/foreground bits.
+- Add deduplicated logical DRAWMODE color trace for remaining text issue.
+- Targeted Win16 text wrapper C89 suite passes. Native build/runtime pending.
+- Enhanced mode only: text, save BMP, log. No repeat geometry/VGA tests.

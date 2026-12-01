@@ -152,8 +152,7 @@ for all 256 truth tables on indexed 1/8bpp surfaces. Native radio/check glyphs
 validated in Enhanced. v0105 turns ControlTrace off by default and enables
 `SaveTrace=1` for [BMP export investigation](../../docs/v0105-dib-export.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
-outline color and Enhanced rectangles need verification. Pending separately:
-Suspect outline/pen and text foreground/background color behavior, and text failure 0004.
+Enhanced colored geometric outlines and fills validated in v0108. Pending separately: text foreground/background color behavior and text failure 0004.
 v0106 adds [huge raw DIB transfers](../../docs/v0106-huge-dib.md) with KERNEL range validation; DIB byte streams do not use DDB segment padding. Native export validated in Enhanced; import remains host-tested. v0107 incorporates the Watcom reserved-identifier correction (`is_huge`), disables SaveTrace by default, and enables `DrawColorTrace=1` for bounded distinct color-state records. See [drawing color diagnostics](../../docs/v0107-draw-colors.md).
 Routine rendering VM validation uses Enhanced only; both modes for
 mode-sensitive changes or stable milestone regression.
@@ -170,3 +169,5 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 `TrialEnable=4401` before debugging framebuffer initialization.
 
 [v0108](../../docs/v0108-insideframe.md) accepts PS_INSIDEFRAME (style 6) as a nominal solid one-pixel pen, retaining the requested color for GDI simulation. Native red/cyan width-two requests previously failed. DrawColorTrace stays enabled for confirmation; text handling is unchanged.
+
+[v0109](../../docs/v0109-mono-text.md) honors independent physical black/white foreground and background for monochrome text; adds bounded logical DRAWMODE color tracing. v0108 native pen correction validated. Text color fix remains pending native validation.
