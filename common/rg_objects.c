@@ -1,4 +1,5 @@
 #include "rg_objects.h"
+#include <string.h>
 
 static int rg_object_color(const RG_Palette *palette, rg_pixel logical,
                            unsigned short *physical)
@@ -35,6 +36,7 @@ int rg_brush_realize(const RG_Palette *palette, unsigned style,
     if (!palette || !out || style > RG_BRUSH_HATCHED ||
         (style == RG_BRUSH_HATCHED && (hatch > 5u ||
                                          physical_background >= 256u))) return 0;
+    memset(&candidate,0,sizeof(candidate));
     candidate.signature = RG_BRUSH_SIGNATURE;
     candidate.style = (unsigned short)style;
     candidate.foreground = 0u;
@@ -62,7 +64,9 @@ int rg_pen_valid(const RG_Pen *pen)
 int rg_brush_valid(const RG_Brush *brush)
 {
     return brush && brush->signature == RG_BRUSH_SIGNATURE &&
-           brush->style <= RG_BRUSH_HATCHED &&
+           brush->style <= RG_BRUSH_PATTERN &&
+           (brush->style != RG_BRUSH_PATTERN || brush->pattern_depth == 1u ||
+            brush->pattern_depth == 8u) &&
            brush->foreground < 256u && brush->background < 256u &&
            brush->hatch <= 5u && brush->phase_x < 8u &&
            brush->phase_y < 8u;
@@ -83,4 +87,29 @@ int rg_brush_hatch_foreground(const RG_Brush *brush, int x, int y)
     case 4: return yy == 0u || xx == 0u;  /* cross */
     default: return ((xx + yy) & 7u) == 0u || xx == yy;
     }
+}
+
+int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
+                             unsigned phase_x, unsigned phase_y, RG_Brush *out)
+{
+    RG_Brush candidate;
+    unsigned i;
+    if (!out || !tile || (depth!=1u && depth!=8u)) return 0;
+    memset(&candidate,0,sizeof(candidate));
+    candidate.signature=RG_BRUSH_SIGNATURE;
+    candidate.style=RG_BRUSH_PATTERN;
+    candidate.pattern_depth=(unsigned short)depth;
+    candidate.phase_x=(unsigned short)(phase_x&7u);
+    candidate.phase_y=(unsigned short)(phase_y&7u);
+    for (i=0;i<64u;++i) {
+        if (depth==1u && tile[i]>1u) return 0;
+        candidate.tile[i]=tile[i];
+    }
+    *out=candidate;
+    return 1;
+}
+
+unsigned rg_brush_pattern_pixel(const RG_Brush *brush, int x, int y)
+{
+    return RG_BRUSH_TILE_AT(brush,x,y);
 }

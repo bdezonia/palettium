@@ -177,3 +177,61 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
     }
     return 1;
 }
+
+/* All ternary operations on a destination-format repeating tile. */
+int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
+                     int dx,int dy,int sx,int sy,int width,int height,
+                     unsigned long win_rop,const RG_Brush *brush,
+                     unsigned text_color,unsigned background_color)
+{
+    unsigned code=rg_gdi_rop3_code(win_rop), mask, i, converted, pattern;
+    int uses_source=(code&0x33u)!=((code>>2)&0x33u);
+    long l=0,t=0,r=width,b=height,q,x,y,x0,x1,xs,y0,y1,ys;
+    RG_PixelFormat df,sf;
+    rg_pixel old,from;
+    if (!dst || width<=0 || height<=0 || !dst->ops.pixel ||
+        !dst->surface.width || !dst->surface.height ||
+        (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
+        !brush || brush->signature!=RG_BRUSH_SIGNATURE ||
+        brush->style!=RG_BRUSH_PATTERN || brush->phase_x>7u || brush->phase_y>7u) return 0;
+    df=dst->surface.format;
+    if (df==RG_FMT_INDEX1) mask=1u;
+    else if (df==RG_FMT_INDEX8) mask=255u;
+    else return 0;
+    for (i=0;i<64u;++i) if (brush->tile[i]>mask) return 0;
+    sf=df;
+    if (uses_source) {
+        if (!src || !src->surface.width || !src->surface.height ||
+            (!src->surface.pixels && !src->vram.read_byte) ||
+            text_color>255u || background_color>255u) return 0;
+        sf=src->surface.format;
+        if (sf!=RG_FMT_INDEX1 && sf!=RG_FMT_INDEX8) return 0;
+        q=-(long)sx; if(l<q) l=q;
+        q=-(long)sy; if(t<q) t=q;
+        q=(long)src->surface.width-sx; if(r>q) r=q;
+        q=(long)src->surface.height-sy; if(b>q) b=q;
+    }
+    q=-(long)dx; if(l<q) l=q;
+    q=-(long)dy; if(t<q) t=q;
+    q=(long)dst->surface.width-dx; if(r>q) r=q;
+    q=(long)dst->surface.height-dy; if(b>q) b=q;
+    if(l>=r || t>=b) return 1;
+    if(uses_source && dst==src && dy>sy) { y0=b-1; y1=t-1; ys=-1; }
+    else { y0=t; y1=b; ys=1; }
+    if(uses_source && dst==src && dy==sy && dx>sx) { x0=r-1; x1=l-1; xs=-1; }
+    else { x0=l; x1=r; xs=1; }
+    for(y=y0;y!=y1;y+=ys) for(x=x0;x!=x1;x+=xs) {
+        converted=0;
+        if (uses_source) {
+            if(!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from)) return 0;
+            if (sf==df) converted=(unsigned)from;
+            else if(sf==RG_FMT_INDEX1) converted=from?background_color:text_color;
+            else converted=rg_gdi_mono_color((unsigned)from,background_color);
+        }
+        if(!rg_get_pixel(dst,(int)(dx+x),(int)(dy+y),&old)) return 0;
+        pattern=RG_BRUSH_TILE_AT(brush,(int)(dx+x),(int)(dy+y));
+        dst->ops.pixel(dst,(int)(dx+x),(int)(dy+y),
+            rg_gdi_rop3_byte(code,(rg_u8)pattern,(rg_u8)converted,(rg_u8)old)&mask);
+    }
+    return 1;
+}

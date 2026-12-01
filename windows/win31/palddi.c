@@ -123,7 +123,7 @@ static unsigned pal_control_trace, pal_control_serial, pal_control_dropped;
 static unsigned pal_save_trace, pal_save_serial, pal_save_dropped;
 static unsigned pal_save_palette_calls, pal_save_color_calls;
 /* Distinct color states, separate budgets per DDI. Task-side only. */
-#define PAL_DRAW_TRACE_KINDS 6u
+#define PAL_DRAW_TRACE_KINDS 7u
 #define PAL_DRAW_TRACE_MAX 128u
 static unsigned pal_draw_trace;
 static unsigned pal_draw_count[PAL_DRAW_TRACE_KINDS];
@@ -2012,18 +2012,47 @@ static void pal_trace_bitmap_region(RG_Device *d, PAL_Win16Bits *bits,
 }
 #endif
 
-/* Decode a realized solid pattern; use object (not bitmap) mono mapping. */
-static int pal_win16_solid_pattern(LPVOID brush,RG_Device *d,unsigned *value)
+/* Resolve a bitmap pattern at draw time. Mono tiles use the actual
+ * DRAWMODE colors, not the logical brush's pointer fields. */
+static int pal_win16_resolve_tile(RG_Brush *b,RG_Device *d,LPVOID mode)
 {
-    RG_Brush b;
+    unsigned i, fg=0, bg=0, value;
+    int mono=d->surface.format==RG_FMT_INDEX1;
+    if (b->pattern_depth==1u) {
+        if (!pal_win16_mode_colors(mode,&fg,&bg)) return 0;
+        if (mono) {
+            if (fg==255u) fg=1u;
+            if (bg==255u) bg=1u;
+            if (fg>1u || bg>1u) return 0;
+        }
+    }
+    for(i=0;i<64u;++i) {
+        value=b->tile[i];
+        if(b->pattern_depth==1u) {
+            if(value>1u) return 0;
+            value=value?bg:fg;
+        } else if(mono && !pal_object_mono_color(&pal_active_host->palette,
+                                                value,&value)) return 0;
+        b->tile[i]=(rg_u8)value;
+    }
+    b->pattern_depth=mono?1u:8u;
+    return 1;
+}
+
+/* Preserve solid-pattern fast paths, otherwise resolve the owned tile. */
+static int pal_win16_pattern(LPVOID brush,RG_Device *d,LPVOID mode,
+                             RG_Brush *b,unsigned *value)
+{
     unsigned i;
     const unsigned char FAR *from;
     unsigned char *to;
-    if (!brush || !PAL_FAR_FITS(brush,sizeof(b))) return 0;
-    from=(const unsigned char FAR *)brush; to=(unsigned char *)&b;
-    for(i=0;i<sizeof(b);++i) to[i]=from[i];
-    if(!rg_brush_valid(&b) || b.style!=RG_BRUSH_SOLID) return 0;
-    *value=b.foreground;
+    if (!brush || !PAL_FAR_FITS(brush,sizeof(*b))) return 0;
+    from=(const unsigned char FAR *)brush; to=(unsigned char *)b;
+    for(i=0;i<sizeof(*b);++i) to[i]=from[i];
+    if(!rg_brush_valid(b)) return 0;
+    if(b->style==RG_BRUSH_PATTERN) return pal_win16_resolve_tile(b,d,mode);
+    if(b->style!=RG_BRUSH_SOLID) return 0;
+    *value=b->foreground;
     if(d->surface.format==RG_FMT_INDEX1)
         return pal_object_mono_color(&pal_active_host->palette,*value,value);
     return 1;
@@ -2032,7 +2061,7 @@ static int pal_win16_solid_pattern(LPVOID brush,RG_Device *d,unsigned *value)
 /* DDK: BitBlt(dest,dx,dy,src,sx,sy,w,h,rop,brush,drawmode).
  * Same-screen keeps the existing hardware blit path. All 1/8bpp
  * memory combinations use shared software/hardware RG_Device operations.
- * All solid-pattern ROP3 are supported; non-solid patterns still refuse. */
+ * Solid and 8x8 bitmap-pattern ROP3 are supported; hatch BitBlt is pending. */
 static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
                        LPVOID src, short sx, short sy,
                        short width, short height, DWORD rop,
@@ -2042,6 +2071,7 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     PAL_Win16Bits dbits, sbits;
     RG_Device dmem, smem, *d, *s;
     unsigned text=0, background=0, pattern=0;
+    RG_Brush resolved;
     unsigned code=rg_gdi_rop3_code((unsigned long)rop);
     int needs_pattern=(code&15u)!=(code>>4);
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -2054,16 +2084,18 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
      * it.  Previously PATINVERT and DSTINVERT with NULL source failed. */
     if ((code & 0x33u)==((code>>2)&0x33u)) {
         if (!pal_win16_device(dest,&dmem,&dbits,&d)) return FALSE;
-        if (needs_pattern && !pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+        if (needs_pattern && !pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;
 #if defined(PAL_WIN31_BOOTTRACE)
         if (pal_draw_trace && d->surface.width>=128 && d->surface.height>=128 &&
             d!=&pal_active_host->device) {
             unsigned v[6];
             v[0]=pal_draw_target(dest); v[1]=0xffffu; v[2]=code;
-            v[3]=0xffffu; v[4]=0xffffu; v[5]=needs_pattern?pattern:0xffffu;
+            v[3]=0xffffu; v[4]=0xffffu; v[5]=needs_pattern?(resolved.style==RG_BRUSH_PATTERN?0xfffeu:pattern):0xffffu;
             pal_draw_record(4u,"DRAW BLT",v,6u);
         }
 #endif
+        if (needs_pattern && resolved.style==RG_BRUSH_PATTERN)
+            return rg_gdi_blit_tile(d,0,dx,dy,0,0,width,height,rop,&resolved,0,0)?TRUE:FALSE;
         return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,pattern)
                    ? TRUE : FALSE;
     }
@@ -2093,18 +2125,20 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     }
     if (d->surface.format != s->surface.format &&
         !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
-    if (needs_pattern && !pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+    if (needs_pattern && !pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_draw_trace && (d->surface.format!=s->surface.format || needs_pattern)) {
         unsigned v[6];
         v[0]=pal_draw_target(dest); v[1]=pal_draw_target(src); v[2]=code;
         v[3]=d->surface.format!=s->surface.format?text:0xffffu;
         v[4]=d->surface.format!=s->surface.format?background:0xffffu;
-        v[5]=needs_pattern?pattern:0xffffu;
+        v[5]=needs_pattern?(resolved.style==RG_BRUSH_PATTERN?0xfffeu:pattern):0xffffu;
         pal_draw_record(4u,"DRAW BLT",v,6u);
     }
 #endif
     if (needs_pattern) {
+        if (resolved.style==RG_BRUSH_PATTERN)
+            return rg_gdi_blit_tile(d,s,dx,dy,sx,sy,width,height,rop,&resolved,text,background)?TRUE:FALSE;
         return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,width,height,
                   (unsigned long)rop,pattern,text,background)?TRUE:FALSE;
     }
@@ -2393,7 +2427,43 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
         if (in_brush->style == RG_BRUSH_HATCHED &&
             !pal_object_background(&pal_active_host->palette,
                                     in_brush->background, &background)) return 0;
-        if (!rg_brush_realize(&pal_active_host->palette, in_brush->style,
+        if (in_brush->style==RG_BRUSH_PATTERN) {
+            const PAL_BITMAP16 FAR *pb;
+            const unsigned char FAR *raw;
+            PAL_U32 bytes, addr;
+            rg_u8 tile[64];
+            unsigned x,y,depth,stride;
+            if (!output) return (DWORD)sizeof(phys_brush);
+            addr=in_brush->color;
+            if (!(addr>>16)) return 0;
+            pb=(const PAL_BITMAP16 FAR *)MK_FP((unsigned)(addr>>16),(unsigned)(addr&65535UL));
+            if (!PAL_FAR_FITS(pb,sizeof(*pb)) || IsBadHugeReadPtr((LPVOID)pb,sizeof(*pb))) return 0;
+#if defined(PAL_WIN31_BOOTTRACE)
+            if (pal_draw_trace) {
+                unsigned v[6];
+                v[0]=pal_draw_target(dest); v[1]=(unsigned)pb->bmType;
+                v[2]=(unsigned)pb->bmWidth; v[3]=(unsigned)pb->bmHeight;
+                v[4]=(unsigned)pb->bmWidthBytes;
+                v[5]=((unsigned)pb->bmPlanes<<8)|pb->bmBitsPixel;
+                pal_draw_record(6u,"DRAW TILE",v,6u);
+            }
+#endif
+            if (pb->bmType || pb->bmPlanes!=1u || pb->bmWidth!=8 || pb->bmHeight!=8 ||
+                pb->bmWidthBytes<=0) return 0;
+            depth=pb->bmBitsPixel;
+            stride=(unsigned)pb->bmWidthBytes;
+            if ((depth!=1u && depth!=8u) || stride<depth) return 0;
+            addr=pb->bmBits;
+            bytes=(PAL_U32)stride*8UL;
+            if (!(addr>>16) || (addr&65535UL)+bytes>65536UL) return 0;
+            raw=(const unsigned char FAR *)MK_FP((unsigned)(addr>>16),(unsigned)(addr&65535UL));
+            if (IsBadHugeReadPtr((LPVOID)raw,bytes)) return 0;
+            for (y=0;y<8u;++y) for (x=0;x<8u;++x)
+                tile[y*8u+x]=(rg_u8)(depth==1u ?
+                     ((raw[y*stride]>>(7u-x))&1u) : raw[y*stride+x]);
+            if (!rg_brush_realize_pattern(depth,tile,(8u-x_phase)&7u,
+                                          (8u-y_phase)&7u,&phys_brush)) return 0;
+        } else if (!rg_brush_realize(&pal_active_host->palette, in_brush->style,
                               (rg_pixel)in_brush->color, background,
                               in_brush->hatch, x_phase, y_phase,
                               &phys_brush)) return 0;
@@ -2552,6 +2622,8 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         pal_draw_record(1u,"DRAW OUTPUT",v,9u);
     }
 #endif
+    if (brush && near_brush.style==RG_BRUSH_PATTERN &&
+        !pal_win16_resolve_tile(&near_brush,target,drawmode)) return (WORD)-1;
     if (target->surface.format == RG_FMT_INDEX1) {
         unsigned bit;
         /* Our physical objects always hold INDEX8 palette indices,
@@ -2563,7 +2635,7 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
                                        near_pen.color,&bit)) return (WORD)-1;
             near_pen.color=(unsigned short)bit;
         }
-        if (brush && near_brush.style!=RG_BRUSH_HOLLOW) {
+        if (brush && near_brush.style!=RG_BRUSH_HOLLOW && near_brush.style!=RG_BRUSH_PATTERN) {
             if (!pal_object_mono_color(&pal_active_host->palette,
                          near_brush.foreground,&bit)) return (WORD)-1;
             near_brush.foreground=(unsigned short)bit;

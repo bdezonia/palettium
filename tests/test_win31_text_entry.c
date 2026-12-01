@@ -16,7 +16,8 @@
 
 static unsigned char font_area[256];
 static unsigned char bitmap_source[512], bitmap_dest[512];
-static PAL_BITMAP16 source_header, dest_header;
+static PAL_BITMAP16 source_header, dest_header, pattern_header;
+static unsigned char pattern_bytes[64];
 static unsigned char huge_segments[2][65536UL];
 static unsigned char raw_segments[3][65536UL];
 static unsigned raw_offset,raw_selector=0x70u,raw_read_checks,raw_write_checks;
@@ -25,6 +26,8 @@ static DWORD raw_flags=1UL;
 DWORD GetWinFlags(void) { return raw_flags; }
 int IsBadHugeReadPtr(const void *p,DWORD bytes)
 {
+    if (p==&pattern_header) return bytes>sizeof(pattern_header);
+    if (p==pattern_bytes) return bytes>sizeof(pattern_bytes);
     ++raw_read_checks;
     return raw_bad || p!=raw_segments[0]+raw_offset ||
         bytes>sizeof(raw_segments)-raw_offset;
@@ -38,6 +41,8 @@ int IsBadHugeWritePtr(void *p,DWORD bytes)
 
 void *paldiag_test_mk_fp(unsigned selector,unsigned offset)
 {
+    if (selector==0x90u && offset==0u) return &pattern_header;
+    if (selector==0x98u && offset<sizeof(pattern_bytes)) return pattern_bytes+offset;
     if (selector>=0x70u && selector<=0x80u && (selector-0x70u)%8u==0u) {
         assert(offset<65536UL);
         return raw_segments[(selector-0x70u)/8u]+offset;
@@ -1145,6 +1150,78 @@ int main(void)
         assert(pal_draw_dropped[1]==1u);
 #endif
         puts("PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace");
+    }
+    /* GDI BS_PATTERN carries a FAR pointer to a bitmap, not a COLORREF.
+     * Realize into owned storage, then apply draw-time color and phase. */
+    {
+        PAL_LogicalBrush lb;
+        RG_Brush tilebrush;
+        unsigned x,y,op,k,expected,pval,sval,dval;
+        memset(&lb,0,sizeof(lb));
+        memset(&pattern_header,0,sizeof(pattern_header));
+        pattern_header.bmWidth=8; pattern_header.bmHeight=8;
+        pattern_header.bmWidthBytes=2; pattern_header.bmPlanes=1;
+        pattern_header.bmBitsPixel=1; pattern_header.bmBits=0x00980000UL;
+        for(y=0;y<8u;++y) { pattern_bytes[y*2u]=0xAAu; pattern_bytes[y*2u+1u]=0xffu; }
+        lb.style=RG_BRUSH_PATTERN; lb.color=0x00900000UL;
+        assert(RealizeObject(&host.pdevice,2,&lb,0,0)==sizeof(tilebrush));
+        assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0x00030002UL)==sizeof(tilebrush));
+        assert(tilebrush.pattern_depth==1 && tilebrush.tile[0]==1 && tilebrush.tile[1]==0);
+        memset(pattern_bytes,0,sizeof(pattern_bytes)); /* snapshot, no borrowed pointer */
+        memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=2; mode[2]=254; mode[4]=249;
+        assert(BitBlt(&host.pdevice,2,3,0,0,0,10,4,0x00f00021UL,&tilebrush,mode));
+        for(y=3;y<7u;++y) for(x=2;x<12u;++x)
+            assert(pixels[y*32u+x]==((x-2u)%2u?249u:254u));
+        mode[2]=249; mode[4]=254;
+        assert(BitBlt(&host.pdevice,2,3,0,0,0,10,4,0x00f00021UL,&tilebrush,mode));
+        assert(pixels[3*32+2]==249 && pixels[3*32+3]==254);
+        assert(!BitBlt(&host.pdevice,2,3,0,0,0,1,1,0x00f00021UL,&tilebrush,0));
+        pattern_header.bmBitsPixel=8; pattern_header.bmWidthBytes=8;
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x)
+            pattern_bytes[y*8u+x]=(rg_u8)(17u*y+x);
+        assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0)==sizeof(tilebrush));
+        assert(tilebrush.pattern_depth==8 && tilebrush.tile[63]==126);
+        /* Test every truth table independently, with changing S/P/D. */
+        for(op=0;op<256u;++op) {
+            for(x=0;x<8u;++x) {pixels[4*32+x]=(rg_u8)(0x53u+x*17u);pixels[5*32+x]=(rg_u8)(0x96u-x*11u);}
+            assert(BitBlt(&host.pdevice,0,5,&host.pdevice,0,4,8,1,(DWORD)op<<16,&tilebrush,0));
+            for(x=0;x<8u;++x) {
+                pval=85u+x; sval=0x53u+x*17u; dval=0x96u-x*11u; expected=0;
+                for(k=0;k<8u;++k)
+                    expected|=((op>>((((pval>>k)&1u)<<2)|(((sval>>k)&1u)<<1)|((dval>>k)&1u)))&1u)<<k;
+                assert(pixels[5*32+x]==expected);
+            }
+        }
+        /* Native trace included E2 (mono mask plus brush): use actual
+         * red/cyan tile colors with a one-bit source and huge DDB target. */
+        memset(&source_header,0,sizeof(source_header));
+        source_header.bmWidth=8; source_header.bmHeight=8;
+        source_header.bmWidthBytes=2; source_header.bmWidthPlanes=16;
+        source_header.bmPlanes=1; source_header.bmBitsPixel=1;
+        source_header.bmBits=0x00300000UL;
+        for(y=0;y<8u;++y) {bitmap_source[y*2u]=0xAAu;bitmap_source[y*2u+1u]=0;}
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x)
+            pattern_bytes[y*8u+x]=(rg_u8)(y&1u?249u:254u);
+        assert(RealizeObject(&dest_header,2,&lb,&tilebrush,0)==sizeof(tilebrush));
+        mode[2]=255; mode[4]=0;
+        memset(huge_segments,0,sizeof(huge_segments));
+        assert(BitBlt(&dest_header,0,216,&source_header,0,0,8,8,0x00e20746UL,&tilebrush,mode));
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x) {
+            rg_u8 *row=y<2u?huge_segments[0]+(216u+y)*300u:huge_segments[1]+(y-2u)*300u;
+            assert(row[x]==(x&1u?0u:(y&1u?249u:254u)));
+        }
+        /* Re-realize original color pattern. */
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x)
+            pattern_bytes[y*8u+x]=(rg_u8)(17u*y+x);
+        assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0)==sizeof(tilebrush));
+        /* Common shape rasterizer uses the same absolute pattern phase. */
+        pts[0].x=3; pts[0].y=7; pts[1].x=13; pts[1].y=12;
+        assert(Output(&host.pdevice,6,2,pts,0,&tilebrush,mode,0)==1u);
+        for(y=7;y<12u;++y) for(x=3;x<13u;++x)
+            assert(pixels[y*32u+x]==17u*(y&7u)+(x&7u));
+        pattern_header.bmWidth=7;
+        assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0)==0);
+        puts("PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output");
     }
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;

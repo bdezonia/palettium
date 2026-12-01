@@ -5,6 +5,7 @@
  * This is NOT a Windows DDI pointer decoder.
  */
 #include "rgfx.h"
+#include "rg_objects.h"
 int rg_gdi_blit_rop3(RG_Device *dst, RG_Device *src,
                      int dx, int dy, int sx, int sy,
                      int width, int height, unsigned long win_rop);
@@ -28,6 +29,12 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
                         unsigned long win_rop,unsigned pattern,
                         unsigned text_color,unsigned background_color);
+/* Tiled ROP3. Valid tile must already be converted to the destination
+ * format. Source-independent operations ignore src. */
+int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
+                     int dx,int dy,int sx,int sy,int width,int height,
+                     unsigned long win_rop,const RG_Brush *brush,
+                     unsigned text_color,unsigned background_color);
 /* Map a physical 8bpp palette index into a monochrome output bit.
  * The DDK's white/background bit is 1. */
 unsigned rg_gdi_mono_color(unsigned physical, unsigned background_color);

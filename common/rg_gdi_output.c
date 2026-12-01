@@ -82,7 +82,8 @@ int rg_gdi_output_rectangle(RG_Device *dev, RG_Rect r,
     if (clip.bottom > r.bottom) clip.bottom = r.bottom;
     if (clip.left >= clip.right || clip.top >= clip.bottom) return 1;
     fill=output_fill_op(dev);
-    if (rop2==13u && fill && (!brush || brush->style!=RG_BRUSH_HATCHED)) {
+    if (rop2==13u && fill && (!brush || brush->style==RG_BRUSH_SOLID ||
+                             brush->style==RG_BRUSH_HOLLOW)) {
         /* COPY makes each span independent. Keep border and interior
          * disjoint, including one-pixel-wide/one-pixel-high rectangles. */
         border=pen && pen->style!=RG_PEN_NULL;
@@ -112,7 +113,8 @@ int rg_gdi_output_rectangle(RG_Device *dev, RG_Rect r,
                          (x == r.left || x == r.right-1 ||
                           y == r.top || y == r.bottom-1);
                 if (border) continue;
-                color = brush->foreground;
+                color = brush->style==RG_BRUSH_PATTERN ?
+                    rg_brush_pattern_pixel(brush,x,y) : brush->foreground;
                 if (brush->style == RG_BRUSH_HATCHED &&
                     !rg_brush_hatch_foreground(brush, x, y)) {
                     if (bg_mode == 1u) continue; /* TRANSPARENT */
@@ -168,7 +170,8 @@ int rg_gdi_output_scanline(RG_Device *dev, int y, int left, int right,
     for (x=left; x<right; ++x) {
         if (brush) {
             if (brush->style == RG_BRUSH_HOLLOW) continue;
-            color=brush->foreground;
+            color=brush->style==RG_BRUSH_PATTERN ?
+                rg_brush_pattern_pixel(brush,x,y) : brush->foreground;
             if (brush->style == RG_BRUSH_HATCHED &&
                 !rg_brush_hatch_foreground(brush,x,y)) {
                 if (bg_mode == 1u) continue;

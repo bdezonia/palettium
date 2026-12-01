@@ -1,0 +1,8 @@
+v0110 incremental over v0109
+- Native v0109 logical trace confirms black/white mask text; final color still wrong.
+- Add general 8x8 1/8bpp bitmap brush realization and tiled ROP3 / shape fills.
+- Keep existing solid paths, add bounded DRAW TILE diagnostic.
+- C89 actual wrappers, all 256 ROP3 tile cases, E2 mixed-depth huge DDB,
+  solid ROP3, banked screen and object/rectangle regressions pass.
+- Add fail-fast native build/resource/audit helper; native toolchain pending.
+- Enhanced only, text-only test. Pattern cause remains provisional.

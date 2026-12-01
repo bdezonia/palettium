@@ -85,7 +85,7 @@ link audits or actual VM testing.
    Filled rectangles no longer hang in the reported Standard test; Enhanced geometric outlines and fills validated with v0108. [v0105](docs/v0105-dib-export.md) traces loss of colors during BMP export. [v0106](docs/v0106-huge-dib.md) addresses the confirmed refusal of the 120000-byte raw DIB transfer; native export validated.
    Previously missing outlines recovered in v0108; text color and nonfatal text failure remain pending. Routine runtime tests use Enhanced
    mode only; test both modes for mode-sensitive changes or stable milestones.
-   Continue text color investigation (see [v0107 color diagnostics](docs/v0107-draw-colors.md), [v0108 nominal pen correction](docs/v0108-insideframe.md) and [v0109 monochrome text correction](docs/v0109-mono-text.md)). Resume shared rendering performance work after compatibility, including flood-fill speed and repeated cursor blinking, and complete
+   Continue text color investigation (see [v0107 color diagnostics](docs/v0107-draw-colors.md), [v0108 nominal pen correction](docs/v0108-insideframe.md) [v0109 monochrome text correction](docs/v0109-mono-text.md), and [v0110 bitmap pattern brushes](docs/v0110-pattern-brushes.md)). Resume shared rendering performance work after compatibility, including flood-fill speed and repeated cursor blinking, and complete
    video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
 3. Reuse the framework for WfW 3.11, Windows 95 and Windows 98.
@@ -120,3 +120,11 @@ resources are not covered by Palettium's license grant; their respective
 terms still apply. Releases previously made available under MIT retain
 those permissions. The [historical MIT license](docs/history/LICENSE-MIT-through-v0083.txt)
 is preserved for reference; it is not an alternative license for new work.
+
+For a complete Win16 build and donor-resource audit in one command:
+
+```sh
+sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+```
+
+Copy `tests/exes/PALWIN31.DRV` into the VM only after all checks pass.
