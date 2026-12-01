@@ -83,7 +83,7 @@ link audits or actual VM testing.
    Paint drawing cursors in both modes.
    v0103 trace identifies 27 failed B8 control blits; [v0104](docs/v0104-solid-rop3.md) adds shared solid-pattern ternary ROP3 support; radio/check glyphs validated in Enhanced.
    Filled rectangles no longer hang in the reported Standard test; outline
-   color and Enhanced rectangles remain unverified. [v0105](docs/v0105-dib-export.md) traces loss of colors during BMP export.
+   color and Enhanced rectangles remain unverified. [v0105](docs/v0105-dib-export.md) traces loss of colors during BMP export. [v0106](docs/v0106-huge-dib.md) addresses the confirmed refusal of the 120000-byte raw DIB transfer; native validation pending.
    Missing shapes, suspect circle/filled-circle and foreground/background behavior,
    and nonfatal text failure remain pending. Routine runtime tests use Enhanced
    mode only; test both modes for mode-sensitive changes or stable milestones.

@@ -155,7 +155,7 @@ Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
 BMP save color loss, suspect circle/filled-circle drawing and
 foreground/background color behavior, and text failure 0004.
-DIB transfer buffers are still single-segment; DDB storage is distinct.
+v0106 adds [huge raw DIB transfers](../../docs/v0106-huge-dib.md) with KERNEL range validation; DIB byte streams do not use DDB segment padding. Native validation pending.
 Routine rendering VM validation uses Enhanced only; both modes for
 mode-sensitive changes or stable milestone regression.
 Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.

@@ -1218,8 +1218,36 @@ static void pal_mask_result(unsigned serial,unsigned result)
  * at its first supplied scan, not at the beginning of the whole DIB.
  * Use the shared pixel API for DDB access. Unsupported formats return -1
  * (GDI simulation); malformed requests return 0. No GDI imports needed.
- * Uncompressed indexed 1/4/8bpp, single-segment DIB transfer buffer;
- * DDB destination may span selectors. */
+ * Uncompressed indexed 1/4/8bpp. DIB bytes are contiguous across
+ * selectors, unlike the scanline-padded huge DDB layout. */
+/* Windows 3.1 Standard and Enhanced are protected-mode environments:
+ * huge global allocations use selectors eight apart. Unlike the DDB,
+ * the DIB has no per-segment scan padding. Only accept a huge range
+ * after KERNEL validates the complete caller-provided buffer. The
+ * ordinary single-selector path retains its existing behavior. */
+static int pal_dib_huge_ok(LPVOID data, PAL_U32 bytes, WORD get)
+{
+    PAL_U32 first,last,offset;
+    if (!data || !bytes || !(GetWinFlags() & 1UL)) return 0;
+    first=(PAL_U32)(PAL_U16)FP_SEG(data);
+    offset=(PAL_U32)(PAL_U16)FP_OFF(data);
+    if (bytes-1UL>0xffffffffUL-offset) return 0;
+    last=offset+bytes-1UL;
+    if (!first ||
+        (last>>16)>(65535UL-first)/8UL) return 0;
+    return get ? !IsBadHugeWritePtr(data,bytes) :
+                 !IsBadHugeReadPtr(data,bytes);
+}
+static unsigned char FAR *pal_dib_byte(unsigned char FAR *base,
+                                      PAL_U32 off, int is_huge)
+{
+    PAL_U32 linear;
+    unsigned selector;
+    if (!is_huge) return base+(unsigned)off;
+    linear=(PAL_U32)(PAL_U16)FP_OFF(base)+off;
+    selector=(unsigned)((PAL_U32)(PAL_U16)FP_SEG(base)+8UL*(linear>>16));
+    return (unsigned char FAR *)MK_FP(selector,(PAL_U16)linear);
+}
 static unsigned pal_dib_word(const unsigned char FAR *p)
 {
     return (unsigned)p[0] | ((unsigned)p[1]<<8);
@@ -1243,6 +1271,8 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     PAL_U32 width,height,stride,bytes,used,off;
     unsigned bpp,colors,n,x,y,i,v,shift,mask,physical,dbpp;
     unsigned char map[256];
+    unsigned char FAR *cell;
+    int is_huge;
     rg_pixel pixel;
     RG_Color rgb;
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -1316,7 +1346,8 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         pal_mask_words("SAVE BUFFER",sv,5u);
     }
 #endif
-    if (!PAL_FAR_FITS(data,bytes)) return 0xffffu;
+    is_huge=!PAL_FAR_FITS(data,bytes);
+    if (is_huge && !pal_dib_huge_ok(data,bytes,get)) return 0xffffu;
     mask=colors-1u;
     if (!get) {
         if (!PAL_FAR_FITS(info,40UL+2UL*n)) return 0;
@@ -1356,14 +1387,14 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
             for (i=0;i<scans;++i) for (x=0;x<(unsigned)width;++x) {
                 off=(PAL_U32)i*stride+((PAL_U32)x*bpp)/8UL;
                 shift=8u-bpp-((x*bpp)&7u);
-                if (((buffer[(unsigned)off]>>shift)&mask)>=n) return 0;
+                if ((((*pal_dib_byte(buffer,off,is_huge))>>shift)&mask)>=n) return 0;
             }
         }
 #if defined(PAL_WIN31_BOOTTRACE)
         if (traced) {
             unsigned nonzero=0;
             for (off=0;off<bytes;++off)
-                if (buffer[(unsigned)off] && nonzero<65535u) ++nonzero;
+                if ((*pal_dib_byte(buffer,off,is_huge)) && nonzero<65535u) ++nonzero;
             pal_boottrace_hex("DIB INPUT NONZERO BYTES",nonzero);
             pal_boottrace_hex("DIB MAP FIRST",map[0]);
             if (n>1u) pal_boottrace_hex("DIB MAP SECOND",map[1]);
@@ -1382,16 +1413,18 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     for (i=0;i<scans;++i) {
         y=(unsigned)height-1u-(unsigned)start-i;
         if (get) for (off=0;off<stride;++off)
-            buffer[(unsigned)((PAL_U32)i*stride+off)]=0;
+            *pal_dib_byte(buffer,(PAL_U32)i*stride+off,is_huge)=0;
         for (x=0;x<(unsigned)width;++x) {
             off=(PAL_U32)i*stride+((PAL_U32)x*bpp)/8UL;
             shift=8u-bpp-((x*bpp)&7u);
             if (!get) {
-                v=(buffer[(unsigned)off]>>shift)&mask;
+                v=((*pal_dib_byte(buffer,off,is_huge))>>shift)&mask;
                 if (!rg_put_pixel(d,(int)x,(int)y,map[v])) return 0;
             } else {
                 if (!rg_get_pixel(d,(int)x,(int)y,&pixel)) return 0;
-                buffer[(unsigned)off]|=(unsigned char)(map[(unsigned)pixel]<<shift);
+                cell=pal_dib_byte(buffer,off,is_huge);
+                if (bpp==8u) *cell=map[(unsigned)pixel];
+                else *cell|=(unsigned char)(map[(unsigned)pixel]<<shift);
 #if defined(PAL_WIN31_BOOTTRACE)
                 if (save_op) {
                     v=(unsigned)pixel;

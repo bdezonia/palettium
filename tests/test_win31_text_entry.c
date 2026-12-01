@@ -18,8 +18,30 @@ static unsigned char font_area[256];
 static unsigned char bitmap_source[512], bitmap_dest[512];
 static PAL_BITMAP16 source_header, dest_header;
 static unsigned char huge_segments[2][65536UL];
+static unsigned char raw_segments[3][65536UL];
+static unsigned raw_offset,raw_selector=0x70u,raw_read_checks,raw_write_checks;
+static int raw_bad;
+static DWORD raw_flags=1UL;
+DWORD GetWinFlags(void) { return raw_flags; }
+int IsBadHugeReadPtr(const void *p,DWORD bytes)
+{
+    ++raw_read_checks;
+    return raw_bad || p!=raw_segments[0]+raw_offset ||
+        bytes>sizeof(raw_segments)-raw_offset;
+}
+int IsBadHugeWritePtr(void *p,DWORD bytes)
+{
+    ++raw_write_checks;
+    return raw_bad || p!=raw_segments[0]+raw_offset ||
+        bytes>sizeof(raw_segments)-raw_offset;
+}
+
 void *paldiag_test_mk_fp(unsigned selector,unsigned offset)
 {
+    if (selector>=0x70u && selector<=0x80u && (selector-0x70u)%8u==0u) {
+        assert(offset<65536UL);
+        return raw_segments[(selector-0x70u)/8u]+offset;
+    }
     if (selector==0x50u || selector==0x58u) {
         assert(offset<65536UL);
         return huge_segments[(selector-0x50u)/8u]+offset;
@@ -61,11 +83,12 @@ int pal_screen_host_bitblt(PAL_ScreenHost *h,PAL_U32 dt,int dx,int dy,
 static const void *offset_pointer;
 static unsigned simulated_offset;
 static unsigned test_fp_off(const void *p)
-{ return p == offset_pointer ? simulated_offset : 0u; }
+{ return p == raw_segments[0]+raw_offset ? raw_offset :
+        p == offset_pointer ? simulated_offset : 0u; }
 #undef FP_OFF
 #define FP_OFF(pointer) test_fp_off(pointer)
 #undef FP_SEG
-#define FP_SEG(pointer) ((pointer)==&source_header?0x10u:(pointer)==&dest_header?0x20u:0u)
+#define FP_SEG(pointer) ((const void *)(pointer)==raw_segments[0]+raw_offset?raw_selector: (const void *)(pointer)==&source_header?0x10u:(const void *)(pointer)==&dest_header?0x20u:0u)
 
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned trace_pixels, trace_nonzero, trace_hash;
@@ -833,6 +856,94 @@ int main(void)
     assert(save_calls==i && pal_save_dropped==1u);
     puts("PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget");
 #endif
+    /* 300x400 native-shaped export: DDB segment padding differs from
+     * packed DIB bytes, including a scan split inside the row. */
+    {
+        unsigned row,col,at,seg;
+        unsigned long pos;
+        unsigned char *raw;
+        dest_header.bmWidth=300; dest_header.bmHeight=400;
+        dest_header.bmWidthBytes=300; dest_header.bmWidthPlanes=120000UL;
+        dest_header.bmScanSegment=218; dest_header.bmFillBytes=136;
+        memset(huge_segments,0xa5,sizeof(huge_segments));
+        for(row=0;row<400u;++row) for(col=0;col<300u;++col)
+            huge_segments[row/218u][(row%218u)*300u+col]=
+                (unsigned char)((row*3u+col)%256u);
+        make_dib(300,400,8);
+        for(i=0;i<256u;++i) dib_word(40+2*i,i);
+        raw_offset=65520u; raw=raw_segments[0]+raw_offset;
+        memset(raw_segments,0xee,sizeof(raw_segments));
+        raw_write_checks=raw_read_checks=0;
+        raw_bad=1;
+        assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,0)==0xffffu);
+        assert(raw_write_checks==1u && raw[0]==0xeeu);
+        raw_bad=0; raw_selector=0xfff8u;
+        assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,0)==0xffffu);
+        assert(raw_write_checks==1u);
+        raw_selector=0x70u; raw_flags=0;
+        assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,0)==0xffffu);
+        assert(raw_write_checks==1u);
+        raw_flags=1UL;
+#if defined(PAL_WIN31_BOOTTRACE)
+        pal_save_trace=1; pal_save_serial=0;
+#endif
+        assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,0)==400u);
+        assert(raw_write_checks==2u);
+        for(row=0;row<400u;++row) for(col=0;col<300u;++col) {
+            pos=(unsigned long)raw_offset+row*300UL+col;
+            seg=(unsigned)(pos>>16); at=(unsigned)(pos&65535UL);
+            assert(raw_segments[seg][at]==(unsigned char)(((399u-row)*3u+col)%256u));
+        }
+        assert(raw_segments[0][raw_offset-1u]==0xeeu);
+        pos=(unsigned long)raw_offset+120000UL;
+        assert(raw_segments[pos>>16][pos&65535UL]==0xeeu);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(save_result[1]==400u && save_buffer[2]==1u && !save_buffer[4]);
+        for(i=1;i<=8u;++i) assert(save_src_lo[i]==0xffffu && save_out_hi[i]==0xffffu);
+        pal_save_trace=0;
+#endif
+        memset(huge_segments,0xa5,sizeof(huge_segments));
+        assert(DeviceBitmapBits(&dest_header,0,0,400,raw,dib_header,0,0)==400u);
+        assert(raw_read_checks==1u);
+        for(row=0;row<400u;++row) for(col=0;col<300u;++col)
+            assert(huge_segments[row/218u][(row%218u)*300u+col]==
+                (unsigned char)((row*3u+col)%256u));
+        assert(huge_segments[0][65400]==0xa5u);
+        assert(huge_segments[1][54600]==0xa5u);
+        /* Native request uses offset zero. Verify every byte again,
+         * then a packed 4bpp export with two padding bytes per row. */
+        raw_offset=0; raw=raw_segments[0];
+        memset(raw_segments,0xee,sizeof(raw_segments));
+        assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,0)==400u);
+        for(row=0;row<400u;++row) for(col=0;col<300u;++col) {
+            pos=row*300UL+col;
+            assert(raw_segments[pos>>16][pos&65535UL]==
+                (unsigned char)(((399u-row)*3u+col)%256u));
+        }
+        assert(raw_segments[1][120000UL-65536UL]==0xeeu);
+        {
+            unsigned char trans4[256];
+            for(i=0;i<256u;++i) trans4[i]=(unsigned char)(i&15u);
+            make_dib(300,400,4);
+            raw_offset=65520u; raw=raw_segments[0]+raw_offset;
+            memset(raw_segments,0xee,sizeof(raw_segments));
+            assert(DeviceBitmapBits(&dest_header,1,0,400,raw,dib_header,0,trans4)==400u);
+            for(row=0;row<400u;++row) for(col=0;col<152u;++col) {
+                unsigned expected=0;
+                if(col<150u) {
+                    unsigned v=((399u-row)*3u+col*2u)&15u;
+                    expected=(v<<4)|((v+1u)&15u);
+                }
+                pos=(unsigned long)raw_offset+row*152UL+col;
+                assert(raw_segments[pos>>16][pos&65535UL]==expected);
+            }
+            assert(raw_segments[0][raw_offset-1u]==0xeeu);
+            pos=(unsigned long)raw_offset+60800UL;
+            assert(raw_segments[pos>>16][pos&65535UL]==0xeeu);
+        }
+        raw_offset=0;
+        puts("PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding");
+    }
     puts("PASS: actual BitBlt and DIB band wrappers across huge DDB selectors");
 #if defined(PAL_WIN31_BOOTTRACE)
     /* A 14x13 glyph in a 128-pixel-wide 1bpp sheet: prior mask trace

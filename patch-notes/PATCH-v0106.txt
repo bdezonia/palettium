@@ -1,0 +1,6 @@
+Apply over v0105. Fix refusal of huge raw DIB buffers by validating
+and mapping continuous bytes across protected-mode selectors.
+Preserve small transfers and all existing rendering/mode machinery.
+Targeted actual-wrapper tests PASS; complete host run interrupted
+at export audit, native build/runtime pending. Enhanced mode only.
+See docs/v0106-huge-dib.md.

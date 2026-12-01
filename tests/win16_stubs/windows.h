@@ -31,6 +31,8 @@ void FreeLibrary(HINSTANCE module);
 HMODULE GetModuleHandle(const char *name);
 FARPROC GetProcAddress(HMODULE module,const char *name);
 DWORD GetWinFlags(void);
+int IsBadHugeReadPtr(const void *p,DWORD bytes);
+int IsBadHugeWritePtr(void *p,DWORD bytes);
 int GetPrivateProfileInt(const char *section,const char *key,
                          int fallback,const char *filename);
 int GetPrivateProfileString(const char *section,const char *key,
