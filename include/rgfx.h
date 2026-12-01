@@ -23,12 +23,31 @@ typedef struct RG_VramOps {
     RG_WriteByteFn write_byte;
 } RG_VramOps;
 
+/* Immutable format table selected at surface initialization. Raw row operations
+ * receive a device (its storage context may be opaque) and a byte row offset,
+ * plus a pixel index within that row. Internal callers must clip first.
+ * Optional row accelerators have identical semantics to scalar access.
+ * All masks describe storage bits, including RGB555/XRGB padding, preserving
+ * the historical raw-pixel contract. No color conversion takes place here. */
+typedef struct RG_PixelOps {
+    unsigned bits_per_pixel;
+    rg_pixel mask;
+    rg_pixel (*get)(struct RG_Device *, rg_offset, unsigned);
+    void (*put)(struct RG_Device *, rg_offset, unsigned, rg_pixel);
+    void (*fill_row)(struct RG_Device *, rg_offset, unsigned, unsigned, rg_pixel);
+    void (*blit_row)(struct RG_Device *, struct RG_Device *, rg_offset,
+                     rg_offset, unsigned, unsigned, unsigned, int, unsigned);
+} RG_PixelOps;
+
+const RG_PixelOps *rg_pixel_ops_for_format(RG_PixelFormat);
+
 typedef struct RG_Surface {
     rg_u8 *pixels; /* host/short buffers only; Win16 screen uses callbacks */
     unsigned width, height;
     rg_offset stride;    /* bytes per row, NOT pixels */
     rg_offset capacity;  /* bytes available from offset zero */
-    RG_PixelFormat format;
+    RG_PixelFormat format; /* set only by rg_init / rg_init_vram */
+    const RG_PixelOps *pixel_ops;
 } RG_Surface;
 
 typedef void (*RG_PixelFn)(struct RG_Device *, int, int, rg_pixel);

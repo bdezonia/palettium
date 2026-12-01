@@ -57,6 +57,7 @@ void rg_hw_close(RG_HwBinding *binding)
     binding->device->surface.height = 0;
     binding->device->surface.stride = 0;
     binding->device->surface.capacity = 0;
+    binding->device->surface.pixel_ops = 0;
     /* Replace all card overrides before clearing their context.  Keep
      * callable no-op software defaults for accidental late dispatch. */
     binding->device->ops.pixel = rg_software_pixel;

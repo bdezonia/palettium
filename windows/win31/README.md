@@ -152,7 +152,7 @@ for all 256 truth tables on indexed 1/8bpp surfaces. Native radio/check glyphs
 validated in Enhanced. v0105 turns ControlTrace off by default and enables
 `SaveTrace=1` for [BMP export investigation](../../docs/v0105-dib-export.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
-Enhanced colored geometric outlines and fills validated in v0108. Pending separately: text foreground/background color behavior and text failure 0004.
+Enhanced colored geometric outlines and fills validated in v0108. Paint foreground text color validated in v0110; text failure 0004 remains open.
 v0106 adds [huge raw DIB transfers](../../docs/v0106-huge-dib.md) with KERNEL range validation; DIB byte streams do not use DDB segment padding. Native export validated in Enhanced; import remains host-tested. v0107 incorporates the Watcom reserved-identifier correction (`is_huge`), disables SaveTrace by default, and enables `DrawColorTrace=1` for bounded distinct color-state records. See [drawing color diagnostics](../../docs/v0107-draw-colors.md).
 Routine rendering VM validation uses Enhanced only; both modes for
 mode-sensitive changes or stable milestone regression.
@@ -172,4 +172,6 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 
 [v0109](../../docs/v0109-mono-text.md) honors independent physical black/white foreground and background for monochrome text; adds bounded logical DRAWMODE color tracing. v0108 native pen correction validated. Text color fix remains pending native validation.
 
-[v0110](../../docs/v0110-pattern-brushes.md) adds owned 8x8 monochrome and INDEX8 bitmap-pattern brushes, tiled ROP3 and Output fills; native text-color result pending. The v0109 native log shows black/white logical mask text and rejected pattern brushes. For build plus resource binding and audits, run `sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv` from the repository root.
+[v0110](../../docs/v0110-pattern-brushes.md) adds owned 8x8 monochrome and INDEX8 bitmap-pattern brushes, tiled ROP3 and Output fills; native Paint text-color result PASS (red on black, matching VGA reference). The v0109 native log shows black/white logical mask text and rejected pattern brushes. For build plus resource binding and audits, run `sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv` from the repository root.
+
+[v0111](../../docs/v0111-pixel-dispatch.md) selects shared pixel-format dispatch per surface, preserving current native DDI layouts, mode support and INDEX8 row fast paths. Rebuild all native objects because internal RG_Surface/RG_Device layouts change. No new video modes or DDI bitmap depths are advertised.

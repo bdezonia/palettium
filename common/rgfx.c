@@ -2,24 +2,90 @@
 #include <limits.h>
 #include <string.h>
 
-unsigned rg_pixel_bits(RG_PixelFormat f)
+static rg_pixel get_packed(RG_Device *d, rg_offset row, unsigned x,
+                           unsigned bits, unsigned per_byte)
+{
+    unsigned shift = (per_byte - 1U - x % per_byte) * bits;
+    return (rg_read_byte(d, row + x / per_byte) >> shift) & ((1U << bits)-1U);
+}
+static void put_packed(RG_Device *d, rg_offset row, unsigned x, rg_pixel p,
+                       unsigned bits, unsigned per_byte)
+{
+    unsigned shift = (per_byte - 1U - x % per_byte) * bits;
+    rg_offset off = row + x / per_byte;
+    rg_u8 mask = (rg_u8)(((1U << bits)-1U) << shift);
+    rg_u8 old = rg_read_byte(d, off);
+    rg_write_byte(d, off, (rg_u8)((old & (rg_u8)~mask) |
+                                  ((rg_u8)(p << shift) & mask)));
+}
+static rg_pixel get_bytes(RG_Device *d, rg_offset row, unsigned x,
+                          unsigned count)
+{
+    unsigned i;
+    rg_pixel p = 0;
+    rg_offset off = row + (rg_offset)x * count;
+    for (i=0; i<count; ++i) p |= (rg_pixel)rg_read_byte(d,off+i) << (8U*i);
+    return p;
+}
+static void put_bytes(RG_Device *d, rg_offset row, unsigned x, rg_pixel p,
+                      unsigned count)
+{
+    unsigned i;
+    rg_offset off = row + (rg_offset)x * count;
+    for (i=0; i<count; ++i) rg_write_byte(d,off+i,(rg_u8)(p >> (8U*i)));
+}
+#define PACKED_OPS(n,b,k) \
+static rg_pixel get##n(RG_Device *d,rg_offset row,unsigned x) \
+{ return get_packed(d,row,x,b,k); } \
+static void put##n(RG_Device *d,rg_offset row,unsigned x,rg_pixel p) \
+{ put_packed(d,row,x,p,b,k); }
+PACKED_OPS(1,1U,8U)
+PACKED_OPS(2,2U,4U)
+PACKED_OPS(4,4U,2U)
+#undef PACKED_OPS
+static rg_pixel get8(RG_Device *d,rg_offset row,unsigned x)
+{ return rg_read_byte(d,row+x); }
+static void put8(RG_Device *d,rg_offset row,unsigned x,rg_pixel p)
+{ rg_write_byte(d,row+x,(rg_u8)p); }
+#define BYTE_OPS(n,k) \
+static rg_pixel get##n(RG_Device *d,rg_offset row,unsigned x) \
+{ return get_bytes(d,row,x,k); } \
+static void put##n(RG_Device *d,rg_offset row,unsigned x,rg_pixel p) \
+{ put_bytes(d,row,x,p,k); }
+BYTE_OPS(16,2U)
+BYTE_OPS(24,3U)
+BYTE_OPS(32,4U)
+#undef BYTE_OPS
+
+static void fill8_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
+static void blit8_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
+                      unsigned,unsigned,unsigned,int,unsigned);
+/* Formats with identical storage may share a table. Semantic format identity
+ * remains in RG_Surface.format (INDEX16 is not RGB565, for example). */
+static const RG_PixelOps ops1 = {1,1UL,get1,put1,0,0};
+static const RG_PixelOps ops2 = {2,3UL,get2,put2,0,0};
+static const RG_PixelOps ops4 = {4,15UL,get4,put4,0,0};
+static const RG_PixelOps ops8 = {8,255UL,get8,put8,fill8_row,blit8_row};
+static const RG_PixelOps ops16 = {16,0xffffUL,get16,put16,0,0};
+static const RG_PixelOps ops24 = {24,0xffffffUL,get24,put24,0,0};
+static const RG_PixelOps ops32 = {32,0xffffffffUL,get32,put32,0,0};
+const RG_PixelOps *rg_pixel_ops_for_format(RG_PixelFormat f)
 {
     switch (f) {
-    case RG_FMT_INDEX1: return 1;
-    case RG_FMT_INDEX2: return 2;
-    case RG_FMT_INDEX4: return 4;
-    case RG_FMT_INDEX8: return 8;
-    case RG_FMT_INDEX16: case RG_FMT_RGB555: case RG_FMT_RGB565: return 16;
-    case RG_FMT_RGB888: return 24;
-    case RG_FMT_XRGB8888: case RG_FMT_ARGB8888: return 32;
+    case RG_FMT_INDEX1: return &ops1;
+    case RG_FMT_INDEX2: return &ops2;
+    case RG_FMT_INDEX4: return &ops4;
+    case RG_FMT_INDEX8: return &ops8;
+    case RG_FMT_INDEX16: case RG_FMT_RGB555: case RG_FMT_RGB565: return &ops16;
+    case RG_FMT_RGB888: return &ops24;
+    case RG_FMT_XRGB8888: case RG_FMT_ARGB8888: return &ops32;
     default: return 0;
     }
 }
-
-static rg_pixel pixel_mask(unsigned bits)
+unsigned rg_pixel_bits(RG_PixelFormat f)
 {
-    if (bits == 32) return 0xFFFFFFFFUL;
-    return (1UL << bits) - 1UL;
+    const RG_PixelOps *ops = rg_pixel_ops_for_format(f);
+    return ops ? ops->bits_per_pixel : 0;
 }
 
 rg_offset rg_min_stride(RG_PixelFormat f, unsigned width)
@@ -42,6 +108,7 @@ static int setup(RG_Device *d, unsigned w, unsigned h, rg_offset stride,
     d->surface.width = w; d->surface.height = h;
     d->surface.stride = stride; d->surface.capacity = capacity;
     d->surface.format = f;
+    d->surface.pixel_ops = rg_pixel_ops_for_format(f);
     d->card_data = 0;
     d->ops.pixel = rg_software_pixel; d->ops.line = rg_software_line;
     d->ops.fill = rg_software_fill; d->ops.blit = rg_software_blit;
@@ -88,52 +155,21 @@ static int valid_xy(RG_Device *d, int x, int y)
 {
     return d && d->surface.capacity &&
            (d->surface.pixels || (d->vram.read_byte && d->vram.write_byte)) &&
-           rg_pixel_bits(d->surface.format) && x >= 0 && y >= 0 &&
+           d->surface.pixel_ops && x >= 0 && y >= 0 &&
            (unsigned)x < d->surface.width && (unsigned)y < d->surface.height;
 }
 int rg_get_pixel(RG_Device *d, int x, int y, rg_pixel *v)
 {
-    unsigned bits, count, i, shift;
-    rg_offset off;
-    rg_pixel value = 0;
     if (!v || !valid_xy(d, x, y)) return 0;
-    bits = rg_pixel_bits(d->surface.format);
-    off = (rg_offset)(unsigned)y * d->surface.stride;
-    if (bits < 8) {
-        off += ((rg_offset)(unsigned)x * bits) / 8UL;
-        shift = 8U - bits - (unsigned)(((rg_offset)(unsigned)x * bits) & 7UL);
-        value = (rg_read_byte(d, off) >> shift) & pixel_mask(bits);
-    } else {
-        count = bits / 8;
-        off += (rg_offset)(unsigned)x * count;
-        for (i = 0; i < count; ++i)
-            value |= (rg_pixel)rg_read_byte(d, off + i) << (8U * i);
-    }
-    *v = value;
+    *v = d->surface.pixel_ops->get(d, (rg_offset)(unsigned)y *
+                                  d->surface.stride, (unsigned)x);
     return 1;
 }
 int rg_put_pixel(RG_Device *d, int x, int y, rg_pixel value)
 {
-    unsigned bits, count, i, shift;
-    rg_offset off;
-    rg_u8 mask, old;
     if (!valid_xy(d, x, y)) return 0;
-    bits = rg_pixel_bits(d->surface.format);
-    value &= pixel_mask(bits);
-    off = (rg_offset)(unsigned)y * d->surface.stride;
-    if (bits < 8) {
-        off += ((rg_offset)(unsigned)x * bits) / 8UL;
-        shift = 8U - bits - (unsigned)(((rg_offset)(unsigned)x * bits) & 7UL);
-        mask = (rg_u8)(pixel_mask(bits) << shift);
-        old = rg_read_byte(d, off);
-        rg_write_byte(d, off, (rg_u8)((old & (rg_u8)~mask) |
-                       ((rg_u8)(value << shift) & mask)));
-    } else {
-        count = bits / 8;
-        off += (rg_offset)(unsigned)x * count;
-        for (i = 0; i < count; ++i)
-            rg_write_byte(d, off + i, (rg_u8)(value >> (8U * i)));
-    }
+    d->surface.pixel_ops->put(d, (rg_offset)(unsigned)y * d->surface.stride,
+                             (unsigned)x, value & d->surface.pixel_ops->mask);
     return 1;
 }
 
@@ -174,6 +210,16 @@ void rg_software_line(RG_Device *d, int x0, int y0, int x1, int y1, rg_pixel p)
         if (e2 < dx) { err += dx; y += sy; }
     }
 }
+/* Preserve the established byte-addressable fast path. */
+static void fill8_row(RG_Device *d,rg_offset row,unsigned x,unsigned n,rg_pixel p)
+{
+    rg_offset off = row + x;
+    unsigned i;
+    if (off >= d->surface.capacity || n > d->surface.capacity - off) return;
+    if (d->surface.pixels) memset(d->surface.pixels+off,(rg_u8)p,n);
+    else if (d->vram.write_byte)
+        for (i=0; i<n; ++i) d->vram.write_byte(d->vram_context,off+i,(rg_u8)p);
+}
 void rg_software_fill(RG_Device *d, int x, int y, int w, int h, rg_pixel p)
 {
     long l = x, t = y, r = l + (long)w, b = t + (long)h, xx, yy;
@@ -183,20 +229,10 @@ void rg_software_fill(RG_Device *d, int x, int y, int w, int h, rg_pixel p)
     if (r > (long)d->surface.width) r = d->surface.width;
     if (b > (long)d->surface.height) b = d->surface.height;
     if (l >= r || t >= b) return;
-    /* Packed INDEX8 requires no read/modify/write. Preserve padding. */
-    if (d->surface.format == RG_FMT_INDEX8) {
-        rg_offset off, n, i;
-        n = (rg_offset)(r - l);
-        for (yy = t; yy < b; ++yy) {
-            off = (rg_offset)yy * d->surface.stride + (rg_offset)l;
-            if (off >= d->surface.capacity || n > d->surface.capacity - off)
-                return;
-            if (d->surface.pixels)
-                memset(d->surface.pixels + off, (rg_u8)p, (unsigned)n);
-            else if (d->vram.write_byte)
-                for (i = 0; i < n; ++i)
-                    d->vram.write_byte(d->vram_context, off + i, (rg_u8)p);
-        }
+    if (d->surface.pixel_ops && d->surface.pixel_ops->fill_row) {
+        for (yy=t; yy<b; ++yy)
+            d->surface.pixel_ops->fill_row(d,(rg_offset)yy*d->surface.stride,
+                                          (unsigned)l,(unsigned)(r-l),p);
         return;
     }
     for (yy = t; yy < b; ++yy)
@@ -214,10 +250,11 @@ static rg_pixel rop_apply(rg_pixel s, rg_pixel d, unsigned rop, rg_pixel mask)
 /* INDEX8 is byte-addressable. Work on clipped rows, not individual
  * pixel coordinates. Offset callbacks preserve segmented/banked access;
  * no near pointer is manufactured for a callback-backed surface. */
-static void blit_index8_row(RG_Device *dst, RG_Device *src,
-                            rg_offset d, rg_offset s, unsigned n,
-                            int reverse, unsigned rop)
+static void blit8_row(RG_Device *dst, RG_Device *src,
+                      rg_offset drow, rg_offset srow, unsigned dx,
+                      unsigned sx, unsigned n, int reverse, unsigned rop)
 {
+    rg_offset d = drow + dx, s = srow + sx;
     unsigned i;
     rg_u8 sv, dv;
     int uses_source = (rop & 3u) != (rop >> 2);
@@ -257,8 +294,9 @@ void rg_software_blit(RG_Device *dst, RG_Device *src, int dx, int dy,
     rg_pixel sv, dv, mask;
     int reverse_y, reverse_x;
     if (!dst || !src || w <= 0 || h <= 0 || rop > 15U ||
-        dst->surface.format != src->surface.format) return;
-    mask = pixel_mask(rg_pixel_bits(dst->surface.format));
+        dst->surface.format != src->surface.format ||
+        !dst->surface.pixel_ops || !src->surface.pixel_ops) return;
+    mask = dst->surface.pixel_ops->mask;
     q = -(long)dx; if (l < q) l = q;
     q = -(long)sx; if (l < q) l = q;
     q = (long)dst->surface.width - dx; if (r > q) r = q;
@@ -274,15 +312,16 @@ void rg_software_blit(RG_Device *dst, RG_Device *src, int dx, int dy,
     ys = reverse_y ? -1 : 1;
     x0 = reverse_x ? r - 1 : l; x1 = reverse_x ? l - 1 : r;
     xs = reverse_x ? -1 : 1;
-    if (dst->surface.format == RG_FMT_INDEX8 &&
+    if (dst->surface.pixel_ops == src->surface.pixel_ops &&
+        dst->surface.pixel_ops->blit_row &&
         (dst->surface.pixels || (dst->vram.read_byte && dst->vram.write_byte)) &&
         (src->surface.pixels || (src->vram.read_byte && src->vram.write_byte))) {
         for (yy = y0; yy != y1; yy += ys) {
-            rg_offset doff = (rg_offset)((long)dy + yy) * dst->surface.stride +
-                             (rg_offset)((long)dx + l);
-            rg_offset soff = (rg_offset)((long)sy + yy) * src->surface.stride +
-                             (rg_offset)((long)sx + l);
-            blit_index8_row(dst,src,doff,soff,(unsigned)(r-l),reverse_x,rop);
+            rg_offset doff = (rg_offset)((long)dy + yy) * dst->surface.stride;
+            rg_offset soff = (rg_offset)((long)sy + yy) * src->surface.stride;
+            dst->surface.pixel_ops->blit_row(dst,src,doff,soff,
+                (unsigned)((long)dx+l),(unsigned)((long)sx+l),
+                (unsigned)(r-l),reverse_x,rop);
         }
         return;
     }

@@ -1,0 +1,8 @@
+Palettium v0111, incremental over v0110
+
+Per-surface immutable pixel-format operation table; raw packed/LE dispatch
+and existing INDEX8 fast row operations. No changes to DDI capabilities,
+card modes, GDI object layout, or higher-level color conversion.
+Full internal rebuild required. See docs/v0111-pixel-dispatch.md.
+Host-only unified test stub and trace default expectations repaired (v0110
+baseline regression reproduced); complete host test-all PASS. Native pending.

@@ -9,7 +9,7 @@ static unsigned vram,trial,startup,hook,repaint;
 static int render_trace=-1,hang_trace=-1,cursor_timer=-1,scan_batch=-1;
 static const char *vdd,*grabber;
 static unsigned enhanced_reads;
-static int enh_runtime=-1,mailbox386=-1,mask_trace=-1,control_trace=-1,save_trace=-1;
+static int enh_runtime=-1,mailbox386=-1,mask_trace=-1,control_trace=-1,save_trace=-1,draw_trace=-1;
 volatile unsigned pal_boottrace_busy,pal_boottrace_suspended;
 DWORD GetWinFlags(void) { return flags; }
 int GetPrivateProfileInt(const char *section,const char *key,int fallback,const char *filename)
@@ -25,6 +25,7 @@ int GetPrivateProfileInt(const char *section,const char *key,int fallback,const 
     if (!strcmp(key,"MaskTrace")) return mask_trace<0?fallback:mask_trace;
     if (!strcmp(key,"ControlTrace")) return control_trace<0?fallback:control_trace;
     if (!strcmp(key,"SaveTrace")) return save_trace<0?fallback:save_trace;
+    if (!strcmp(key,"DrawColorTrace")) return draw_trace<0?fallback:draw_trace;
     ++enhanced_reads;
     if (!strcmp(key,"EnhancedRuntime")) return enh_runtime<0?fallback:enh_runtime;
     if (!strcmp(key,"EnhancedStartup")) return startup;
@@ -55,7 +56,7 @@ HMODULE GetModuleHandle(const char *name) { (void)name; ++resolves; return 1; }
 FARPROC GetProcAddress(HMODULE module,const char *name)
 { (void)module; (void)name; return fake_repaint; }
 void *paldiag_test_mk_fp(unsigned seg,unsigned off)
-{ static char ordinal; (void)seg; (void)off; return &ordinal; }
+{ static PAL_BITMAP16 ordinal; (void)seg; (void)off; return &ordinal; }
 unsigned pal_win16_vdd_selector(void) { ++queries; return selector; }
 unsigned PAL_HOOK_CALL pal_hook_install(void) { ++installs; return hook_status; }
 unsigned PAL_HOOK_CALL pal_hook_remove(void) { ++removes; return 1; }
@@ -153,12 +154,12 @@ int main(void)
     CHECK(!pal_render_trace && !pal_hang_trace);
     flags=0x0c19;
     CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
-    CHECK(!pal_mask_trace && !pal_control_trace && pal_save_trace);
-    mask_trace=1; control_trace=1; save_trace=0;
-    CHECK(pal_win16_install_ready() && pal_mask_trace && pal_control_trace && !pal_save_trace);
-    mask_trace=control_trace=save_trace=-1;
-    CHECK(pal_win16_install_ready() && !pal_mask_trace && !pal_control_trace && pal_save_trace);
-    puts("PASS: absent diagnostic keys choose mode-specific defaults plus bounded save trace");
+    CHECK(!pal_mask_trace && !pal_control_trace && !pal_save_trace && pal_draw_trace);
+    mask_trace=1; control_trace=1; save_trace=1; draw_trace=0;
+    CHECK(pal_win16_install_ready() && pal_mask_trace && pal_control_trace && pal_save_trace && !pal_draw_trace);
+    mask_trace=control_trace=save_trace=draw_trace=-1;
+    CHECK(pal_win16_install_ready() && !pal_mask_trace && !pal_control_trace && !pal_save_trace && pal_draw_trace);
+    puts("PASS: absent diagnostic keys choose mode-specific defaults plus bounded draw-color trace");
     render_trace=0;
     CHECK(pal_win16_install_ready() && !pal_render_trace && !pal_hang_trace);
     CHECK(pal_win16_activate(&dest));

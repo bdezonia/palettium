@@ -9,6 +9,9 @@ software rendering across OS adapters, with optional hardware acceleration.
 
 - `RG_Device` represents a drawable surface; `RG_Ops` provides software
   pixel, line, fill and blit defaults with per-operation hardware overrides.
+- Each surface selects an immutable `RG_PixelOps` table at initialization.
+  Packed/byte-addressable pixel access and optional fast row operations
+  are separate from the semantic pixel format and hardware overrides.
 - `RG_VramOps` supplies logical byte access to linear or banked storage.
   Framebuffer offsets are at least 32 bits; OS adapters handle segmented
   memory, platform I/O and native DDI conventions.
@@ -29,7 +32,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | Combined driver v0108: Paint large canvas, drawing cursors, radio/check controls, 8bpp huge DIB export and colored geometric outlines validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
+| Windows 3.1 Enhanced mode | Combined driver v0110: Paint large canvas, drawing cursors, radio/check controls, 8bpp huge DIB export and colored geometric outlines, patterned text composition validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -83,10 +86,9 @@ link audits or actual VM testing.
    Paint drawing cursors in both modes.
    v0103 trace identifies 27 failed B8 control blits; [v0104](docs/v0104-solid-rop3.md) adds shared solid-pattern ternary ROP3 support; radio/check glyphs validated in Enhanced.
    Filled rectangles no longer hang in the reported Standard test; Enhanced geometric outlines and fills validated with v0108. [v0105](docs/v0105-dib-export.md) traces loss of colors during BMP export. [v0106](docs/v0106-huge-dib.md) addresses the confirmed refusal of the 120000-byte raw DIB transfer; native export validated.
-   Previously missing outlines recovered in v0108; text color and nonfatal text failure remain pending. Routine runtime tests use Enhanced
+   Previously missing outlines recovered in v0108; colored Paint text validated in v0110. Nonfatal text failure 0004 remains pending. Routine runtime tests use Enhanced
    mode only; test both modes for mode-sensitive changes or stable milestones.
-   Continue text color investigation (see [v0107 color diagnostics](docs/v0107-draw-colors.md), [v0108 nominal pen correction](docs/v0108-insideframe.md) [v0109 monochrome text correction](docs/v0109-mono-text.md), and [v0110 bitmap pattern brushes](docs/v0110-pattern-brushes.md)). Resume shared rendering performance work after compatibility, including flood-fill speed and repeated cursor blinking, and complete
-   video ownership and switch hardening.
+   Text color investigation completed for the tested Paint case (see [v0107 color diagnostics](docs/v0107-draw-colors.md), [v0108 nominal pen correction](docs/v0108-insideframe.md) [v0109 monochrome text correction](docs/v0109-mono-text.md), and [v0110 bitmap pattern brushes](docs/v0110-pattern-brushes.md)). Generalize pixel formats before major performance work: [v0111 format dispatch](docs/v0111-pixel-dispatch.md), then full-width ROPs, objects, text, cursor, and conversion. Preserve the v0110 baseline. Resume performance work after generalization, including flood-fill speed and repeated cursor blinking, and complete video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
 3. Reuse the framework for WfW 3.11, Windows 95 and Windows 98.
 4. Extend chipset and display-format support and demonstrate hardware
