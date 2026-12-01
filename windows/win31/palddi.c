@@ -1230,7 +1230,7 @@ static void pal_mask_objects(unsigned serial,LPVOID pen,LPVOID brush,
     if (PAL_FAR_FITS(pen,sizeof(p))) {
         src=(const unsigned char FAR *)pen; dst=(unsigned char *)&p;
         for (i=0;i<sizeof(p);++i) dst[i]=src[i];
-        if (rg_pen_valid(&p)) {
+        if (rg_pen_valid_for_format(&p,RG_FMT_INDEX8)) {
             v[1]=p.color;
             if (pal_active_host && pal_object_mono_color(
                 &pal_active_host->palette,p.color,&bit)) v[2]=bit;
@@ -1240,7 +1240,7 @@ static void pal_mask_objects(unsigned serial,LPVOID pen,LPVOID brush,
     if (PAL_FAR_FITS(brush,sizeof(b))) {
         src=(const unsigned char FAR *)brush; dst=(unsigned char *)&b;
         for (i=0;i<sizeof(b);++i) dst[i]=src[i];
-        if (rg_brush_valid(&b)) {
+        if (rg_brush_valid(&b) && b.foreground<256UL && b.background<256UL) {
             v[4]=b.foreground;
             if (pal_active_host && pal_object_mono_color(
                 &pal_active_host->palette,b.foreground,&bit)) v[5]=bit;
@@ -2049,7 +2049,7 @@ static int pal_win16_pattern(LPVOID brush,RG_Device *d,LPVOID mode,
     if (!brush || !PAL_FAR_FITS(brush,sizeof(*b))) return 0;
     from=(const unsigned char FAR *)brush; to=(unsigned char *)b;
     for(i=0;i<sizeof(*b);++i) to[i]=from[i];
-    if(!rg_brush_valid(b)) return 0;
+    if(!rg_brush_valid(b) || b->foreground>=256UL || b->background>=256UL) return 0;
     if(b->style==RG_BRUSH_PATTERN) return pal_win16_resolve_tile(b,d,mode);
     if(b->style!=RG_BRUSH_SOLID) return 0;
     *value=b->foreground;
@@ -2601,13 +2601,14 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         source = (const unsigned char FAR *)pen;
         dst_bytes = (unsigned char *)&near_pen;
         for (i=0; i<sizeof(near_pen); ++i) dst_bytes[i]=source[i];
-        if (!rg_pen_valid(&near_pen)) return (WORD)-1;
+        if (!rg_pen_valid_for_format(&near_pen,RG_FMT_INDEX8)) return (WORD)-1;
     }
     if (brush) {
         source = (const unsigned char FAR *)brush;
         dst_bytes = (unsigned char *)&near_brush;
         for (i=0; i<sizeof(near_brush); ++i) dst_bytes[i]=source[i];
-        if (!rg_brush_valid(&near_brush)) return (WORD)-1;
+        if (!rg_brush_valid(&near_brush) || near_brush.foreground>=256UL ||
+            near_brush.background>=256UL) return (WORD)-1;
     }
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_draw_trace) {

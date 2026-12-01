@@ -2,29 +2,22 @@
 #include <string.h>
 
 static int rg_object_color(const RG_Palette *palette, rg_pixel logical,
-                           unsigned short *physical)
+                           RG_PhysicalColor *physical)
 {
     rg_pixel effective, index;
     if (!rg_palette_color_info(palette, logical, 1, &effective, &index) ||
         index >= 256UL) return 0;
-    *physical = (unsigned short)index;
+    *physical = (RG_PhysicalColor)index;
     return 1;
 }
 
 int rg_pen_realize(const RG_Palette *palette, unsigned style, int width,
                    rg_pixel logical_color, RG_Pen *out)
 {
-    RG_Pen candidate;
-    if (!palette || !out || style > RG_PEN_INSIDEFRAME) return 0;
-    candidate.signature = RG_PEN_SIGNATURE;
-    candidate.style = style == RG_PEN_NULL ? RG_PEN_NULL : RG_PEN_SOLID;
-    candidate.width = 1u;
-    candidate.color = 0u;
-    (void)width; /* GDI synthesizes wide/styled lines using a nominal pen. */
-    if (candidate.style != RG_PEN_NULL &&
-        !rg_object_color(palette, logical_color, &candidate.color)) return 0;
-    *out = candidate;
-    return 1;
+    RG_PhysicalColor physical=0;
+    if (!palette || !out || style>RG_PEN_INSIDEFRAME ||
+        (style!=RG_PEN_NULL && !rg_object_color(palette,logical_color,&physical))) return 0;
+    return rg_pen_realize_physical(RG_FMT_INDEX8,style,width,physical,out);
 }
 
 int rg_brush_realize(const RG_Palette *palette, unsigned style,
@@ -32,33 +25,18 @@ int rg_brush_realize(const RG_Palette *palette, unsigned style,
                      unsigned hatch, unsigned phase_x, unsigned phase_y,
                      RG_Brush *out)
 {
-    RG_Brush candidate;
-    if (!palette || !out || style > RG_BRUSH_HATCHED ||
-        (style == RG_BRUSH_HATCHED && (hatch > 5u ||
-                                         physical_background >= 256u))) return 0;
-    memset(&candidate,0,sizeof(candidate));
-    candidate.signature = RG_BRUSH_SIGNATURE;
-    candidate.style = (unsigned short)style;
-    candidate.foreground = 0u;
-    candidate.background = 0u;
-    candidate.hatch = 0u;
-    candidate.phase_x = (unsigned short)(phase_x & 7u);
-    candidate.phase_y = (unsigned short)(phase_y & 7u);
-    if (style != RG_BRUSH_HOLLOW &&
-        !rg_object_color(palette, logical_foreground, &candidate.foreground)) return 0;
-    if (style == RG_BRUSH_HATCHED) {
-        candidate.background = (unsigned short)physical_background;
-        candidate.hatch = (unsigned short)hatch;
-    }
-    *out = candidate;
-    return 1;
+    RG_PhysicalColor physical=0;
+    if (!palette || !out || style>RG_BRUSH_HATCHED ||
+        (style!=RG_BRUSH_HOLLOW && !rg_object_color(palette,logical_foreground,&physical))) return 0;
+    return rg_brush_realize_physical(RG_FMT_INDEX8,style,physical,
+                  physical_background,hatch,phase_x,phase_y,out);
 }
 
 int rg_pen_valid(const RG_Pen *pen)
 {
     return pen && pen->signature == RG_PEN_SIGNATURE &&
            (pen->style == RG_PEN_SOLID || pen->style == RG_PEN_NULL) &&
-           pen->width == 1u && pen->color < 256u;
+           pen->width == 1u;
 }
 
 int rg_brush_valid(const RG_Brush *brush)
@@ -67,9 +45,70 @@ int rg_brush_valid(const RG_Brush *brush)
            brush->style <= RG_BRUSH_PATTERN &&
            (brush->style != RG_BRUSH_PATTERN || brush->pattern_depth == 1u ||
             brush->pattern_depth == 8u) &&
-           brush->foreground < 256u && brush->background < 256u &&
            brush->hatch <= 5u && brush->phase_x < 8u &&
            brush->phase_y < 8u;
+}
+
+int rg_pen_valid_for_format(const RG_Pen *pen, RG_PixelFormat format)
+{
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(format);
+    return ops && rg_pen_valid(pen) &&
+        (pen->style==RG_PEN_NULL || pen->color<=ops->mask);
+}
+
+int rg_brush_valid_for_format(const RG_Brush *brush, RG_PixelFormat format)
+{
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(format);
+    unsigned i;
+    if (!ops || !rg_brush_valid(brush)) return 0;
+    if (brush->style==RG_BRUSH_PATTERN) {
+        if (format!=RG_FMT_INDEX1 && format!=RG_FMT_INDEX8) return 0;
+        for (i=0;i<64u;++i) if (brush->tile[i]>ops->mask) return 0;
+        return 1;
+    }
+    return (brush->style==RG_BRUSH_HOLLOW || brush->foreground<=ops->mask) &&
+           (brush->style!=RG_BRUSH_HATCHED || brush->background<=ops->mask);
+}
+
+int rg_pen_realize_physical(RG_PixelFormat format, unsigned style, int width,
+                            rg_pixel color, RG_Pen *out)
+{
+    RG_Pen p;
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(format);
+    if (!out || !ops || style>RG_PEN_INSIDEFRAME ||
+        (style!=RG_PEN_NULL && color>ops->mask)) return 0;
+    memset(&p,0,sizeof(p));
+    p.signature=RG_PEN_SIGNATURE;
+    p.style=style==RG_PEN_NULL?RG_PEN_NULL:RG_PEN_SOLID;
+    p.width=1u;
+    (void)width;
+    if (style!=RG_PEN_NULL) p.color=(RG_PhysicalColor)color;
+    *out=p;
+    return 1;
+}
+
+int rg_brush_realize_physical(RG_PixelFormat format, unsigned style,
+                              rg_pixel foreground, rg_pixel background,
+                              unsigned hatch, unsigned phase_x,
+                              unsigned phase_y, RG_Brush *out)
+{
+    RG_Brush b;
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(format);
+    if (!out || !ops || style>RG_BRUSH_HATCHED ||
+        (style!=RG_BRUSH_HOLLOW && foreground>ops->mask) ||
+        (style==RG_BRUSH_HATCHED && (background>ops->mask || hatch>5u))) return 0;
+    memset(&b,0,sizeof(b));
+    b.signature=RG_BRUSH_SIGNATURE;
+    b.style=(unsigned short)style;
+    b.phase_x=(unsigned short)(phase_x&7u);
+    b.phase_y=(unsigned short)(phase_y&7u);
+    if (style!=RG_BRUSH_HOLLOW) b.foreground=(RG_PhysicalColor)foreground;
+    if (style==RG_BRUSH_HATCHED) {
+        b.background=(RG_PhysicalColor)background;
+        b.hatch=(unsigned short)hatch;
+    }
+    *out=b;
+    return 1;
 }
 
 int rg_brush_hatch_foreground(const RG_Brush *brush, int x, int y)

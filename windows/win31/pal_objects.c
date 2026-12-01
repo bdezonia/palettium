@@ -11,7 +11,11 @@ int pal_object_layout_ok(void)
            offsetof(PAL_LogicalBrush, hatch) == 6u &&
            offsetof(PAL_LogicalBrush, background) == 8u &&
            sizeof(PAL_Rect16) == 8u &&
-           sizeof(RG_Pen) == 8u && sizeof(RG_Brush) == 80u;
+           sizeof(RG_PhysicalColor) == 4u &&
+           sizeof(RG_Pen) == 12u && offsetof(RG_Pen,color) == 4u &&
+           offsetof(RG_Pen,width) == 8u &&
+           sizeof(RG_Brush) == 84u && offsetof(RG_Brush,foreground) == 4u &&
+           offsetof(RG_Brush,background) == 8u && offsetof(RG_Brush,tile) == 20u;
 }
 
 int pal_object_background(const RG_Palette *palette, PAL_U32 specified,

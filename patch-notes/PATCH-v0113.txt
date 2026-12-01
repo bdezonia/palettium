@@ -1,0 +1,7 @@
+Palettium v0113 (apply over v0112)
+Full-width physical solid/hatch colors and shared geometry across all ten formats.
+Win16 private pen/brush sizes changed; full native rebuild required.
+Clean complete host regression: PASS (107 PASS messages).
+Native build/runtime pending; full-width tile storage next.
+Paint spray-can failure tracked, investigation deferred.
+See docs/v0113-full-width-objects.md.

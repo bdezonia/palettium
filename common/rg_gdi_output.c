@@ -4,7 +4,7 @@
 /* Only individual pixels are dispatched here: existing hardware pixel
  * overrides are honored automatically. No duplicate ET4000 renderer. */
 static void draw_pixel(RG_Device *dev, int x, int y,
-                       unsigned physical, unsigned rop2)
+                       rg_pixel physical, unsigned rop2)
 {
     rg_pixel old;
     if (rop2 == 13u) {
@@ -22,8 +22,7 @@ static int output_clip(RG_Device *dev, const RG_Rect *user,
                        RG_Rect *out)
 {
     if (!dev || !out || !dev->ops.pixel ||
-        (dev->surface.format != RG_FMT_INDEX8 &&
-         dev->surface.format != RG_FMT_INDEX1) ||
+        !dev->surface.pixel_ops ||
         !dev->surface.width || !dev->surface.height ||
         dev->surface.width > 32767u || dev->surface.height > 32767u)
         return 0;
@@ -51,7 +50,7 @@ static RG_FillFn output_fill_op(RG_Device *dev)
     return dev->ops.fill;
 }
 static void fill_intersection(RG_Device *dev, RG_FillFn fill,
-    RG_Rect clip, int l, int t, int r, int b, unsigned color)
+    RG_Rect clip, int l, int t, int r, int b, rg_pixel color)
 {
     if (l<clip.left) l=clip.left;
     if (t<clip.top) t=clip.top;
@@ -69,11 +68,11 @@ int rg_gdi_output_rectangle(RG_Device *dev, RG_Rect r,
     RG_Rect clip;
     int x, y, border;
     RG_FillFn fill;
-    unsigned color;
+    rg_pixel color;
     if (!output_clip(dev,user_clip,&clip) ||
         rop2 < 1u || rop2 > 16u ||
-        (pen && !rg_pen_valid(pen)) ||
-        (brush && !rg_brush_valid(brush)) ||
+        (pen && !rg_pen_valid_for_format(pen,dev->surface.format)) ||
+        (brush && !rg_brush_valid_for_format(brush,dev->surface.format)) ||
         bg_mode < 1u || bg_mode > 2u ||
         r.left > r.right || r.top > r.bottom) return 0;
     if (clip.left < r.left) clip.left = r.left;
@@ -146,12 +145,12 @@ int rg_gdi_output_scanline(RG_Device *dev, int y, int left, int right,
 {
     RG_Rect clip;
     int x;
-    unsigned color;
+    rg_pixel color;
     RG_FillFn fill;
     if (!output_clip(dev,user_clip,&clip) || left > right ||
         rop2 < 1u || rop2 > 16u || bg_mode < 1u || bg_mode > 2u ||
-        (pen && !rg_pen_valid(pen)) ||
-        (brush && !rg_brush_valid(brush))) return 0;
+        (pen && !rg_pen_valid_for_format(pen,dev->surface.format)) ||
+        (brush && !rg_brush_valid_for_format(brush,dev->surface.format))) return 0;
     if (y < clip.top || y >= clip.bottom) return 1;
     if (left < clip.left) left=clip.left;
     if (right > clip.right) right=clip.right;
@@ -197,7 +196,7 @@ int rg_gdi_output_segment(RG_Device *dev, int x0, int y0,
     long ax=(dx<0L)?-dx:dx, ay=(dy<0L)?-dy:dy;
     long err, step, count;
     if (!output_clip(dev,user_clip,&clip) ||
-        rop2 < 1u || rop2 > 16u || (pen && !rg_pen_valid(pen))) return 0;
+        rop2 < 1u || rop2 > 16u || (pen && !rg_pen_valid_for_format(pen,dev->surface.format))) return 0;
     if (!pen || pen->style == RG_PEN_NULL || (ax==0L && ay==0L))
         return 1;
     /* Bresenham with one loop per pixel and the final endpoint excluded.

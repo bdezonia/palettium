@@ -1,10 +1,16 @@
 #ifndef RG_OBJECTS_H
 #define RG_OBJECTS_H
-/* Driver-independent INDEX8 physical pen/brush objects.
- * All fields are WORD-sized: GDI may pass these verbatim to the Win16 DDI.
- * OS-specific logical object layouts and far pointers stay in the adapter.
- */
+/* Raw physical pen/brush objects with 32-bit colors.
+ * Pointer-free private Win16 layout; byte tiles retain their old scope. */
 #include "rg_palette.h"
+#include <limits.h>
+#if ULONG_MAX == 0xffffffffUL
+typedef unsigned long RG_PhysicalColor;
+#elif UINT_MAX == 0xffffffffUL
+typedef unsigned int RG_PhysicalColor;
+#else
+#error No supported 32-bit physical color type
+#endif
 
 #define RG_PEN_SIGNATURE 0x504Eu
 #define RG_BRUSH_SIGNATURE 0x4252u
@@ -19,15 +25,16 @@
 typedef struct RG_Pen {
     unsigned short signature;
     unsigned short style;
-    unsigned short color;
+    RG_PhysicalColor color;
     unsigned short width;
+    unsigned short reserved;
 } RG_Pen;
 
 typedef struct RG_Brush {
     unsigned short signature;
     unsigned short style;
-    unsigned short foreground;
-    unsigned short background;
+    RG_PhysicalColor foreground;
+    RG_PhysicalColor background;
     unsigned short hatch;
     unsigned short phase_x;
     unsigned short phase_y;
@@ -35,6 +42,15 @@ typedef struct RG_Brush {
     rg_u8 tile[64]; /* owned 8x8 pixels, row major */
 } RG_Brush;
 
+/* Raw destination-format pixel constructors; no implicit conversion. */
+int rg_pen_realize_physical(RG_PixelFormat format, unsigned style, int width,
+                            rg_pixel color, RG_Pen *out);
+int rg_brush_realize_physical(RG_PixelFormat format, unsigned style,
+                              rg_pixel foreground, rg_pixel background,
+                              unsigned hatch, unsigned phase_x,
+                              unsigned phase_y, RG_Brush *out);
+int rg_pen_valid_for_format(const RG_Pen *pen, RG_PixelFormat format);
+int rg_brush_valid_for_format(const RG_Brush *brush, RG_PixelFormat format);
 /* Logical colors: Win3.x RGB COLORREF or 0xFF00iiii index. Unsupported
  * styled/wide pens are reduced to nominal solid, 1px GDI pens; null
  * pens stay null. Device fonts and device bitmaps are not implemented. */
