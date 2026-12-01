@@ -1,0 +1,6 @@
+Palettium v0115 (apply over v0114)
+Full-width shared glyph rendering and text background fill for all ten raw formats.
+Preserves run grouping, clipping, operation overrides, Win16 DDI behavior.
+12,003 glyph cases and 20 fill/rejection cases; clean complete host regression PASS (110 PASS messages).
+Native rebuild and Enhanced smoke test pending. Cursor compositing next.
+See docs/v0115-full-width-text.md.

@@ -6,12 +6,46 @@
 #include "rg_gdi_text.h"
 #define W 137u
 #define H 132u
-#define MAXSTRIDE 143u
+#define MAXSTRIDE (4u*W+6u)
 #define FONTBASE 13u
 static rg_u8 actual[MAXSTRIDE*H], expected[MAXSTRIDE*H];
 static rg_u8 font[FONTBASE+2048u], reads[FONTBASE+2048u];
 static unsigned long nread,npixel,nfill,npaint;
 static unsigned cases;
+static rg_u8 read_mem(void *ctx,rg_offset off)
+{
+    assert(off<sizeof(actual));
+    return ((rg_u8 *)ctx)[off];
+}
+static void write_mem(void *ctx,rg_offset off,rg_u8 v)
+{
+    assert(off<sizeof(actual));
+    ((rg_u8 *)ctx)[off]=v;
+}
+/* Independent raw storage oracle, no use of the tested get/put table. */
+static void reference_pixel(unsigned stride,unsigned bpp,unsigned x,
+                            unsigned y,rg_pixel color)
+{
+    rg_offset off=(rg_offset)y*stride+(rg_offset)x*bpp/8u;
+    unsigned shift,mask,i;
+    if (bpp<8u) {
+        shift=8u-bpp-(x*bpp)%8u;
+        mask=((1u<<bpp)-1u)<<shift;
+        expected[off]=(rg_u8)((expected[off]&~mask)|((unsigned)color<<shift));
+    } else {
+        for(i=0;i<bpp/8u;++i)
+            expected[off+i]=(rg_u8)(color>>(i*8u));
+    }
+}
+static void init_target(RG_Device *d,RG_PixelFormat format,unsigned stride,
+                        unsigned callback)
+{
+    RG_VramOps mem;
+    mem.read_byte=read_mem; mem.write_byte=write_mem;
+    if(callback) assert(rg_init_vram(d,W,H,stride,(rg_offset)stride*H,
+                                   format,mem,actual));
+    else assert(rg_init(d,actual,W,H,stride,(rg_offset)stride*H,format));
+}
 static rg_u8 read_font(void *ctx, rg_offset off)
 {
     (void)ctx;
@@ -40,20 +74,24 @@ static void reset(void)
     memset(expected,0xA5,sizeof(expected));
 }
 static void one(RG_PixelFormat format,unsigned width,unsigned height,
-                int x,int y,const RG_Rect *clip,unsigned pattern,unsigned mode)
+                int x,int y,const RG_Rect *clip,unsigned pattern,unsigned mode,
+                unsigned callback)
 {
-    RG_Device d,ref;
+    RG_Device d;
     RG_Glyph g;
-    unsigned row,col,color,stride,bit,was_set;
+    unsigned row,col,stride,bit,was_set,bpp;
+    rg_pixel color,mask;
     unsigned long want_reads=0,want_pixels=0,want_runs=0;
     rg_offset off;
     long gx,gy;
     rg_u8 want[FONTBASE+2048u];
     reset(); memset(want,0,sizeof(want));
-    stride=format==RG_FMT_INDEX1 ? 21u : MAXSTRIDE;
-    color=format==RG_FMT_INDEX1 ? pattern%2u : 93u;
-    assert(rg_init(&d,actual,W,H,stride,(rg_offset)stride*H,format));
-    assert(rg_init(&ref,expected,W,H,stride,(rg_offset)stride*H,format));
+    bpp=rg_pixel_bits(format);
+    mask=rg_pixel_ops_for_format(format)->mask;
+    stride=(unsigned)rg_min_stride(format,W)+3u;
+    color=(pattern==0u ? 0xfedcba99UL : pattern==1u ? 0UL :
+           pattern==2u ? 0x81234567UL : 0x89abcdefUL)&mask;
+    init_target(&d,format,stride,callback);
     if (mode==1u) d.ops.pixel=count_pixel; /* default fill must not bypass */
     if (mode==2u) { d.ops.pixel=count_pixel; d.ops.fill=count_fill; }
     if (mode==3u) { d.ops.pixel=count_pixel; d.ops.fill=0; }
@@ -78,7 +116,7 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
             bit=font[off] & (0x80u>>(col%8u));
             if (bit) {
                 ++want_pixels; if (!was_set) ++want_runs;
-                assert(rg_put_pixel(&ref,(int)gx,(int)gy,color));
+                reference_pixel(stride,bpp,(unsigned)gx,(unsigned)gy,color);
             }
             was_set=bit;
         }
@@ -91,28 +129,53 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
         assert(npixel==0 && nfill==want_runs && npaint==want_pixels);
     ++cases;
 }
-static void rectangles(void)
+static void rectangles(RG_PixelFormat format,unsigned callback)
 {
     RG_Device d;
     RG_Rect r,c;
+    RG_Glyph g;
+    unsigned x,y,bpp,stride;
+    rg_pixel color,mask;
     reset();
-    assert(rg_init(&d,actual,W,H,MAXSTRIDE,sizeof(actual),RG_FMT_INDEX8));
+    bpp=rg_pixel_bits(format);
+    stride=(unsigned)rg_min_stride(format,W)+3u;
+    mask=rg_pixel_ops_for_format(format)->mask;
+    color=0xfedcba99UL&mask;
+    init_target(&d,format,stride,callback);
     d.ops.pixel=count_pixel; d.ops.fill=count_fill;
     r.left=-5; r.top=3; r.right=20; r.bottom=20;
     c.left=2; c.top=6; c.right=11; c.bottom=16;
-    assert(rg_gdi_text_fill(&d,r,&c,17));
+    assert(rg_gdi_text_fill(&d,r,&c,color));
+    for(y=6;y<16u;++y) for(x=2;x<11u;++x)
+        reference_pixel(stride,bpp,x,y,color);
+    assert(!memcmp(actual,expected,sizeof(actual)));
     assert(nfill==1 && npixel==0 && npaint==90);
     c.left=c.right;
-    assert(rg_gdi_text_fill(&d,r,&c,17));
+    assert(rg_gdi_text_fill(&d,r,&c,color));
     assert(nfill==1);
     c.left=21; c.right=24;
-    assert(rg_gdi_text_fill(&d,r,&c,17));
+    assert(rg_gdi_text_fill(&d,r,&c,color));
     assert(nfill==1);
     c.left=2; c.right=11; d.ops.fill=0;
-    assert(rg_gdi_text_fill(&d,r,&c,17));
-    assert(npixel==90);
+    color=mask^color;
+    assert(rg_gdi_text_fill(&d,r,&c,color));
+    for(y=6;y<16u;++y) for(x=2;x<11u;++x)
+        reference_pixel(stride,bpp,x,y,color);
+    assert(npixel==90 && !memcmp(actual,expected,sizeof(actual)));
+    g.width=9; g.height=2; g.offset=FONTBASE;
+    if(mask<ULONG_MAX) {
+        assert(!rg_gdi_text_fill(&d,r,&c,mask+1UL));
+        assert(!rg_gdi_text_glyph(&d,4,7,&c,&g,read_font,0,mask+1UL));
+        assert(npixel==90 && nread==0);
+        assert(!memcmp(actual,expected,sizeof(actual)));
+    }
     d.ops.pixel=0;
-    assert(!rg_gdi_text_fill(&d,r,&c,17));
+    assert(!rg_gdi_text_fill(&d,r,&c,color));
+    d.ops.pixel=count_pixel; d.surface.pixel_ops=0;
+    assert(!rg_gdi_text_fill(&d,r,&c,color));
+    assert(!rg_gdi_text_glyph(&d,4,7,&c,&g,read_font,0,color));
+    assert(npixel==90 && nread==0);
+    assert(!memcmp(actual,expected,sizeof(actual)));
 }
 int main(void)
 {
@@ -120,27 +183,30 @@ int main(void)
     RG_Rect clip,empty;
     RG_Device d;
     RG_Glyph g;
-    unsigned f,w,p,m;
+    unsigned f,w,p,m,cb;
     clip.left=5; clip.top=4; clip.right=109; clip.bottom=90;
     empty.left=empty.right=5; empty.top=0; empty.bottom=H;
-    for (f=0;f<2u;++f) for (w=0;w<sizeof(widths)/sizeof(widths[0]);++w)
+    for (f=RG_FMT_INDEX1;f<=RG_FMT_ARGB8888;++f)
+        for (cb=0;cb<2u;++cb) for (w=0;w<sizeof(widths)/sizeof(widths[0]);++w)
         for (p=0;p<4u;++p) for (m=0;m<5u;++m) {
-            RG_PixelFormat format=f ? RG_FMT_INDEX1 : RG_FMT_INDEX8;
-            one(format,widths[w],128,3,2,0,p,m);
-            one(format,widths[w],13,-3,-2,&clip,p,m);
-            one(format,widths[w],13,4,2,&clip,p,m);
-            one(format,widths[w],13,133,128,0,p,m);
-            one(format,widths[w],13,0,0,&empty,p,m);
+            RG_PixelFormat format=(RG_PixelFormat)f;
+            one(format,widths[w],128,3,2,0,p,m,cb);
+            one(format,widths[w],13,-3,-2,&clip,p,m,cb);
+            one(format,widths[w],13,4,2,&clip,p,m,cb);
+            one(format,widths[w],13,133,128,0,p,m,cb);
+            one(format,widths[w],13,0,0,&empty,p,m,cb);
         }
-    one(RG_FMT_INDEX8,128,128,-32768,32767,0,0,2);
-    one(RG_FMT_INDEX1,128,128,32767,-32768,0,0,2);
-    one(RG_FMT_INDEX8,128,128,0,0,0,0,2);
+    one(RG_FMT_INDEX8,128,128,-32768,32767,0,0,2,0);
+    one(RG_FMT_INDEX1,128,128,32767,-32768,0,0,2,0);
+    one(RG_FMT_INDEX8,128,128,0,0,0,0,2,0);
     assert(nread==2048UL && nfill==128UL && npaint==16384UL);
     printf("Dense 128x128: glyph reads 16384 -> %lu; drawing calls 16384 -> %lu\n",nread,nfill);
-    rectangles();
+    for(f=RG_FMT_INDEX1;f<=RG_FMT_ARGB8888;++f)
+        for(cb=0;cb<2u;++cb) rectangles((RG_PixelFormat)f,cb);
+    puts("PASS: 20 full-width text fill and rejection cases");
     g.width=9; g.height=2; g.offset=ULONG_MAX-1UL;
     assert(rg_init(&d,actual,W,H,MAXSTRIDE,sizeof(actual),RG_FMT_INDEX8));
     assert(!rg_gdi_text_glyph(&d,0,0,0,&g,read_font,0,1));
-    printf("PASS: %u independent text cases, exact reads, runs, padding, clipping and overrides\n",cases);
+    printf("PASS: %u independent text cases across all ten formats, exact reads, runs, padding, clipping and overrides\n",cases);
     return 0;
 }

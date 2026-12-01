@@ -15,8 +15,7 @@ static int text_clip(RG_Device *dev, const RG_Rect *user, RG_Rect *c)
     if (!dev || !c || (!dev->ops.pixel && !dev->ops.fill) ||
         !dev->surface.width || !dev->surface.height ||
         dev->surface.width > 32767u || dev->surface.height > 32767u ||
-        (dev->surface.format != RG_FMT_INDEX8 &&
-         dev->surface.format != RG_FMT_INDEX1)) return 0;
+        !dev->surface.pixel_ops) return 0;
     c->left=0; c->top=0;
     c->right=(int)dev->surface.width;
     c->bottom=(int)dev->surface.height;
@@ -29,9 +28,9 @@ static int text_clip(RG_Device *dev, const RG_Rect *user, RG_Rect *c)
     }
     return 1;
 }
-static int text_color_valid(RG_Device *dev, unsigned color)
+static int text_color_valid(RG_Device *dev, rg_pixel color)
 {
-    return dev->surface.format==RG_FMT_INDEX1 ? color<=1u : color<=255u;
+    return (color & ~dev->surface.pixel_ops->mask)==0;
 }
 static void text_rect(RG_Device *dev, RG_FillFn fill, int l, int t,
                       int r, int b, rg_pixel color)
@@ -46,7 +45,7 @@ static void text_rect(RG_Device *dev, RG_FillFn fill, int l, int t,
         for (xx=l;xx<r;++xx) dev->ops.pixel(dev,xx,yy,color);
 }
 int rg_gdi_text_fill(RG_Device *dev, RG_Rect rect,
-                     const RG_Rect *user, unsigned color)
+                     const RG_Rect *user, rg_pixel color)
 {
     RG_Rect c;
     if (!text_clip(dev,user,&c) || !text_color_valid(dev,color) ||
@@ -56,13 +55,13 @@ int rg_gdi_text_fill(RG_Device *dev, RG_Rect rect,
     if (c.right>rect.right) c.right=rect.right;
     if (c.bottom>rect.bottom) c.bottom=rect.bottom;
     text_rect(dev,text_fill_op(dev),c.left,c.top,c.right,c.bottom,
-              (rg_pixel)color);
+              color);
     return 1;
 }
 int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
                       const RG_Rect *user, const RG_Glyph *glyph,
                       RG_GlyphReadFn read_byte, void *context,
-                      unsigned color)
+                      rg_pixel color)
 {
     RG_Rect c;
     RG_FillFn fill;
@@ -107,7 +106,7 @@ int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
                 } else if (run) {
                     text_rect(dev,fill,(int)((long)x+start),(int)((long)y+row),
                               (int)((long)x+col),(int)((long)y+row+1L),
-                              (rg_pixel)color);
+                              color);
                     run=0;
                 }
             }
@@ -115,7 +114,7 @@ int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
         if (run)
             text_rect(dev,fill,(int)((long)x+start),(int)((long)y+row),
                       (int)((long)x+last),(int)((long)y+row+1L),
-                      (rg_pixel)color);
+                      color);
     }
     return 1;
 }
