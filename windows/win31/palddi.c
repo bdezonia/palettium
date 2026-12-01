@@ -118,6 +118,10 @@ static unsigned pal_mask_trace, pal_mask_serial, pal_mask_dropped;
 /* Independent budget for small control glyph transfers, not cursor masks. */
 #define PAL_CONTROL_TRACE_MAX 256u
 static unsigned pal_control_trace, pal_control_serial, pal_control_dropped;
+/* Save tracing is independent of startup resource and drawing traces. */
+#define PAL_SAVE_TRACE_MAX 64u
+static unsigned pal_save_trace, pal_save_serial, pal_save_dropped;
+static unsigned pal_save_palette_calls, pal_save_color_calls;
 static unsigned pal_ddi_trace_budget = 256u;
 static unsigned pal_color_trace_budget = 24u;
 #ifdef PAL_WIN31_ENH_HOOK
@@ -364,6 +368,8 @@ static void pal_cursor_history_trace(void)
     pal_boottrace_hex("MASK TRACE DROPPED",pal_mask_dropped);
     pal_boottrace_hex("CONTROL TRACE EVENTS",pal_control_serial);
     pal_boottrace_hex("CONTROL TRACE DROPPED",pal_control_dropped);
+    pal_boottrace_hex("SAVE TRACE EVENTS",pal_save_serial);
+    pal_boottrace_hex("SAVE TRACE DROPPED",pal_save_dropped);
     pal_boottrace_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
     pal_boottrace_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
     for (i=0;i<pal_cursor_history_used;++i) {
@@ -566,6 +572,8 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
     pal_cursor_history_used=pal_cursor_history_overflow=0;
     pal_mask_serial=pal_mask_dropped=0;
     pal_control_serial=pal_control_dropped=0;
+    pal_save_serial=pal_save_dropped=0;
+    pal_save_palette_calls=pal_save_color_calls=0;
 #endif
     pal_cursor16_bind(&pal_win16_cursor,&host->device);
     pal_active_host=host;
@@ -839,9 +847,12 @@ static int pal_win16_install_ready(void)
     pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
                                       "SYSTEM.INI") != 0;
     pal_boottrace(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
-    pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",1,
+    pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",0,
                                          "SYSTEM.INI") != 0;
     pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
+    pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",1,
+                                       "SYSTEM.INI") != 0;
+    pal_boottrace(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
 #endif
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
@@ -1222,7 +1233,7 @@ static unsigned pal_dib_trace_budget=128u;
 #endif
 static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
                                LPVOID data, LPVOID info, LPVOID translate,
-                               int traced)
+                               int traced, unsigned save_op)
 {
     unsigned char FAR *h=(unsigned char FAR *)info;
     unsigned char FAR *buffer=(unsigned char FAR *)data;
@@ -1234,6 +1245,14 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     unsigned char map[256];
     rg_pixel pixel;
     RG_Color rgb;
+#if defined(PAL_WIN31_BOOTTRACE)
+    unsigned seen_src[16],seen_out[16],sv[9];
+    if (save_op) {
+        for (i=0;i<16u;++i) seen_src[i]=seen_out[i]=0;
+    }
+#else
+    (void)save_op;
+#endif
     if (get>1u || !PAL_FAR_FITS(info,40UL)) return 0;
     if (pal_dib_dword(h)!=40UL || pal_dib_dword(h+16)!=0UL) return 0xffffu;
     width=pal_dib_dword(h+4); height=pal_dib_dword(h+8);
@@ -1259,6 +1278,15 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         return 0xffffu;
     }
     dbpp=rg_pixel_bits(d->surface.format);
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (save_op) {
+        sv[0]=save_op; sv[1]=dbpp; sv[2]=(unsigned)width;
+        sv[3]=(unsigned)height; sv[4]=(unsigned)stride;
+        sv[5]=bits.increment; sv[6]=(unsigned)bits.segment_bytes;
+        sv[7]=(unsigned)(bits.segment_bytes>>16);
+        pal_mask_words("SAVE SOURCE",sv,8u);
+    }
+#endif
     if (dbpp!=1u && dbpp!=8u) return 0xffffu;
     colors=1u<<bpp;
     used=pal_dib_dword(h+32);
@@ -1280,6 +1308,14 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     }
     if (!scans || start>=height || (PAL_U32)scans>height-start) return 0;
     bytes=stride*(PAL_U32)scans;
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (save_op) {
+        sv[0]=save_op; sv[1]=(unsigned)bytes;
+        sv[2]=(unsigned)(bytes>>16); sv[3]=(unsigned)FP_OFF(data);
+        sv[4]=(unsigned)PAL_FAR_FITS(data,bytes);
+        pal_mask_words("SAVE BUFFER",sv,5u);
+    }
+#endif
     if (!PAL_FAR_FITS(data,bytes)) return 0xffffu;
     mask=colors-1u;
     if (!get) {
@@ -1356,9 +1392,29 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
             } else {
                 if (!rg_get_pixel(d,(int)x,(int)y,&pixel)) return 0;
                 buffer[(unsigned)off]|=(unsigned char)(map[(unsigned)pixel]<<shift);
+#if defined(PAL_WIN31_BOOTTRACE)
+                if (save_op) {
+                    v=(unsigned)pixel;
+                    seen_src[v>>4]|=1u<<(v&15u);
+                    v=map[v];
+                    seen_out[v>>4]|=1u<<(v&15u);
+                }
+#endif
             }
         }
     }
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (save_op && get) {
+        /* Each word marks 16 consecutive indices; bit 0 is lowest. */
+        for (i=0;i<16u;i+=8u) {
+            sv[0]=save_op;
+            for (v=0;v<8u;++v) sv[v+1u]=seen_src[i+v];
+            pal_mask_words(i?"SAVE SRC HI":"SAVE SRC LO",sv,9u);
+            for (v=0;v<8u;++v) sv[v+1u]=seen_out[i+v];
+            pal_mask_words(i?"SAVE OUT HI":"SAVE OUT LO",sv,9u);
+        }
+    }
+#endif
     return scans;
 }
 WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
@@ -1367,9 +1423,10 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
 {
     WORD result;
     int traced=0;
+    unsigned save_op=0;
 #if defined(PAL_WIN31_BOOTTRACE)
     int hang_traced=0;
-    unsigned mask_op=0, mv[5];
+    unsigned mask_op=0, mv[5], sv[9];
     PAL_BITMAP16 mask_bitmap;
 #endif
     (void)drawmode;
@@ -1415,7 +1472,30 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
     }
     if (mask_op) traced=1;
 #endif
-    result=pal_win16_dib_impl(dest,get,start,scans,data,info,translate,traced);
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_save_trace && get) {
+        if (pal_save_serial<PAL_SAVE_TRACE_MAX) {
+            const unsigned char FAR *h=(const unsigned char FAR *)info;
+            save_op=++pal_save_serial;
+            sv[0]=save_op; sv[1]=get; sv[2]=start; sv[3]=scans;
+            sv[4]=(unsigned)(data!=0); sv[5]=(unsigned)(translate!=0);
+            sv[6]=sv[7]=sv[8]=0xffffu;
+            if (PAL_FAR_FITS(info,40UL)) {
+                sv[6]=pal_dib_word(h+14u);
+                sv[7]=pal_dib_word(h+16u);
+                sv[8]=pal_dib_word(h+32u);
+            }
+            pal_mask_words("SAVE GET",sv,9u);
+        } else if (pal_save_dropped!=0xffffu) ++pal_save_dropped;
+    }
+#endif
+    result=pal_win16_dib_impl(dest,get,start,scans,data,info,translate,traced,save_op);
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (save_op) {
+        sv[0]=save_op; sv[1]=result;
+        pal_mask_words("SAVE RESULT",sv,2u);
+    }
+#endif
 #if defined(PAL_WIN31_BOOTTRACE)
     if (traced || hang_traced) pal_boottrace_hex("DIB RETURN",result);
     if (mask_op) {
@@ -2799,6 +2879,15 @@ DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
         pal_boottrace_hex("COLOR FORWARD", (unsigned)(physical != 0));
     }
     result = pal_trace_impl_ColorInfo(device, color, physical);
+    if (pal_save_trace && pal_save_serial && !physical &&
+        pal_save_color_calls<32u) {
+        unsigned sv[6];
+        ++pal_save_color_calls;
+        sv[0]=pal_save_serial; sv[1]=(unsigned)color;
+        sv[2]=(unsigned)(color>>16); sv[3]=(unsigned)result;
+        sv[4]=(unsigned)(result>>16); sv[5]=(unsigned)(device!=0);
+        pal_mask_words("SAVE COLOR",sv,6u);
+    }
     if (traced) pal_boottrace_hex("DDI ColorInfo RETURN LO", (unsigned)result);
     if (traced) pal_boottrace_hex("DDI ColorInfo RETURN HI", (unsigned)(result >> 16));
     return result;
@@ -2898,6 +2987,9 @@ void FAR PASCAL GetPalette(short start, short count, LPVOID palette)
     unsigned char FAR *dst = (unsigned char FAR *)palette;
     RG_Color color;
     unsigned i, off;
+#if defined(PAL_WIN31_BOOTTRACE)
+    unsigned nonblack=0, sv[6];
+#endif
     if (!pal_active_host || !pal_active_host->running || !dst ||
         start < 0 || count < 0 || (unsigned)start > 256u ||
         (unsigned)count > 256u-(unsigned)start ||
@@ -2910,7 +3002,18 @@ void FAR PASCAL GetPalette(short start, short count, LPVOID palette)
         dst[off+1u] = color.green;
         dst[off+2u] = color.blue;
         dst[off+3u] = 0;
+#if defined(PAL_WIN31_BOOTTRACE)
+        if (color.red || color.green || color.blue) ++nonblack;
+#endif
     }
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_save_trace && pal_save_palette_calls<48u) {
+        ++pal_save_palette_calls;
+        sv[0]=pal_save_serial; sv[1]=(unsigned)start;
+        sv[2]=(unsigned)count; sv[3]=nonblack;
+        pal_mask_words("SAVE PALETTE",sv,4u);
+    }
+#endif
 }
 #if defined(PAL_WIN31_BOOTTRACE)
 void FAR PASCAL GetPalette(short start, short count, LPVOID palette)

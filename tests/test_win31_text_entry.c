@@ -78,6 +78,9 @@ static unsigned mask_object_count, mask_object_values[10];
 static PAL_U32 mask_last_hash;
 static unsigned ctrl_src[12], ctrl_dst[12], ctrl_after[12], ctrl_mode[6];
 static unsigned ctrl_result,ctrl_calls,ctrl_mode_calls,ctrl_op;
+static unsigned save_get[9],save_source[8],save_buffer[5],save_result[2];
+static unsigned save_src_lo[9],save_src_hi[9],save_out_lo[9],save_out_hi[9];
+static unsigned save_palette[4],save_calls;
 static void parse_control(const char *p,unsigned *v,unsigned n)
 {
     unsigned i;
@@ -89,6 +92,17 @@ static void parse_control(const char *p,unsigned *v,unsigned n)
 }
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
+    if (!strncmp(event,"SAVE GET ",9)) parse_control(event+8,save_get,9u);
+    if (!strncmp(event,"SAVE SOURCE ",12)) parse_control(event+11,save_source,8u);
+    if (!strncmp(event,"SAVE BUFFER ",12)) parse_control(event+11,save_buffer,5u);
+    if (!strncmp(event,"SAVE SRC LO ",12)) parse_control(event+11,save_src_lo,9u);
+    if (!strncmp(event,"SAVE SRC HI ",12)) parse_control(event+11,save_src_hi,9u);
+    if (!strncmp(event,"SAVE OUT LO ",12)) parse_control(event+11,save_out_lo,9u);
+    if (!strncmp(event,"SAVE OUT HI ",12)) parse_control(event+11,save_out_hi,9u);
+    if (!strncmp(event,"SAVE PALETTE ",13)) parse_control(event+12,save_palette,4u);
+    if (!strncmp(event,"SAVE RESULT ",12)) {
+        parse_control(event+11,save_result,2u); ++save_calls;
+    }
     if (!strncmp(event,"CTRL SRC ",9)) parse_control(event+8,ctrl_src,12u);
     if (!strncmp(event,"CTRL DST ",9)) parse_control(event+8,ctrl_dst,12u);
     if (!strncmp(event,"CTRL AFTER ",11)) parse_control(event+10,ctrl_after,12u);
@@ -743,7 +757,22 @@ int main(void)
     assert(bitmap_dest[12]==24u && bitmap_dest[16]==21u);
     make_dib(3,2,8);
     for(i=0;i<256u;++i) dib_word(40+2*i,i);
+#if defined(PAL_WIN31_BOOTTRACE)
+    pal_save_trace=1; pal_save_serial=0; save_calls=0;
+#endif
     assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
+#if defined(PAL_WIN31_BOOTTRACE)
+    assert(save_calls==1u && save_result[1]==2u && save_get[6]==8u);
+    assert(save_source[1]==8u && save_buffer[1]==8u && save_buffer[4]==1u);
+    assert(save_src_lo[2]==0x07e0u && save_out_lo[2]==0x07e0u);
+    assert(save_src_hi[8]==0u && save_out_hi[8]==0u);
+    {
+        unsigned char pal[1024];
+        GetPalette(0,256,pal);
+        assert(save_palette[2]==256u && save_palette[3]==19u);
+        assert(pal[4u*249u]==255u && pal[4u*249u+1u]==0u);
+    }
+#endif
     assert(dib_out[0]==21u && dib_out[1]==22u && dib_out[2]==23u && dib_out[3]==0u);
     assert(dib_out[4]==24u && dib_out[5]==25u && dib_out[6]==26u && dib_out[7]==0u);
     assert(DeviceBitmapBits(&dest_header,0,0,2,dib_out,dib_header,0,0)==2u);
@@ -785,6 +814,25 @@ int main(void)
         assert(!memcmp(band,out,sizeof(band)));
         assert(huge_segments[0][65280]==0xa5u);
     }
+#if defined(PAL_WIN31_BOOTTRACE)
+    assert(save_source[1]==8u && save_source[5]==8u);
+    assert(save_src_lo[3]==0x0200u && save_src_lo[5]==0x0200u);
+    assert(save_out_lo[3]==0x0200u && save_out_lo[5]==0x0200u);
+    /* The full 76,800-byte request must not touch this tiny buffer. */
+    assert(DeviceBitmapBits(&dest_header,1,0,240,dib_out,dib_header,0,0)==0xffffu);
+    assert(save_buffer[1]==11264u && save_buffer[2]==1u && !save_buffer[4]);
+    assert(save_result[1]==0xffffu);
+    assert(DeviceBitmapBits(&dest_header,1,0,0,0,dib_header,0,0)==1u);
+    assert(save_get[4]==0u && save_result[1]==1u);
+    pal_save_serial=PAL_SAVE_TRACE_MAX; pal_save_dropped=0;
+    i=save_calls;
+    assert(DeviceBitmapBits(&dest_header,1,0,0,0,dib_header,0,0)==1u);
+    assert(save_calls==i && pal_save_dropped==1u);
+    pal_save_trace=0;
+    assert(DeviceBitmapBits(&dest_header,1,0,0,0,dib_header,0,0)==1u);
+    assert(save_calls==i && pal_save_dropped==1u);
+    puts("PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget");
+#endif
     puts("PASS: actual BitBlt and DIB band wrappers across huge DDB selectors");
 #if defined(PAL_WIN31_BOOTTRACE)
     /* A 14x13 glyph in a 128-pixel-wide 1bpp sheet: prior mask trace

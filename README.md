@@ -81,11 +81,12 @@ link audits or actual VM testing.
    Large canvas fixed in v0099 in both modes. [v0102](docs/v0102-mono-objects.md)
    corrects solid object monochrome conversion and resolves disappearing
    Paint drawing cursors in both modes.
-   v0103 trace identifies 27 failed B8 control blits; [v0104](docs/v0104-solid-rop3.md) adds shared solid-pattern ternary ROP3 support (native validation pending).
+   v0103 trace identifies 27 failed B8 control blits; [v0104](docs/v0104-solid-rop3.md) adds shared solid-pattern ternary ROP3 support; radio/check glyphs validated in Enhanced.
    Filled rectangles no longer hang in the reported Standard test; outline
-   color and Enhanced rectangles remain unverified. Missing radio/check
-   glyphs, suspect circle/filled-circle and foreground/background behavior,
-   and nonfatal text failure remain pending.
+   color and Enhanced rectangles remain unverified. [v0105](docs/v0105-dib-export.md) traces loss of colors during BMP export.
+   Missing shapes, suspect circle/filled-circle and foreground/background behavior,
+   and nonfatal text failure remain pending. Routine runtime tests use Enhanced
+   mode only; test both modes for mode-sensitive changes or stable milestones.
    Resume shared rendering performance work after compatibility, and complete
    video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.

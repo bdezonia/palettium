@@ -144,16 +144,20 @@ now off by default). Keep `RenderTrace=0`. See
 monochrome pen/brush color conversion used by Output and solid-pattern
 BitBlt; Paint cursors confirmed working in both modes.
 See [monochrome objects](../../docs/v0102-mono-objects.md).
-v0103 defaults to bounded `ControlTrace=1` for the missing control glyph
+v0103 introduced bounded `ControlTrace=1` for the missing control glyph
 investigation; `ControlTrace=0` disables it. See
 [control bitmap trace](../../docs/v0103-control-bitmaps.md).
 v0104 adds [solid-brush ternary ROP3](../../docs/v0104-solid-rop3.md)
-for all 256 truth tables on indexed 1/8bpp surfaces. Native validation pending.
+for all 256 truth tables on indexed 1/8bpp surfaces. Native radio/check glyphs
+validated in Enhanced. v0105 turns ControlTrace off by default and enables
+`SaveTrace=1` for [BMP export investigation](../../docs/v0105-dib-export.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
-radio/check glyph fix validation, suspect circle/filled-circle drawing and
+BMP save color loss, suspect circle/filled-circle drawing and
 foreground/background color behavior, and text failure 0004.
 DIB transfer buffers are still single-segment; DDB storage is distinct.
+Routine rendering VM validation uses Enhanced only; both modes for
+mode-sensitive changes or stable milestone regression.
 Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the
 386 mailbox, including the full runtime configuration. Standard mode uses

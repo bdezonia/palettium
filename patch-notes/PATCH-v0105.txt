@@ -1,0 +1,6 @@
+Apply over v0104. Native Enhanced radio/check glyphs confirmed. Trace bitmap
+export color loss independently of rendering defects. Default SaveTrace=1,
+ControlTrace=0. No rendering/ABI/capability changes. Complete clean host
+suite PASS; native build and runtime pending. Routine VM testing Enhanced
+only; Standard reserved for mode-sensitive changes and milestone regression.
+See docs/v0105-dib-export.md.
