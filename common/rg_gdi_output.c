@@ -13,8 +13,8 @@ static void draw_pixel(RG_Device *dev, int x, int y,
         /* Dimensions and surface validity checked before this loop. */
         if (rg_get_pixel(dev, x, y, &old))
             dev->ops.pixel(dev, x, y,
-                (rg_pixel)rg_gdi_rop2_byte(rop2, (rg_u8)physical,
-                                           (rg_u8)old));
+                rg_gdi_rop2_pixel(rop2, (rg_pixel)physical,old,
+                                  dev->surface.pixel_ops->mask));
     }
 }
 

@@ -13,29 +13,30 @@ int rg_gdi_blit_rop3(RG_Device *dst, RG_Device *src,
  * background (white), a 0 bit is text/foreground (black). Color->mono
  * writes 1 only for source pixels matching background. Only pattern-
  * independent ROP3 are currently accepted; refusal performs no writes.
- * Same-format transfers keep the existing hardware blit override. */
+ * Same-format transfers of all raw formats keep the hardware blit override. */
 int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
                       int dx, int dy, int sx, int sy,
                       int width, int height, unsigned long win_rop,
-                      unsigned text_color, unsigned background_color);
+                      rg_pixel text_color, rg_pixel background_color);
 /* All source-independent ROP3 with a solid pattern, including
- * PATINVERT/DSTINVERT. INDEX1/INDEX8, no source object required. */
+ * PATINVERT/DSTINVERT. All raw formats, no source object required. */
 int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
-                       unsigned long win_rop, unsigned pattern);
-/* All 256 ROP3 truth tables for INDEX1/INDEX8 with a solid brush.
+                       unsigned long win_rop, rg_pixel pattern);
+/* All 256 ROP3 truth tables for matching raw formats with a solid brush.
+ * Cross-format conversion remains INDEX1/INDEX8 only.
  * Pattern is a destination-format value. Source-independent operations
  * ignore src. Identical backing stores must be passed as one device. */
 int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
-                        unsigned long win_rop,unsigned pattern,
-                        unsigned text_color,unsigned background_color);
+                        unsigned long win_rop,rg_pixel pattern,
+                        rg_pixel text_color,rg_pixel background_color);
 /* Tiled ROP3. Valid tile must already be converted to the destination
  * format. Source-independent operations ignore src. */
 int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
                      int dx,int dy,int sx,int sy,int width,int height,
                      unsigned long win_rop,const RG_Brush *brush,
-                     unsigned text_color,unsigned background_color);
+                     rg_pixel text_color,rg_pixel background_color);
 /* Map a physical 8bpp palette index into a monochrome output bit.
  * The DDK's white/background bit is 1. */
-unsigned rg_gdi_mono_color(unsigned physical, unsigned background_color);
+unsigned rg_gdi_mono_color(rg_pixel physical, rg_pixel background_color);
 #endif

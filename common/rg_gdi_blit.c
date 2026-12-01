@@ -23,7 +23,7 @@ int rg_gdi_blit_rop3(RG_Device *dst, RG_Device *src,
     return 1;
 }
 
-unsigned rg_gdi_mono_color(unsigned physical, unsigned background_color)
+unsigned rg_gdi_mono_color(rg_pixel physical, rg_pixel background_color)
 {
     return physical == background_color ? 1u : 0u;
 }
@@ -35,12 +35,12 @@ unsigned rg_gdi_mono_color(unsigned physical, unsigned background_color)
 int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
                       int dx, int dy, int sx, int sy,
                       int width, int height, unsigned long win_rop,
-                      unsigned text_color, unsigned background_color)
+                      rg_pixel text_color, rg_pixel background_color)
 {
     int truth;
     long l=0, t=0, r=width, b=height, q, x, y;
     rg_pixel from, old;
-    unsigned converted;
+    rg_pixel converted;
     RG_PixelFormat df, sf;
     if (!dst || !src || width <= 0 || height <= 0 ||
         !dst->ops.pixel || !dst->ops.blit ||
@@ -48,12 +48,16 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
         !src->surface.width || !src->surface.height ||
         (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
         (!src->surface.pixels && (!src->vram.read_byte || !src->vram.write_byte)) ||
-        text_color > 255u || background_color > 255u) return 0;
+        !dst->surface.pixel_ops || !src->surface.pixel_ops) return 0;
     truth = rg_gdi_rop3_to_rop2(rg_gdi_rop3_code(win_rop));
     if (truth < 0) return 0;
     df=dst->surface.format; sf=src->surface.format;
-    if ((df != RG_FMT_INDEX1 && df != RG_FMT_INDEX8) ||
-        (sf != RG_FMT_INDEX1 && sf != RG_FMT_INDEX8)) return 0;
+    /* Same-format raw blits do not require color translation. Preserve
+     * legacy color argument validation for the current 1/8bpp DDI. */
+    if ((df==RG_FMT_INDEX1 || df==RG_FMT_INDEX8) &&
+        (text_color>255UL || background_color>255UL)) return 0;
+    if (df != sf && !((df==RG_FMT_INDEX1 && sf==RG_FMT_INDEX8) ||
+                      (df==RG_FMT_INDEX8 && sf==RG_FMT_INDEX1))) return 0;
     if (df == sf) return rg_gdi_blit_rop3(dst, src, dx, dy, sx, sy,
                                            width, height, win_rop);
     q=-(long)dx; if (l<q) l=q;
@@ -70,12 +74,12 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
         if (sf == RG_FMT_INDEX1)
             converted=from ? background_color : text_color;
         else
-            converted=rg_gdi_mono_color((unsigned)from,background_color);
+            converted=rg_gdi_mono_color(from,background_color);
         if (truth == (int)RG_ROP_COPY) old=converted;
         else {
             if (!rg_get_pixel(dst, dx+(int)x, dy+(int)y, &old)) return 0;
-            old=(rg_pixel)rg_gdi_rop2_byte((unsigned)truth+1u,
-                                           (rg_u8)converted,(rg_u8)old);
+            old=rg_gdi_rop2_pixel((unsigned)truth+1u,converted,old,
+                                  dst->surface.pixel_ops->mask);
         }
         dst->ops.pixel(dst, dx+(int)x, dy+(int)y,old);
     }
@@ -86,21 +90,21 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
  * fill overrides for destination-independent operations.  All geometry is
  * clipped before access; the caller owns cursor exclusion. */
 int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
-                       unsigned long win_rop, unsigned pattern)
+                       unsigned long win_rop, rg_pixel pattern)
 {
-    unsigned code=rg_gdi_rop3_code(win_rop), mask, lo, hi;
+    unsigned code=rg_gdi_rop3_code(win_rop);
+    rg_pixel mask, lo, hi;
     long l=dx, t=dy, r=l+(long)width, b=t+(long)height, x,y;
     rg_pixel old;
     if (!dst || width<=0 || height<=0 || !dst->ops.fill || !dst->ops.pixel ||
         !dst->surface.width || !dst->surface.height ||
         (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
         (code & 0x33u)!=((code>>2)&0x33u)) return 0;
-    if (dst->surface.format==RG_FMT_INDEX1) mask=1u;
-    else if (dst->surface.format==RG_FMT_INDEX8) mask=255u;
-    else return 0;
+    if (!dst->surface.pixel_ops) return 0;
+    mask=dst->surface.pixel_ops->mask;
     if (pattern>mask) return 0;
-    lo=rg_gdi_rop3_byte(code,(rg_u8)pattern,0,0)&mask;
-    hi=rg_gdi_rop3_byte(code,(rg_u8)pattern,0,(rg_u8)mask)&mask;
+    lo=rg_gdi_rop3_pixel(code,pattern,0,0,mask);
+    hi=rg_gdi_rop3_pixel(code,pattern,0,mask,mask);
     if (lo==hi) {
         dst->ops.fill(dst,dx,dy,width,height,lo);
         return 1;
@@ -123,18 +127,18 @@ int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
  * Callers must identify identical backing surfaces as the same device. */
 int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
-                        unsigned long win_rop,unsigned pattern,
-                        unsigned text_color,unsigned background_color)
+                        unsigned long win_rop,rg_pixel pattern,
+                        rg_pixel text_color,rg_pixel background_color)
 {
-    unsigned code=rg_gdi_rop3_code(win_rop), mask, truth, converted;
+    unsigned code=rg_gdi_rop3_code(win_rop), truth;
+    rg_pixel mask, converted;
     RG_PixelFormat df,sf;
     long l=0,t=0,r=width,b=height,q,x,y,x0,x1,xs,y0,y1,ys;
     rg_pixel from,old;
     if (!dst || width<=0 || height<=0) return 0;
     df=dst->surface.format;
-    if (df==RG_FMT_INDEX1) mask=1u;
-    else if (df==RG_FMT_INDEX8) mask=255u;
-    else return 0;
+    if (!dst->surface.pixel_ops) return 0;
+    mask=dst->surface.pixel_ops->mask;
     if (pattern>mask) return 0;
     if ((code&0x33u)==((code>>2)&0x33u))
         return rg_gdi_blit_solid(dst,dx,dy,width,height,win_rop,pattern);
@@ -152,9 +156,12 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
         !src->surface.width || !src->surface.height ||
         (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
         (!src->surface.pixels && (!src->vram.read_byte || !src->vram.write_byte)) ||
-        text_color>255u || background_color>255u) return 0;
+        !src->surface.pixel_ops) return 0;
     sf=src->surface.format;
-    if (sf!=RG_FMT_INDEX1 && sf!=RG_FMT_INDEX8) return 0;
+    if ((df==RG_FMT_INDEX1 || df==RG_FMT_INDEX8) &&
+        (text_color>255UL || background_color>255UL)) return 0;
+    if (df!=sf && !((df==RG_FMT_INDEX1 && sf==RG_FMT_INDEX8) ||
+                     (df==RG_FMT_INDEX8 && sf==RG_FMT_INDEX1))) return 0;
     q=-(long)dx; if(l<q) l=q;
     q=-(long)sx; if(l<q) l=q;
     q=(long)dst->surface.width-dx; if(r>q) r=q;
@@ -171,9 +178,10 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
     for(y=y0;y!=y1;y+=ys) for(x=x0;x!=x1;x+=xs) {
         if(!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from) ||
            !rg_get_pixel(dst,(int)(dx+x),(int)(dy+y),&old)) return 0;
-        converted=sf==RG_FMT_INDEX1?(from?background_color:text_color):(unsigned)from;
+        converted=sf==RG_FMT_INDEX1 && sf!=df ?
+            (from?background_color:text_color):from;
         dst->ops.pixel(dst,(int)(dx+x),(int)(dy+y),
-            rg_gdi_rop3_byte(code,(rg_u8)pattern,(rg_u8)converted,(rg_u8)old));
+            rg_gdi_rop3_pixel(code,pattern,converted,old,mask));
     }
     return 1;
 }
@@ -182,9 +190,10 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
 int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
                      int dx,int dy,int sx,int sy,int width,int height,
                      unsigned long win_rop,const RG_Brush *brush,
-                     unsigned text_color,unsigned background_color)
+                     rg_pixel text_color,rg_pixel background_color)
 {
-    unsigned code=rg_gdi_rop3_code(win_rop), mask, i, converted, pattern;
+    unsigned code=rg_gdi_rop3_code(win_rop), i;
+    rg_pixel mask, converted, pattern;
     int uses_source=(code&0x33u)!=((code>>2)&0x33u);
     long l=0,t=0,r=width,b=height,q,x,y,x0,x1,xs,y0,y1,ys;
     RG_PixelFormat df,sf;
@@ -224,14 +233,14 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
         converted=0;
         if (uses_source) {
             if(!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from)) return 0;
-            if (sf==df) converted=(unsigned)from;
+            if (sf==df) converted=from;
             else if(sf==RG_FMT_INDEX1) converted=from?background_color:text_color;
-            else converted=rg_gdi_mono_color((unsigned)from,background_color);
+            else converted=rg_gdi_mono_color(from,background_color);
         }
         if(!rg_get_pixel(dst,(int)(dx+x),(int)(dy+y),&old)) return 0;
         pattern=RG_BRUSH_TILE_AT(brush,(int)(dx+x),(int)(dy+y));
         dst->ops.pixel(dst,(int)(dx+x),(int)(dy+y),
-            rg_gdi_rop3_byte(code,(rg_u8)pattern,(rg_u8)converted,(rg_u8)old)&mask);
+            rg_gdi_rop3_pixel(code,pattern,converted,old,mask)&mask);
     }
     return 1;
 }

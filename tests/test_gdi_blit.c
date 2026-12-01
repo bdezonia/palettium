@@ -104,6 +104,94 @@ static void ternary(void)
     assert(!memcmp(a,b,sizeof(a)));
     puts("PASS: all 256 solid ROP3, four depth pairs, clipping, overlap and invalid operands");
 }
+/* Exercise the actual GDI bridge, not only the truth-table evaluator.
+ * Compare entire buffers including packed neighbors and row padding. */
+static rg_u8 read_mem(void *ctx,rg_offset off)
+{ return ((rg_u8 *)ctx)[off]; }
+static void write_mem(void *ctx,rg_offset off,rg_u8 val)
+{ ((rg_u8 *)ctx)[off]=val; }
+static rg_pixel wide_oracle(unsigned code,rg_pixel p,rg_pixel s,rg_pixel d)
+{
+    unsigned b,idx;
+    rg_pixel out=0,bit;
+    for(b=0;b<32u;++b) {
+        bit=1UL<<b;
+        idx=(p&bit?4u:0u)+(s&bit?2u:0u)+(d&bit?1u:0u);
+        if(code&(1u<<idx)) out|=bit;
+    }
+    return out;
+}
+static void wide_blits(void)
+{
+    static const rg_pixel masks[]={1UL,3UL,15UL,255UL,65535UL,65535UL,
+                                  65535UL,0xffffffUL,0xffffffffUL,0xffffffffUL};
+    static rg_u8 dstbuf[160],srcbuf[160],refbuf[160];
+    RG_Device dst,src,ref;
+    RG_VramOps access;
+    RG_PixelFormat fmt;
+    rg_offset stride,cap;
+    rg_pixel mask,pattern,original[35],source[35],v;
+    unsigned f,code,k,layout,i,dep;
+    int x,y,dx,dy,sx,sy,ux,uy,overlap;
+    unsigned long cases=0;
+    access.read_byte=read_mem; access.write_byte=write_mem;
+    for(f=0;f<10u;++f) {
+        fmt=(RG_PixelFormat)(f+1u); mask=masks[f];
+        stride=rg_min_stride(fmt,7)+3UL; cap=stride*5UL;
+        assert(cap<=sizeof(dstbuf));
+        for(layout=0;layout<2u;++layout) for(code=0;code<256u;++code)
+            for(k=0;k<5u;++k) {
+                memset(dstbuf,0xA5,sizeof(dstbuf)); memset(srcbuf,0x5A,sizeof(srcbuf));
+                if(layout) {
+                    assert(rg_init_vram(&dst,7,5,stride,cap,fmt,access,dstbuf));
+                    assert(rg_init_vram(&src,7,5,stride,cap,fmt,access,srcbuf));
+                } else {
+                    assert(rg_init(&dst,dstbuf,7,5,stride,cap,fmt));
+                    assert(rg_init(&src,srcbuf,7,5,stride,cap,fmt));
+                }
+                assert(rg_init(&ref,refbuf,7,5,stride,cap,fmt));
+                for(i=0;i<35u;++i) {
+                    original[i]=(0x89abcdefUL+0x10203041UL*i)&mask;
+                    source[i]=(0xfedcba98UL-0x01020305UL*i)&mask;
+                    assert(rg_put_pixel(&dst,(int)(i%7u),(int)(i/7u),original[i]));
+                    assert(rg_put_pixel(&src,(int)(i%7u),(int)(i/7u),source[i]));
+                }
+                memcpy(refbuf,dstbuf,sizeof(dstbuf));
+                overlap=k>=2u;
+                pattern=k==0u?0UL:k==1u?mask:0xa55a3cc3UL&mask;
+                dx=k==2u?1:k==3u?0:-1; sx=k==3u?1:0;
+                dy=k==4u?1:0; sy=0;
+                dep=(code&0x33u)!=((code>>2)&0x33u);
+                assert(rg_gdi_blit_pattern(&dst,overlap?&dst:&src,dx,dy,sx,sy,7,5,
+                       (unsigned long)code<<16,pattern,0,0));
+                for(y=0;y<5;++y) for(x=0;x<7;++x) {
+                    ux=x-dx+sx; uy=y-dy+sy;
+                    if(x<dx || x>=dx+7 || y<dy || y>=dy+5 ||
+                       (dep && (ux<0 || ux>=7 || uy<0 || uy>=5))) continue;
+                    i=(unsigned)y*7u+(unsigned)x;
+                    v=dep?(overlap?original[uy*7+ux]:source[uy*7+ux]):0;
+                    assert(rg_put_pixel(&ref,x,y,wide_oracle(code,pattern,v,original[i])&mask));
+                }
+                assert(!memcmp(dstbuf,refbuf,sizeof(dstbuf)));
+                ++cases;
+            }
+        /* A source-free fill must work at all widths. */
+        assert(rg_gdi_blit_solid(&dst,0,0,7,5,0x00F00000UL,mask));
+        assert(rg_get_pixel(&dst,6,4,&v) && v==mask);
+        if(mask<0xffffffffUL) {
+            memcpy(refbuf,dstbuf,sizeof(dstbuf));
+            assert(!rg_gdi_blit_solid(&dst,0,0,7,5,0x00F00000UL,mask+1UL));
+            assert(!memcmp(dstbuf,refbuf,sizeof(dstbuf)));
+        }
+    }
+    assert(rg_init(&dst,dstbuf,7,5,14,70,RG_FMT_RGB565));
+    assert(rg_init(&src,srcbuf,7,5,14,70,RG_FMT_RGB555));
+    memcpy(refbuf,dstbuf,sizeof(dstbuf));
+    assert(!rg_gdi_blit_pattern(&dst,&src,0,0,0,0,7,5,0x00B80000UL,0xa55aUL,0,0));
+    assert(!rg_gdi_blit_color(&dst,&src,0,0,0,0,7,5,0x00CC0000UL,0,0));
+    assert(!memcmp(dstbuf,refbuf,sizeof(dstbuf)));
+    printf("PASS: %lu full-width ROP3 blits, ten formats, flat/callback storage, overlap, padding and rejection\n",cases);
+}
 int main(void)
 {
     unsigned rop;
@@ -171,6 +259,7 @@ int main(void)
     assert(!rg_gdi_blit_solid(&da,0,0,32,8,0x00CC0020UL,0));
     assert(!memcmp(a,backup,32));
     ternary();
+    wide_blits();
     puts("PASS: GDI BitBlt bridge: 32 overlap/clipping cases, 16 ROP2 reductions, hardware override, safe rejection, source-independent solid ROPs");
     return 0;
 }

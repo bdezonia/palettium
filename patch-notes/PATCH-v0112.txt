@@ -1,0 +1,7 @@
+Palettium v0112 — full-width raster operations
+Apply over v0111. Shared GDI masked ROP2/ROP3 and matching-format solid
+pattern transfers for ten raw formats; byte wrappers retained. Existing
+Win16 modes and 1/8bpp tile/translation behavior retained. Clean complete
+host suite PASS (106 PASS markers). Native build/runtime pending.
+Build: sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+See docs/v0112-full-width-rop.md for contracts and remaining restrictions.

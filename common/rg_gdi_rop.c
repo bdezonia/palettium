@@ -1,21 +1,34 @@
 #include "rg_gdi_rop.h"
 
+/* Four bitwise minterms evaluate all storage bits in parallel. */
+static rg_pixel binary(unsigned truth, rg_pixel s, rg_pixel d)
+{
+    rg_pixel out=0;
+    if (truth & 1u) out |= ~s & ~d;
+    if (truth & 2u) out |= ~s & d;
+    if (truth & 4u) out |= s & ~d;
+    if (truth & 8u) out |= s & d;
+    return out;
+}
+
+rg_pixel rg_gdi_rop3_pixel(unsigned rop3, rg_pixel pattern,
+                           rg_pixel source, rg_pixel dest, rg_pixel mask)
+{
+    return ((~pattern & binary(rop3 & 15u,source,dest)) |
+            (pattern & binary((rop3 >> 4) & 15u,source,dest))) & mask;
+}
+
+rg_pixel rg_gdi_rop2_pixel(unsigned rop2, rg_pixel pen,
+                           rg_pixel dest, rg_pixel mask)
+{
+    if (rop2 < 1u || rop2 > 16u) return dest & mask;
+    return binary(rop2-1u,pen,dest) & mask;
+}
+
 rg_u8 rg_gdi_rop3_byte(unsigned rop3, rg_u8 pattern,
                       rg_u8 source, rg_u8 dest)
 {
-    unsigned p = pattern;
-    unsigned s = source;
-    unsigned d = dest;
-    unsigned out = 0;
-    unsigned b;
-    rop3 &= 255U;
-    for (b = 0; b < 8; ++b) {
-        unsigned index = (((p >> b) & 1U) << 2) |
-                         (((s >> b) & 1U) << 1) |
-                         ((d >> b) & 1U);
-        out |= ((rop3 >> index) & 1U) << b;
-    }
-    return (rg_u8)out;
+    return (rg_u8)rg_gdi_rop3_pixel(rop3,pattern,source,dest,255UL);
 }
 
 unsigned rg_gdi_rop3_code(unsigned long win_rop)
@@ -32,13 +45,5 @@ int rg_gdi_rop3_to_rop2(unsigned rop3)
 
 rg_u8 rg_gdi_rop2_byte(unsigned rop2, rg_u8 pen, rg_u8 dest)
 {
-    unsigned truth, b, out = 0;
-    if (rop2 < 1u || rop2 > 16u) return dest;
-    truth = rop2 - 1u;
-    for (b=0; b<8u; ++b) {
-        unsigned bit = (((unsigned)pen >> b) & 1u) * 2u +
-                       (((unsigned)dest >> b) & 1u);
-        out |= ((truth >> bit) & 1u) << b;
-    }
-    return (rg_u8)out;
+    return (rg_u8)rg_gdi_rop2_pixel(rop2,pen,dest,255UL);
 }
