@@ -1052,10 +1052,23 @@ int main(void)
 #if defined(PAL_WIN31_BOOTTRACE)
         assert(draw_color[0]==0x208u && draw_color[6]==0);
 #endif
-        lp.width.x=1; lp.color=0x00ffff00UL;
+        /* Exact v0107 failing GDI inputs: PS_INSIDEFRAME, width 2.
+         * GDI owns wide-line simulation. Both size query and actual
+         * realization must succeed and retain the requested color. */
+        lp.style=6; lp.width.x=2; lp.color=0x00ffff00UL;
+        assert(RealizeObject(&host.pdevice,1,&lp,0,0)==sizeof(cyanpen));
+        assert(RealizeObject(&host.pdevice,1,&lp,&cyanpen,0)==sizeof(cyanpen));
+        assert(RealizeObject(&dest_header,1,&lp,0,0)==sizeof(cyanpen));
         assert(RealizeObject(&dest_header,1,&lp,&cyanpen,0)==sizeof(cyanpen));
         lp.color=0x000000ffUL;
+        assert(RealizeObject(&host.pdevice,1,&lp,0,0)==sizeof(redpen));
+        assert(RealizeObject(&host.pdevice,1,&lp,&redpen,0)==sizeof(redpen));
         assert(RealizeObject(&dest_header,1,&lp,&redpen,0)==sizeof(redpen));
+        assert(cyanpen.style==RG_PEN_SOLID && cyanpen.width==1u);
+        assert(redpen.style==RG_PEN_SOLID && redpen.width==1u);
+        lp.style=7;
+        assert(RealizeObject(&host.pdevice,1,&lp,0,0)==0);
+        lp.style=6;
         lb.color=0x000000ffUL;
         assert(RealizeObject(&dest_header,2,&lb,&redbrush,0)==sizeof(redbrush));
         assert(cyanpen.color==254u && redpen.color==249u && redbrush.foreground==249u);

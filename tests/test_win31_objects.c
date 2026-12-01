@@ -54,7 +54,12 @@ int main(void)
            pen.width==1u && pen.color==111u);
     assert(rg_pen_realize(&palette,RG_PEN_NULL,0,0xFFFFFFFFUL,&nullpen));
     assert(rg_pen_valid(&nullpen) && nullpen.style==RG_PEN_NULL);
-    assert(!rg_pen_realize(&palette,6,1,0,&broken));
+    assert(rg_pen_realize(&palette,RG_PEN_INSIDEFRAME,2,0x000000ffUL,&broken));
+    assert(rg_pen_valid(&broken) && broken.style==RG_PEN_SOLID &&
+           broken.width==1u && broken.color==249u);
+    assert(rg_pen_realize(&palette,RG_PEN_INSIDEFRAME,2,0x00ffff00UL,&broken));
+    assert(rg_pen_valid(&broken) && broken.color==254u);
+    assert(!rg_pen_realize(&palette,7,1,0,&broken));
     assert(!rg_pen_realize(&palette,0,1,0xFF000100UL,&broken));
     assert(rg_brush_realize(&palette,RG_BRUSH_SOLID,0xFF000014UL,
                              0,0,0,0,&solid));

@@ -10,6 +10,7 @@
 #define RG_BRUSH_SIGNATURE 0x4252u
 #define RG_PEN_SOLID 0u
 #define RG_PEN_NULL 5u
+#define RG_PEN_INSIDEFRAME 6u
 #define RG_BRUSH_SOLID 0u
 #define RG_BRUSH_HOLLOW 1u
 #define RG_BRUSH_HATCHED 2u

@@ -14,7 +14,7 @@ int rg_pen_realize(const RG_Palette *palette, unsigned style, int width,
                    rg_pixel logical_color, RG_Pen *out)
 {
     RG_Pen candidate;
-    if (!palette || !out || style > 5u) return 0;
+    if (!palette || !out || style > RG_PEN_INSIDEFRAME) return 0;
     candidate.signature = RG_PEN_SIGNATURE;
     candidate.style = style == RG_PEN_NULL ? RG_PEN_NULL : RG_PEN_SOLID;
     candidate.width = 1u;

@@ -168,3 +168,5 @@ The v0097 default configuration is documented in
 remain available but normally need not be specified. Keep all authorization
 keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 `TrialEnable=4401` before debugging framebuffer initialization.
+
+[v0108](../../docs/v0108-insideframe.md) accepts PS_INSIDEFRAME (style 6) as a nominal solid one-pixel pen, retaining the requested color for GDI simulation. Native red/cyan width-two requests previously failed. DrawColorTrace stays enabled for confirmation; text handling is unchanged.

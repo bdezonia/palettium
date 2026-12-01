@@ -1,0 +1,7 @@
+v0108 incremental over v0107: accept valid PS_INSIDEFRAME (6) as
+nominal solid one-pixel physical pen with correct color for GDI synthesis.
+- Shared helper and logical style constant; no layout/capability changes.
+- Regression reproduces native red/cyan width-two requests, including size queries.
+- Targeted Win16 text/link host suites PASS; v0107 regression fails as expected.
+- Retain DrawColorTrace; text and patterned brushes still under investigation.
+- Native validation pending, Enhanced mode only.
