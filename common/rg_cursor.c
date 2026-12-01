@@ -5,8 +5,7 @@
 static int cursor_device_ok(RG_Device *d)
 {
     return d && d->ops.pixel && d->surface.width && d->surface.height &&
-      (d->surface.format==RG_FMT_INDEX1 ||
-       d->surface.format==RG_FMT_INDEX8) &&
+      d->surface.pixel_ops &&
       d->surface.width<=32767u && d->surface.height<=32767u;
 }
 static unsigned bit_at(const rg_u8 *bits,unsigned stride,unsigned x,unsigned y)
@@ -58,7 +57,7 @@ void rg_cursor_hide(RG_Cursor *c)
     rg_pixel mask,old;
     if (!c || !c->visible || !c->device) return;
     d=c->device;
-    mask=(1UL<<rg_pixel_bits(d->surface.format))-1UL;
+    mask=d->surface.pixel_ops->mask;
     for (yy=0;yy<c->height;++yy) for (xx=0;xx<c->width;++xx) {
         if (cursor_transparent(c,xx,yy)) continue;
         old=c->saved[yy*RG_CURSOR_MAX_WIDTH+xx];
@@ -109,14 +108,13 @@ int rg_cursor_shape(RG_Cursor *c,const rg_u8 *and_mask,
 }
 int rg_cursor_show(RG_Cursor *c,RG_Device *d,int x,int y)
 {
-    unsigned xx,yy,bits_width;
+    unsigned xx,yy;
     long xpos,ypos;
     rg_pixel old,mask,value,*saved;
     if (!c || !c->has_shape || !cursor_device_ok(d)) return 0;
     if (c->visible) rg_cursor_hide(c);
     c->device=d;c->x=x;c->y=y;
-    bits_width=rg_pixel_bits(d->surface.format);
-    mask=(1UL<<bits_width)-1UL;
+    mask=d->surface.pixel_ops->mask;
     /* Read saved pixels before drawing ANY cursor pixels, so subsequent
      * overlapping moves/hides cannot read altered background values. */
     for (yy=0;yy<c->height;++yy) for (xx=0;xx<c->width;++xx) {

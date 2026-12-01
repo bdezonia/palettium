@@ -1,0 +1,5 @@
+Palettium v0116 (apply over v0115)
+Generalize shared AND/XOR cursor compositor to all ten raw formats using per-surface masks. Preserve existing saved-under, mask coverage, clipping, overrides and native cursor ABI.
+200 independent position cases, 40 overlapping moves, 40 shape replacements, 20 fully transparent cases. Targeted cursor/Win16 tests, sanitizers and clean full host regression PASS (111 PASS messages).
+Native build and Enhanced smoke test pending. Cross-format color conversion next.
+See docs/v0116-full-width-cursor.md.
