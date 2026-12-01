@@ -122,6 +122,13 @@ static unsigned pal_control_trace, pal_control_serial, pal_control_dropped;
 #define PAL_SAVE_TRACE_MAX 64u
 static unsigned pal_save_trace, pal_save_serial, pal_save_dropped;
 static unsigned pal_save_palette_calls, pal_save_color_calls;
+/* Distinct color states, separate budgets per DDI. Task-side only. */
+#define PAL_DRAW_TRACE_KINDS 5u
+#define PAL_DRAW_TRACE_MAX 128u
+static unsigned pal_draw_trace;
+static unsigned pal_draw_count[PAL_DRAW_TRACE_KINDS];
+static unsigned pal_draw_dropped[PAL_DRAW_TRACE_KINDS];
+static PAL_U32 pal_draw_seen[PAL_DRAW_TRACE_KINDS][PAL_DRAW_TRACE_MAX];
 static unsigned pal_ddi_trace_budget = 256u;
 static unsigned pal_color_trace_budget = 24u;
 #ifdef PAL_WIN31_ENH_HOOK
@@ -370,6 +377,14 @@ static void pal_cursor_history_trace(void)
     pal_boottrace_hex("CONTROL TRACE DROPPED",pal_control_dropped);
     pal_boottrace_hex("SAVE TRACE EVENTS",pal_save_serial);
     pal_boottrace_hex("SAVE TRACE DROPPED",pal_save_dropped);
+    if (pal_draw_trace) {
+        unsigned k;
+        for (k=0;k<PAL_DRAW_TRACE_KINDS;++k) {
+            pal_boottrace_hex("DRAW TRACE KIND",k);
+            pal_boottrace_hex("DRAW TRACE DISTINCT",pal_draw_count[k]);
+            pal_boottrace_hex("DRAW TRACE DROPPED",pal_draw_dropped[k]);
+        }
+    }
     pal_boottrace_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
     pal_boottrace_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
     for (i=0;i<pal_cursor_history_used;++i) {
@@ -850,9 +865,12 @@ static int pal_win16_install_ready(void)
     pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",0,
                                          "SYSTEM.INI") != 0;
     pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
-    pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",1,
+    pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",0,
                                        "SYSTEM.INI") != 0;
     pal_boottrace(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
+    pal_draw_trace=GetPrivateProfileInt("Palettium","DrawColorTrace",1,
+                                       "SYSTEM.INI") != 0;
+    pal_boottrace(pal_draw_trace ? "DRAW COLOR TRACE ON" : "DRAW COLOR TRACE OFF");
 #endif
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
@@ -1073,6 +1091,39 @@ static void pal_mask_words(const char *label,const unsigned *v,unsigned count)
     }
     msg[n]=0;
     pal_boottrace(msg);
+}
+/* Screen=0100; memory=depth, OR 0200 for large canvases. FFFF is
+ * unknown. Read only the initial BITMAP fields, not pixel data. */
+static unsigned pal_draw_target(LPVOID dest)
+{
+    const PAL_BITMAP16 FAR *b;
+    if (!pal_active_host || !dest) return 0xffffu;
+    if (pal_ddi_far_token((PAL_U16)FP_SEG(dest),(PAL_U16)FP_OFF(dest))==
+        pal_active_host->ddi.screen_token) return 0x100u;
+    if (!PAL_FAR_FITS(dest,10UL)) return 0xffffu;
+    b=(const PAL_BITMAP16 FAR *)dest;
+    if (b->bmType || b->bmPlanes!=1u) return 0xffffu;
+    return (unsigned)b->bmBitsPixel |
+           (b->bmWidth>=128 && b->bmHeight>=128 ? 0x200u : 0u);
+}
+/* Hash deduplication avoids logging every scanline. Different records
+ * can theoretically collide; this is diagnostic, not a proof of absence.
+ * Per-kind caps prevent startup traffic exhausting every trace. */
+static void pal_draw_record(unsigned kind,const char *label,
+                            const unsigned *v,unsigned n)
+{
+    unsigned i;
+    PAL_U32 h=2166136261UL;
+    if (!pal_draw_trace || kind>=PAL_DRAW_TRACE_KINDS) return;
+    for (i=0;i<n;++i) h=(PAL_U32)((h^((PAL_U32)v[i]&65535UL))*16777619UL);
+    for (i=0;i<pal_draw_count[kind];++i)
+        if (pal_draw_seen[kind][i]==h) return;
+    if (pal_draw_count[kind]>=PAL_DRAW_TRACE_MAX) {
+        if (pal_draw_dropped[kind]!=0xffffu) ++pal_draw_dropped[kind];
+        return;
+    }
+    pal_draw_seen[kind][pal_draw_count[kind]++]=h;
+    pal_mask_words(label,v,n);
 }
 /* Observe the glyph rectangle rather than the entire DDB. In particular,
  * USER may assemble an OEM resource into a much wider memory bitmap.
@@ -1639,6 +1690,16 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
     if ((options & (WORD)~6u) != 0u) return pal_text_fail(101u);
     if (!pal_active_host || !dest) return pal_text_fail(102u);
     if (!pal_win16_device(dest,&mem,&bits,&target)) return pal_text_fail(103u);
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_draw_trace && count>=0 && PAL_FAR_FITS(drawmode,12UL)) {
+        unsigned v[9];
+        const WORD FAR *w=(const WORD FAR *)drawmode;
+        v[0]=pal_draw_target(dest); v[1]=count==0 ? 0u : 1u;
+        v[2]=options; v[3]=w[0]; v[4]=w[1];
+        v[5]=w[2]; v[6]=w[3]; v[7]=w[4]; v[8]=w[5];
+        pal_draw_record(2u,"DRAW TEXT",v,9u);
+    }
+#endif
     if (!pal_win16_mode_colors(drawmode,&fg,&bg)) return pal_text_fail(104u);
     if ((PAL_U32)(PAL_U16)FP_OFF(drawmode)+24UL>65536UL) return pal_text_fail(105u);
     bgmode=(unsigned)mode[1];
@@ -1974,6 +2035,15 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     if ((code & 0x33u)==((code>>2)&0x33u)) {
         if (!pal_win16_device(dest,&dmem,&dbits,&d)) return FALSE;
         if (needs_pattern && !pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+#if defined(PAL_WIN31_BOOTTRACE)
+        if (pal_draw_trace && d->surface.width>=128 && d->surface.height>=128 &&
+            d!=&pal_active_host->device) {
+            unsigned v[6];
+            v[0]=pal_draw_target(dest); v[1]=0xffffu; v[2]=code;
+            v[3]=0xffffu; v[4]=0xffffu; v[5]=needs_pattern?pattern:0xffffu;
+            pal_draw_record(4u,"DRAW BLT",v,6u);
+        }
+#endif
         return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,pattern)
                    ? TRUE : FALSE;
     }
@@ -2003,8 +2073,18 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     }
     if (d->surface.format != s->surface.format &&
         !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
+    if (needs_pattern && !pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_draw_trace && (d->surface.format!=s->surface.format || needs_pattern)) {
+        unsigned v[6];
+        v[0]=pal_draw_target(dest); v[1]=pal_draw_target(src); v[2]=code;
+        v[3]=d->surface.format!=s->surface.format?text:0xffffu;
+        v[4]=d->surface.format!=s->surface.format?background:0xffffu;
+        v[5]=needs_pattern?pattern:0xffffu;
+        pal_draw_record(4u,"DRAW BLT",v,6u);
+    }
+#endif
     if (needs_pattern) {
-        if (!pal_win16_solid_pattern(brush,d,&pattern)) return FALSE;
         return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,width,height,
                   (unsigned long)rop,pattern,text,background)?TRUE:FALSE;
     }
@@ -2304,6 +2384,26 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
         if (!PAL_FAR_FITS(output, size)) return 0;
         target = (unsigned char FAR *)output;
         for (i=0; i<size; ++i) target[i]=source[i];
+#if defined(PAL_WIN31_BOOTTRACE)
+        if (pal_draw_trace) {
+            unsigned v[8];
+            PAL_U32 logical_color;
+            v[0]=pal_draw_target(dest); v[1]=(unsigned)style;
+            if (style==1) {
+                in_pen=(const PAL_LogicalPen FAR *)input;
+                logical_color=in_pen->color;
+                v[2]=in_pen->style; v[3]=(unsigned)in_pen->width.x;
+                v[6]=phys_pen.color; v[7]=phys_pen.style;
+            } else {
+                in_brush=(const PAL_LogicalBrush FAR *)input;
+                logical_color=in_brush->color;
+                v[2]=in_brush->style; v[3]=in_brush->hatch;
+                v[6]=phys_brush.foreground; v[7]=phys_brush.style;
+            }
+            v[4]=(unsigned)logical_color; v[5]=(unsigned)(logical_color>>16);
+            pal_draw_record(0u,"DRAW REALIZE",v,8u);
+        }
+#endif
     }
     return (DWORD)size;
 }
@@ -2329,6 +2429,23 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
         pal_boottrace_hex("BRUSH BACKGROUND HI", (unsigned)(b->background >> 16));
     }
     result = pal_trace_impl_RealizeObject(dest, style, input, output, text_xform);
+    if (pal_draw_trace && !result && pal_win16_object_target(dest) &&
+        ((style==1 && PAL_FAR_FITS(input,sizeof(PAL_LogicalPen))) ||
+         (style==2 && PAL_FAR_FITS(input,sizeof(PAL_LogicalBrush))))) {
+        unsigned v[8];
+        PAL_U32 rgb;
+        v[0]=pal_draw_target(dest); v[1]=(unsigned)style;
+        if (style==1) {
+            const PAL_LogicalPen FAR *p=(const PAL_LogicalPen FAR *)input;
+            v[2]=p->style; v[3]=(unsigned)p->width.x; rgb=p->color;
+        } else {
+            const PAL_LogicalBrush FAR *b=(const PAL_LogicalBrush FAR *)input;
+            v[2]=b->style; v[3]=b->hatch; rgb=b->color;
+        }
+        v[4]=(unsigned)rgb; v[5]=(unsigned)(rgb>>16);
+        v[6]=v[7]=0xffffu;
+        pal_draw_record(0u,"DRAW REALIZE",v,8u);
+    }
     if (traced) pal_boottrace_hex("DDI RealizeObject RETURN LO", (unsigned)result);
     if (traced) pal_boottrace_hex("DDI RealizeObject RETURN HI", (unsigned)(result >> 16));
     return result;
@@ -2402,6 +2519,19 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         for (i=0; i<sizeof(near_brush); ++i) dst_bytes[i]=source[i];
         if (!rg_brush_valid(&near_brush)) return (WORD)-1;
     }
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_draw_trace) {
+        unsigned v[9];
+        v[0]=pal_draw_target(dest); v[1]=style;
+        v[2]=rop2; v[3]=bgmode;
+        v[4]=pen?near_pen.style:0xffffu;
+        v[5]=pen?near_pen.color:0xffffu;
+        v[6]=brush?near_brush.style:0xffffu;
+        v[7]=brush?near_brush.foreground:0xffffu;
+        v[8]=brush?near_brush.background:0xffffu;
+        pal_draw_record(1u,"DRAW OUTPUT",v,9u);
+    }
+#endif
     if (target->surface.format == RG_FMT_INDEX1) {
         unsigned bit;
         /* Our physical objects always hold INDEX8 palette indices,
@@ -2859,40 +2989,61 @@ static DWORD FAR PASCAL pal_trace_impl_ColorInfo(LPVOID device, DWORD color, LPV
 DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
 #endif
 {
-    PAL_U32 logical, index;
+    PAL_U32 logical, index=0;
     PAL_U32 token;
     if (!pal_active_host || !device ||
-        (physical && !PAL_FAR_FITS(physical, 4UL))) return 0;
+        (physical && !PAL_FAR_FITS(physical, 4UL))) goto color_reject;
     token = pal_ddi_far_token((PAL_U16)FP_SEG(device),
                               (PAL_U16)FP_OFF(device));
     if (token == pal_active_host->ddi.screen_token) {
         if (!pal_screen_host_colorinfo(pal_active_host, token, (PAL_U32)color,
-                                       physical != 0, &logical, &index)) return 0;
+                                       physical != 0, &logical, &index)) goto color_reject;
     } else {
         const PAL_BITMAP16 FAR *bmp;
         rg_pixel rgb, idx=0;
         unsigned sum;
-        if (!pal_win16_object_target(device)) return 0;
+        if (!pal_win16_object_target(device)) goto color_reject;
         bmp=(const PAL_BITMAP16 FAR *)device;
         if (bmp->bmBitsPixel == 8) {
             if (!rg_palette_color_info(&pal_active_host->palette,(rg_pixel)color,
-                                       physical != 0,&rgb,&idx)) return 0;
+                                       physical != 0,&rgb,&idx)) goto color_reject;
             logical=(PAL_U32)rgb; index=(PAL_U32)idx;
         } else {
             if (physical) {
-                if ((color & 0xFF000000UL) != 0) return 0;
+                if ((color & 0xFF000000UL) != 0) goto color_reject;
                 sum=(unsigned)(color & 255UL)+(unsigned)((color >> 8)&255UL)+
                     (unsigned)((color >> 16)&255UL);
                 index=sum>=383u ? 1u : 0u;
             } else {
-                if (color > 1UL) return 0;
+                if (color > 1UL) goto color_reject;
                 index=(PAL_U32)color;
             }
             logical=index ? 0x00FFFFFFUL : 0UL;
         }
     }
     if (physical) *(DWORD FAR *)physical = (DWORD)index;
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_draw_trace) {
+        unsigned v[7];
+        v[0]=pal_draw_target(device); v[1]=(unsigned)(physical!=0);
+        v[2]=(unsigned)color; v[3]=(unsigned)(color>>16);
+        v[4]=(unsigned)logical; v[5]=(unsigned)(logical>>16);
+        v[6]=physical?(unsigned)index:0xffffu;
+        pal_draw_record(3u,"DRAW COLOR",v,7u);
+    }
+#endif
     return (DWORD)logical;
+color_reject:
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_draw_trace) {
+        unsigned v[7];
+        v[0]=0xffffu; v[1]=(unsigned)(physical!=0);
+        v[2]=(unsigned)color; v[3]=(unsigned)(color>>16);
+        v[4]=v[5]=v[6]=0xffffu;
+        pal_draw_record(3u,"DRAW COLOR",v,7u);
+    }
+#endif
+    return 0;
 }
 #if defined(PAL_WIN31_BOOTTRACE)
 DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)

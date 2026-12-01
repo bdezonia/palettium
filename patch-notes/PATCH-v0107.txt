@@ -1,0 +1,8 @@
+v0107: drawing color diagnostics, incremental over v0106.
+- Incorporate v0106 manual Watcom reserved-word identifier rename.
+- Record bounded distinct GDI color states in RealizeObject, ColorInfo,
+  Output, text and relevant BitBlt paths; no intended rendering changes.
+- SaveTrace off by default; DrawColorTrace on, opt-out via SYSTEM.INI.
+- New actual-wrapper host tests for red/cyan 300x300 huge DDB, trace
+  contents, deduplication, cap and quiet switch.
+- Native Enhanced color mismatch unresolved; no Standard-mode test requested.

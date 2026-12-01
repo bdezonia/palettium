@@ -26,10 +26,10 @@ See [hardware binding](docs/hardware-api.md) and the
 | Area | Status |
 | --- | --- |
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
-| Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, DIB operations and software cursor; partial DDI coverage |
+| Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | Combined driver v0102: Paint large canvas and drawing cursors validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
+| Windows 3.1 Enhanced mode | Combined driver v0106: Paint large canvas, drawing cursors, radio/check controls and 8bpp huge DIB export validated; Calculator/Clock window controls validated in v0098; full foreground recovery validated in v0096 on the 512 KiB OEM reference configuration |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -87,7 +87,7 @@ link audits or actual VM testing.
    Missing shapes, suspect circle/filled-circle and foreground/background behavior,
    and nonfatal text failure remain pending. Routine runtime tests use Enhanced
    mode only; test both modes for mode-sensitive changes or stable milestones.
-   Resume shared rendering performance work after compatibility, and complete
+   Resolve remaining pen and text color problems (see [v0107 color diagnostics](docs/v0107-draw-colors.md)). Resume shared rendering performance work after compatibility, including flood-fill speed and repeated cursor blinking, and complete
    video ownership and switch hardening.
 2. Finish driver coverage, hardening, independent resources and installation.
 3. Reuse the framework for WfW 3.11, Windows 95 and Windows 98.

@@ -153,12 +153,11 @@ validated in Enhanced. v0105 turns ControlTrace off by default and enables
 `SaveTrace=1` for [BMP export investigation](../../docs/v0105-dib-export.md).
 Filled rectangles no longer hung in the reported Standard-mode test;
 outline color and Enhanced rectangles need verification. Pending separately:
-BMP save color loss, suspect circle/filled-circle drawing and
-foreground/background color behavior, and text failure 0004.
-v0106 adds [huge raw DIB transfers](../../docs/v0106-huge-dib.md) with KERNEL range validation; DIB byte streams do not use DDB segment padding. Native validation pending.
+Suspect outline/pen and text foreground/background color behavior, and text failure 0004.
+v0106 adds [huge raw DIB transfers](../../docs/v0106-huge-dib.md) with KERNEL range validation; DIB byte streams do not use DDB segment padding. Native export validated in Enhanced; import remains host-tested. v0107 incorporates the Watcom reserved-identifier correction (`is_huge`), disables SaveTrace by default, and enables `DrawColorTrace=1` for bounded distinct color-state records. See [drawing color diagnostics](../../docs/v0107-draw-colors.md).
 Routine rendering VM validation uses Enhanced only; both modes for
 mode-sensitive changes or stable milestone regression.
-Shared rendering performance optimization remains planned. Calculator rendering speed was accepted in v0089.
+Shared rendering performance optimization remains planned, including very slow flood fill with repeated cursor blinking compared to VGA. Calculator rendering speed was accepted in v0089.
 The Enhanced window-control hang stopped reproducing in v0096 with the
 386 mailbox, including the full runtime configuration. Standard mode uses
 the legacy mailbox and passed its regression. DOS applications are full-screen

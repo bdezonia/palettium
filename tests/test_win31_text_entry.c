@@ -78,6 +78,19 @@ int pal_screen_host_bitblt(PAL_ScreenHost *h,PAL_U32 dt,int dx,int dy,
     return rg_gdi_blit_rop3(&h->device,&h->device,dx,dy,sx,sy,width,height,rop);
 }
 
+/* Screen ColorInfo delegates to the same palette helper as the host. */
+int pal_screen_host_colorinfo(PAL_ScreenHost *h,PAL_U32 token,
+                               PAL_U32 input,int forward,
+                               PAL_U32 *logical,PAL_U32 *physical)
+{
+    rg_pixel rgb,index=0;
+    if (!h || !h->running || token!=h->ddi.screen_token || !logical ||
+        !rg_palette_color_info(&h->palette,input,forward,&rgb,&index)) return 0;
+    *logical=(PAL_U32)rgb;
+    if (forward) *physical=(PAL_U32)index;
+    return 1;
+}
+
 /* Simulate an offset only for a selected host pointer. This tests
  * actual guard branches, not protected-mode selector access. */
 static const void *offset_pointer;
@@ -104,6 +117,7 @@ static unsigned ctrl_result,ctrl_calls,ctrl_mode_calls,ctrl_op;
 static unsigned save_get[9],save_source[8],save_buffer[5],save_result[2];
 static unsigned save_src_lo[9],save_src_hi[9],save_out_lo[9],save_out_hi[9];
 static unsigned save_palette[4],save_calls;
+static unsigned draw_realize[8],draw_output[9],draw_text[9],draw_color[7],draw_blt[6];
 static void parse_control(const char *p,unsigned *v,unsigned n)
 {
     unsigned i;
@@ -115,6 +129,11 @@ static void parse_control(const char *p,unsigned *v,unsigned n)
 }
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
+    if (!strncmp(event,"DRAW REALIZE ",13)) parse_control(event+12,draw_realize,8u);
+    if (!strncmp(event,"DRAW OUTPUT ",12)) parse_control(event+11,draw_output,9u);
+    if (!strncmp(event,"DRAW TEXT ",10)) parse_control(event+9,draw_text,9u);
+    if (!strncmp(event,"DRAW COLOR ",11)) parse_control(event+10,draw_color,7u);
+    if (!strncmp(event,"DRAW BLT ",9)) parse_control(event+8,draw_blt,6u);
     if (!strncmp(event,"SAVE GET ",9)) parse_control(event+8,save_get,9u);
     if (!strncmp(event,"SAVE SOURCE ",12)) parse_control(event+11,save_source,8u);
     if (!strncmp(event,"SAVE BUFFER ",12)) parse_control(event+11,save_buffer,5u);
@@ -1003,6 +1022,81 @@ int main(void)
     assert(pal_control_dropped==1u && ctrl_calls==6u);
     puts("PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch");
 #endif
+    /* Reproduce the user's 300x300 black canvas with correct explicit
+     * Win16 input colors. Establish whether the raster layer itself
+     * loses red/cyan. Cross the 218-row DDB segment boundary. */
+    {
+        PAL_LogicalPen lp;
+        PAL_LogicalBrush lb;
+        RG_Pen cyanpen,redpen;
+        RG_Brush redbrush;
+        DWORD redindex=0,cyanindex=0,blackindex=123;
+        unsigned char *row;
+        memset(&dest_header,0,sizeof(dest_header));
+        dest_header.bmWidth=300; dest_header.bmHeight=300;
+        dest_header.bmWidthBytes=300; dest_header.bmWidthPlanes=90000UL;
+        dest_header.bmPlanes=1; dest_header.bmBitsPixel=8;
+        dest_header.bmBits=0x00500000UL; dest_header.bmSegmentIndex=8;
+        dest_header.bmScanSegment=218; dest_header.bmFillBytes=136;
+        memset(huge_segments,0,sizeof(huge_segments));
+        memset(&lp,0,sizeof(lp)); memset(&lb,0,sizeof(lb));
+#if defined(PAL_WIN31_BOOTTRACE)
+        pal_draw_trace=1;
+        memset(pal_draw_count,0,sizeof(pal_draw_count));
+        memset(pal_draw_dropped,0,sizeof(pal_draw_dropped));
+#endif
+        assert(ColorInfo(&dest_header,0x000000ffUL,&redindex)==0x000000ffUL);
+        assert(ColorInfo(&dest_header,0x00ffff00UL,&cyanindex)==0x00ffff00UL);
+        assert(ColorInfo(&dest_header,0,&blackindex)==0 && blackindex==0);
+        assert(redindex==249u && cyanindex==254u);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(draw_color[0]==0x208u && draw_color[6]==0);
+#endif
+        lp.width.x=1; lp.color=0x00ffff00UL;
+        assert(RealizeObject(&dest_header,1,&lp,&cyanpen,0)==sizeof(cyanpen));
+        lp.color=0x000000ffUL;
+        assert(RealizeObject(&dest_header,1,&lp,&redpen,0)==sizeof(redpen));
+        lb.color=0x000000ffUL;
+        assert(RealizeObject(&dest_header,2,&lb,&redbrush,0)==sizeof(redbrush));
+        assert(cyanpen.color==254u && redpen.color==249u && redbrush.foreground==249u);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(draw_realize[0]==0x208u && draw_realize[6]==249u);
+#endif
+        memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=2;
+        mode[2]=0; mode[4]=(short)redindex;
+        pts[0].x=5;pts[0].y=216;pts[1].x=15;pts[1].y=222;
+        assert(Output(&dest_header,6,2,pts,&cyanpen,&redbrush,mode,0)==1u);
+        assert(huge_segments[0][216u*300u+5u]==254u);
+        assert(huge_segments[1][5u]==254u && huge_segments[1][6u]==249u);
+        assert(huge_segments[1][14u]==254u);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(draw_output[0]==0x208u && draw_output[5]==254u && draw_output[7]==249u);
+        assert(Output(&dest_header,6,2,pts,&cyanpen,&redbrush,mode,0)==1u);
+        assert(pal_draw_count[1]==1u);
+#endif
+        pts[0].x=20;pts[0].y=218;pts[1].x=25;pts[1].y=218;
+        assert(Output(&dest_header,18,2,pts,&redpen,0,mode,0)==1u);
+        assert(huge_segments[1][20]==249u && huge_segments[1][24]==249u);
+        assert(ExtTextOut(&dest_header,30,218,0,(LPSTR)str,2,font_area,mode,0,0,0,0)==0x00080010UL);
+        row=huge_segments[1];
+        assert(row[30]==0u && row[33]==249u && row[34]==249u);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(draw_text[0]==0x208u && draw_text[5]==0u && draw_text[7]==249u);
+#endif
+        assert(BitBlt(&dest_header,50,219,0,0,0,5,1,0x00f00021UL,&redbrush,0));
+        assert(huge_segments[1][350]==249u);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(draw_blt[0]==0x208u && draw_blt[2]==0xf0u && draw_blt[5]==249u);
+        /* Budgets independent; duplicate records don't consume quota. */
+        pal_draw_count[1]=PAL_DRAW_TRACE_MAX;
+        assert(Output(&dest_header,18,2,pts,&cyanpen,0,mode,0)==1u);
+        assert(pal_draw_dropped[1]==1u);
+        pal_draw_trace=0;
+        assert(Output(&dest_header,18,2,pts,&cyanpen,0,mode,0)==1u);
+        assert(pal_draw_dropped[1]==1u);
+#endif
+        puts("PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace");
+    }
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,2,
