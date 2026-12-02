@@ -38,6 +38,16 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
                      int dx,int dy,int sx,int sy,int width,int height,
                      unsigned long win_rop,const RG_Brush *brush,
                      rg_pixel text_color,rg_pixel background_color);
+/* Explicit source translation, independent of the storage formats. Solid
+ * pattern or optional destination-format tile. Source-independent ROPs ignore
+ * translator/source. Callback must be deterministic, side-effect-free, and
+ * stable for both preflight and drawing; invalid translations are rejected
+ * before writes. Devices sharing storage must be represented by one device.
+ * The caller owns cursor exclusion and stable source/palette state. */
+typedef int (*RG_SourceTranslateFn)(const void *,rg_pixel,rg_pixel *);
+int rg_gdi_blit_translated(RG_Device *,RG_Device *,int,int,int,int,int,int,
+                     unsigned long,rg_pixel,const RG_Brush *,
+                     RG_SourceTranslateFn,const void *);
 /* Map a physical 8bpp palette index into a monochrome output bit.
  * The DDK's white/background bit is 1. */
 unsigned rg_gdi_mono_color(rg_pixel physical, rg_pixel background_color);

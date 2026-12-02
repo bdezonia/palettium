@@ -1,0 +1,3 @@
+Palettium v0118 (apply over v0117)
+Explicit semantic solid/tiled ROP3 blits; share existing tiled traversal via source translation callback. Preserve raw and legacy monochrome paths. Preflight conversion before writes; stable callbacks required. 51,200 actual transfers, sanitizers and clean full host suite (113 PASS messages) passed. Native Watcom/runtime pending; smoke-test Enhanced colored shape/text. ZIP timestamps backdated one day; prefer unzip -o -DD.
+See docs/v0118-color-blit.md.

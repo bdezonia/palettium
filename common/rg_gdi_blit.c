@@ -186,11 +186,13 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
     return 1;
 }
 
-/* All ternary operations on a destination-format repeating tile. */
-int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
+/* Shared clipped, overlap-safe ROP3 loop. Translation is optional. */
+static int blit_pixels(RG_Device *dst, RG_Device *src,
                      int dx,int dy,int sx,int sy,int width,int height,
                      unsigned long win_rop,const RG_Brush *brush,
-                     rg_pixel text_color,rg_pixel background_color)
+                     rg_pixel text_color,rg_pixel background_color,
+                     rg_pixel solid, RG_SourceTranslateFn translate,
+                     const void *context)
 {
     unsigned code=rg_gdi_rop3_code(win_rop), i;
     rg_pixel mask, converted, pattern;
@@ -201,22 +203,24 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
     if (!dst || width<=0 || height<=0 || !dst->ops.pixel ||
         !dst->surface.width || !dst->surface.height ||
         (!dst->surface.pixels && (!dst->vram.read_byte || !dst->vram.write_byte)) ||
-        !brush || brush->signature!=RG_BRUSH_SIGNATURE ||
-        brush->style!=RG_BRUSH_PATTERN || brush->phase_x>7u || brush->phase_y>7u) return 0;
+        (brush && (brush->signature!=RG_BRUSH_SIGNATURE ||
+        brush->style!=RG_BRUSH_PATTERN || brush->phase_x>7u || brush->phase_y>7u))) return 0;
     df=dst->surface.format;
     if (!dst->surface.pixel_ops ||
-        brush->pattern_depth!=dst->surface.pixel_ops->bits_per_pixel) return 0;
+        (brush && brush->pattern_depth!=dst->surface.pixel_ops->bits_per_pixel)) return 0;
     mask=dst->surface.pixel_ops->mask;
-    for (i=0;i<64u;++i) if (brush->tile[i]>mask) return 0;
+    if (brush) {
+        for (i=0;i<64u;++i) if (brush->tile[i]>mask) return 0;
+    } else if (solid>mask) return 0;
     sf=df;
     if (uses_source) {
         if (!src || !src->surface.width || !src->surface.height ||
             (!src->surface.pixels && !src->vram.read_byte) ||
             !src->surface.pixel_ops) return 0;
         sf=src->surface.format;
-        if ((df==RG_FMT_INDEX1 || df==RG_FMT_INDEX8) &&
+        if (!translate && (df==RG_FMT_INDEX1 || df==RG_FMT_INDEX8) &&
             (text_color>255UL || background_color>255UL)) return 0;
-        if (sf!=df && !((sf==RG_FMT_INDEX1 && df==RG_FMT_INDEX8) ||
+        if (!translate && sf!=df && !((sf==RG_FMT_INDEX1 && df==RG_FMT_INDEX8) ||
                         (sf==RG_FMT_INDEX8 && df==RG_FMT_INDEX1))) return 0;
         q=-(long)sx; if(l<q) l=q;
         q=-(long)sy; if(t<q) t=q;
@@ -228,6 +232,15 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
     q=(long)dst->surface.width-dx; if(r>q) r=q;
     q=(long)dst->surface.height-dy; if(b>q) b=q;
     if(l>=r || t>=b) return 1;
+    /* Validate every translated source before any destination write. The
+     * callback must be deterministic and its context stable during the blit.
+     * Same-device overlap uses the normal memmove traversal below. */
+    if (uses_source && translate) {
+        for (y=t;y<b;++y) for (x=l;x<r;++x) {
+            if (!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from) ||
+                !translate(context,from,&converted) || converted>mask) return 0;
+        }
+    }
     if(uses_source && dst==src && dy>sy) { y0=b-1; y1=t-1; ys=-1; }
     else { y0=t; y1=b; ys=1; }
     if(uses_source && dst==src && dy==sy && dx>sx) { x0=r-1; x1=l-1; xs=-1; }
@@ -236,14 +249,39 @@ int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
         converted=0;
         if (uses_source) {
             if(!rg_get_pixel(src,(int)(sx+x),(int)(sy+y),&from)) return 0;
-            if (sf==df) converted=from;
+            if (translate) {
+                if (!translate(context,from,&converted) || converted>mask) return 0;
+            } else if (sf==df) converted=from;
             else if(sf==RG_FMT_INDEX1) converted=from?background_color:text_color;
             else converted=rg_gdi_mono_color(from,background_color);
         }
         if(!rg_get_pixel(dst,(int)(dx+x),(int)(dy+y),&old)) return 0;
-        pattern=RG_BRUSH_TILE_AT(brush,(int)(dx+x),(int)(dy+y));
+        pattern=brush?RG_BRUSH_TILE_AT(brush,(int)(dx+x),(int)(dy+y)):solid;
         dst->ops.pixel(dst,(int)(dx+x),(int)(dy+y),
             rg_gdi_rop3_pixel(code,pattern,converted,old,mask)&mask);
     }
     return 1;
+}
+
+int rg_gdi_blit_tile(RG_Device *dst, RG_Device *src,
+                     int dx,int dy,int sx,int sy,int width,int height,
+                     unsigned long win_rop,const RG_Brush *brush,
+                     rg_pixel text_color,rg_pixel background_color)
+{
+    if (!brush) return 0;
+    return blit_pixels(dst,src,dx,dy,sx,sy,width,height,win_rop,brush,
+                       text_color,background_color,0,0,0);
+}
+
+int rg_gdi_blit_translated(RG_Device *dst, RG_Device *src,
+                     int dx,int dy,int sx,int sy,int width,int height,
+                     unsigned long win_rop,rg_pixel solid,const RG_Brush *brush,
+                     RG_SourceTranslateFn translate,const void *context)
+{
+    unsigned code=rg_gdi_rop3_code(win_rop);
+    if ((code&0x33u)==((code>>2)&0x33u)) {
+        if (!brush) return rg_gdi_blit_solid(dst,dx,dy,width,height,win_rop,solid);
+    } else if (!translate) return 0;
+    return blit_pixels(dst,src,dx,dy,sx,sy,width,height,win_rop,brush,
+                       0,0,solid,translate,context);
 }
