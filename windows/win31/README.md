@@ -196,3 +196,5 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 [v0120](../../docs/v0120-pixel-scanlr.md) implements Pixel and ScanLR for validated 1/8bpp memory bitmaps, including huge selectors, using common full-width physical pixel operations. Screen scan cursor exclusion is row-interval-specific. Optional `PixelTrace=1` samples point reads/writes and scans; per-operation/target shutdown counters are always available in trace builds. Host tests pass; native Enhanced drawing and faster flood fill confirmed, spray still fails and no Pixel writes reached the driver.
 
 [v0121](../../docs/v0121-scanline-capability.md) adds the mandatory PC_SCANLINE capability and optional PALPIX.EXE public GDI diagnostic. Native validation pending.
+
+[v0122](../../docs/v0122-operation-trace.md) adds opt-in `OpTrace=1` for aggregate BitBlt, Output and DeviceBitmapBits geometry/return counts. v0121 native point dispatch and physical readback validated; spray still under investigation.

@@ -1,0 +1,6 @@
+Palettium v0122 (apply over v0121)
+Native point dispatch and physical readback validated, spray path remains
+unknown. Optional OpTrace aggregates exact bounded DDI request geometry and
+results, printed at normal shutdown. No rendering or capability changes.
+Host test-all PASS (125 messages). Native Watcom/Enhanced validation pending.
+See docs/v0122-operation-trace.md for paired Enhanced-only test procedure.

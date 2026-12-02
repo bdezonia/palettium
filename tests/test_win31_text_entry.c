@@ -118,8 +118,13 @@ static void parse_control(const char *p,unsigned *v,unsigned n)
     }
     assert(!*p);
 }
+static unsigned op_rows,op_coverage,op_last[10];
 static unsigned hang_blt_enter,hang_blt_return,hang_dib_enter,hang_dib_return;
 void pal_boottrace(const char *event) {
+    if (!strncmp(event,"OP COUNT ",9)) {
+        parse_control(event+8,op_last,10u); ++op_rows;
+    }
+    if (!strncmp(event,"OP COVERAGE ",12)) ++op_coverage;
     if (!strncmp(event,"DRAW REALIZE ",13)) parse_control(event+12,draw_realize,8u);
     if (!strncmp(event,"DRAW OUTPUT ",12)) parse_control(event+11,draw_output,9u);
     if (!strncmp(event,"DRAW TEXT ",10)) parse_control(event+9,draw_text,9u);
@@ -1313,6 +1318,46 @@ int main(void)
         assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0)==0);
         puts("PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output");
     }
+#if defined(PAL_WIN31_BOOTTRACE)
+    /* Exact aggregation and zero/one geometry in real wrapper calls. */
+    {
+        unsigned k,v[PAL_OP_FIELDS]={0,0,0,0,0,0,0,0};
+        pal_op_trace=1;
+        for (k=0;k<PAL_OP_KINDS;++k) pal_op_used[k]=pal_op_dropped[k]=0;
+        assert(BitBlt(&host.pdevice,0,0,0,0,0,1,1,0x00ff0062UL,0,0));
+        assert(BitBlt(&host.pdevice,2,3,0,0,0,1,1,0x00ff0062UL,0,0));
+        assert(pal_op_used[0]==1u && pal_op_records[0][0].calls==2u);
+        assert(pal_op_records[0][0].key[0]==0x100u &&
+               pal_op_records[0][0].key[1]==0u &&
+               pal_op_records[0][0].key[2]==255u &&
+               pal_op_records[0][0].key[3]==1u);
+        assert(!BitBlt(0,0,0,0,0,0,1,1,0x00cc0020UL,0,0));
+        assert(pal_op_used[0]==2u && pal_op_records[0][1].key[7]==0u);
+        pts[0].x=0; pts[0].y=0; pts[1].x=2; pts[1].y=2;
+        assert(Output(&host.pdevice,4,2,pts,0,&solid,mode,0)==1u);
+        pts[1].y=3;
+        assert(Output(&host.pdevice,4,2,pts,0,&solid,mode,0)==1u);
+        assert(pal_op_used[1]==2u && pal_op_records[1][0].key[4]==0u &&
+               pal_op_records[1][0].key[5]==0u &&
+               pal_op_records[1][1].key[4]==1u &&
+               pal_op_records[1][1].key[5]==1u);
+        assert(Output(&host.pdevice,18,2,pts,0,0,mode,0)==1u);
+        assert(Output(0,4,2,0,0,0,0,0)==0xffffu);
+        assert(pal_op_used[1]==4u && pal_op_records[1][3].key[7]==0xffffu);
+        assert(DeviceBitmapBits(0,0,0,0,0,0,0,0)==0u);
+        assert(pal_op_used[2]==1u && pal_op_records[2][0].key[7]==0u);
+        pal_op_dump();
+        assert(op_rows==7u && op_coverage==3u && op_last[0]==2u);
+        pal_op_records[0][0].calls=65535u;
+        assert(BitBlt(&host.pdevice,0,0,0,0,0,1,1,0x00ff0062UL,0,0));
+        assert(pal_op_records[0][0].calls==65535u);
+        for (k=0;k<PAL_OP_MAX;++k) {v[2]=k;pal_op_record(2u,v);}
+        assert(pal_op_used[2]==PAL_OP_MAX && pal_op_dropped[2]>0u);
+        k=pal_op_dropped[2]; pal_op_trace=0; pal_op_record(2u,v);
+        assert(pal_op_dropped[2]==k);
+        puts("PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch");
+    }
+#endif
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,2,

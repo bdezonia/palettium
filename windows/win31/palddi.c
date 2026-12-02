@@ -134,6 +134,19 @@ static unsigned pal_save_palette_calls, pal_save_color_calls;
 #define PAL_DRAW_TRACE_KINDS 7u
 #define PAL_DRAW_TRACE_MAX 128u
 static unsigned pal_draw_trace;
+/* Opt-in aggregate geometry/return trace. Exact keys, separate bounded
+ * tables; no I/O during drawing and no pixel sampling. */
+#define PAL_OP_KINDS 3u
+#define PAL_OP_MAX 96u
+#define PAL_OP_FIELDS 8u
+typedef struct PAL_OpRecord {
+    PAL_U16 key[PAL_OP_FIELDS];
+    PAL_U16 calls;
+} PAL_OpRecord;
+static unsigned pal_op_trace, pal_op_used[PAL_OP_KINDS];
+static unsigned pal_op_dropped[PAL_OP_KINDS];
+static PAL_OpRecord pal_op_records[PAL_OP_KINDS][PAL_OP_MAX];
+static void pal_op_dump(void);
 static unsigned pal_draw_count[PAL_DRAW_TRACE_KINDS];
 static unsigned pal_draw_dropped[PAL_DRAW_TRACE_KINDS];
 static PAL_U32 pal_draw_seen[PAL_DRAW_TRACE_KINDS][PAL_DRAW_TRACE_MAX];
@@ -379,6 +392,7 @@ static void pal_cursor_history_trace(void)
 {
     unsigned i;
     const PAL_CursorHistory *entry;
+    if (pal_op_trace) pal_op_dump();
     pal_boottrace_hex("MASK TRACE EVENTS",pal_mask_serial);
     pal_boottrace_hex("MASK TRACE DROPPED",pal_mask_dropped);
     pal_boottrace_hex("CONTROL TRACE EVENTS",pal_control_serial);
@@ -604,6 +618,7 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
     for (i=0; i<sizeof(image); ++i) target[i]=source[i];
 #if defined(PAL_WIN31_BOOTTRACE)
     pal_cursor_history_used=pal_cursor_history_overflow=0;
+    for (i=0;i<PAL_OP_KINDS;++i) pal_op_used[i]=pal_op_dropped[i]=0;
     pal_mask_serial=pal_mask_dropped=0;
     pal_control_serial=pal_control_dropped=0;
     pal_save_serial=pal_save_dropped=0;
@@ -880,6 +895,9 @@ static int pal_win16_install_ready(void)
     pal_pixel_trace=GetPrivateProfileInt("Palettium","PixelTrace",0,
                                         "SYSTEM.INI") != 0;
     pal_boottrace(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
+    pal_op_trace=GetPrivateProfileInt("Palettium","OpTrace",0,
+                                     "SYSTEM.INI") != 0;
+    pal_boottrace(pal_op_trace ? "OP TRACE ON" : "OP TRACE OFF");
     if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
     pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
                                       "SYSTEM.INI") != 0;
@@ -1146,6 +1164,104 @@ static void pal_draw_record(unsigned kind,const char *label,
     }
     pal_draw_seen[kind][pal_draw_count[kind]++]=h;
     pal_mask_words(label,v,n);
+}
+/* Preserve zero and one separately; coalesce larger lengths to bound
+ * startup diversity. Negative geometry is distinguishable from zero. */
+static unsigned pal_op_bucket(long n)
+{
+    if (n<0L) return 0xffffu;
+    if (n<=1L) return (unsigned)n;
+    if (n<=8L) return 8u;
+    if (n<=32L) return 32u;
+    if (n<=128L) return 128u;
+    return 129u;
+}
+static void pal_op_record(unsigned kind,const unsigned *key)
+{
+    unsigned i,j;
+    PAL_OpRecord *r;
+    if (!pal_op_trace || kind>=PAL_OP_KINDS) return;
+    for (i=0;i<pal_op_used[kind];++i) {
+        r=&pal_op_records[kind][i];
+        for (j=0;j<PAL_OP_FIELDS;++j)
+            if (r->key[j]!=(PAL_U16)key[j]) break;
+        if (j==PAL_OP_FIELDS) {
+            if (r->calls!=65535u) ++r->calls;
+            return;
+        }
+    }
+    if (i==PAL_OP_MAX) {
+        if (pal_op_dropped[kind]!=65535u) ++pal_op_dropped[kind];
+        return;
+    }
+    r=&pal_op_records[kind][i];
+    for (j=0;j<PAL_OP_FIELDS;++j) r->key[j]=(PAL_U16)key[j];
+    r->calls=1u;
+    ++pal_op_used[kind];
+}
+static void pal_op_dump(void)
+{
+    unsigned k,i,j,v[10];
+    const PAL_OpRecord *r;
+    for (k=0;k<PAL_OP_KINDS;++k) {
+        for (i=0;i<pal_op_used[k];++i) {
+            r=&pal_op_records[k][i];
+            v[0]=k;
+            for (j=0;j<PAL_OP_FIELDS;++j) v[j+1u]=r->key[j];
+            v[9]=r->calls;
+            pal_mask_words("OP COUNT",v,10u);
+        }
+        v[0]=k; v[1]=pal_op_used[k]; v[2]=pal_op_dropped[k];
+        pal_mask_words("OP COVERAGE",v,3u);
+    }
+}
+/* Only inspect operand headers after the real DDI validated them. No
+ * dereference of ignored source, or of pointers on unsuccessful calls. */
+static void pal_op_blt(LPVOID dest,LPVOID src,short w,short h,
+                       unsigned code,LPVOID brush,BOOL result)
+{
+    unsigned v[PAL_OP_FIELDS];
+    int uses_src=(code&0x33u)!=((code>>2)&0x33u);
+    v[0]=result?pal_draw_target(dest):0xffffu;
+    v[1]=uses_src?(result?pal_draw_target(src):0xffffu):0u;
+    v[2]=code; v[3]=pal_op_bucket(w); v[4]=pal_op_bucket(h);
+    v[5]=(brush!=0); v[6]=0u; v[7]=(unsigned)result;
+    pal_op_record(0u,v);
+}
+static void pal_op_output(LPVOID dest,WORD style,WORD count,LPVOID points,
+                          LPVOID pen,LPVOID brush,LPVOID mode,WORD result)
+{
+    unsigned v[PAL_OP_FIELDS],i;
+    const PAL_POINT16 FAR *p=(const PAL_POINT16 FAR *)points;
+    long lo=65536L,hi=0L,a,b,n;
+    v[0]=result==1u?pal_draw_target(dest):0xffffu;
+    v[1]=style; v[2]=0xffffu; v[3]=pal_op_bucket(count);
+    v[4]=v[5]=0xffffu; v[6]=(pen!=0)|((brush!=0)?2u:0u);
+    v[7]=result;
+    /* Successful non-hint Output has already validated the array and
+     * DRAWMODE. Geometry is nominal, before clipping and ROP evaluation. */
+    if (result==1u && (style==4u || style==6u || style==18u)) {
+        v[2]=*(const WORD FAR *)mode;
+        if (style==6u) {
+            v[4]=pal_op_bucket((long)p[1].x-p[0].x);
+            v[5]=pal_op_bucket((long)p[1].y-p[0].y);
+        } else {
+            for (i=1u;i<count;++i) {
+                if (style==4u) n=(long)p[i].y-p[i].x;
+                else {
+                    a=(long)p[i].x-p[i-1u].x;
+                    b=(long)p[i].y-p[i-1u].y;
+                    if (a<0L) a=-a;
+                    if (b<0L) b=-b;
+                    n=a>b?a:b;
+                }
+                if (n<lo) lo=n;
+                if (n>hi) hi=n;
+            }
+            v[4]=pal_op_bucket(lo); v[5]=pal_op_bucket(hi);
+        }
+    }
+    pal_op_record(1u,v);
 }
 /* Observe the glyph rectangle rather than the entire DDB. In particular,
  * USER may assemble an OEM resource into a much wider memory bitmap.
@@ -1603,6 +1719,15 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
     }
 #endif
 #if defined(PAL_WIN31_BOOTTRACE)
+    if (pal_op_trace) {
+        unsigned v[PAL_OP_FIELDS];
+        v[0]=(result && result!=0xffffu)?pal_draw_target(dest):0xffffu;
+        v[1]=get; v[2]=0xffffu;
+        v[3]=pal_op_bucket(start); v[4]=pal_op_bucket(scans);
+        v[5]=(data!=0); v[6]=(translate!=0); v[7]=result==0xffffu?0xffffu:
+            (result==0u?0u:(result==scans?1u:2u));
+        pal_op_record(2u,v);
+    }
     if (traced || hang_traced) pal_boottrace_hex("DIB RETURN",result);
     if (mask_op) {
         pal_mask_sample("MASK AFTER",mask_op,&mask_bitmap);
@@ -2299,6 +2424,7 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
            pal_ddi_far_token((PAL_U16)FP_SEG(dest),(PAL_U16)FP_OFF(dest)) == pal_active_host->ddi.screen_token));
     }
     result = pal_trace_impl_BitBlt(dest, dx, dy, src, sx, sy, width, height, rop, brush, drawmode);
+    if (pal_op_trace) pal_op_blt(dest,src,width,height,code,brush,result);
     if (traced) pal_boottrace_hex("DDI BitBlt RETURN LO", (unsigned)result);
     if (mask_op) {
         if (ds) pal_mask_sample("MASK AFTER",mask_op,&md);
@@ -2799,6 +2925,7 @@ WORD FAR PASCAL Output(LPVOID dest, WORD style, WORD count,
         if (pal_hang_trace) pal_boottrace_hex("OUTPUT COUNT",(unsigned)count);
     }
     result = pal_trace_impl_Output(dest, style, count, points, pen, brush, drawmode, cliprect);
+    if (pal_op_trace) pal_op_output(dest,style,count,points,pen,brush,drawmode,result);
     if (traced) pal_boottrace_hex("DDI Output RETURN LO", (unsigned)result);
     if (mask_op) {
         pal_mask_sample("MASK AFTER",mask_op,&mb);

@@ -52,3 +52,15 @@ See full log for exact output and individual source test files for methodology. 
 ## v0120 native follow-up
 
 User reports normal drawing, noticeably faster flood fill (still slower than MS VGA), and no spray dots after prolonged white/red spray on black. Evidence: `evidence/v0120-PALBOOT-20261202-063228.TXT`. Enhanced mode, PixelTrace on; 1 screen Pixel read, 0 writes to any target, 480 screen ScanLR calls, no point failures; no cursor rejects/mismatches, normal shutdown. v0120 retained as working baseline for this scope. v0121 changes only the polygonal capability word and adds a public GDI probe; native result pending.
+
+## v0121 native follow-up
+
+`evidence/v0121-PALBOOT-20261202-072728.TXT` (Paint) and
+`evidence/v0121-PALPIX-DRIVER.TXT` (separate public API test session) both
+report corrected polygonal word 000A, zero cursor rejects/mismatches and
+normal shutdown. Paint still issues zero Pixel writes. PALPIX issues four
+successful writes and ten successful reads, on ordinary and huge 8bpp DDBs;
+red F9, white FF, untouched neighbor 00 and single-pixel PatBlt FF all read
+back correctly. Public API dialog text not supplied. v0122 adds optional
+aggregate geometry trace without changing raster behavior. Host test-all
+PASS (125 PASS messages); native validation pending.
