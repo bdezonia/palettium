@@ -48,7 +48,8 @@ def check_win16_recipe():
     assert 'wdump -x "$OUTPUT" > "tests/exes/$NAME.exports.txt"' in script
     assert 'NAME=PALSTAGE' in script and 'NAME=PALTRIAL' in script
     win16_entry = (ROOT / "windows/win31/palddi.c").read_text()
-    assert "pal_win16_et4k_profile_plan(&plan)" in win16_entry, (
+    assert "pal_cold_profile(&plan)" in win16_entry and \
+           "return pal_win16_et4k_profile_plan(p);" in win16_entry, (
         "GDI style-1 must use configured VRAM/VDD plan")
     assert "style != 1u" in win16_entry, "stage-only Enable(style=0) gate lost"
     assert "DWORD FAR PASCAL ExtTextOut" in win16_entry

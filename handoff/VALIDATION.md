@@ -237,3 +237,14 @@ and existing exhaustive mono/color ROP matrix pass. Build marker emitted
 in native boot trace. Native link and runtime/performance pending;
 primary segment headroom is tight. Outline issue still unresolved.
 See docs/v0132-mask-rows.md.
+
+## v0132 native link blocker / v0133 lifecycle placement
+
+User reports segment overflow linking v0132 (exact size not supplied).
+v0131 remains last native-linked and functional baseline. v0133 moves cold
+Win16 startup/shutdown orchestration to PALINIT_TEXT in traced builds,
+retains near renderer/callback interfaces and original exported wrappers.
+Full host suite 150 PASS messages, including unified mocked lifecycle and
+required cold section map audit. Native link/headroom/far calls and mask
+performance pending. No renderer changes relative to v0132.
+See docs/v0133-lifecycle-segments.md.

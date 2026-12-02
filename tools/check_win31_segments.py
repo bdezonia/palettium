@@ -8,7 +8,7 @@ import sys
 ROW = re.compile(r'^\s*(\S+)\s+CODE\s+\S+\s+([0-9a-f]+):([0-9a-f]+)\s+([0-9a-f]+)\s*$', re.I)
 
 
-def inspect_map(text, require_diag=False, require_hook=False):
+def inspect_map(text, require_diag=False, require_hook=False, require_init=False):
     rows = {}
     groups = {}
     for line in text.splitlines():
@@ -24,7 +24,8 @@ def inspect_map(text, require_diag=False, require_hook=False):
     if '_TEXT' not in rows or rows['_TEXT'][1] != 0:
         raise ValueError('missing primary _TEXT at offset zero')
     main = rows['_TEXT'][0]
-    for name, required in [('PALDIAG_TEXT', require_diag), ('PALHOOK_CODE', require_hook)]:
+    for name, required in [('PALDIAG_TEXT', require_diag), ('PALHOOK_CODE', require_hook),
+                           ('PALINIT_TEXT', require_init)]:
         if name not in rows:
             if required:
                 raise ValueError('missing ' + name)
@@ -46,9 +47,10 @@ def main():
     p.add_argument('map', type=pathlib.Path)
     p.add_argument('--require-diag', action='store_true')
     p.add_argument('--require-hook', action='store_true')
+    p.add_argument('--require-init', action='store_true')
     a = p.parse_args()
     try:
-        primary, sizes = inspect_map(a.map.read_text(), a.require_diag, a.require_hook)
+        primary, sizes = inspect_map(a.map.read_text(), a.require_diag, a.require_hook, a.require_init)
     except (OSError, ValueError) as exc:
         sys.exit('FAIL: Win16 segment map: ' + str(exc))
     for seg, size in sizes.items():

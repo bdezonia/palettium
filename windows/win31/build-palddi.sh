@@ -159,7 +159,7 @@ fi
 wlink @"$LINKFILE"
 test -s "$OUTPUT"
 SEGMENT_OPTIONS=
-if [ -n "$TRACE_OPTION" ]; then SEGMENT_OPTIONS=--require-diag; fi
+if [ -n "$TRACE_OPTION" ]; then SEGMENT_OPTIONS="--require-diag --require-init"; fi
 if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
     SEGMENT_OPTIONS="$SEGMENT_OPTIONS --require-hook"
 fi

@@ -68,6 +68,18 @@
 #include "pal_cursor16.h"
 #include "pal_trial_gate.h"
 #include "pal_boottrace.h"
+#include "pal_segments.h"
+#if defined(PAL_WIN31_BOOTTRACE)
+#define PAL_COLD_FAR PAL_DIAG_FAR
+#define pal_cold_log pal_diag_log
+#define pal_cold_hex pal_diag_hex
+#define pal_cold_token pal_diag_token
+#else
+#define PAL_COLD_FAR
+#define pal_cold_log pal_boottrace
+#define pal_cold_hex pal_boottrace_hex
+#define pal_cold_token(p) pal_ddi_far_token((PAL_U16)FP_SEG(p),(PAL_U16)FP_OFF(p))
+#endif
 #ifdef PAL_WIN31_ENH_HOOK
 #include "pal_hook.h"
 #include "pal_switch.h"
@@ -148,7 +160,6 @@ static unsigned pal_op_dropped[PAL_OP_KINDS];
 static PAL_OpRecord pal_op_records[PAL_OP_KINDS][PAL_OP_MAX];
 /* Explicit cross-segment calls for cold diagnostics. Keep the compact
  * model and existing near renderer/assembly interfaces unchanged. */
-#include "pal_segments.h"
 #if PAL_SEGMENTED_CODE
 #pragma code_seg("PALDIAG_TEXT", "CODE")
 #endif
@@ -742,7 +753,74 @@ static int pal_win16_publish_transaction(void *context,
                                              commit->gdi_far_destination);
 }
 
-static int pal_win16_activate(LPVOID destination)
+/* Lifecycle gateways stay in _TEXT with the compact-model renderer.
+ * The cold section must not call near functions in another segment.
+ * Keep the publication callback and by-value ET4K_Port copy here. */
+static int PAL_COLD_FAR pal_cold_profile(PAL_ET4KPlan *p)
+{ return pal_win16_et4k_profile_plan(p); }
+static int PAL_COLD_FAR pal_cold_port(ET4K_Port *p)
+{ return pal_win16_et4k_port(&pal_native_adapter,p); }
+static int PAL_COLD_FAR pal_cold_start(ET4K_Port *port,
+    const PAL_ET4KPlan *plan, PAL_U32 token, PAL_Win16Commit *commit)
+{
+    return pal_et4k_session_start_published(&pal_native_session,*port,plan,
+        token,pal_win16_publish_transaction,commit,
+        PAL_ENH_ACTIVE ? PAL_ET4K_AUTH_ENH_STARTUP : PAL_ET4K_AUTH_STANDARD);
+}
+static int PAL_COLD_FAR pal_cold_capability(PAL_GDIINFO *i,const PAL_ET4KPlan *p)
+{ return pal_et4k_plan_capability(i,p); }
+static void PAL_COLD_FAR pal_cold_unbind(void)
+{ pal_cursor16_unbind(&pal_win16_cursor); }
+static void PAL_COLD_FAR pal_cold_stop(void)
+{ pal_et4k_session_stop(&pal_native_session); }
+#ifdef PAL_WIN31_ENH_STARTUP
+static unsigned PAL_COLD_FAR pal_cold_vdd_selector(void)
+{ return pal_win16_vdd_selector(); }
+#endif
+#ifdef PAL_WIN31_ENH_HOOK
+#if defined(PAL_WIN31_BOOTTRACE)
+static void PAL_COLD_FAR pal_cold_hook_sync(void)
+{ pal_hook_sync(); }
+#endif
+#ifdef PAL_WIN31_NATIVE_REPAINT
+static void PAL_COLD_FAR pal_cold_repaint_resolve(void)
+{ pal_native_repaint_resolve(); }
+static void PAL_COLD_FAR pal_cold_repaint_arm(void)
+{ pal_repaint_arm(&pal_repaint,pal_hook_read(PAL_HOOK_FG)); }
+#endif
+#endif
+#ifdef PAL_WIN31_TRIAL_MODE
+#if !defined(PAL_WIN31_ENH_STARTUP) || defined(PAL_WIN31_UNIFIED)
+static int PAL_COLD_FAR pal_cold_trial_gate(unsigned long flags,unsigned vram,unsigned key)
+{ return pal_win31_trial_permitted(flags,vram,key); }
+#endif
+#ifdef PAL_WIN31_ENH_STARTUP
+static int PAL_COLD_FAR pal_cold_enh_gate(unsigned long flags,unsigned vram,
+    unsigned key,const char *vdd,const char *grabber)
+{ return pal_win31_enh_startup_permitted(flags,vram,key,vdd,grabber); }
+#endif
+#ifdef PAL_WIN31_BOOTTRACE
+/* Variable-width long shifts may use compiler near-runtime helpers. */
+static void PAL_COLD_FAR pal_cold_gate_trace(unsigned long flags,unsigned vram,unsigned key)
+{
+    char msg[]="GATE FLAGS=00000000 VRAM=0000 KEY=0000";
+    static const char hex[]="0123456789ABCDEF";
+    unsigned i;
+    for (i=0;i<8u;++i)
+        msg[18u-i]=hex[(unsigned)(flags >> (4u*i)) & 15u];
+    for (i=0;i<4u;++i) {
+        msg[28u-i]=hex[(vram >> (4u*i)) & 15u];
+        msg[37u-i]=hex[(key >> (4u*i)) & 15u];
+    }
+    pal_boottrace(msg);
+}
+#endif
+#endif
+
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg("PALINIT_TEXT", "CODE")
+#endif
+static int PAL_COLD_FAR pal_win16_activate(LPVOID destination)
 {
     PAL_ET4KPlan plan;
     ET4K_Port port;
@@ -752,11 +830,11 @@ static int pal_win16_activate(LPVOID destination)
     unsigned original_selector=0;
 #endif
     if (!destination || pal_active_host ||
-        !pal_win16_et4k_profile_plan(&plan)) {
-        pal_boottrace("ACT PLAN FAIL");
+        !pal_cold_profile(&plan)) {
+        pal_cold_log("ACT PLAN FAIL");
         return 0;
     }
-    pal_boottrace("ACT PLAN OK");
+    pal_cold_log("ACT PLAN OK");
     /* Platform-adapter lookup is deliberately after the pure planning
      * preflight; no A000 selector or I/O is touched during style=1. */
     if ((PAL_ENH_ACTIVE ?
@@ -765,64 +843,59 @@ static int pal_win16_activate(LPVOID destination)
          (plan.vdd_assessment != PAL_VDD_NOT_ENHANCED)) ||
         (PAL_U32)(PAL_U16)FP_OFF(destination) +
         (PAL_U32)sizeof(PAL_PDEVICE) > 65536UL) {
-        pal_boottrace("ACT PRECHECK FAIL");
+        pal_cold_log("ACT PRECHECK FAIL");
         return 0;
     }
 #ifdef PAL_WIN31_ENH_STARTUP
     if (PAL_ENH_ACTIVE) {
         unsigned selector;
-        pal_boottrace("ENH API QUERY ENTER");
-        selector=pal_win16_vdd_selector();
-        pal_boottrace_hex("ENH API SELECTOR",selector);
+        pal_cold_log("ENH API QUERY ENTER");
+        selector=pal_cold_vdd_selector();
+        pal_cold_hex("ENH API SELECTOR",selector);
         if (!selector) return 0;
 #ifdef PAL_WIN31_ENH_HOOK
         original_selector=selector;
 #endif
-        pal_boottrace("ENH STARTUP ONLY NO ASSISTED SAVE");
+        pal_cold_log("ENH STARTUP ONLY NO ASSISTED SAVE");
     }
 #endif
-    if (!pal_win16_et4k_port(&pal_native_adapter,&port)) {
-        pal_boottrace("ACT PORT FAIL");
+    if (!pal_cold_port(&port)) {
+        pal_cold_log("ACT PORT FAIL");
         return 0;
     }
-    pal_boottrace("ACT PORT OK");
-    token=pal_ddi_far_token((PAL_U16)FP_SEG(destination),
-                            (PAL_U16)FP_OFF(destination));
+    pal_cold_log("ACT PORT OK");
+    token=pal_cold_token(destination);
     /* context points to a typed stack object that HOLDS the FAR pointer.
      * Never cast GDI's FAR LPVOID directly to the callback's untyped void*. */
     commit.gdi_far_destination=destination;
     {
-        int succeeded=pal_et4k_session_start_published(&pal_native_session,
-                       port,&plan,token,pal_win16_publish_transaction,
-                       &commit,
-                       PAL_ENH_ACTIVE ? PAL_ET4K_AUTH_ENH_STARTUP :
-                                        PAL_ET4K_AUTH_STANDARD);
+        int succeeded=pal_cold_start(&port,&plan,token,&commit);
 #ifdef PAL_WIN31_ENH_HOOK
         if (succeeded && PAL_ENH_ACTIVE && PAL_ENH_RUNTIME!=0u) {
             unsigned status,selector,count;
             /* Install only AFTER a complete successful publication. No
              * hook can escape a failed hardware startup transaction. */
 #ifdef PAL_WIN31_NATIVE_REPAINT
-            if (PAL_ENH_RUNTIME==2u) pal_native_repaint_resolve();
+            if (PAL_ENH_RUNTIME==2u) pal_cold_repaint_resolve();
 #endif
-            pal_boottrace("HOOK INSTALL ENTER");
+            pal_cold_log("HOOK INSTALL ENTER");
             status=pal_hook_install();
-            pal_boottrace_hex("HOOK INSTALL STATUS",status);
+            pal_cold_hex("HOOK INSTALL STATUS",status);
             if (status==1u) {
                 /* A real, read-only chained request; never synthesize a
                  * switch notification or invoke the returned VDD API. */
-                selector=pal_win16_vdd_selector();
-                pal_boottrace_hex("HOOK CHAIN SELECTOR",selector);
+                selector=pal_cold_vdd_selector();
+                pal_cold_hex("HOOK CHAIN SELECTOR",selector);
                 count=pal_hook_read(PAL_HOOK_QUERY);
-                pal_boottrace_hex("HOOK CHAIN QUERY COUNT",count);
-                pal_boottrace(selector==original_selector && count ?
+                pal_cold_hex("HOOK CHAIN QUERY COUNT",count);
+                pal_cold_log(selector==original_selector && count ?
                     "HOOK CHAIN PROBE OK" : "HOOK CHAIN PROBE FAIL");
 #if defined(PAL_WIN31_BOOTTRACE)
                 pal_hook_recovered_fg=0;
                 pal_hook_recovery_enabled=(selector==original_selector && count);
 #ifdef PAL_WIN31_NATIVE_REPAINT
                 if (pal_hook_recovery_enabled && pal_user_repaint)
-                    pal_repaint_arm(&pal_repaint,pal_hook_read(PAL_HOOK_FG));
+                    pal_cold_repaint_arm();
 #endif
                 pal_hook_live_enabled=1;
                 pal_hook_live_seen=0;
@@ -834,10 +907,14 @@ static int pal_win16_activate(LPVOID destination)
              * an uncertain vector may already reference resident code. */
         }
 #endif
-        pal_boottrace(succeeded ? "ACT SESSION OK" : "ACT SESSION FAIL");
+        pal_cold_log(succeeded ? "ACT SESSION OK" : "ACT SESSION FAIL");
         return succeeded;
     }
 }
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg()
+#endif
+
 
 /* DDK Win3.x cursor DDI. Inquire is called before Enable, so it does
  * not require a screen host. The shape wire header is 6 signed WORDs,
@@ -946,7 +1023,10 @@ void FAR PASCAL UserRepaintDisable(WORD disable)
 /* Default PALSTAGE always refuses. PALTRIAL remains Standard only;
  * PALX386 is a separate startup-only Enhanced experiment for a particular
  * reference configuration and explicit operator key. Neither is production. */
-static int pal_win16_install_ready(void)
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg("PALINIT_TEXT", "CODE")
+#endif
+static int PAL_COLD_FAR pal_win16_install_ready(void)
 {
 #ifdef PAL_WIN31_TRIAL_MODE
     unsigned long flags=(unsigned long)GetWinFlags();
@@ -955,11 +1035,6 @@ static int pal_win16_install_ready(void)
     unsigned key=(unsigned)GetPrivateProfileInt("Palettium","TrialEnable",0,
                                                "SYSTEM.INI");
     int allowed;
-#ifdef PAL_WIN31_BOOTTRACE
-    char msg[]="GATE FLAGS=00000000 VRAM=0000 KEY=0000";
-    static const char hex[]="0123456789ABCDEF";
-    unsigned i;
-#endif
 #ifdef PAL_WIN31_ENH_STARTUP
     char vdd[32],grabber[32];
     unsigned n,m;
@@ -969,53 +1044,53 @@ static int pal_win16_install_ready(void)
     pal_unified_enhanced=(flags & 0x0031UL)==0x0021UL;
     pal_win16_cursor.mailbox386=PAL_ENH_ACTIVE &&
         GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI") != 0;
-    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
+    pal_cold_log(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
                                                "CURSOR MAILBOX LEGACY");
     pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
                                           "SYSTEM.INI") != 0;
-    pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
+    pal_cold_log(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
     pal_cursor_scan_batch=GetPrivateProfileInt("Palettium","CursorScanBatch",1,
                                                "SYSTEM.INI") != 0;
-    pal_boottrace(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
+    pal_cold_log(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
                                         "CURSOR SCAN BATCH OFF");
 #ifdef PAL_WIN31_BOOTTRACE
     pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",0,
                                          "SYSTEM.INI") != 0;
     pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
                                        "SYSTEM.INI") != 0;
-    pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
+    pal_cold_log(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
     pal_pixel_trace=GetPrivateProfileInt("Palettium","PixelTrace",0,
                                         "SYSTEM.INI") != 0;
-    pal_boottrace(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
+    pal_cold_log(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
     pal_op_trace=GetPrivateProfileInt("Palettium","OpTrace",0,
                                      "SYSTEM.INI") != 0;
-    pal_boottrace(pal_op_trace ? "OP TRACE ON" : "OP TRACE OFF");
-    if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
+    pal_cold_log(pal_op_trace ? "OP TRACE ON" : "OP TRACE OFF");
+    if (pal_hang_trace) pal_cold_log("HANG TRACE ON");
     pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
                                       "SYSTEM.INI") != 0;
-    pal_boottrace(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
+    pal_cold_log(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
     pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",0,
                                          "SYSTEM.INI") != 0;
-    pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
+    pal_cold_log(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
     pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",0,
                                        "SYSTEM.INI") != 0;
-    pal_boottrace(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
+    pal_cold_log(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
     pal_draw_trace=GetPrivateProfileInt("Palettium","DrawColorTrace",1,
                                        "SYSTEM.INI") != 0;
-    pal_boottrace(pal_draw_trace ? "DRAW COLOR TRACE ON" : "DRAW COLOR TRACE OFF");
+    pal_cold_log(pal_draw_trace ? "DRAW COLOR TRACE ON" : "DRAW COLOR TRACE OFF");
 #endif
-    pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
+    pal_cold_log(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
     if (PAL_ENH_ACTIVE) {
         pal_enh_runtime=(unsigned)GetPrivateProfileInt("Palettium",
                                 "EnhancedRuntime",2,"SYSTEM.INI");
-        pal_boottrace_hex("ENH RUNTIME MODE",pal_enh_runtime);
+        pal_cold_hex("ENH RUNTIME MODE",pal_enh_runtime);
         if (pal_enh_runtime>2u) {
-            pal_boottrace("ENH RUNTIME INVALID");
+            pal_cold_log("ENH RUNTIME INVALID");
             return 0;
         }
-        if (pal_enh_runtime==0u) pal_boottrace("ENH STARTUP ONLY NO HOOK");
-        else if (pal_enh_runtime==1u) pal_boottrace("ENH PASSIVE HOOK ONLY");
+        if (pal_enh_runtime==0u) pal_cold_log("ENH STARTUP ONLY NO HOOK");
+        else if (pal_enh_runtime==1u) pal_cold_log("ENH PASSIVE HOOK ONLY");
 #endif
     vdd[0]=0; grabber[0]=0;
     key=(unsigned)GetPrivateProfileInt("Palettium","EnhancedStartup",0,"SYSTEM.INI");
@@ -1023,42 +1098,40 @@ static int pal_win16_install_ready(void)
     m=(unsigned)GetPrivateProfileString("boot","386grabber","",grabber,sizeof(grabber),"SYSTEM.INI");
     vdd[sizeof(vdd)-1u]=0; grabber[sizeof(grabber)-1u]=0;
     allowed=n<sizeof(vdd)-1u && m<sizeof(grabber)-1u &&
-        pal_win31_enh_startup_permitted(flags,vram,key,vdd,grabber);
-    pal_boottrace("ENH EXPERIMENT GATE");
+        pal_cold_enh_gate(flags,vram,key,vdd,grabber);
+    pal_cold_log("ENH EXPERIMENT GATE");
 #ifdef PAL_WIN31_ENH_HOOK
     if ((unsigned)GetPrivateProfileInt("Palettium","EnhancedHook",0,
                                       "SYSTEM.INI") != PAL_HOOK_KEY)
         allowed=0;
-    pal_boottrace("ENH PASSIVE HOOK GATE");
+    pal_cold_log("ENH PASSIVE HOOK GATE");
 #ifdef PAL_WIN31_NATIVE_REPAINT
     if ((unsigned)GetPrivateProfileInt("Palettium","EnhancedRepaint",0,
                                       "SYSTEM.INI") != 4404u) allowed=0;
-    pal_boottrace("ENH NATIVE REPAINT GATE");
+    pal_cold_log("ENH NATIVE REPAINT GATE");
 #endif
 #endif
 #ifdef PAL_WIN31_UNIFIED
     } else {
-        allowed=pal_win31_trial_permitted(flags,vram,key);
+        allowed=pal_cold_trial_gate(flags,vram,key);
     }
 #endif
 #else
-    allowed=pal_win31_trial_permitted(flags,vram,key);
+    allowed=pal_cold_trial_gate(flags,vram,key);
 #endif
 #ifdef PAL_WIN31_BOOTTRACE
-    for (i=0;i<8u;++i)
-        msg[18u-i]=hex[(unsigned)(flags >> (4u*i)) & 15u];
-    for (i=0;i<4u;++i) {
-        msg[28u-i]=hex[(vram >> (4u*i)) & 15u];
-        msg[37u-i]=hex[(key >> (4u*i)) & 15u];
-    }
-    pal_boottrace(msg);
+    pal_cold_gate_trace(flags,vram,key);
 #endif
-    pal_boottrace(allowed ? "GATE OK" : "GATE BLOCKED");
+    pal_cold_log(allowed ? "GATE OK" : "GATE BLOCKED");
     return allowed;
 #else
     return 0;
 #endif
 }
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg()
+#endif
+
 
 /* GDI memory bitmap operands are segmented FAR BITMAP16 headers. Decode
  * them only after checking the first WORD and the 64 KiB header boundary.
@@ -3320,29 +3393,30 @@ WORD FAR PASCAL SetAttribute(LPVOID device, WORD a, WORD b, WORD c)
 /* Windows 3.x DDI: style 1 requests GDIINFO, style 0 requests physical
  * initialization. The staging build always refuses style 0; separate
  * explicitly authorized trial builds may enter the native transaction. */
-WORD FAR PASCAL Enable(LPVOID destination, WORD style,
-                       LPSTR device_type, LPSTR output_file, LPVOID data)
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg("PALINIT_TEXT", "CODE")
+#endif
+static WORD PAL_COLD_FAR pal_cold_enable(LPVOID destination, WORD style)
 {
     PAL_GDIINFO candidate;
     PAL_ET4KPlan plan;
     unsigned char FAR *out;
     const unsigned char *in;
     unsigned i;
-    (void)device_type; (void)output_file; (void)data;
     if (style == 0u) {
         int started;
-        pal_boottrace("ENABLE0 ENTER");
+        pal_cold_log("ENABLE0 ENTER");
         if (!pal_win16_install_ready()) return 0;
         started=pal_win16_activate(destination);
-        pal_boottrace(started ? "ENABLE0 OK" : "ENABLE0 FAIL");
-        pal_boottrace_hex("ENABLE0 RETURN", started ? 1u : 0u);
+        pal_cold_log(started ? "ENABLE0 OK" : "ENABLE0 FAIL");
+        pal_cold_hex("ENABLE0 RETURN", started ? 1u : 0u);
         return started ? 1u : 0u;
     }
     if (style != 1u || !destination) {
-        pal_boottrace("ENABLE BAD STYLE OR NULL");
+        pal_cold_log("ENABLE BAD STYLE OR NULL");
         return 0;
     }
-    pal_boottrace("ENABLE1 ENTER");
+    pal_cold_log("ENABLE1 ENTER");
     /* Never advertise 640x480 on an unknown or 256KiB card. Until we
      * have an authorized in-Windows capacity probe, require explicit
      * [Palettium] VRAMKiB in SYSTEM.INI. This is still just a candidate
@@ -3350,47 +3424,60 @@ WORD FAR PASCAL Enable(LPVOID destination, WORD style,
      * enhanced-mode candidates to a <=256KiB framebuffer. */
     if ((PAL_U32)(PAL_U16)FP_OFF(destination) +
         (PAL_U32)sizeof(candidate) > 65536UL ||
-        !pal_win16_et4k_profile_plan(&plan) ||
-        !pal_et4k_plan_capability(&candidate,&plan)) {
-        pal_boottrace("ENABLE1 FAIL");
+        !pal_cold_profile(&plan) ||
+        !pal_cold_capability(&candidate,&plan)) {
+        pal_cold_log("ENABLE1 FAIL");
         return 0;
     }
     out = (unsigned char FAR *)destination;
     in = (const unsigned char *)&candidate;
     for (i = 0; i < sizeof(candidate); ++i) out[i] = in[i];
-    pal_boottrace_hex("GDIINFO SIZE", sizeof(candidate));
-    pal_boottrace_hex("GDIINFO PDEVICE SIZE", candidate.dpDEVICEsize);
-    pal_boottrace_hex("GDIINFO RASTER", candidate.dpRaster);
-    pal_boottrace_hex("GDIINFO POLYGONALS", candidate.dpPolygonals);
-    pal_boottrace_hex("GDIINFO TEXT", candidate.dpText);
-    pal_boottrace_hex("GDIINFO WIDTH", candidate.dpHorzRes);
-    pal_boottrace_hex("GDIINFO HEIGHT", candidate.dpVertRes);
-    pal_boottrace("ENABLE1 OK");
+    pal_cold_hex("GDIINFO SIZE", sizeof(candidate));
+    pal_cold_hex("GDIINFO PDEVICE SIZE", candidate.dpDEVICEsize);
+    pal_cold_hex("GDIINFO RASTER", candidate.dpRaster);
+    pal_cold_hex("GDIINFO POLYGONALS", candidate.dpPolygonals);
+    pal_cold_hex("GDIINFO TEXT", candidate.dpText);
+    pal_cold_hex("GDIINFO WIDTH", candidate.dpHorzRes);
+    pal_cold_hex("GDIINFO HEIGHT", candidate.dpVertRes);
+    pal_cold_log("ENABLE1 OK");
     return (WORD)sizeof(candidate);
 }
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg()
+#endif
 
-void FAR PASCAL Disable(LPVOID physical_device)
+WORD FAR PASCAL Enable(LPVOID destination, WORD style,
+                       LPSTR device_type, LPSTR output_file, LPVOID data)
+{
+    (void)device_type; (void)output_file; (void)data;
+    return pal_cold_enable(destination,style);
+}
+
+
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg("PALINIT_TEXT", "CODE")
+#endif
+static void PAL_COLD_FAR pal_cold_disable(LPVOID physical_device)
 {
     PAL_U32 token;
     /* An unrelated PDEVICE may not remove a binding. The eventual
      * installed driver must also close its owning hardware session here.
      * No session is installed by PALSTAGE today. */
     if (!pal_active_host || !physical_device) return;
-    token=pal_ddi_far_token((PAL_U16)FP_SEG(physical_device),
-                            (PAL_U16)FP_OFF(physical_device));
+    token=pal_cold_token(physical_device);
     if (token != pal_active_host->ddi.screen_token) return;
 #ifdef PAL_WIN31_NATIVE_REPAINT
     /* Stop callback dispatch before any logging or hardware teardown. */
     pal_repaint.armed=0;
     pal_user_repaint=0;
 #endif
-    pal_boottrace("DISABLE ENTER");
+    pal_cold_log("DISABLE ENTER");
 #ifdef PAL_WIN31_ENH_HOOK
     if (PAL_ENH_ACTIVE && PAL_ENH_RUNTIME!=0u &&
         pal_active_host == &pal_native_session.host) {
         unsigned status;
 #if defined(PAL_WIN31_BOOTTRACE)
-        pal_hook_sync();
+        pal_cold_hook_sync();
         pal_hook_trace_live();
         pal_hook_live_enabled=0;
         pal_hook_recovery_enabled=0;
@@ -3398,30 +3485,39 @@ void FAR PASCAL Disable(LPVOID physical_device)
 #ifdef PAL_WIN31_NATIVE_REPAINT
         pal_native_repaint_trace();
 #endif
-        pal_boottrace("HOOK REMOVE ENTER");
+        pal_cold_log("HOOK REMOVE ENTER");
         status=pal_hook_remove();
-        pal_boottrace_hex("HOOK REMOVE STATUS",status);
-        pal_boottrace_hex("HOOK BACKGROUND",pal_hook_read(PAL_HOOK_BG));
-        pal_boottrace_hex("HOOK FOREGROUND",pal_hook_read(PAL_HOOK_FG));
-        pal_boottrace_hex("HOOK SAVE REGS",pal_hook_read(PAL_HOOK_SAVE));
-        pal_boottrace_hex("HOOK RESTORE REGS",pal_hook_read(PAL_HOOK_RESTORE));
-        pal_boottrace_hex("HOOK LAST FOCUS",pal_hook_read(PAL_HOOK_FOCUS));
-        pal_boottrace_hex("HOOK QUERY COUNT",pal_hook_read(PAL_HOOK_QUERY));
-        if (status!=1u) pal_boottrace("HOOK CONFLICT REBOOT REQUIRED");
+        pal_cold_hex("HOOK REMOVE STATUS",status);
+        pal_cold_hex("HOOK BACKGROUND",pal_hook_read(PAL_HOOK_BG));
+        pal_cold_hex("HOOK FOREGROUND",pal_hook_read(PAL_HOOK_FG));
+        pal_cold_hex("HOOK SAVE REGS",pal_hook_read(PAL_HOOK_SAVE));
+        pal_cold_hex("HOOK RESTORE REGS",pal_hook_read(PAL_HOOK_RESTORE));
+        pal_cold_hex("HOOK LAST FOCUS",pal_hook_read(PAL_HOOK_FOCUS));
+        pal_cold_hex("HOOK QUERY COUNT",pal_hook_read(PAL_HOOK_QUERY));
+        if (status!=1u) pal_cold_log("HOOK CONFLICT REBOOT REQUIRED");
     }
 #endif
     pal_cursor_trace_snapshot(1);
     /* Detach the public binding before shutting the hardware down.
      * The static session and native selector context must remain valid
      * throughout RG_Hardware.close / BIOS restore. */
-    pal_cursor16_unbind(&pal_win16_cursor);
+    pal_cold_unbind();
     if (pal_active_host == &pal_native_session.host) {
         pal_active_host=0;
-        pal_et4k_session_stop(&pal_native_session);
+        pal_cold_stop();
     } else {
         pal_active_host=0; /* staging test-host compatibility */
     }
 }
+#if PAL_SEGMENTED_CODE && defined(PAL_WIN31_BOOTTRACE)
+#pragma code_seg()
+#endif
+
+void FAR PASCAL Disable(LPVOID physical_device)
+{
+    pal_cold_disable(physical_device);
+}
+
 
 /* ColorInfo @2: GDI passes a logical COLORREF (0x00BBGGRR) or an
  * explicit 0xFF00iiii palette index. Physical color is the framebuffer

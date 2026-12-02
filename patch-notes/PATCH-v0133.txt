@@ -1,0 +1,6 @@
+Palettium v0133 (incremental over v0132)
+- Preserve v0132 rendering changes; relocate cold Win16 lifecycle functions.
+- Keep public entry and near callback ABI; use explicit far gateways.
+- Require PALINIT_TEXT outside _TEXT in traced build map audit.
+- Build marker v0133. Full host test-all 150 PASS messages.
+- Native v0132 overflow reported; no exact size available. Native v0133 pending.

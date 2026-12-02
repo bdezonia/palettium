@@ -26,3 +26,17 @@ for bad in [BASE.replace('0000fb92', '00010001'),
     else:
         raise AssertionError(bad)
 print('PASS: Win16 map audit: physical extents, alignment, limit and placement')
+
+# Cold lifecycle section can share a secondary physical segment or have its own.
+for extra, expected in [("PALINIT_TEXT CODE AUTO 0002:0c6a 00001000\n", {1:64402,2:7274}),
+                        ("PALINIT_TEXT CODE AUTO 0004:0000 00001000\n", {1:64402,2:3177,4:4096})]:
+    assert inspect_map(BASE+extra,True,True,True)==(1,expected)
+for bad in [BASE, BASE+"PALINIT_TEXT CODE AUTO 0001:fb92 00000010\n",
+            BASE+"PALINIT_TEXT CODE AUTO 0002:0000 00000010\n"]:
+    try:
+        inspect_map(bad,True,True,True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)
+print('PASS: required cold lifecycle section outside primary with valid extents')
