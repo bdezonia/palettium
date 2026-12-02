@@ -174,3 +174,27 @@ changes. Host full suite exit 0 (139 PASS messages); 6720 new byte-row
 comparisons, 80000-byte cross-64KiB overlap test, existing INDEX8 exact
 I/O tests. ASan/UBSan BitBlt test exit 0. Native build, runtime and
 performance not yet validated.
+
+## v0129 native follow-up / v0130 huge bitmap mapping candidate
+
+User reports File Manager/page scrolling in Notepad and Write good,
+line-by-line arrow scrolling slow, desktop window movement noticeably
+improved. Paint selection creation slightly slow, dragging/placing
+75x75 difficult and 300x300 practically unusable. No visual corruption
+reported. Enhanced log: 6874 BitBlt, 3975 text, 3988 screen Pixel writes,
+139 small mono Pixel reads, no point failures, 4539 scanline Output,
+zero ScanLR, cursor rejects/mask mismatches zero, repaint disable/enable
+253 each, BIOS restore returned. 474x247x8 huge DDB, 138 rows/selector,
+124 bytes of inter-selector padding. Optional traces off; no per-call
+size/ROP or timing evidence for selection drag. Primary 62778 bytes
+(2758 free), secondary 6547, DGROUP 24404, KERNEL-only imports. Native
+v0129 stable fallback for functional behavior.
+
+v0130 caches the logical segment window per prepared bitmap operand in
+Win16 adapter. One quotient per cache miss, none per hit; same validated
+bounds and physical offsets. 3437852 address comparisons across five
+layouts, forward/reverse and arbitrary jumps, independent contexts,
+rebind and invalid offset checks; full host suite 140 PASS messages.
+Native compile, timing and actual impact on drag pending. Existing
+OpTrace can isolate slow workloads if required; no new trace or shared
+renderer changes. See docs/v0130-huge-bitmap-window.md.

@@ -1,0 +1,6 @@
+Palettium v0130 (apply over v0129)
+Record native v0129 results. Cache huge bitmap selector window per
+Win16 operand to avoid redundant division/remainder; retain small
+bitmap path and all renderer/hardware interfaces. 3437852 independent
+address comparisons; full host suite PASS (140 PASS messages). Native
+build and performance pending. See docs/v0130-huge-bitmap-window.md.

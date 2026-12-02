@@ -70,10 +70,12 @@ int pal_ddi_bitmap_address_init(PAL_BitmapAddress *a, const PAL_BITMAP16 *bmp)
     a->increment = (PAL_U16)bmp->bmSegmentIndex;
     a->segment_bytes = a->increment ?
         (PAL_U32)(PAL_U16)bmp->bmScanSegment * (PAL_U16)bmp->bmWidthBytes : 0;
+    a->window_start = 0;
+    a->window_selector = (PAL_U16)(a->address >> 16);
     return 1;
 }
 
-int pal_ddi_bitmap_address(const PAL_BitmapAddress *a, unsigned long offset,
+int pal_ddi_bitmap_address(PAL_BitmapAddress *a, unsigned long offset,
                            PAL_U16 *selector, PAL_U16 *within)
 {
     unsigned long seg, off;
@@ -81,8 +83,19 @@ int pal_ddi_bitmap_address(const PAL_BitmapAddress *a, unsigned long offset,
     seg = a->address >> 16;
     off = a->address & 65535UL;
     if (a->segment_bytes) {
-        seg += (offset / a->segment_bytes) * a->increment;
-        off += offset % a->segment_bytes;
+        /* The validated huge layout has zero base offset. Unsigned
+         * subtraction also detects jumps backwards before this window.
+         * Compute a quotient only on a miss, never per sequential byte. */
+        off = offset - a->window_start;
+        if (off >= a->segment_bytes) {
+            unsigned long index = offset / a->segment_bytes;
+            seg += index * a->increment;
+            if (seg > 65535UL) return 0;
+            a->window_start = index * a->segment_bytes;
+            a->window_selector = (PAL_U16)seg;
+            off = offset - a->window_start;
+        }
+        seg = a->window_selector;
     } else off += offset;
     if (seg > 65535UL || off > 65535UL) return 0;
     *selector = (PAL_U16)seg;

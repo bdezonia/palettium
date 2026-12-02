@@ -55,9 +55,13 @@ typedef struct PAL_BitmapAddress {
     PAL_U32 capacity;
     PAL_U32 segment_bytes; /* zero for single segment */
     PAL_U16 increment;
+    /* Per-operand logical segment window; never shared between DDI calls. */
+    PAL_U32 window_start;
+    PAL_U16 window_selector;
 } PAL_BitmapAddress;
 int pal_ddi_bitmap_address_init(PAL_BitmapAddress *a, const PAL_BITMAP16 *bmp);
-int pal_ddi_bitmap_address(const PAL_BitmapAddress *a, unsigned long offset,
+/* Requires a successfully initialized address. Updates its private cache. */
+int pal_ddi_bitmap_address(PAL_BitmapAddress *a, unsigned long offset,
                            PAL_U16 *selector, PAL_U16 *within);
 unsigned pal_ddi_memory_bitmap_reason(const PAL_BITMAP16 *bmp);
 int pal_ddi_memory_bitmap_ok(const PAL_BITMAP16 *bmp);

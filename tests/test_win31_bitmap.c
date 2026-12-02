@@ -6,6 +6,84 @@
     fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; \
 } } while (0)
 
+/* Compare both traversal directions and arbitrary jumps to independent
+ * division/remainder oracle, including inter-selector padding. */
+static int test_address_windows(void)
+{
+    static const unsigned strides[]={474,640,1024,128,300};
+    static const unsigned heights[]={247,480,1024,1024,300};
+    PAL_BITMAP16 b;
+    PAL_BitmapAddress a, other;
+    unsigned i, pass, scans, inc;
+    unsigned long total, payload, n, k, pos, changes, expected_changes;
+    PAL_U32 prev;
+    PAL_U16 sel, off, sel2, off2;
+    unsigned long comparisons=0;
+    for(i=0;i<sizeof(strides)/sizeof(strides[0]);++i) {
+        memset(&b,0,sizeof(b));
+        b.bmWidth=(PAL_S16)(i==3?strides[i]*8u:strides[i]);
+        b.bmHeight=(PAL_S16)heights[i];
+        b.bmWidthBytes=(PAL_S16)strides[i];
+        b.bmPlanes=1; b.bmBitsPixel=(unsigned char)(i==3?1:8);
+        b.bmBits=0x12340000UL;
+        total=(unsigned long)strides[i]*heights[i];
+        scans=(unsigned)(65536UL/strides[i]);
+        payload=(unsigned long)scans*strides[i];
+        inc=i==4?16u:8u;
+        b.bmSegmentIndex=(PAL_S16)inc;
+        b.bmScanSegment=(PAL_S16)scans;
+        b.bmFillBytes=(PAL_S16)(65536UL-payload);
+        b.bmWidthPlanes=total;
+        CHECK(pal_ddi_bitmap_address_init(&other,&b));
+        for(pass=0;pass<3u;++pass) {
+            CHECK(pal_ddi_bitmap_address_init(&a,&b));
+            CHECK(a.window_start==0 && a.window_selector==0x1234u);
+            changes=expected_changes=0; prev=0;
+            n=pass==2?10000UL:total;
+            for(k=0;k<n;++k) {
+                pos=pass==0?k:pass==1?total-1UL-k:
+                    (k*65537UL+12345UL)%total;
+                if(pos/payload*payload!=prev) ++expected_changes;
+                prev=a.window_start;
+                CHECK(pal_ddi_bitmap_address(&a,pos,&sel,&off));
+                if(a.window_start!=prev) ++changes;
+                prev=a.window_start;
+                CHECK(sel==0x1234UL+(pos/payload)*inc);
+                CHECK(off==pos%payload);
+                CHECK(a.window_start==(pos/payload)*payload);
+                CHECK(a.window_selector==sel);
+                ++comparisons;
+                /* Different operands retain independent windows. */
+                if(k%4096UL==0) {
+                    CHECK(pal_ddi_bitmap_address(&other,total-1UL-pos,&sel2,&off2));
+                    CHECK(sel2==0x1234UL+((total-1UL-pos)/payload)*inc);
+                    CHECK(off2==(total-1UL-pos)%payload);
+                    CHECK(a.window_start==prev && a.window_selector==sel);
+                }
+            }
+            CHECK(changes==expected_changes);
+            if(pass==0) CHECK(changes==(total-1UL)/payload);
+            if(pass==1) CHECK(changes==(total-1UL)/payload+1UL);
+            CHECK(!pal_ddi_bitmap_address(&a,total,&sel,&off));
+            CHECK(!pal_ddi_bitmap_address(&a,0xffffffffUL,&sel,&off));
+            CHECK(!pal_ddi_bitmap_address(&a,0,0,&off));
+            CHECK(!pal_ddi_bitmap_address(&a,0,&sel,0));
+            CHECK(a.window_start==prev);
+        }
+    }
+    /* Rebinding the same context to a small nonzero-offset bitmap. */
+    memset(&b,0,sizeof(b));
+    b.bmWidth=32; b.bmHeight=16; b.bmWidthBytes=32;
+    b.bmPlanes=1; b.bmBitsPixel=8; b.bmBits=0x2345fe00UL;
+    b.bmWidthPlanes=512;
+    CHECK(pal_ddi_bitmap_address_init(&a,&b));
+    CHECK(pal_ddi_bitmap_address(&a,511UL,&sel,&off));
+    CHECK(sel==0x2345u && off==65535u);
+    CHECK(a.window_start==0 && a.window_selector==0x2345u);
+    printf("PASS: %lu huge-bitmap cached address comparisons, both directions and jumps\n",comparisons);
+    return 0;
+}
+
 int main(void)
 {
     PAL_BITMAP16 b;
@@ -136,6 +214,7 @@ int main(void)
     CHECK(pal_ddi_target_kind(0, 0, &pd) == PAL_TARGET_INVALID);
     pd.magic = 0;
     CHECK(pal_ddi_target_kind(PAL_PD_DISPLAY_TYPE, 0, &pd) == PAL_TARGET_INVALID);
+    CHECK(test_address_windows()==0);
     puts("PASS: Win31 32-byte BITMAP ABI, memory/screen discriminator, safe rejection");
     return 0;
 }
