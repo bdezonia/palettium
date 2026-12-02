@@ -199,4 +199,6 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 
 [v0122](../../docs/v0122-operation-trace.md) adds opt-in `OpTrace=1` for aggregate BitBlt, Output and DeviceBitmapBits geometry/return counts. v0121 native point dispatch and physical readback validated; spray still under investigation.
 
-[v0123](../../docs/v0123-code-segments.md) moves diagnostic code into `PALDIAG_TEXT` with explicit far boundaries; native link/runtime validation pending.
+[v0123](../../docs/v0123-code-segments.md) moves diagnostic code into `PALDIAG_TEXT` with explicit far boundaries; native link and A/B operation trace sessions validated.
+
+[v0124](../../docs/v0124-mono-brush-dither.md) retains logical RGB solid-brush intent for ordered monochrome dithering, fixing a host-reproduced empty spray-mask sequence. Native confirmation pending. Routine tests use Enhanced mode.

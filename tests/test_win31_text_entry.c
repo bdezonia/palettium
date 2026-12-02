@@ -1318,6 +1318,86 @@ int main(void)
         assert(RealizeObject(&host.pdevice,2,&lb,&tilebrush,0)==0);
         puts("PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output");
     }
+    /* Paintbrush's native sequence: black mono mask, DKGRAY brush
+     * scanlines, then E2 with a physical color pattern on screen. The
+     * old nearest-color realization collapses RGB(64,64,64) to black. */
+    {
+        PAL_LogicalBrush lb;
+        RG_Brush gray, color_tile;
+        unsigned x,y,n,fg;
+        unsigned char saved_mask[16];
+        memset(&source_header,0,sizeof(source_header));
+        source_header.bmWidth=8; source_header.bmHeight=8;
+        source_header.bmWidthBytes=2; source_header.bmWidthPlanes=16;
+        source_header.bmPlanes=1; source_header.bmBitsPixel=1;
+        source_header.bmBits=0x00300010UL;
+        memset(&lb,0,sizeof(lb)); lb.color=0x00404040UL;
+        assert(RealizeObject(&source_header,2,&lb,0,0)==sizeof(gray));
+        assert(RealizeObject(&source_header,2,&lb,&gray,0)==sizeof(gray));
+        assert(gray.style==RG_BRUSH_SOLID && gray.foreground==0u);
+        memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=2;
+        mode[2]=1; mode[4]=0;
+        memset(bitmap_source,0x5a,sizeof(bitmap_source));
+        assert(BitBlt(&source_header,0,0,0,0,0,8,8,0x00000042UL,0,0));
+        for(y=0;y<8u;++y) {
+            pts[0].x=0; pts[0].y=(short)y; pts[1].x=0; pts[1].y=8;
+            assert(Output(&source_header,4,2,pts,0,&gray,mode,0)==1u);
+        }
+        n=0;
+        for(y=0;y<8u;++y) {
+            for(x=0;x<8u;++x) n+=(bitmap_source[16+2*y]>>(7u-x))&1u;
+            assert(bitmap_source[17+2*y]==0x5au);
+        }
+        assert(n==16u); /* 25% coverage, never an empty mask */
+        memcpy(saved_mask,bitmap_source+16,16);
+        assert(bitmap_source[15]==0x5au && bitmap_source[32]==0x5au);
+        /* The same cached brush on a color destination is still solid. */
+        memset(pixels,0x5a,sizeof(pixels));
+        assert(BitBlt(&host.pdevice,0,0,0,0,0,8,8,0x00f00021UL,&gray,0));
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x) assert(pixels[y*32+x]==0);
+        /* PATCOPY and scanline realization produce identical mono dots;
+         * no DRAWMODE is needed for this physical dither. */
+        assert(BitBlt(&source_header,0,0,0,0,0,8,8,0x00f00021UL,&gray,0));
+        assert(!memcmp(saved_mask,bitmap_source+16,16));
+        /* E2 is S ? P : D. Native mono expansion is text=0,bg=255. */
+        memset(&pattern_header,0,sizeof(pattern_header));
+        pattern_header.bmWidth=8; pattern_header.bmHeight=8;
+        pattern_header.bmWidthBytes=8; pattern_header.bmPlanes=1;
+        pattern_header.bmBitsPixel=8; pattern_header.bmBits=0x00980000UL;
+        lb.style=RG_BRUSH_PATTERN; lb.color=0x00900000UL;
+        mode[2]=255; mode[4]=0;
+        for(fg=249u;fg<=255u;fg+=6u) {
+            memset(pattern_bytes,(int)fg,64);
+            assert(RealizeObject(&host.pdevice,2,&lb,&color_tile,0)==sizeof(color_tile));
+            memset(pixels,0x12,sizeof(pixels));
+            assert(BitBlt(&host.pdevice,2,3,&source_header,0,0,8,8,0x00e20746UL,&color_tile,mode));
+            n=0;
+            for(y=0;y<24u;++y) for(x=0;x<32u;++x) {
+                unsigned active=x>=2u && x<10u && y>=3u && y<11u &&
+                    ((saved_mask[2*(y-3u)]>>(9u-x))&1u);
+                assert(pixels[y*32+x]==(active?fg:0x12u));
+                n+=active;
+            }
+            assert(n==16u);
+        }
+        /* A nonzero origin is stable across split scanlines and PatBlt. */
+        lb.style=RG_BRUSH_SOLID; lb.color=0x00808080UL;
+        assert(RealizeObject(&host.pdevice,2,&lb,&gray,0x00030002UL)==sizeof(gray));
+        assert(BitBlt(&source_header,0,0,0,0,0,8,8,0x00f00021UL,&gray,0));
+        memcpy(saved_mask,bitmap_source+16,16);
+        n=0;
+        for(y=0;y<8u;++y) for(x=0;x<8u;++x) n+=(saved_mask[y*2u]>>(7u-x))&1u;
+        assert(n==32u);
+        assert(BitBlt(&source_header,0,0,0,0,0,8,8,0x00000042UL,0,0));
+        for(y=0;y<8u;++y) {
+            pts[0].y=(short)y; pts[1].x=0; pts[1].y=3;
+            assert(Output(&source_header,4,2,pts,0,&gray,mode,0)==1u);
+            pts[1].x=3; pts[1].y=8;
+            assert(Output(&source_header,4,2,pts,0,&gray,mode,0)==1u);
+        }
+        assert(!memcmp(saved_mask,bitmap_source+16,16));
+        puts("PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay");
+    }
 #if defined(PAL_WIN31_BOOTTRACE)
     /* Exact aggregation and zero/one geometry in real wrapper calls. */
     {

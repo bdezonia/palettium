@@ -72,3 +72,15 @@ reached runtime. v0123 relocates diagnostic code to a second segment with
 explicit far interfaces and keeps the compact model. Host Win16 text-entry,
 operation-profile and unified hook/activation tests pass. Native link,
 segment map and Enhanced runtime pending. Keep v0121 as runtime fallback.
+
+## v0123 native / v0124 candidate
+
+Native map and two Enhanced A/B logs in evidence/: primary code 64070
+bytes; second code segment 3177 bytes; DGROUP 24340 bytes. KERNEL-only
+imports. Both profiles enabled; 608 successful E2 screen<-mono transfers
+only in spray session, zero dropped signatures. PBRUSH NE analysis links
+E2 to a mono mask drawn with DKGRAY_BRUSH. Host reproduction fails on v0123
+and passes with v0124 preserving gray coverage (16/64 for RGB 64,64,64).
+Full host suite and subsequent targeted grayscale/object tests pass;
+native v0124 link and spray confirmation pending. v0123 remains diagnostic
+baseline, v0121 is fallback. See docs/v0124-mono-brush-dither.md.

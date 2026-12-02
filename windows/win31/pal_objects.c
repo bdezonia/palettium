@@ -47,3 +47,45 @@ int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
     *bit=sum>=383u ? 1u : 0u;
     return 1;
 }
+
+/* Translate a logical solid brush to a physical mono solid or ordered tile.
+ * Intermediate RGB colors are not pens: they need spatial coverage, not
+ * the nearest black/white bit. Preserve raw/indexed solids' prior policy.
+ * Only the Win16 adapter interprets the unused solid tile word. */
+int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush)
+{
+    static const unsigned char threshold[64]={
+         0,32, 8,40, 2,34,10,42,
+        48,16,56,24,50,18,58,26,
+        12,44, 4,36,14,46, 6,38,
+        60,28,52,20,62,30,54,22,
+         3,35,11,43, 1,33, 9,41,
+        51,19,59,27,49,17,57,25,
+        15,47, 7,39,13,45, 5,37,
+        63,31,55,23,61,29,53,21
+    };
+    rg_pixel rgb;
+    unsigned count, sum, i, bit;
+    if (!brush || brush->style!=RG_BRUSH_SOLID) return 0;
+    rgb=brush->tile[0];
+    if ((rgb&0xff000000UL)!=PAL_SOLID_RGB_TAG) {
+        if (!pal_object_mono_color(palette,brush->foreground,&bit)) return 0;
+        brush->foreground=bit;
+        return 1;
+    }
+    sum=(unsigned)(rgb&255UL)+(unsigned)((rgb>>8)&255UL)+
+        (unsigned)((rgb>>16)&255UL);
+    /* Equal-channel intensity matches existing mono ColorInfo policy.
+     * 765*64+382 fits unsigned 16-bit arithmetic. */
+    count=(sum*64u+382u)/765u;
+    if (!count || count==64u) {
+        brush->foreground=(count!=0u);
+        return 1;
+    }
+    brush->style=RG_BRUSH_PATTERN;
+    brush->pattern_depth=1u;
+    brush->phase_x=(8u-brush->phase_x)&7u;
+    brush->phase_y=(8u-brush->phase_y)&7u;
+    for (i=0;i<64u;++i) brush->tile[i]=(threshold[i]<count);
+    return 1;
+}

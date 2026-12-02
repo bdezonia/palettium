@@ -1,0 +1,6 @@
+Palettium v0124 (apply over v0123)
+Native A/B traces isolate E2; PBRUSH.EXE inspection identifies monochrome
+DKGRAY brush mask construction. Retain logical solid RGB and resolve
+ordered mono dither for Output/BitBlt without changing object layout or
+shared renderer. Old-code negative replay and patched host tests pass.
+Native link and runtime pending. See docs/v0124-mono-brush-dither.md.

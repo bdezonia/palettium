@@ -33,4 +33,9 @@ int pal_object_background(const RG_Palette *palette, PAL_U32 specified,
  * of the current DRAWMODE background. */
 int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
                           unsigned *bit);
+/* Win16 logical RGB solid brushes retain their requested color in the
+ * otherwise unused first tile word; zero means a raw/indexed solid.
+ * The private object remains pointer-free and the wire size is unchanged. */
+#define PAL_SOLID_RGB_TAG 0x01000000UL
+int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush);
 #endif

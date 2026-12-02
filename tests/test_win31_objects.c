@@ -128,6 +128,29 @@ int main(void)
     assert(pal_object_mono_color(&palette,1u,&bg) && bg==0u);
     assert(!pal_object_mono_color(&palette,256u,&bg));
     assert(!pal_object_mono_color(&palette,0u,0));
+    /* Every grayscale level maps to the nearest 1/64 mono coverage.
+     * Black/white remain solid and explicit palette indices retain
+     * their established nearest-bit interpretation. */
+    for (i=0;i<256u;++i) {
+        unsigned j,n=0,expected=(i*64u+127u)/255u;
+        rg_pixel rgb=(rg_pixel)i*0x010101UL;
+        assert(rg_brush_realize(&palette,RG_BRUSH_SOLID,rgb,0,0,2,3,&solid));
+        solid.tile[0]=rgb|PAL_SOLID_RGB_TAG;
+        assert(pal_object_mono_brush(&palette,&solid));
+        assert(rg_brush_valid_for_format(&solid,RG_FMT_INDEX1));
+        if (expected==0u || expected==64u) {
+            assert(solid.style==RG_BRUSH_SOLID);
+            n=solid.foreground?64u:0u;
+        } else {
+            assert(solid.style==RG_BRUSH_PATTERN && solid.pattern_depth==1u);
+            assert(solid.phase_x==6u && solid.phase_y==5u);
+            for(j=0;j<64u;++j) n+=(unsigned)solid.tile[j];
+        }
+        assert(n==expected);
+    }
+    assert(rg_brush_realize(&palette,RG_BRUSH_SOLID,0xFF0000FFUL,0,0,0,0,&solid));
+    assert(pal_object_mono_brush(&palette,&solid) && solid.style==RG_BRUSH_SOLID && solid.foreground==1u);
+    puts("PASS: all 256 grayscale brush densities, mono endpoints, origin and explicit index policy");
     for (i=0; i<256u; ++i) table[i] = (unsigned short)i;
     table[20]=111;
     assert(rg_palette_set_translation(&palette,table));

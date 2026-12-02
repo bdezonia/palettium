@@ -2247,8 +2247,10 @@ static int pal_win16_pattern(LPVOID brush,RG_Device *d,LPVOID mode,
     if(b->style==RG_BRUSH_PATTERN) return pal_win16_resolve_tile(b,d,mode);
     if(b->style!=RG_BRUSH_SOLID) return 0;
     *value=b->foreground;
-    if(d->surface.format==RG_FMT_INDEX1)
-        return pal_object_mono_color(&pal_active_host->palette,*value,value);
+    if(d->surface.format==RG_FMT_INDEX1) {
+        if (!pal_object_mono_brush(&pal_active_host->palette,b)) return 0;
+        *value=b->foreground;
+    }
     return 1;
 }
 
@@ -2684,6 +2686,11 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
                               (rg_pixel)in_brush->color, background,
                               in_brush->hatch, x_phase, y_phase,
                               &phys_brush)) return 0;
+        /* Keep RGB intent before nearest INDEX8 mapping loses shades.
+         * A cached solid can subsequently be used on either target. */
+        if (phys_brush.style==RG_BRUSH_SOLID &&
+            !(in_brush->color&0xff000000UL))
+            phys_brush.tile[0]=in_brush->color|PAL_SOLID_RGB_TAG;
         source = (const unsigned char *)&phys_brush;
         size = sizeof(phys_brush);
     } else return 0; /* no fonts, device bitmaps or unknown styles */
@@ -2853,15 +2860,16 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
                                        near_pen.color,&bit)) return (WORD)-1;
             near_pen.color=(unsigned short)bit;
         }
-        if (brush && near_brush.style!=RG_BRUSH_HOLLOW && near_brush.style!=RG_BRUSH_PATTERN) {
+        if (brush && near_brush.style==RG_BRUSH_SOLID) {
+            if (!pal_object_mono_brush(&pal_active_host->palette,&near_brush))
+                return (WORD)-1;
+        } else if (brush && near_brush.style==RG_BRUSH_HATCHED) {
             if (!pal_object_mono_color(&pal_active_host->palette,
                          near_brush.foreground,&bit)) return (WORD)-1;
             near_brush.foreground=(unsigned short)bit;
-            if (near_brush.style==RG_BRUSH_HATCHED) {
-                if (!pal_object_mono_color(&pal_active_host->palette,
+            if (!pal_object_mono_color(&pal_active_host->palette,
                          near_brush.background,&bit)) return (WORD)-1;
-                near_brush.background=(unsigned short)bit;
-            }
+            near_brush.background=(unsigned short)bit;
         }
     }
     if (style == 4u) {
