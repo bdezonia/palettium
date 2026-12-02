@@ -1,0 +1,12 @@
+CC ?= cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -Iinclude
+SOURCES = common/rgfx.c common/rg_color.c tests/test_color_formats.c
+.PHONY: test clean
+test: tests/exes/color-formats-test
+	./tests/exes/color-formats-test
+tests/exes/color-formats-test: $(SOURCES) include/rg_color.h include/rgfx.h | tests/exes
+	$(CC) $(CFLAGS) $(SOURCES) -o $@
+tests/exes:
+	mkdir -p $@
+clean:
+	rm -f tests/exes/color-formats-test

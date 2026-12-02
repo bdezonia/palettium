@@ -184,4 +184,6 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 
 [v0115](../../docs/v0115-full-width-text.md) generalizes shared text foreground and background to all ten raw pixel formats without changing the Win16 DDI or font decoding. Rebuild all native objects after the internal C signature change. v0114 Enhanced smoke test passed per user (PALBOOT 20261201-234046); v0115 host regression passes, native validation pending.
 
-[v0116](../../docs/v0116-full-width-cursor.md) generalizes shared monochrome AND/XOR cursor composition to all ten raw formats using the surface mask. Saved-under already uses full-width pixels; no cursor state layout or native DDI changes. v0115 Enhanced smoke test passed per user (PALBOOT 20261201-234840); v0116 host regressions pass, native validation pending.
+[v0116](../../docs/v0116-full-width-cursor.md) generalizes shared monochrome AND/XOR cursor composition to all ten raw formats using the surface mask. Saved-under already uses full-width pixels; no cursor state layout or native DDI changes. v0115 Enhanced smoke test passed per user (PALBOOT 20261201-234840); v0116 host regressions and Enhanced cursor smoke test pass (PALBOOT 20261201-235755).
+
+[v0117](../../docs/v0117-color-models.md) adds a standalone portable color interpretation module and host tests. The Win16 build does not yet link or invoke the module: raw palette indices, monochrome expansion and background-match behavior are unchanged. No native retest is required for this host-only checkpoint. Converted transfers are next.

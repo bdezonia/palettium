@@ -1,0 +1,4 @@
+Palettium v0117 (apply over v0116)
+Explicit independent color models for all ten formats; physical palette callbacks, RGBA interpretation and scalar conversion. No native build or drawing path changes. Converted blit integration next.
+1,052,526 independent conversion comparisons; targeted sanitizers and clean full host suite PASS (112 PASS messages). No VM retest needed for this host-only milestone.
+See docs/v0117-color-models.md.
