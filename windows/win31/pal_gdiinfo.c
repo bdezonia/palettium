@@ -52,7 +52,9 @@ int pal_win31_make_candidate(PAL_GDIINFO *info,
     info->dpNumFonts = 0;
     info->dpNumColors = 20;
     info->dpLines = PAL_LC_POLYLINE;
-    info->dpPolygonals = PAL_PC_RECTANGLE;
+    /* The DDK requires PC_SCANLINE for all display drivers. Output
+     * already supports OS_SCANLINES on screen and memory DDBs. */
+    info->dpPolygonals = PAL_PC_RECTANGLE | PAL_PC_SCANLINE;
     /* GDI realizes standard raster fonts; advertise their support. */
     info->dpText = PAL_TC_OP_CHARACTER | PAL_TC_RA_ABLE;
     info->dpClip = PAL_CP_RECTANGLE;

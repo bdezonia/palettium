@@ -1,0 +1,8 @@
+Palettium v0121 (apply over v0120)
+Native v0120 drawing and faster flood fill validated; spray remains broken.
+Trace demonstrates zero Pixel write dispatch. Correct missing mandatory
+PC_SCANLINE capability (dpPolygonals 000A) and log capability at Enable.
+Optional PALPIX public GDI test app checks ordinary/large DDB point writes,
+readback, neighbor preservation and one-pixel PatBlt. Host test-all PASS
+(123 PASS messages). Native build/runtime and PALPIX build pending.
+No shared renderer changes. See docs/v0121-scanline-capability.md.

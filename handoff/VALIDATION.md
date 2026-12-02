@@ -1,0 +1,54 @@
+# Validation evidence — v0119 handoff
+
+## Fresh source verification in this handoff
+
+- Uploaded ZIP integrity PASS (458 original entries).
+- `sha256sum -c checksums/CHECKSUMS-v0119.sha256`: all 8 entries OK.
+- Extracted source compared byte-for-byte with original ZIP; no differences.
+- Host `make -f makefiles/Makefile clean` then `make -f makefiles/Makefile test-all`: initial invocation was interrupted by the execution tool timeout late in the suite; reran complete test-all target, exit 0, 114 lines starting with PASS, including final main/all-standalone PASS. Log is `evidence/host-test-all.log`. This is a successful complete run from the initially cleaned tree, with some already-built targets reused on rerun, not a claim of one uninterrupted clean build.
+- No Open Watcom or 86Box in this environment. No new native compile/run or sanitizer run in this handoff. Earlier checkpoint docs report sanitizer results; host suite does not prove native execution.
+
+## User runtime confirmations
+
+These are smoke tests of the working 256-color Windows driver, not tests of all ten formats natively. Source milestone documentation was written before the user's runtime replies. Logs supplied by user are copied verbatim here. Times in filenames are retained as supplied (UTC convention).
+
+| Version | Evidence file in evidence/ | User result |
+|---|---|---|
+| v0110 | v0110-PALBOOT-20261201-074806.TXT; v0110-BARRY4.BMP | Colored Paint text works, red on black; large BMP export and drawing baseline |
+| v0111 | v0111-PALBOOT-20261201-230453.TXT | Native per-surface dispatch smoke test |
+| v0112 | v0112-PALBOOT-20261201-231748.TXT | Generalization working; spray-can white on black draws nothing, defer |
+| v0113 | v0113-PALBOOT-20261201-232958.TXT | Things look good |
+| v0114 | v0114-PALBOOT-20261201-234046.TXT | Looks good |
+| v0115 | v0115-PALBOOT-20261201-234840.TXT | Looks good |
+| v0116 | v0116-PALBOOT-20261201-235755.TXT | Cursor works well |
+| v0117 | user console output in conversation, reproduced below | Host-only color model test passes; no native change |
+| v0118 | v0118-PALBOOT-20261202-001544.TXT | Things look good |
+| v0119 | v0119-PALBOOT-20261202-003135.TXT | Things look good; user pauses |
+
+v0117 user command `make -f makefiles/Makefile.colorformats test` output:
+
+```
+PASS: 1052526 explicit color translations; all ten formats, 100 pairs, palette ownership, exhaustive 16-bit words, alpha/padding and failure atomicity
+```
+
+User also saw future-mtime/clock-skew warnings after UTC ZIP extraction; subsequent patches instructed `unzip -o -DD`.
+
+## Latest native log highlights
+
+v0119 log: ENABLE0 OK / RETURN=0001, enhanced route mode 0002, mode 002E verified, GDIINFO dimensions 0280 x 01E0, gate VRAM 0200, successful hook. Pattern transfer `DRAW BLT 0008 0001 00E2 0000 00FF FFFE`. Colored drawing and text recorded. `TEXT FAIL REASON=0004` remains. Repaint disables/enables both 0054, hook remove status 0001. Cursor accepts 0049 (73), rejects 0000, mask mismatches 0000. PERF PIXEL=0000, not a targeted spray test. BIOS RESTORE REQUEST=0003 and RETURN. No DOS switching exercised in this log (BG/FG zero). Native smoke pass based on user visual observation plus log, not evidence of every possible operation.
+
+## Host test highlights (fresh handoff log)
+
+- 917,504 full-width ROP3 and 57,344 ROP2 comparisons.
+- 1,048,576 exhaustive byte ROP3 comparisons.
+- 25,600 full-width solid ROP3 and 25,600 tiled ROP3 bitmap cases; 640 patterned geometry cases.
+- 12,003 independent text cases, exact font reads/run dispatch and clipping.
+- 1,052,526 explicit color translations (all 100 format pairs, exhaustive 16-bit words).
+- 51,200 translated solid/tiled ROP3 transfers; 18,432 mixed mono solid/tiled and 576 binary transfers.
+- Existing Win16 wrapper, huge bitmap, palette, cursor/mailbox, VDD/host activation, native-shaped text, brush, control, DIB and audit-checker tests pass.
+
+See full log for exact output and individual source test files for methodology. PASS count is a count of printed messages, not count of independent test cases. Historical tests may print their original milestone identifiers. Prior native Standard tests predate the generalization; a v0119 Standard regression may be appropriate at the next major release, but routine shared-renderer tests should remain Enhanced only.
+
+## v0120 native follow-up
+
+User reports normal drawing, noticeably faster flood fill (still slower than MS VGA), and no spray dots after prolonged white/red spray on black. Evidence: `evidence/v0120-PALBOOT-20261202-063228.TXT`. Enhanced mode, PixelTrace on; 1 screen Pixel read, 0 writes to any target, 480 screen ScanLR calls, no point failures; no cursor rejects/mismatches, normal shutdown. v0120 retained as working baseline for this scope. v0121 changes only the polygonal capability word and adds a public GDI probe; native result pending.

@@ -49,6 +49,7 @@ typedef struct PAL_GDIINFO {
 #define PAL_CP_RECTANGLE     0x0001u
 #define PAL_LC_POLYLINE     0x0002u
 #define PAL_PC_RECTANGLE    0x0002u
+#define PAL_PC_SCANLINE     0x0008u
 
 int pal_win31_make_candidate(PAL_GDIINFO *info,
                              unsigned width, unsigned height,
