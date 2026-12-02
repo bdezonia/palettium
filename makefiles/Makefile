@@ -21,6 +21,7 @@ test: all
 	./tests/exes/hardware-format-test
 	python3 tests/test_build_maintenance.py
 	python3 tests/test_win31_importcheck.py
+	python3 tests/test_win31_segments.py
 	$(MAKE) -f makefiles/Makefile.gdiinfo test
 	$(MAKE) -f makefiles/Makefile.win31diag test
 	$(MAKE) -f makefiles/Makefile.win31enh test

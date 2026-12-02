@@ -201,4 +201,6 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 
 [v0123](../../docs/v0123-code-segments.md) moves diagnostic code into `PALDIAG_TEXT` with explicit far boundaries; native link and A/B operation trace sessions validated.
 
-[v0124](../../docs/v0124-mono-brush-dither.md) retains logical RGB solid-brush intent for ordered monochrome dithering, fixing a host-reproduced empty spray-mask sequence. Native confirmation pending. Routine tests use Enhanced mode.
+[v0124](../../docs/v0124-mono-brush-dither.md) retains logical RGB solid-brush intent for ordered monochrome dithering, fixing a host-reproduced empty spray-mask sequence. Native spray and saved BMP pass; comparison to MS VGA shows comparable deterministic deposits. Routine tests use Enhanced mode.
+
+[v0125](../../docs/v0125-code-segments.md) moves additional task-side diagnostics behind Win16-local far-call gateways; the linker map audit reports physical segment headroom. Native validation pending.

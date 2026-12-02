@@ -158,6 +158,12 @@ fi
 
 wlink @"$LINKFILE"
 test -s "$OUTPUT"
+SEGMENT_OPTIONS=
+if [ -n "$TRACE_OPTION" ]; then SEGMENT_OPTIONS=--require-diag; fi
+if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
+    SEGMENT_OPTIONS="$SEGMENT_OPTIONS --require-hook"
+fi
+python3 tools/check_win31_segments.py "tests/exes/$NAME.map" $SEGMENT_OPTIONS
 wdump -x "$OUTPUT" > "tests/exes/$NAME.exports.txt"
 # EARLY LOADER RULE: display drivers must not depend on USER, which has
 # not finished loading when Windows is bringing up the display subsystem.

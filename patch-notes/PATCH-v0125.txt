@@ -1,0 +1,6 @@
+Palettium v0125 (apply over v0124)
+Native v0124 spray fix validated. Expand Win16 task diagnostic code
+placement using adapter-private guarded far declarations and primary
+near-call/runtime gateways. Add code-segment map audit and fixtures.
+No shared renderer or hardware changes. Native link/runtime pending.
+See docs/v0125-code-segments.md.

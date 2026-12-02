@@ -84,3 +84,14 @@ and passes with v0124 preserving gray coverage (16/64 for RGB 64,64,64).
 Full host suite and subsequent targeted grayscale/object tests pass;
 native v0124 link and spray confirmation pending. v0123 remains diagnostic
 baseline, v0121 is fallback. See docs/v0124-mono-brush-dither.md.
+
+## v0124 native follow-up / v0125 layout candidate
+
+Native v0124 link and Enhanced Paintbrush spray pass. Saved BMP contains
+colored spray; comparison to original VGA shows comparable deterministic
+stipple deposits, not exact pixel identity. Evidence includes both BMPs,
+map and boot log. Screen E2 338 and memory E2 4 successful, no dropped
+operation signatures, zero cursor rejects/mismatches, clean shutdown.
+Primary code 64402 bytes (1134 free), second code 3177, DGROUP 24404.
+Treat v0124 as the runtime fallback. v0125 changes diagnostic placement
+and adds map auditing only; new native segment sizes/runtime pending.
