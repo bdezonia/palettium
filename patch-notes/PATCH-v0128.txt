@@ -1,0 +1,6 @@
+Palettium v0128 (apply over v0127)
+Record native v0127 link and runtime evidence. Shared default software
+raster glyph run dispatch via cached row offset and storage table;
+retain hardware overrides, exact callback traffic and clipping. All ten
+formats. Full host suite PASS (137 PASS messages). Native validation
+pending. See docs/v0128-text-row-dispatch.md.

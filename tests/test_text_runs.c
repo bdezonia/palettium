@@ -10,16 +10,18 @@
 #define FONTBASE 13u
 static rg_u8 actual[MAXSTRIDE*H], expected[MAXSTRIDE*H];
 static rg_u8 font[FONTBASE+2048u], reads[FONTBASE+2048u];
-static unsigned long nread,npixel,nfill,npaint;
+static unsigned long nread,npixel,nfill,npaint,nmemread,nmemwrite;
 static unsigned cases;
 static rg_u8 read_mem(void *ctx,rg_offset off)
 {
     assert(off<sizeof(actual));
+    ++nmemread;
     return ((rg_u8 *)ctx)[off];
 }
 static void write_mem(void *ctx,rg_offset off,rg_u8 v)
 {
     assert(off<sizeof(actual));
+    ++nmemwrite;
     ((rg_u8 *)ctx)[off]=v;
 }
 /* Independent raw storage oracle, no use of the tested get/put table. */
@@ -68,7 +70,7 @@ static void count_fill(RG_Device *d,int x,int y,int w,int h,rg_pixel p)
 }
 static void reset(void)
 {
-    nread=npixel=nfill=npaint=0;
+    nread=npixel=nfill=npaint=nmemread=nmemwrite=0;
     memset(reads,0,sizeof(reads));
     memset(actual,0xA5,sizeof(actual));
     memset(expected,0xA5,sizeof(expected));
@@ -124,6 +126,10 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
     assert(rg_gdi_text_glyph(&d,x,y,clip,&g,read_font,0,color));
     assert(memcmp(actual,expected,sizeof(actual))==0);
     assert(memcmp(reads,want,sizeof(want))==0 && nread==want_reads);
+    if (callback) {
+        assert(nmemread==(bpp<8u ? want_pixels : 0UL));
+        assert(nmemwrite==want_pixels*(bpp<8u ? 1u : bpp/8u));
+    } else assert(nmemread==0 && nmemwrite==0);
     if (mode==1u || mode==3u) assert(npixel==want_pixels && nfill==0);
     if (mode==2u || mode==4u)
         assert(npixel==0 && nfill==want_runs && npaint==want_pixels);
@@ -207,6 +213,6 @@ int main(void)
     g.width=9; g.height=2; g.offset=ULONG_MAX-1UL;
     assert(rg_init(&d,actual,W,H,MAXSTRIDE,sizeof(actual),RG_FMT_INDEX8));
     assert(!rg_gdi_text_glyph(&d,0,0,0,&g,read_font,0,1));
-    printf("PASS: %u independent text cases across all ten formats, exact reads, runs, padding, clipping and overrides\n",cases);
+    printf("PASS: %u independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides\n",cases);
     return 0;
 }

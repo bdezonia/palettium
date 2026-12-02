@@ -134,3 +134,24 @@ checks. Actual export wrapper tests verify zero cursor writes on searches
 through an opaque cursor, including invalid style and misses. Full host
 suite PASS (137 PASS messages). Native build, cursor/paint behavior and
 performance pending. See docs/v0127-cursor-readthrough.md.
+
+## v0127 native follow-up / v0128 text candidate
+
+User reports slightly faster fills and normal cursor behavior. Native
+Enhanced v0127 with optional traces disabled: 10926 screen ScanLR calls,
+zero failures, 3736 scanline Output, 3456 BitBlt, 1555 text, zero cursor
+rejects/mask mismatches or text failure warnings, balanced repaint counts
+and BIOS restoration returned. Huge bitmap 1024x1024x8, 64 rows per
+selector, zero inter-selector padding. Session counters are not a timing
+comparison; the workload differs from v0126. Map primary 62068 bytes
+(3468 free), secondary 6547, DGROUP 24404. Native evidence included.
+v0127 is stable fallback.
+
+v0128 caches source column-byte base and destination row offset during
+clipped glyph traversal. Default software glyph spans dispatch directly
+to the existing storage row accelerator or scalar raw put; explicit
+fill/pixel overrides retain original dispatch. All ten formats. No
+public API, DDI, interrupt or storage layout change. Full host suite
+exit 0 (137 PASS messages), 12003 independent text cases with exact
+font reads, callback reads/writes, guards, clipping and override counts.
+Native linking and performance not tested. See docs/v0128-text-row-dispatch.md.

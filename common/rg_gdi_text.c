@@ -58,6 +58,21 @@ int rg_gdi_text_fill(RG_Device *dev, RG_Rect rect,
               color);
     return 1;
 }
+/* Glyph runs are already clipped. Use the selected raw storage row
+ * operations only for the default software route; retain explicit hardware
+ * overrides and the pixel-only fallback. */
+static void text_run(RG_Device *dev, RG_FillFn fill,
+                     const RG_PixelOps *ops, rg_offset row,
+                     int l, int y, int r, rg_pixel color)
+{
+    unsigned x;
+    if (ops) {
+        if (ops->fill_row) ops->fill_row(dev,row,(unsigned)l,
+                                       (unsigned)(r-l),color);
+        else for (x=(unsigned)l;x<(unsigned)r;++x)
+            ops->put(dev,row,x,color);
+    } else text_rect(dev,fill,l,y,r,y+1,color);
+}
 int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
                       const RG_Rect *user, const RG_Glyph *glyph,
                       RG_GlyphReadFn read_byte, void *context,
@@ -65,11 +80,12 @@ int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
 {
     RG_Rect c;
     RG_FillFn fill;
+    const RG_PixelOps *ops;
     long l,t,r,b;
-    unsigned col,row,first,last,byte,limit,mask,start;
+    unsigned col,row,row_end,first,last,byte,limit,mask,start;
     int run;
     rg_u8 bits;
-    rg_offset rel;
+    rg_offset rel, fontrow, dstrow;
     if (!text_clip(dev,user,&c) || !glyph || !read_byte ||
         !text_color_valid(dev,color) || !glyph->width || !glyph->height ||
         glyph->width>128u || glyph->height>128u) return 0;
@@ -90,31 +106,38 @@ int rg_gdi_text_glyph(RG_Device *dev, int x, int y,
      * in the clipped surface, even at Win16 signed-coordinate limits. */
     first=(unsigned)(l-(long)x); last=(unsigned)(r-(long)x);
     fill=text_fill_op(dev);
-    for (row=(unsigned)(t-(long)y);row<(unsigned)(b-(long)y);++row) {
+    ops=0;
+    if (fill==rg_software_fill && rg_pixel_valid(dev,(int)l,(int)t))
+        ops=dev->surface.pixel_ops;
+    fontrow=glyph->offset+(rg_offset)(first/8u)*glyph->height;
+    dstrow=ops ? (rg_offset)t*dev->surface.stride : 0;
+    row_end=(unsigned)(b-(long)y);
+    for (row=(unsigned)(t-(long)y);row<row_end;++row) {
         run=0; start=0;
         col=first;
+        rel=fontrow+row;
         while (col<last) {
             byte=col/8u;
-            rel=glyph->offset+(rg_offset)byte*glyph->height+row;
             bits=read_byte(context,rel);
             limit=(byte+1u)*8u;
             if (limit>last) limit=last;
+            if (limit<last) rel+=glyph->height;
             mask=0x80u>>(col&7u);
             for (;col<limit;++col,mask>>=1) {
                 if (bits & mask) {
                     if (!run) { start=col; run=1; }
                 } else if (run) {
-                    text_rect(dev,fill,(int)((long)x+start),(int)((long)y+row),
-                              (int)((long)x+col),(int)((long)y+row+1L),
-                              color);
+                    text_run(dev,fill,ops,dstrow,x+(int)start,y+(int)row,
+                             x+(int)col,color);
                     run=0;
                 }
             }
         }
         if (run)
-            text_rect(dev,fill,(int)((long)x+start),(int)((long)y+row),
-                      (int)((long)x+last),(int)((long)y+row+1L),
-                      color);
+            text_run(dev,fill,ops,dstrow,x+(int)start,y+(int)row,
+                     x+(int)last,color);
+        if (ops && row+1u<row_end)
+            dstrow+=dev->surface.stride;
     }
     return 1;
 }
