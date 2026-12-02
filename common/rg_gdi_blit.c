@@ -57,6 +57,61 @@ static rg_pixel mask_source_pixel(RG_PixelFormat df, RG_PixelFormat sf,
     return rg_gdi_mono_color(from,background);
 }
 
+/* Both operands have been jointly clipped and validated. Optimize only
+ * the default pixel writer, so custom hardware pixel hooks keep their
+ * established call semantics. Mask destinations are accumulated a byte
+ * at a time; mask sources are decoded once per eight pixels. */
+static void mask_rows(RG_Device *dst, RG_Device *src,
+                      unsigned dx,unsigned dy,unsigned sx,unsigned sy,
+                      unsigned w,unsigned h,unsigned truth,
+                      rg_pixel text,rg_pixel background)
+{
+    const RG_PixelOps *dp=dst->surface.pixel_ops,*sp=src->surface.pixel_ops;
+    rg_offset dr=(rg_offset)dy*dst->surface.stride;
+    rg_offset sr=(rg_offset)sy*src->surface.stride;
+    rg_pixel lo[2],hi[2],v,c;
+    unsigned x,end,at,bit,byte,which;
+    int mono_dest=dst->surface.format==RG_FMT_INDEX1;
+    if(!mono_dest) {
+        lo[0]=rg_gdi_rop2_pixel(truth+1u,text,0,dp->mask);
+        hi[0]=rg_gdi_rop2_pixel(truth+1u,text,dp->mask,dp->mask);
+        lo[1]=rg_gdi_rop2_pixel(truth+1u,background,0,dp->mask);
+        hi[1]=rg_gdi_rop2_pixel(truth+1u,background,dp->mask,dp->mask);
+    }
+    while(h--) {
+        x=0;
+        while(x<w) {
+            at=(mono_dest?dx:sx)+x;
+            bit=0x80u>>(at&7u);
+            end=x+8u-(at&7u);
+            if(end>w) end=w;
+            if(mono_dest) {
+                byte=rg_read_byte(dst,dr+at/8u);
+                for(;x<end;++x,bit>>=1) {
+                    which=sp->get(src,sr,sx+x)==background?2u:0u;
+                    if(byte&bit) ++which;
+                    if(truth&(1u<<which)) byte|=bit;
+                    else byte&=~bit;
+                }
+                rg_write_byte(dst,dr+at/8u,(rg_u8)byte);
+            } else {
+                byte=rg_read_byte(src,sr+at/8u);
+                for(;x<end;++x,bit>>=1) {
+                    which=(byte&bit)?1u:0u;
+                    c=lo[which]; v=hi[which];
+                    if(c==0 && v==dp->mask) continue;
+                    if(c!=v) {
+                        rg_pixel old=dp->get(dst,dr,dx+x);
+                        c=(old&v)|(~old&c);
+                    }
+                    dp->put(dst,dr,dx+x,c);
+                }
+            }
+        }
+        dr+=dst->surface.stride; sr+=src->surface.stride;
+    }
+}
+
 /* Preserve same-format hardware acceleration; cross-format conversions
  * use the shared surface pixel operations and hardware pixel overrides.
  * Coordinates are clipped jointly so invalid extent never reads/writes
@@ -93,6 +148,15 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
     q=(long)dst->surface.height-(long)dy; if (b>q) b=q;
     q=(long)src->surface.height-(long)sy; if (b>q) b=q;
     if (l>=r || t>=b) return 1;
+    if (dst->ops.pixel==rg_software_pixel) {
+        if (!rg_pixel_valid(dst,(int)(dx+l),(int)(dy+t)) ||
+            !rg_pixel_valid(src,(int)(sx+l),(int)(sy+t))) return 0;
+        mask_rows(dst,src,(unsigned)(dx+l),(unsigned)(dy+t),
+                  (unsigned)(sx+l),(unsigned)(sy+t),
+                  (unsigned)(r-l),(unsigned)(b-t),(unsigned)truth,
+                  text_color,background_color);
+        return 1;
+    }
     for (y=t; y<b; ++y) for (x=l; x<r; ++x) {
         if (!rg_get_pixel(src, sx+(int)x, sy+(int)y, &from)) return 0;
         converted=mask_source_pixel(df,sf,from,text_color,background_color);

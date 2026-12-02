@@ -1,0 +1,7 @@
+Palettium v0132 (apply over v0131)
+Packed 1/2/4-bit row fills, cached packed mono/color binary mask transfer
+rows, preserved overrides and clipping, and native boot build identifier.
+Full host test-all PASS (149 PASS messages); mono-format ASan/UBSan PASS.
+Native build/runtime/timing unverified; primary segment has 1133 bytes
+free at v0131. General patterned/ternary transfers unchanged. See
+ docs/v0132-mask-rows.md.

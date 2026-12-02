@@ -216,3 +216,24 @@ suite 148 PASS messages; shared BitBlt sanitizer run 7 more PASS.
 300x300 COPY exact 900 logical block reads/writes vs 90000 byte
 reads/writes; not a timing measurement. Native link/runtime pending.
 No new outline fix. See docs/v0131-block-storage.md.
+
+## v0131 native follow-up / v0132 mask rows candidate
+
+Native v0131 builds: primary 64403 bytes (1133 free), secondary 6547,
+DGROUP 24412, KERNEL-only imports. Initial duplicate boot log was old
+log file, not stale installed driver (user clarification). Corrected log
+20261202-214851 and profiled 20261202-215559 preserved with map. User
+reports lasso still very slow; rectangle selection may be a bit better.
+No point failures, cursor rejects/mismatches, balanced repaint and clean
+shutdown. Profile has 1757 BitBlt, 3220 scanline Output; no dropped
+signatures. 19 mixed 22, 3 mixed E2, 927 long (>128) mono COPY spans,
+194 PATINVERT (192 screen). Counts are session totals not timing evidence.
+
+v0132 adds packed INDEX1/2/4 byte-row fills and binary mixed mono/color
+row optimization in common renderer; retains custom pixel override,
+same-format block operations and nonuniform ternary paths. Host test-all
+149 PASS, mono sanitizer suite passed. New 300x300 exact traffic test
+and existing exhaustive mono/color ROP matrix pass. Build marker emitted
+in native boot trace. Native link and runtime/performance pending;
+primary segment headroom is tight. Outline issue still unresolved.
+See docs/v0132-mask-rows.md.

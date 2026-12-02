@@ -58,13 +58,14 @@ BYTE_OPS(32,4U)
 #undef BYTE_OPS
 
 static void fill8_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
+static void fill_packed_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
 static void blit_bytes_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
                       unsigned,unsigned,unsigned,int,unsigned);
 /* Formats with identical storage may share a table. Semantic format identity
  * remains in RG_Surface.format (INDEX16 is not RGB565, for example). */
-static const RG_PixelOps ops1 = {1,1UL,get1,put1,0,0};
-static const RG_PixelOps ops2 = {2,3UL,get2,put2,0,0};
-static const RG_PixelOps ops4 = {4,15UL,get4,put4,0,0};
+static const RG_PixelOps ops1 = {1,1UL,get1,put1,fill_packed_row,0};
+static const RG_PixelOps ops2 = {2,3UL,get2,put2,fill_packed_row,0};
+static const RG_PixelOps ops4 = {4,15UL,get4,put4,fill_packed_row,0};
 static const RG_PixelOps ops8 = {8,255UL,get8,put8,fill8_row,blit_bytes_row};
 static const RG_PixelOps ops16 = {16,0xffffUL,get16,put16,0,blit_bytes_row};
 static const RG_PixelOps ops24 = {24,0xffffffUL,get24,put24,0,blit_bytes_row};
@@ -220,6 +221,33 @@ static void fill8_row(RG_Device *d,rg_offset row,unsigned x,unsigned n,rg_pixel 
     if (d->surface.pixels) memset(d->surface.pixels+off,(rg_u8)p,n);
     else if (d->vram.write_byte)
         for (i=0; i<n; ++i) d->vram.write_byte(d->vram_context,off+i,(rg_u8)p);
+}
+/* Fill complete packed bytes without read/modify/write for each pixel.
+ * At most two boundary bytes need preserving. The same code handles
+ * 1, 2 and 4 bit packed pixels; no platform-specific storage assumptions. */
+static void fill_packed_row(RG_Device *d,rg_offset row,unsigned x,
+                            unsigned n,rg_pixel p)
+{
+    unsigned bits=d->surface.pixel_ops->bits_per_pixel, per=8u/bits;
+    unsigned pattern=(unsigned)p & (unsigned)d->surface.pixel_ops->mask;
+    unsigned k,first,take,mask;
+    rg_offset off=row+x/per;
+    for(k=bits;k<8u;k*=2u) pattern |= pattern<<k;
+    while(n) {
+        first=x%per;
+        if(!first && n>=per) {
+            take=n/per;
+            /* off is already a byte address; the byte fill adds zero. */
+            fill8_row(d,off,0,take,(rg_pixel)pattern);
+            x+=take*per; n-=take*per; off+=take;
+        } else {
+            take=per-first;
+            if(take>n) take=n;
+            mask=(255u>>(first*bits)) & (255u<<(8u-(first+take)*bits));
+            rg_write_byte(d,off,(rg_u8)((rg_read_byte(d,off)&~mask)|(pattern&mask)));
+            x+=take; n-=take; ++off;
+        }
+    }
 }
 void rg_software_fill(RG_Device *d, int x, int y, int w, int h, rg_pixel p)
 {

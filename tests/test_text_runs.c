@@ -81,9 +81,9 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
 {
     RG_Device d;
     RG_Glyph g;
-    unsigned row,col,stride,bit,was_set,bpp;
+    unsigned row,col,stride,bit,was_set,bpp,run_start=0,per;
     rg_pixel color,mask;
-    unsigned long want_reads=0,want_pixels=0,want_runs=0;
+    unsigned long want_reads=0,want_pixels=0,want_runs=0,packed_reads=0,packed_writes=0;
     rg_offset off;
     long gx,gy;
     rg_u8 want[FONTBASE+2048u];
@@ -104,20 +104,28 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
             pattern==2u ? 0xAA : (rg_u8)((off*37UL+off/7UL)^0xD3u);
     /* Reference deliberately uses original column-byte addressing per pixel;
      * count the unique visible source bytes separately from set pixels. */
+    per=bpp<8u?8u/bpp:1u;
     for (row=0;row<height;++row) {
         was_set=0;
-        for (col=0;col<width;++col) {
+        for (col=0;col<=width;++col) {
             gx=(long)x+col; gy=(long)y+row;
-            if (gx<0 || gy<0 || gx>=W || gy>=H ||
+            if (col==width || gx<0 || gy<0 || gx>=W || gy>=H ||
                 (clip && (gx<clip->left || gx>=clip->right ||
                           gy<clip->top || gy>=clip->bottom))) {
-                was_set=0; continue;
+                bit=0;
+            } else {
+                off=FONTBASE+(rg_offset)(col/8u)*height+row;
+                if (!want[off]) { want[off]=1; ++want_reads; }
+                bit=font[off] & (0x80u>>(col%8u));
             }
-            off=FONTBASE+(rg_offset)(col/8u)*height+row;
-            if (!want[off]) { want[off]=1; ++want_reads; }
-            bit=font[off] & (0x80u>>(col%8u));
+            if (!bit && was_set && bpp<8u) {
+                unsigned end=(unsigned)gx, first=run_start/per, last=(end-1u)/per;
+                packed_writes+=last-first+1u;
+                if(first==last) packed_reads+=(run_start%per!=0u || end%per!=0u);
+                else packed_reads+=(run_start%per!=0u)+(end%per!=0u);
+            }
             if (bit) {
-                ++want_pixels; if (!was_set) ++want_runs;
+                ++want_pixels; if (!was_set) { ++want_runs; run_start=(unsigned)gx; }
                 reference_pixel(stride,bpp,(unsigned)gx,(unsigned)gy,color);
             }
             was_set=bit;
@@ -127,8 +135,12 @@ static void one(RG_PixelFormat format,unsigned width,unsigned height,
     assert(memcmp(actual,expected,sizeof(actual))==0);
     assert(memcmp(reads,want,sizeof(want))==0 && nread==want_reads);
     if (callback) {
-        assert(nmemread==(bpp<8u ? want_pixels : 0UL));
-        assert(nmemwrite==want_pixels*(bpp<8u ? 1u : bpp/8u));
+        if(bpp<8u && mode!=1u && mode!=3u) {
+            assert(nmemread==packed_reads && nmemwrite==packed_writes);
+        } else {
+            assert(nmemread==(bpp<8u ? want_pixels : 0UL));
+            assert(nmemwrite==want_pixels*(bpp<8u ? 1u : bpp/8u));
+        }
     } else assert(nmemread==0 && nmemwrite==0);
     if (mode==1u || mode==3u) assert(npixel==want_pixels && nfill==0);
     if (mode==2u || mode==4u)

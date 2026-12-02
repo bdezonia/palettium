@@ -62,6 +62,82 @@ static void bind(RG_Device *d,rg_u8 *p,unsigned f,unsigned callbacks)
     if(callbacks) assert(rg_init_vram(d,W,H,stride(f),CAP,(RG_PixelFormat)(f+1u),ops,p));
     else assert(rg_init(d,p,W,H,stride(f),CAP,(RG_PixelFormat)(f+1u)));
 }
+/* A large selection-shaped workload with exact raw traffic counts.
+ * The packed rows have padding and start/end on partial bytes. */
+#define LW 313u
+#define LH 301u
+#define LS 43u
+#define LC 317u
+static rg_u8 large_mono[LS*LH],large_color[LC*LH],large_ref[LC*LH];
+typedef struct Traffic {
+    rg_u8 *buf;
+    unsigned long size,reads,writes;
+} Traffic;
+static rg_u8 traffic_read(void *v,rg_offset off)
+{
+    Traffic *t=(Traffic *)v;
+    assert(off<t->size); ++t->reads; return t->buf[off];
+}
+static void traffic_write(void *v,rg_offset off,rg_u8 value)
+{
+    Traffic *t=(Traffic *)v;
+    assert(off<t->size); ++t->writes; t->buf[off]=value;
+}
+static unsigned long override_calls;
+static void override_pixel(RG_Device *d,int x,int y,rg_pixel p)
+{
+    ++override_calls; rg_software_pixel(d,x,y,p);
+}
+static void selection_mask(void)
+{
+    Traffic mt,ct;
+    RG_VramOps ops;
+    RG_Device m,c;
+    unsigned x,y,bit;
+    unsigned long active=0;
+    ops.read_byte=traffic_read; ops.write_byte=traffic_write;
+    mt.buf=large_mono; mt.size=sizeof(large_mono); mt.reads=mt.writes=0;
+    ct.buf=large_color; ct.size=sizeof(large_color); ct.reads=ct.writes=0;
+    assert(rg_init_vram(&m,LW,LH,LS,mt.size,RG_FMT_INDEX1,ops,&mt));
+    assert(rg_init_vram(&c,LW,LH,LC,ct.size,RG_FMT_INDEX8,ops,&ct));
+    memset(large_mono,0xa5,sizeof(large_mono));
+    m.ops.fill(&m,3,1,300,300,1);
+    assert(mt.reads==600UL && mt.writes==11400UL);
+    for(y=0;y<LH;++y) for(x=0;x<LS*8u;++x) {
+        bit=0x80u>>(x&7u);
+        assert(!!(large_mono[y*LS+x/8u]&bit)==
+            (y>=1u && x>=3u && x<303u ? 1 : !!(0xa5u&bit)));
+    }
+    memset(large_color,0x71,sizeof(large_color));
+    for(y=1;y<LH;++y) for(x=3;x<303u;++x)
+        large_color[y*LC+x]=(x+y)%3u?0x71u:0x22u;
+    mt.reads=mt.writes=ct.reads=ct.writes=0;
+    /* Color-to-mono: bit set iff source equals background. */
+    assert(rg_gdi_blit_color(&m,&c,3,1,3,1,300,300,0xcc0000UL,0,0x22u));
+    assert(ct.reads==90000UL && ct.writes==0 && mt.reads==11400UL && mt.writes==11400UL);
+    for(y=0;y<LH;++y) for(x=0;x<LS*8u;++x) {
+        bit=0x80u>>(x&7u);
+        assert(!!(large_mono[y*LS+x/8u]&bit)==
+            (y>=1u && x>=3u && x<303u ? (x+y)%3u==0u : !!(0xa5u&bit)));
+    }
+    memcpy(large_ref,large_color,sizeof(large_color));
+    mt.reads=mt.writes=ct.reads=ct.writes=0;
+    /* 22: D & ~S; source bit 0 maps to 0 (identity), bit 1 to 255 (clear). */
+    for(y=1;y<LH;++y) for(x=3;x<303u;++x) if((x+y)%3u==0u) {
+        large_ref[y*LC+x]=0; ++active;
+    }
+    assert(active==30000UL);
+    assert(rg_gdi_blit_color(&c,&m,3,1,3,1,300,300,0x220000UL,0,255));
+    assert(mt.reads==11400UL && mt.writes==0 && ct.reads==0 && ct.writes==active);
+    assert(!memcmp(large_color,large_ref,sizeof(large_color)));
+    /* Custom hardware pixel hooks keep the established per-pixel dispatch. */
+    c.ops.pixel=override_pixel; override_calls=0;
+    assert(rg_gdi_blit_color(&c,&m,3,1,3,1,300,300,0x220000UL,0,255));
+    assert(override_calls==90000UL);
+    assert(!memcmp(large_color,large_ref,sizeof(large_color)));
+    puts("PASS: 300x300 packed fill and both mask directions, exact storage traffic, padding and override dispatch");
+}
+
 int main(void)
 {
     rg_u8 dst[CAP],src[CAP],seed[CAP],ref[CAP],src_copy[CAP];
@@ -131,6 +207,7 @@ int main(void)
     assert(!rg_gdi_blit_pattern(&d,&s,0,0,0,0,W,H,0xe20000UL,0x1234UL,0,0));
     assert(!rg_gdi_blit_tile(&d,&s,0,0,0,0,W,H,0xe20000UL,&brush,0,0));
     assert(!memcmp(dst,seed,CAP));
+    selection_mask();
     printf("PASS: %lu mono-mask solid/tiled ROP3 and %lu binary transfers; 18 directed pairs, independent byte layout, clipping, callback storage and rejection\n",cases,binary);
     return 0;
 }
