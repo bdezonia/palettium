@@ -112,6 +112,14 @@ static int pal_far_range(PAL_U16 offset, PAL_U32 bytes)
 static unsigned pal_render_trace = 1u;
 /* Explicit diagnostic override for a late-session freeze. No IRQ logging. */
 static unsigned pal_hang_trace;
+/* Separate bounded task-context samples, independent of startup traces. */
+static unsigned pal_pixel_trace;
+#define PAL_POINT_OPS 3u
+#define PAL_POINT_KINDS 6u
+static unsigned pal_point_samples[PAL_POINT_OPS][PAL_POINT_KINDS];
+static unsigned pal_point_error_samples[PAL_POINT_OPS][PAL_POINT_KINDS];
+static volatile unsigned pal_point_calls[PAL_POINT_OPS][PAL_POINT_KINDS];
+static volatile unsigned pal_point_failures[PAL_POINT_OPS][PAL_POINT_KINDS];
 /* Temporary, bounded task-side tracing of small DDB operations. */
 #define PAL_MASK_TRACE_MAX 192u
 static unsigned pal_mask_trace, pal_mask_serial, pal_mask_dropped;
@@ -502,6 +510,17 @@ static void pal_cursor_trace_snapshot(int force)
         pal_boottrace_hex("PERF BITBLT",pal_perf_blt);
         pal_boottrace_hex("PERF TEXT",pal_perf_text);
         pal_boottrace_hex("PERF PIXEL",pal_perf_pixel);
+        {
+            unsigned op,kind;
+            for (op=0;op<PAL_POINT_OPS;++op) {
+                pal_boottrace_hex("POINT OP",op);
+                for (kind=0;kind<PAL_POINT_KINDS;++kind) {
+                    pal_boottrace_hex("POINT TARGET",kind);
+                    pal_boottrace_hex("POINT CALLS",pal_point_calls[op][kind]);
+                    pal_boottrace_hex("POINT FAILURES",pal_point_failures[op][kind]);
+                }
+            }
+        }
         pal_boottrace_hex("PERF FASTBORDER",pal_perf_border);
         pal_boottrace_hex("PERF DIB",pal_perf_dib);
     }
@@ -858,6 +877,9 @@ static int pal_win16_install_ready(void)
     pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
                                        "SYSTEM.INI") != 0;
     pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
+    pal_pixel_trace=GetPrivateProfileInt("Palettium","PixelTrace",0,
+                                        "SYSTEM.INI") != 0;
+    pal_boottrace(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
     if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
     pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
                                       "SYSTEM.INI") != 0;
@@ -2292,62 +2314,84 @@ BOOL FAR PASCAL BitBlt(LPVOID dest, short dx, short dy,
 }
 #endif
 
-/* Pixel @9: DRAWMODE starts with a 16-bit Rop2. A null DRAWMODE
- * requests a read, for which the color argument is ignored.
- * The physical color for INDEX8 is the already-translated palette index.
- * All other devices must be refused before touching VRAM.
- */
+/* Pixel and ScanLR share the same validated device binding as BitBlt
+ * and Output. Memory operations never touch the screen cursor. */
+#if defined(PAL_WIN31_BOOTTRACE)
+static void pal_point_trace(unsigned op, RG_Device *target, unsigned huge_bits,
+                            int x,int y,PAL_U32 color,unsigned mode,
+                            PAL_U32 result,int ok)
+{
+    unsigned kind=0, v[9];
+    if (target && pal_active_host && target==&pal_active_host->device) kind=1u;
+    else if (target) kind=(target->surface.format==RG_FMT_INDEX1 ? 2u : 3u)
+        + (huge_bits ? 2u : 0u);
+    PAL_CURSOR_COUNT(pal_point_calls[op][kind]);
+    if (!ok) PAL_CURSOR_COUNT(pal_point_failures[op][kind]);
+    if (!pal_pixel_trace) return;
+    if (ok) {
+        if (pal_point_samples[op][kind]>=32u) return;
+        ++pal_point_samples[op][kind];
+    } else {
+        if (pal_point_error_samples[op][kind]>=8u) return;
+        ++pal_point_error_samples[op][kind];
+    }
+    v[0]=kind; v[1]=(unsigned)x; v[2]=(unsigned)y;
+    v[3]=(unsigned)color; v[4]=(unsigned)(color>>16); v[5]=mode;
+    v[6]=(unsigned)result; v[7]=(unsigned)(result>>16); v[8]=(unsigned)ok;
+    pal_mask_words(op==2u ? "POINT SCAN" :
+                   (op==1u ? "POINT WRITE" : "POINT READ"),v,9u);
+}
+#endif
+
+/* Pixel @9: null DRAWMODE reads the physical color; nonnull writes
+ * with ROP2 and returns 1, or 80000000h on error. */
 static DWORD pal_win16_pixel_impl(LPVOID dest, short x, short y,
                        DWORD physical_color, LPVOID drawmode)
 {
-    PAL_U32 result;
-    PAL_U32 token;
-    unsigned rop2 = 0;
-    if (!pal_active_host || !dest) return 0x80000000UL;
-    token = pal_ddi_far_token((PAL_U16)FP_SEG(dest), (PAL_U16)FP_OFF(dest));
-    if (drawmode) {
-        rop2 = *(const WORD FAR *)drawmode;
-        if (rop2 < 1u || rop2 > 16u) return 0x80000000UL;
+    RG_Device mem,*target=0;
+    PAL_Win16Bits bits;
+    rg_pixel result=0x80000000UL;
+    unsigned rop2=0, huge_bits=0;
+    int ok=0,screen=0;
+    if (pal_win16_device(dest,&mem,&bits,&target)) {
+        screen=target==&pal_active_host->device;
+        if (!screen) huge_bits=bits.segment_bytes!=0;
+        if (drawmode) {
+            if (!PAL_FAR_FITS(drawmode,2UL)) rop2=0xffffu;
+            else {
+                rop2=*(const WORD FAR *)drawmode;
+                if (!rop2) rop2=0xffffu;
+            }
+        }
+        if (screen) {
+            pal_cursor_draw_hold();
+            pal_cursor_exclude_bounds(target,x,y,(long)x+1L,(long)y+1L,0);
+        }
+        ok=rg_gdi_pixel(target,x,y,(rg_pixel)physical_color,rop2,&result);
+        if (screen) pal_cursor_draw_end();
     }
-    if (!pal_screen_host_pixel(pal_active_host, token, x, y,
-                               (PAL_U32)physical_color, rop2, &result))
-        return 0x80000000UL;
+#if defined(PAL_WIN31_BOOTTRACE)
+    pal_point_trace(drawmode ? 1u : 0u,target,huge_bits,x,y,physical_color,rop2,result,ok);
+#else
+    (void)huge_bits; (void)ok;
+#endif
     return (DWORD)result;
 }
-
-#if defined(PAL_WIN31_BOOTTRACE)
-static DWORD FAR PASCAL pal_trace_impl_Pixel(LPVOID dest, short x, short y,
-                       DWORD physical_color, LPVOID drawmode)
-#else
-DWORD FAR PASCAL Pixel(LPVOID dest, short x, short y,
-                       DWORD physical_color, LPVOID drawmode)
-#endif
-{
-    DWORD result;
-    pal_cursor_draw_hold();
-    /* Reads and writes must exclude a composited cursor pixel, not an
-     * unrelated cursor elsewhere on the display. */
-    if (pal_active_host && dest &&
-        pal_ddi_far_token((PAL_U16)FP_SEG(dest),(PAL_U16)FP_OFF(dest))==
-            pal_active_host->ddi.screen_token)
-        pal_cursor16_exclude_rect(&pal_win16_cursor,x,y,1,1);
-    result=pal_win16_pixel_impl(dest,x,y,physical_color,drawmode);
-    pal_cursor_draw_end();
-    return result;
-}
-#if defined(PAL_WIN31_BOOTTRACE)
 DWORD FAR PASCAL Pixel(LPVOID dest, short x, short y,
                        DWORD physical_color, LPVOID drawmode)
 {
     DWORD result;
-    int traced = pal_ddi_trace_enter("DDI Pixel ENTER");
+#if defined(PAL_WIN31_BOOTTRACE)
+    int traced=pal_ddi_trace_enter("DDI Pixel ENTER");
     PAL_CURSOR_COUNT(pal_perf_pixel);
-    result = pal_trace_impl_Pixel(dest, x, y, physical_color, drawmode);
-    if (traced) pal_boottrace_hex("DDI Pixel RETURN LO", (unsigned)result);
-    if (traced) pal_boottrace_hex("DDI Pixel RETURN HI", (unsigned)(result >> 16));
+#endif
+    result=pal_win16_pixel_impl(dest,x,y,physical_color,drawmode);
+#if defined(PAL_WIN31_BOOTTRACE)
+    if (traced) pal_boottrace_hex("DDI Pixel RETURN LO",(unsigned)result);
+    if (traced) pal_boottrace_hex("DDI Pixel RETURN HI",(unsigned)(result>>16));
+#endif
     return result;
 }
-#endif
 
 /* RealizeObject @10: Win3.x DDK, GDI-owned physical storage. Pens and
  * solid/hollow/hatched brushes are private, WORD-aligned objects shared
@@ -3173,42 +3217,41 @@ DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
 }
 #endif
 
-/* ScanLR @12, flood-fill horizontal search. Signed -1 means not found;
- * 0x8000 means invalid device, coordinates, or unsupported bitmap.
- */
-#if defined(PAL_WIN31_BOOTTRACE)
-static WORD FAR PASCAL pal_trace_impl_ScanLR(LPVOID device, short x, short y,
-                       DWORD physical, WORD style)
-#else
-WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
-                       DWORD physical, WORD style)
-#endif
-{
-    int found;
-    PAL_U32 token;
-    if (!pal_active_host || !device) return 0x8000u;
-    token = pal_ddi_far_token((PAL_U16)FP_SEG(device),
-                              (PAL_U16)FP_OFF(device));
-    pal_cursor_draw_begin();
-    if (!pal_screen_host_scanlr(pal_active_host, token, x, y,
-                                (PAL_U32)physical, style, &found)) {
-        pal_cursor_draw_end();
-        return 0x8000u;
-    }
-    pal_cursor_draw_end();
-    return (WORD)found;
-}
-#if defined(PAL_WIN31_BOOTTRACE)
+/* ScanLR @12: search the entire reachable row interval. Exclude only
+ * that screen interval from the saved-under cursor; DDBs need no hold. */
 WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
                        DWORD physical, WORD style)
 {
+    RG_Device mem,*target=0;
+    PAL_Win16Bits bits;
+    int found=0,ok=0,screen=0;
+    unsigned huge_bits=0;
     WORD result;
-    int traced = pal_ddi_trace_enter("DDI ScanLR ENTER");
-    result = pal_trace_impl_ScanLR(device, x, y, physical, style);
-    if (traced) pal_boottrace_hex("DDI ScanLR RETURN LO", (unsigned)result);
+#if defined(PAL_WIN31_BOOTTRACE)
+    int traced=pal_ddi_trace_enter("DDI ScanLR ENTER");
+#endif
+    if (pal_win16_device(device,&mem,&bits,&target)) {
+        screen=target==&pal_active_host->device;
+        if (!screen) huge_bits=bits.segment_bytes!=0;
+        if (screen) {
+            pal_cursor_draw_hold();
+            if (rg_pixel_valid(target,x,y) && style<=3u)
+                pal_cursor_exclude_bounds(target,(style&2u)?0L:(long)x,y,
+                    (style&2u)?(long)x+1L:(long)target->surface.width,
+                    (long)y+1L,0);
+        }
+        ok=rg_gdi_scanlr(target,x,y,(rg_pixel)physical,style,&found);
+        if (screen) pal_cursor_draw_end();
+    }
+    result=ok ? (WORD)found : 0x8000u;
+#if defined(PAL_WIN31_BOOTTRACE)
+    pal_point_trace(2u,target,huge_bits,x,y,physical,style,result,ok);
+    if (traced) pal_boottrace_hex("DDI ScanLR RETURN LO",(unsigned)result);
+#else
+    (void)huge_bits;
+#endif
     return result;
 }
-#endif
 
 /* Win3.x palette DDIs have no PDEVICE argument; they are valid only
  * after the screen host has completed hardware and PDEVICE startup.

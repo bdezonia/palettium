@@ -62,20 +62,6 @@ PAL_U32 pal_ddi_far_token(PAL_U16 seg, PAL_U16 off)
 { return ((PAL_U32)seg<<16)|off; }
 int pal_screen_host_output_ready(PAL_ScreenHost *host,PAL_U32 token)
 { return host && host->running && token==host->ddi.screen_token; }
-int pal_screen_host_pixel(PAL_ScreenHost *h,PAL_U32 token,
-                          int x,int y,PAL_U32 color,unsigned rop2,
-                          PAL_U32 *result)
-{
-    rg_pixel p=0;
-    if (!h || !h->running || token!=h->ddi.screen_token || !result ||
-        !rg_get_pixel(&h->device,x,y,&p)) return 0;
-    if (rop2) {
-        if (rop2!=13u || !rg_put_pixel(&h->device,x,y,color)) return 0;
-        p=color;
-    }
-    *result=(PAL_U32)p;
-    return 1;
-}
 int pal_screen_host_bitblt(PAL_ScreenHost *h,PAL_U32 dt,int dx,int dy,
     PAL_U32 st,int sx,int sy,int width,int height,unsigned long rop)
 {
@@ -454,9 +440,84 @@ int main(void)
     assert(Output(&host.pdevice,6,2,pts,0,&solid,mode,clip)==1u);
     assert(cursor_pixel_writes==0u && pixels[12u*32u+14u]==255u);
     assert(Pixel(&host.pdevice,8,0,0,0)==5u);
-    assert(Pixel(&host.pdevice,8,0,6,mode)==6u);
+    assert(Pixel(&host.pdevice,8,0,6,mode)==1u);
     assert(cursor_pixel_writes==0u && pixels[3]==0u);
-    assert(Pixel(&host.pdevice,8,0,5,mode)==5u);
+    assert(Pixel(&host.pdevice,8,0,5,mode)==1u);
+    /* Scan the unobscured row, and do not hide the cursor for a search
+     * confined to a different row or to its right. */
+    assert(ScanLR(&host.pdevice,8,0,5,1)==8u);
+    assert(ScanLR(&host.pdevice,8,1,5,1)==8u);
+    assert(cursor_pixel_writes==0u);
+    assert(ScanLR(&host.pdevice,3,0,5,1)==3u);
+    assert(pixels[3]==0u && pal_win16_cursor.image.visible);
+    assert(!pal_win16_cursor.draw_depth);
+    cursor_pixel_writes=0;
+    /* Native DDB operations must not enter the screen cursor guard. */
+    memset(&dest_header,0,sizeof(dest_header));
+    dest_header.bmWidth=8; dest_header.bmHeight=2;
+    dest_header.bmWidthBytes=8; dest_header.bmWidthPlanes=16;
+    dest_header.bmPlanes=1; dest_header.bmBitsPixel=8;
+    dest_header.bmBits=0x0040000cUL;
+    memset(bitmap_dest,0,sizeof(bitmap_dest));
+    assert(Pixel(&dest_header,3,0,255,mode)==1UL);
+    assert(Pixel(&dest_header,3,0,0,0)==255UL);
+    assert(ScanLR(&dest_header,0,0,255,1)==3u);
+    assert(ScanLR(&dest_header,7,0,255,3)==3u);
+    assert(ScanLR(&dest_header,0,0,255,0)==0u);
+    assert(ScanLR(&dest_header,3,0,255,2)==2u);
+    assert(ScanLR(&dest_header,4,0,255,1)==0xffffu);
+    assert(!cursor_pixel_writes && pal_win16_cursor.image.visible);
+    assert(!pal_win16_cursor.draw_depth && bitmap_dest[15]==255u);
+    mode[0]=7; /* XOR */
+    assert(Pixel(&dest_header,3,0,0x55,mode)==1UL);
+    assert(bitmap_dest[15]==0xaau);
+    mode[0]=13;
+    assert(Pixel(&dest_header,3,0,256,mode)==0x80000000UL);
+    assert(Pixel(&dest_header,-1,0,0,mode)==0x80000000UL);
+    assert(Pixel(&dest_header,0,2,0,0)==0x80000000UL);
+    assert(ScanLR(&dest_header,8,0,0,1)==0x8000u);
+    assert(ScanLR(&dest_header,0,0,0,4)==0x8000u);
+    assert(ScanLR(&dest_header,0,0,256,1)==0x8000u);
+    offset_pointer=mode; simulated_offset=65535u;
+    assert(Pixel(&dest_header,3,0,0,mode)==0x80000000UL);
+    offset_pointer=0;
+    mode[0]=0;
+    assert(Pixel(&dest_header,3,0,0,mode)==0x80000000UL);
+    mode[0]=13;
+    assert(bitmap_dest[15]==0xaau && !cursor_pixel_writes);
+    dest_header.bmType=1;
+    assert(Pixel(&dest_header,0,0,0,0)==0x80000000UL);
+    assert(ScanLR(&dest_header,0,0,0,1)==0x8000u);
+    assert(Pixel(0,0,0,0,0)==0x80000000UL);
+    assert(ScanLR(0,0,0,0,1)==0x8000u);
+    dest_header.bmType=0;
+    dest_header.bmBitsPixel=1; dest_header.bmWidth=9;
+    dest_header.bmWidthBytes=2; dest_header.bmWidthPlanes=4;
+    memset(bitmap_dest,0x5a,sizeof(bitmap_dest));
+    assert(Pixel(&dest_header,8,1,1,mode)==1UL);
+    assert(bitmap_dest[15]==0xdau && bitmap_dest[14]==0x5au);
+    assert(Pixel(&dest_header,8,1,0xffffffffUL,0)==1UL);
+    assert(ScanLR(&dest_header,8,1,1,3)==8u);
+    assert(Pixel(&dest_header,8,1,2,mode)==0x80000000UL);
+    assert(Pixel(&dest_header,8,1,0,mode)==1UL);
+    assert(bitmap_dest[15]==0x5au);
+    assert(!cursor_pixel_writes && !pal_win16_cursor.draw_depth);
+#if defined(PAL_WIN31_BOOTTRACE)
+    /* Optional tracing is independently bounded and quiet by default. */
+    assert(pal_point_samples[0][2]==0u && pal_point_calls[0][2]>0u);
+    pal_pixel_trace=1;
+    for (i=0;i<40u;++i) {
+        assert(Pixel(&dest_header,8,1,0,0)==0UL);
+        assert(ScanLR(&dest_header,8,1,0,1)==8u);
+    }
+    assert(pal_point_samples[0][2]==32u && pal_point_samples[2][2]==32u);
+    for (i=0;i<12u;++i)
+        assert(Pixel(&dest_header,8,1,2,mode)==0x80000000UL);
+    assert(pal_point_error_samples[1][2]==8u);
+    assert(pal_point_failures[1][2]>=12u);
+    pal_pixel_trace=0;
+#endif
+    puts("PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and screen cursor exclusion");
 #if defined(PAL_WIN31_BOOTTRACE)
     assert(pal_perf_rect>0u && pal_perf_pixel>=3u);
 #endif
@@ -501,7 +562,7 @@ int main(void)
     assert(Pixel(&host.pdevice,3,0,0,0)==255u);
     pal_cursor_scan_batch=1;
     /* Restore the preexisting test's initial saved-under value. */
-    assert(Pixel(&host.pdevice,3,0,5,mode)==5u);
+    assert(Pixel(&host.pdevice,3,0,5,mode)==1u);
     host.device.ops.pixel=rg_software_pixel;
     mode[0]=0;
     assert(Pixel((LPVOID)&host.pdevice,3,0,0UL,0)==5UL);
@@ -512,7 +573,7 @@ int main(void)
     assert(Pixel((LPVOID)&host.pdevice,3,0,7UL,(LPVOID)(mode))==
            0x80000000UL); /* unsupported ROP2 must not write */
     mode[0]=13; /* R2_COPYPEN */
-    assert(Pixel((LPVOID)&host.pdevice,3,0,7UL,(LPVOID)(mode))==7UL);
+    assert(Pixel((LPVOID)&host.pdevice,3,0,7UL,(LPVOID)(mode))==1UL);
     assert(pixels[3]==0u);
     SetCursor(0);
     assert(pixels[3]==7u); /* new underlying Pixel wins after restore */
@@ -865,6 +926,35 @@ int main(void)
     dest_header.bmPlanes=1; dest_header.bmBitsPixel=8;
     dest_header.bmBits=0x00500000UL; dest_header.bmSegmentIndex=8;
     dest_header.bmScanSegment=204; dest_header.bmFillBytes=256;
+    {
+        PAL_BITMAP16 color_header=dest_header;
+        dest_header.bmWidth=1024; dest_header.bmHeight=520;
+        dest_header.bmWidthBytes=128; dest_header.bmWidthPlanes=66560UL;
+        dest_header.bmBitsPixel=1; dest_header.bmScanSegment=512;
+        dest_header.bmFillBytes=0;
+        memset(huge_segments,0,sizeof(huge_segments));
+        mode[0]=13;
+        assert(Pixel(&dest_header,1023,511,1,mode)==1UL);
+        assert(Pixel(&dest_header,0,512,1,mode)==1UL);
+        assert(huge_segments[0][65535]==1u && huge_segments[1][0]==128u);
+        assert(Pixel(&dest_header,1023,511,0,0)==1UL);
+        assert(Pixel(&dest_header,0,512,0,0)==1UL);
+        assert(ScanLR(&dest_header,0,511,1,1)==1023u);
+        assert(ScanLR(&dest_header,1023,512,1,3)==0u);
+        dest_header=color_header;
+    }
+    memset(huge_segments,0xa5,sizeof(huge_segments));
+    mode[0]=13;
+    assert(Pixel(&dest_header,319,203,0x7a,mode)==1UL);
+    assert(Pixel(&dest_header,0,204,0xb4,mode)==1UL);
+    assert(huge_segments[0][65279]==0x7au && huge_segments[0][65280]==0xa5u);
+    assert(huge_segments[1][0]==0xb4u && huge_segments[1][1]==0xa5u);
+    assert(Pixel(&dest_header,319,203,0,0)==0x7aUL);
+    assert(Pixel(&dest_header,0,204,0,0)==0xb4UL);
+    assert(ScanLR(&dest_header,0,203,0x7a,1)==319u);
+    assert(ScanLR(&dest_header,319,204,0xb4,3)==0u);
+    assert(ScanLR(&dest_header,319,204,0x7a,3)==0xffffu);
+    puts("PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding");
     memset(huge_segments,0xa5,sizeof(huge_segments));
 #if defined(PAL_WIN31_BOOTTRACE)
     pal_mask_trace=1;

@@ -151,7 +151,7 @@ void rg_write_byte(RG_Device *d, rg_offset off, rg_u8 v)
     else if (d->vram.write_byte) d->vram.write_byte(d->vram_context, off, v);
 }
 
-static int valid_xy(RG_Device *d, int x, int y)
+int rg_pixel_valid(RG_Device *d, int x, int y)
 {
     return d && d->surface.capacity &&
            (d->surface.pixels || (d->vram.read_byte && d->vram.write_byte)) &&
@@ -160,14 +160,14 @@ static int valid_xy(RG_Device *d, int x, int y)
 }
 int rg_get_pixel(RG_Device *d, int x, int y, rg_pixel *v)
 {
-    if (!v || !valid_xy(d, x, y)) return 0;
+    if (!v || !rg_pixel_valid(d, x, y)) return 0;
     *v = d->surface.pixel_ops->get(d, (rg_offset)(unsigned)y *
                                   d->surface.stride, (unsigned)x);
     return 1;
 }
 int rg_put_pixel(RG_Device *d, int x, int y, rg_pixel value)
 {
-    if (!valid_xy(d, x, y)) return 0;
+    if (!rg_pixel_valid(d, x, y)) return 0;
     d->surface.pixel_ops->put(d, (rg_offset)(unsigned)y * d->surface.stride,
                              (unsigned)x, value & d->surface.pixel_ops->mask);
     return 1;

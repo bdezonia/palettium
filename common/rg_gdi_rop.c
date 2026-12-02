@@ -47,3 +47,37 @@ rg_u8 rg_gdi_rop2_byte(unsigned rop2, rg_u8 pen, rg_u8 dest)
 {
     return (rg_u8)rg_gdi_rop2_pixel(rop2,pen,dest,255UL);
 }
+
+int rg_gdi_pixel(RG_Device *dev, int x, int y, rg_pixel color,
+                 unsigned rop2, rg_pixel *result)
+{
+    rg_pixel old, mask;
+    if (!result || rop2>16u || !rg_pixel_valid(dev,x,y)) return 0;
+    if (!rop2) return rg_get_pixel(dev,x,y,result);
+    mask=dev->surface.pixel_ops->mask;
+    if (color>mask || !dev->ops.pixel) return 0;
+    if (rop2!=13u) {
+        if (!rg_get_pixel(dev,x,y,&old)) return 0;
+        color=rg_gdi_rop2_pixel(rop2,color,old,mask);
+    }
+    dev->ops.pixel(dev,x,y,color);
+    *result=1UL;
+    return 1;
+}
+
+int rg_gdi_scanlr(RG_Device *dev, int x, int y, rg_pixel color,
+                  unsigned style, int *found)
+{
+    rg_pixel value;
+    int at, step, match;
+    if (!found || style>3u || !rg_pixel_valid(dev,x,y) ||
+        color>dev->surface.pixel_ops->mask) return 0;
+    step=(style&2u) ? -1 : 1;
+    match=!!(style&1u);
+    for (at=x; at>=0 && (unsigned)at<dev->surface.width; at+=step) {
+        if (!rg_get_pixel(dev,at,y,&value)) return 0;
+        if ((value==color)==match) { *found=at; return 1; }
+    }
+    *found=-1;
+    return 1;
+}

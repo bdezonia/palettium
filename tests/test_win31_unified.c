@@ -9,6 +9,7 @@ static unsigned vram,trial,startup,hook,repaint;
 static int render_trace=-1,hang_trace=-1,cursor_timer=-1,scan_batch=-1;
 static const char *vdd,*grabber;
 static unsigned enhanced_reads;
+static int pixel_trace=-1;
 static int enh_runtime=-1,mailbox386=-1,mask_trace=-1,control_trace=-1,save_trace=-1,draw_trace=-1;
 volatile unsigned pal_boottrace_busy,pal_boottrace_suspended;
 DWORD GetWinFlags(void) { return flags; }
@@ -26,6 +27,7 @@ int GetPrivateProfileInt(const char *section,const char *key,int fallback,const 
     if (!strcmp(key,"ControlTrace")) return control_trace<0?fallback:control_trace;
     if (!strcmp(key,"SaveTrace")) return save_trace<0?fallback:save_trace;
     if (!strcmp(key,"DrawColorTrace")) return draw_trace<0?fallback:draw_trace;
+    if (!strcmp(key,"PixelTrace")) return pixel_trace<0?fallback:pixel_trace;
     ++enhanced_reads;
     if (!strcmp(key,"EnhancedRuntime")) return enh_runtime<0?fallback:enh_runtime;
     if (!strcmp(key,"EnhancedStartup")) return startup;
@@ -155,6 +157,11 @@ int main(void)
     flags=0x0c19;
     CHECK(pal_win16_install_ready() && !pal_win16_cursor.mailbox386);
     CHECK(!pal_mask_trace && !pal_control_trace && !pal_save_trace && pal_draw_trace);
+    CHECK(!pal_pixel_trace);
+    pixel_trace=1;
+    CHECK(pal_win16_install_ready() && pal_pixel_trace && !PAL_ENH_ACTIVE);
+    pixel_trace=-1;
+    CHECK(pal_win16_install_ready() && !pal_pixel_trace);
     mask_trace=1; control_trace=1; save_trace=1; draw_trace=0;
     CHECK(pal_win16_install_ready() && pal_mask_trace && pal_control_trace && pal_save_trace && !pal_draw_trace);
     mask_trace=control_trace=save_trace=draw_trace=-1;

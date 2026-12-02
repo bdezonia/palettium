@@ -91,6 +91,8 @@ int rg_init_vram(RG_Device *, unsigned, unsigned, rg_offset,
                  rg_offset, RG_PixelFormat, RG_VramOps, void *);
 rg_u8 rg_read_byte(RG_Device *, rg_offset);
 void rg_write_byte(RG_Device *, rg_offset, rg_u8);
+/* Validate initialized storage and coordinates without reading a pixel. */
+int rg_pixel_valid(RG_Device *, int, int);
 int rg_get_pixel(RG_Device *, int, int, rg_pixel *);
 int rg_put_pixel(RG_Device *, int, int, rg_pixel);
 void rg_software_pixel(RG_Device *, int, int, rg_pixel);

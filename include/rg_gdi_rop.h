@@ -34,4 +34,14 @@ unsigned rg_gdi_rop3_code(unsigned long win_rop);
  */
 int rg_gdi_rop3_to_rop2(unsigned rop3);
 
+/* Physical single-pixel read (rop2=0) or write (1..16). A successful
+ * write returns 1 in result; a read returns the raw pixel. On failure
+ * result is unchanged. Colors must fit the storage mask except on reads.
+ * Scan includes the starting pixel; style bit 0 selects equality, bit 1
+ * selects leftward direction. A completed miss sets found=-1. */
+int rg_gdi_pixel(RG_Device *dev, int x, int y, rg_pixel color,
+                 unsigned rop2, rg_pixel *result);
+int rg_gdi_scanlr(RG_Device *dev, int x, int y, rg_pixel color,
+                  unsigned style, int *found);
+
 #endif

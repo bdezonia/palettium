@@ -1,0 +1,9 @@
+Palettium v0120 (apply over stable v0119)
+Implement Pixel and ScanLR for validated small and huge 1/8bpp Win16 DDBs.
+Shared full-width point operations reuse RG_PixelOps, ROP2 and hardware
+pixel dispatch. Screen scan exclusion is limited to the reachable row range;
+memory operations leave the screen cursor alone. Add optional bounded point
+samples and saturating per-operation/target counts. No native mode extension.
+Host test-all PASS (123 PASS messages), shared ROP/point ASan+UBSan PASS.
+Native Watcom/Enhanced spray-can test pending; cause not yet established.
+See docs/v0120-pixel-scanlr.md for one targeted native test.

@@ -49,7 +49,7 @@ int pal_screen_ddi_pixel(PAL_ScreenDDI *bridge, PAL_U32 device_token,
                          unsigned rop2, PAL_U32 *result)
 {
     RG_Device *device;
-    rg_pixel old, value;
+    rg_pixel value;
     if (!result || !bridge || !bridge->installed || !bridge->pdevice ||
         !bridge->screen_token || device_token != bridge->screen_token ||
         !pal_pd_valid(bridge->pdevice) ||
@@ -67,20 +67,9 @@ int pal_screen_ddi_pixel(PAL_ScreenDDI *bridge, PAL_U32 device_token,
         x < 0 || y < 0 || (unsigned)x >= bridge->screen.width ||
         (unsigned)y >= bridge->screen.height || rop2 > 16u)
         return 0;
-    if (!rop2) {
-        if (!rg_get_pixel(device, x, y, &old)) return 0;
-        *result = (PAL_U32)old;
-        return 1;
-    }
-    if (physical_color > 255UL || !device->ops.pixel) return 0;
-    if (rop2 == 13u) value = (rg_pixel)physical_color; /* R2_COPYPEN */
-    else {
-        if (!rg_get_pixel(device, x, y, &old)) return 0;
-        value = rg_gdi_rop2_byte(rop2, (rg_u8)physical_color,
-                                 (rg_u8)old);
-    }
-    device->ops.pixel(device, x, y, value);
-    *result = 1UL;
+    if (!rg_gdi_pixel(device,x,y,(rg_pixel)physical_color,rop2,&value))
+        return 0;
+    *result=(PAL_U32)value;
     return 1;
 }
 
@@ -89,8 +78,6 @@ int pal_screen_ddi_scanlr(PAL_ScreenDDI *bridge, PAL_U32 token,
                           unsigned style, int *found)
 {
     RG_Device *dev;
-    rg_pixel value;
-    int at, step, match;
     if (!bridge || !bridge->installed || !bridge->pdevice ||
         !bridge->screen.active || !bridge->screen.device ||
         !bridge->screen_token || token != bridge->screen_token ||
@@ -107,12 +94,5 @@ int pal_screen_ddi_scanlr(PAL_ScreenDDI *bridge, PAL_U32 token,
         dev->surface.width != bridge->screen.width ||
         dev->surface.height != bridge->screen.height ||
         dev->surface.stride != bridge->screen.pitch) return 0;
-    step = (style & 2u) ? -1 : 1;
-    match = !!(style & 1u);
-    for (at=x; at>=0 && (unsigned)at<bridge->screen.width; at+=step) {
-        if (!rg_get_pixel(dev, at, y, &value)) return 0;
-        if ((value == physical_color) == match) { *found=at; return 1; }
-    }
-    *found = -1;
-    return 1;
+    return rg_gdi_scanlr(dev,x,y,(rg_pixel)physical_color,style,found);
 }

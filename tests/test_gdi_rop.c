@@ -1,5 +1,7 @@
 #include "rg_gdi_rop.h"
 #include <stdio.h>
+#include <assert.h>
+#include <string.h>
 
 static unsigned failures;
 static void check(int condition, const char *name)
@@ -56,6 +58,89 @@ static void wide_tests(void)
     check(rg_gdi_rop2_pixel(17,0,0xffffffffUL,65535UL)==65535UL,"invalid ROP2 high");
     printf("PASS: %lu full-width ROP3 and %lu ROP2 comparisons, seven storage masks\n",n,n/16UL);
 }
+/* Independent storage oracle: MSB-first packed bits, little-endian
+ * multi-byte pixels, fixed padding and untouched neighboring pixels. */
+static void raw_store(rg_u8 *buf,unsigned bits,unsigned x,unsigned y,rg_pixel v)
+{
+    unsigned i,off=y*40u;
+    if (bits<8u) {
+        unsigned shift=8u-bits-(x*bits)%8u;
+        unsigned mask=((1u<<bits)-1u)<<shift;
+        off+=x*bits/8u;
+        buf[off]=(rg_u8)((buf[off]&~mask)|((unsigned)v<<shift));
+    } else {
+        off+=x*(bits/8u);
+        for (i=0;i<bits/8u;++i) buf[off+i]=(rg_u8)(v>>(8u*i));
+    }
+}
+static unsigned reads,writes,overrides;
+static rg_u8 point_read(void *p,rg_offset off)
+{ ++reads; assert(off<80UL); return ((rg_u8 *)p)[off]; }
+static void point_write(void *p,rg_offset off,rg_u8 value)
+{ ++writes; assert(off<80UL); ((rg_u8 *)p)[off]=value; }
+static void point_override(RG_Device *d,int x,int y,rg_pixel value)
+{ ++overrides; rg_software_pixel(d,x,y,value); }
+static void point_tests(void)
+{
+    static const unsigned depths[]={1,2,4,8,16,16,16,24,32,32};
+    static const rg_pixel masks[]={1UL,3UL,15UL,255UL,65535UL,65535UL,
+        65535UL,0xffffffUL,0xffffffffUL,0xffffffffUL};
+    RG_Device dev;
+    RG_VramOps io;
+    rg_u8 actual[80],expected[80];
+    rg_pixel mask,src,dst,out,value;
+    unsigned f,b,r,i,style,access,n=0;
+    int found;
+    io.read_byte=point_read; io.write_byte=point_write;
+    for (f=0;f<10u;++f) for (access=0;access<2u;++access) {
+        b=depths[f]; mask=masks[f];
+        if (access) assert(rg_init_vram(&dev,9,2,40,80,(RG_PixelFormat)(f+1u),io,actual));
+        else assert(rg_init(&dev,actual,9,2,40,80,(RG_PixelFormat)(f+1u)));
+        dev.ops.pixel=point_override;
+        for (r=1;r<=16u;++r) for (i=0;i<4u;++i) {
+            src=(i&1u)?mask:(0x12345678UL&mask);
+            dst=(i&2u)?mask:(0xabcdef01UL&mask);
+            memset(actual,0x5a,sizeof(actual));
+            raw_store(actual,b,5,1,dst);
+            memcpy(expected,actual,sizeof(actual));
+            value=wide_reference((r-1u)|((r-1u)<<4),0,src,dst,mask);
+            raw_store(expected,b,5,1,value);
+            reads=writes=overrides=0;
+            assert(rg_gdi_pixel(&dev,5,1,src,r,&out) && out==1UL);
+            assert(overrides==1u && !memcmp(actual,expected,sizeof(actual)));
+            if (access && r==13u && b>=8u) assert(!reads && writes==b/8u);
+            assert(rg_gdi_pixel(&dev,5,1,0xffffffffUL,0,&out) && out==value);
+            ++n;
+        }
+        memset(actual,0x5a,sizeof(actual));
+        for(i=0;i<9u;++i) raw_store(actual,b,i,0,i==4u?mask:0UL);
+        for(style=0;style<4u;++style) {
+            assert(rg_gdi_scanlr(&dev,4,0,mask,style,&found));
+            assert(found==((style&1u)?4:((style&2u)?3:5)));
+            assert(rg_gdi_scanlr(&dev,(style&2u)?8:0,0,mask,style,&found));
+            assert(found==((style&1u)?4:((style&2u)?8:0)));
+        }
+        assert(rg_gdi_scanlr(&dev,5,0,mask,1,&found) && found==-1);
+        assert(rg_gdi_scanlr(&dev,3,0,mask,3,&found) && found==-1);
+        memcpy(expected,actual,sizeof(actual)); out=123UL; found=123;
+        reads=writes=overrides=0;
+        assert(!rg_gdi_pixel(&dev,-1,0,0,13,&out));
+        assert(!rg_gdi_pixel(&dev,9,0,0,13,&out));
+        assert(!rg_gdi_pixel(&dev,0,2,0,0,&out));
+        assert(!rg_gdi_pixel(&dev,0,0,0,17,&out));
+        if (mask<0xffffffffUL) {
+            assert(!rg_gdi_pixel(&dev,0,0,mask+1UL,13,&out));
+            assert(!rg_gdi_scanlr(&dev,0,0,mask+1UL,1,&found));
+        }
+        assert(!rg_gdi_scanlr(&dev,0,-1,0,1,&found));
+        assert(!rg_gdi_scanlr(&dev,0,0,0,4,&found));
+        assert(!rg_gdi_pixel(&dev,0,0,0,13,0));
+        assert(!rg_gdi_scanlr(&dev,0,0,0,1,0));
+        assert(out==123UL && found==123 && !reads && !writes && !overrides);
+        assert(!memcmp(actual,expected,sizeof(actual)));
+    }
+    printf("PASS: %u shared Pixel ROP2 cases, ten formats, flat/callback storage, ScanLR, dispatch and guards\n",n);
+}
 int main(void)
 {
     unsigned r, p, s, d;
@@ -86,6 +171,7 @@ int main(void)
             check(rg_gdi_rop3_to_rop2(r) == -1, "pattern-dependent detection");
     }
     wide_tests();
+    point_tests();
     if (failures) return 1;
     printf("PASS: GDI ROP3: %u exhaustive ROP/byte-sample comparisons, 16 pattern-independent reductions\n", cases);
     return 0;
