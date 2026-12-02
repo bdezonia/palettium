@@ -189,3 +189,6 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 [v0117](../../docs/v0117-color-models.md) adds a standalone portable color interpretation module and host tests. The Win16 build does not yet link or invoke the module: raw palette indices, monochrome expansion and background-match behavior are unchanged. No native retest is required for this host-only checkpoint. Converted transfers are next.
 
 [v0118](../../docs/v0118-color-blit.md) integrates explicit source color translation into shared tiled ROP3 traversal and exposes solid/tiled semantic transfers for all ten formats. The Win16 adapter still calls the existing raw/mono transfer interfaces; no new native depths are advertised. v0117 scalar conversion tests passed on user host. Rebuild and smoke-test native patterned text because the shared tile loop changed.
+
+[v0119](../../docs/v0119-format-audit.md) completes the scoped shared-renderer depth audit and extends mono-mask transfers to every supported packed/raw format while consolidating the general ROP3 traversal. v0118 passed user runtime. Native Win16 remains 1/8bpp DDBs and 8bpp screen; native direct-color mode/bitmap negotiation and planar storage are not implemented. Rebuild for one Enhanced-mode smoke test before resuming the spray-can compatibility defect and performance backlog.
+

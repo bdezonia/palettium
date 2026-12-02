@@ -1,0 +1,7 @@
+Palettium v0119 (apply over v0118)
+Audit all twelve common source modules. Generalize Windows mono-mask
+transfers to/from all other raw formats and share mixed solid/tile traversal.
+Retain fast paths, raw copy and explicit semantic conversion separation.
+18,432 solid/tiled + 576 binary directed mixed-depth cases, sanitizers and
+clean full host suite (114 PASS messages) passed. Native smoke test pending.
+Native Win16 and ET4000AX format limits remain; see docs/v0119-format-audit.md.
