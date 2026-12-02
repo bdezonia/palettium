@@ -112,3 +112,25 @@ misleading failure log, hoists invariant ScanLR work across all formats.
 Targeted GDI/text suite PASS (35 messages, 46080 independent scan cases).
 Native v0126 build, runtime and speed pending. v0125 native baseline;
 v0124 previously visual-validated fallback.
+
+## v0126 native follow-up / v0127 read-through candidate
+
+Native Enhanced v0126, all optional rendering diagnostics off: 2218
+ScanLR calls with zero reported failures, 1658 scanline Output, 2287
+BitBlt, 1345 text. No reason-4 warnings, zero cursor rejects or mask
+mismatches, balanced repaint counts, BIOS restoration returned. Cursor
+50 scan batches, 351 deferrals, 599 overlap hides (session-wide). Native
+map primary 61478 bytes (4058 free), secondary 6547, DGROUP 24404.
+No user timing or visible flicker result supplied; do not infer speedup
+from counts. v0126 is the current native log/link baseline.
+
+v0127 read-only ScanLR on screen uses saved-under cursor values at
+covered pixels, never hides/shows a stationary cursor during the scan.
+Unchanged normal scan for memory DDBs; writes still use exclusion.
+322560 searches with real compositor across ten formats, two storage
+routes, clipped/offscreen positions and all four styles, exact callback
+counts and unchanged composed/restored raster; separate foreign-device
+checks. Actual export wrapper tests verify zero cursor writes on searches
+through an opaque cursor, including invalid style and misses. Full host
+suite PASS (137 PASS messages). Native build, cursor/paint behavior and
+performance pending. See docs/v0127-cursor-readthrough.md.

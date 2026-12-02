@@ -5,6 +5,8 @@
  * Saved-under is restored when hidden. The operating-system adapter MUST
  * exclude the cursor around all drawing to its visible rectangle, and
  * serialize mouse interrupt-time access before exposing cursor DDIs.
+ * A serialized read-only scan may use saved-under pixels instead (see
+ * rg_gdi_scanlr_cursor); transparent positions have no saved value.
  * Hide before changing/reinitializing a visible cursor's device.
  * AND/XOR applies to all raw storage bits (including alpha/padding);
  * all-ones is a raw pixel, not a palette-aware white color.

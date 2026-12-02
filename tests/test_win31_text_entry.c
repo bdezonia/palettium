@@ -472,6 +472,12 @@ int main(void)
     assert(ScanLR(&host.pdevice,8,1,5,1)==8u);
     assert(cursor_pixel_writes==0u);
     assert(ScanLR(&host.pdevice,3,0,5,1)==3u);
+    assert(ScanLR(&host.pdevice,3,0,0,1)==0xffffu);
+    assert(ScanLR(&host.pdevice,3,0,5,3)==3u);
+    assert(ScanLR(&host.pdevice,3,0,5,0)==0xffffu);
+    assert(ScanLR(&host.pdevice,3,0,5,2)==0xffffu);
+    assert(ScanLR(&host.pdevice,3,0,5,4)==0x8000u);
+    assert(!cursor_pixel_writes);
     assert(pixels[3]==0u && pal_win16_cursor.image.visible);
     assert(!pal_win16_cursor.draw_depth);
     cursor_pixel_writes=0;
@@ -540,7 +546,7 @@ int main(void)
     assert(pal_point_failures[1][2]>=12u);
     pal_pixel_trace=0;
 #endif
-    puts("PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and screen cursor exclusion");
+    puts("PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans");
 #if defined(PAL_WIN31_BOOTTRACE)
     assert(pal_perf_rect>0u && pal_perf_pixel>=3u);
 #endif

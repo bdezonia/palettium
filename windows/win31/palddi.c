@@ -3495,8 +3495,8 @@ DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
 }
 #endif
 
-/* ScanLR @12: search the entire reachable row interval. Exclude only
- * that screen interval from the saved-under cursor; DDBs need no hold. */
+/* ScanLR @12: read the underlying row without erasing the software
+ * cursor. Hold composition during the search; DDBs need no hold. */
 WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
                        DWORD physical, WORD style)
 {
@@ -3513,13 +3513,10 @@ WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
         if (!screen) huge_bits=bits.segment_bytes!=0;
         if (screen) {
             pal_cursor_draw_hold();
-            if (rg_pixel_valid(target,x,y) && style<=3u)
-                pal_cursor_exclude_bounds(target,(style&2u)?0L:(long)x,y,
-                    (style&2u)?(long)x+1L:(long)target->surface.width,
-                    (long)y+1L,0);
-        }
-        ok=rg_gdi_scanlr(target,x,y,(rg_pixel)physical,style,&found);
-        if (screen) pal_cursor_draw_end();
+            ok=rg_gdi_scanlr_cursor(target,x,y,(rg_pixel)physical,style,
+                                    &pal_win16_cursor.image,&found);
+            pal_cursor_draw_end();
+        } else ok=rg_gdi_scanlr(target,x,y,(rg_pixel)physical,style,&found);
     }
     result=ok ? (WORD)found : 0x8000u;
 #if defined(PAL_WIN31_BOOTTRACE)

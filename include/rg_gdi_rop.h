@@ -44,4 +44,14 @@ int rg_gdi_pixel(RG_Device *dev, int x, int y, rg_pixel color,
 int rg_gdi_scanlr(RG_Device *dev, int x, int y, rg_pixel color,
                   unsigned style, int *found);
 
+/* Read-only screen scan through a software cursor. For a visible cursor
+ * on this device use its saved-under values at nontransparent mask pixels;
+ * everywhere else read the real surface. The caller MUST serialize cursor
+ * movement/composition and framebuffer access for the complete search.
+ * No cursor state changes or framebuffer writes. NULL uses ordinary scan. */
+struct RG_Cursor;
+int rg_gdi_scanlr_cursor(RG_Device *dev, int x, int y, rg_pixel color,
+                         unsigned style, const struct RG_Cursor *cursor,
+                         int *found);
+
 #endif

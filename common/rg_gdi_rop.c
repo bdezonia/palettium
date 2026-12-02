@@ -1,4 +1,5 @@
 #include "rg_gdi_rop.h"
+#include "rg_cursor.h"
 
 /* Four bitwise minterms evaluate all storage bits in parallel. */
 static rg_pixel binary(unsigned truth, rg_pixel s, rg_pixel d)
@@ -84,6 +85,55 @@ int rg_gdi_scanlr(RG_Device *dev, int x, int y, rg_pixel color,
     match=!!(style&1u);
     for (at=x; at>=0 && (unsigned)at<dev->surface.width; at+=step) {
         value=ops->get(dev,row,(unsigned)at);
+        if ((value==color)==match) { *found=at; return 1; }
+    }
+    *found=-1;
+    return 1;
+}
+
+/* Keep the usual fast loop for unobscured rows. Within an intersecting
+ * cursor row, use saved pixels only where the AND/XOR masks cover them.
+ * Transparent positions have no valid saved-under pixel. Clip in long
+ * coordinates before converting the cursor's possibly negative origin. */
+int rg_gdi_scanlr_cursor(RG_Device *dev, int x, int y, rg_pixel color,
+                         unsigned style, const RG_Cursor *cursor,
+                         int *found)
+{
+    long left, right, cy;
+    int at, step, match, l, r;
+    unsigned cx, byte, bit, row_index;
+    const RG_PixelOps *ops;
+    rg_offset row;
+    rg_pixel value;
+    if (!cursor || !cursor->visible || cursor->device!=dev)
+        return rg_gdi_scanlr(dev,x,y,color,style,found);
+    if (!found || style>3u || !rg_pixel_valid(dev,x,y) ||
+        color>dev->surface.pixel_ops->mask) return 0;
+    left=(long)cursor->x-cursor->hot_x;
+    right=left+cursor->width;
+    cy=(long)y-((long)cursor->y-cursor->hot_y);
+    if (cy<0 || cy>=(long)cursor->height || right<=0 ||
+        left>=(long)dev->surface.width ||
+        ((style&2u)?left>x:right<=x))
+        return rg_gdi_scanlr(dev,x,y,color,style,found);
+    l=(int)(left<0?0:left);
+    r=(int)(right>(long)dev->surface.width?dev->surface.width:right);
+    /* The intersecting row ensures left >= -31. Index subtraction is
+     * performed only inside [l,r), so cx is always within the mask. */
+    ops=dev->surface.pixel_ops;
+    row=(rg_offset)(unsigned)y*dev->surface.stride;
+    row_index=(unsigned)cy;
+    step=(style&2u)?-1:1;
+    match=!!(style&1u);
+    for (at=x;at>=0 && (unsigned)at<dev->surface.width;at+=step) {
+        if (at>=l && at<r) {
+            cx=(unsigned)((long)at-left);
+            byte=row_index*4u+cx/8u;
+            bit=0x80u>>(cx&7u);
+            if (((cursor->and_bits[byte] & ~cursor->xor_bits[byte]) & bit)==0)
+                value=cursor->saved[row_index*RG_CURSOR_MAX_WIDTH+cx];
+            else value=ops->get(dev,row,(unsigned)at);
+        } else value=ops->get(dev,row,(unsigned)at);
         if ((value==color)==match) { *found=at; return 1; }
     }
     *found=-1;

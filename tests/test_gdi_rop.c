@@ -1,4 +1,5 @@
 #include "rg_gdi_rop.h"
+#include "rg_cursor.h"
 #include <stdio.h>
 #include <assert.h>
 #include <string.h>
@@ -168,6 +169,83 @@ static void point_tests(void)
     printf("PASS: %u independent scan cases, exact callback counts and no writes\n",scan_cases);
     printf("PASS: %u shared Pixel ROP2 cases, ten formats, flat/callback storage, ScanLR, dispatch and guards\n",n);
 }
+/* Independent oracle uses the pre-cursor raster and the input masks,
+ * never the compositor's saved buffer or its mask-decoding helpers. */
+static void cursor_scan_tests(void)
+{
+    static const unsigned depths[]={1,2,4,8,16,16,16,24,32,32};
+    static const rg_pixel masks[]={1UL,3UL,15UL,255UL,65535UL,65535UL,
+        65535UL,0xffffffUL,0xffffffffUL,0xffffffffUL};
+    static const int positions[]={-32768,-10,-3,0,3,8,10,32767};
+    static const int rows[]={-32768,-2,-1,0,1,2,32767};
+    static const rg_u8 and_bits[]={0x99,0x66}, xor_bits[]={0x55,0xaa};
+    RG_Device dev,other;
+    RG_Cursor cursor;
+    RG_VramOps io;
+    rg_u8 actual[80], original[80], shown[80], other_pixels[80];
+    rg_pixel mask,color;
+    unsigned f,access,b,px,py,y,x,style,pattern,covered,expect_reads;
+    unsigned long n=0;
+    int want,found,at,step,cx,cy;
+    long left,top;
+    io.read_byte=point_read; io.write_byte=point_write;
+    for(f=0;f<10u;++f) for(access=0;access<2u;++access) {
+        b=depths[f];mask=masks[f];
+        if(access) assert(rg_init_vram(&dev,9,2,40,80,(RG_PixelFormat)(f+1u),io,actual));
+        else assert(rg_init(&dev,actual,9,2,40,80,(RG_PixelFormat)(f+1u)));
+        assert(rg_init(&other,other_pixels,9,2,40,80,(RG_PixelFormat)(f+1u)));
+        dev.ops.pixel=point_override;
+        rg_cursor_init(&cursor);
+        assert(rg_cursor_shape(&cursor,and_bits,xor_bits,8,2,1,0));
+        for(pattern=0;pattern<4u;++pattern) {
+            memset(actual,0xa5,sizeof(actual));
+            for(y=0;y<2u;++y) for(x=0;x<9u;++x)
+                raw_store(actual,b,x,y,((pattern>>( (x+y)&1u))&1u)?mask:0UL);
+            memcpy(original,actual,sizeof(actual));
+            memcpy(other_pixels,original,sizeof(original));
+            for(px=0;px<sizeof(positions)/sizeof(positions[0]);++px)
+            for(py=0;py<sizeof(rows)/sizeof(rows[0]);++py) {
+                assert(rg_cursor_show(&cursor,&dev,positions[px],rows[py]));
+                memcpy(shown,actual,sizeof(actual));
+                left=(long)positions[px]-1L;top=rows[py];
+                for(y=0;y<2u;++y) for(x=0;x<9u;++x)
+                for(style=0;style<4u;++style) {
+                    color=mask;want=-1;expect_reads=0;
+                    step=(style&2u)?-1:1;
+                    for(at=(int)x;at>=0 && at<9;at+=step) {
+                        covered=0;
+                        if ((long)at>=left && (long)at<left+8L &&
+                            (long)y>=top && (long)y<top+2L) {
+                            cx=(int)((long)at-left);cy=(int)((long)y-top);
+                            covered=(((and_bits[cy] & ~xor_bits[cy]) >> (7-cx))&1u)==0;
+                        }
+                        if(!covered) ++expect_reads;
+                        if(((pattern>>(((unsigned)at+y)&1u))&1u)==(style&1u)) {
+                            want=at;break;
+                        }
+                    }
+                    reads=writes=overrides=0;
+                    assert(rg_gdi_scanlr_cursor(&dev,(int)x,(int)y,color,style,&cursor,&found));
+                    assert(found==want && !writes && !overrides && cursor.visible);
+                    if(access) assert(reads==expect_reads*(b<8u?1u:b/8u));
+                    assert(!memcmp(actual,shown,sizeof(actual)));
+                    assert(rg_gdi_scanlr_cursor(&other,(int)x,(int)y,color,style,&cursor,&found));
+                    assert(found==want); /* foreign cursor ignored */
+                    ++n;
+                }
+                found=123;reads=writes=overrides=0;
+                assert(!rg_gdi_scanlr_cursor(&dev,0,0,mask,4,&cursor,&found));
+                assert(!rg_gdi_scanlr_cursor(&dev,-1,0,mask,1,&cursor,&found));
+                assert(found==123 && !reads && !writes && !overrides);
+                rg_cursor_hide(&cursor);
+                assert(!memcmp(actual,original,sizeof(actual)));
+                assert(rg_gdi_scanlr_cursor(&dev,0,0,mask,1,&cursor,&found));
+                assert(found==((pattern&1u)?0:((pattern&2u)?1:-1)));
+            }
+        }
+    }
+    printf("PASS: %lu cursor read-through searches, ten formats, both storage routes, exact reads and no writes\n",n);
+}
 int main(void)
 {
     unsigned r, p, s, d;
@@ -199,6 +277,7 @@ int main(void)
     }
     wide_tests();
     point_tests();
+    cursor_scan_tests();
     if (failures) return 1;
     printf("PASS: GDI ROP3: %u exhaustive ROP/byte-sample comparisons, 16 pattern-independent reductions\n", cases);
     return 0;

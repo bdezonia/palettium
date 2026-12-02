@@ -1,0 +1,6 @@
+Palettium v0127 (apply over v0126)
+Record native v0126 link and runtime evidence. Shared read-through ScanLR
+for visible software cursor saved-under pixels; preserve guard and normal
+write exclusion. All ten formats, no OS-specific code in shared helper.
+Full host suite PASS (137 PASS messages). Native validation pending.
+See docs/v0127-cursor-readthrough.md.
