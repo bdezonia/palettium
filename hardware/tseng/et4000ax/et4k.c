@@ -227,10 +227,41 @@ static void et4k_fill(RG_Device *d, int x, int y, int w, int h, rg_pixel p)
         }
     }
 }
+static void et4k_read_block(void *ctx, rg_offset off, rg_u8 *p, unsigned n)
+{
+    ET4K_State *s=(ET4K_State *)ctx;
+    unsigned pos,k;
+    rg_offset room;
+    if (!s->active || off>=s->capacity || n>s->capacity-off) return;
+    while (n) {
+        pos=(unsigned)(off&65535UL); room=65536UL-pos;
+        k=room<n?(unsigned)room:n;
+        et4k_select(s,(unsigned)(off>>16),1);
+        s->io.mem_read_block(s->io.cookie,pos,p,k);
+        p+=k; off+=k; n-=k;
+    }
+}
+static void et4k_write_block(void *ctx, rg_offset off, const rg_u8 *p, unsigned n)
+{
+    ET4K_State *s=(ET4K_State *)ctx;
+    unsigned pos,k;
+    rg_offset room;
+    if (!s->active || off>=s->capacity || n>s->capacity-off) return;
+    while (n) {
+        pos=(unsigned)(off&65535UL); room=65536UL-pos;
+        k=room<n?(unsigned)room:n;
+        et4k_select(s,(unsigned)(off>>16),0);
+        s->io.mem_write_block(s->io.cookie,pos,p,k);
+        p+=k; off+=k; n-=k;
+    }
+}
 static void et4k_install_software(void *ctx, RG_Device *d)
 {
-    (void)ctx;
-    if (d && d->surface.format==RG_FMT_INDEX8) d->ops.fill=et4k_fill;
+    ET4K_State *s=(ET4K_State *)ctx;
+    if (!d) return;
+    if (d->surface.format==RG_FMT_INDEX8) d->ops.fill=et4k_fill;
+    if (s->io.mem_read_block) d->read_block=et4k_read_block;
+    if (s->io.mem_write_block) d->write_block=et4k_write_block;
 }
 
 static void et4k_palette(void *ctx, unsigned index,

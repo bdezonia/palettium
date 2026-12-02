@@ -12,7 +12,7 @@ typedef struct Mock {
     rg_u8 reg;
     unsigned writes_to_bank;
     unsigned invalid;
-    unsigned long fill_calls, byte_calls;
+    unsigned long fill_calls, byte_calls, block_reads, block_writes;
     unsigned mode_calls;
     unsigned restore_calls;
     unsigned palette_writes;
@@ -59,6 +59,20 @@ static void mock_fill(void *ctx, unsigned off, unsigned count, rg_u8 v)
     m->fill_calls++;
     memset(m->vram+addr,v,count);
 }
+static void mock_read_block(void *ctx,unsigned off,rg_u8 *p,unsigned n)
+{
+    Mock *m=(Mock *)ctx;
+    rg_offset base=(rg_offset)(m->reg>>4)*65536UL+off;
+    CHECK(n && (rg_offset)off+n<=65536UL && base+n<=VRAM_SIZE);
+    ++m->block_reads; memcpy(p,m->vram+base,n);
+}
+static void mock_write_block(void *ctx,unsigned off,const rg_u8 *p,unsigned n)
+{
+    Mock *m=(Mock *)ctx;
+    rg_offset base=(rg_offset)(m->reg&15u)*65536UL+off;
+    CHECK(n && (rg_offset)off+n<=65536UL && base+n<=VRAM_SIZE);
+    ++m->block_writes; memcpy(m->vram+base,p,n);
+}
 static int mock_mode(void *ctx, unsigned w, unsigned h)
 {
     Mock *m = (Mock *)ctx;
@@ -96,6 +110,7 @@ int main(void)
     io.mem_read = mock_read;
     io.mem_write = mock_write;
     io.mem_fill = mock_fill;
+    io.mem_read_block=mock_read_block; io.mem_write_block=mock_write_block;
     io.set_mode = mock_mode;
     io.restore = mock_restore;
     et4k_setup(&state, io, VRAM_SIZE);
@@ -169,6 +184,25 @@ int main(void)
             CHECK(m->vram[off]==(off>=65534UL && off<65543UL ? 0x39 : 0x77));
         CHECK(m->invalid==0);
     }
+    /* Block transfers use separate bank nibbles and split at FFFFh. */
+    {
+        rg_u8 a[128],b[128];
+        unsigned i;
+        unsigned long before=m->byte_calls;
+        CHECK(dev.read_block && dev.write_block);
+        for(i=0;i<128u;++i) a[i]=(rg_u8)(i*17u);
+        m->block_reads=m->block_writes=0;
+        dev.write_block(dev.vram_context,65500UL,a,128u);
+        dev.read_block(dev.vram_context,65500UL,b,128u);
+        CHECK(!memcmp(a,b,128u) && m->block_reads==2 && m->block_writes==2);
+        CHECK(m->byte_calls==before);
+        /* independent source and destination bank selection, row crosses bank */
+        rg_software_blit(&dev,&dev,220,102,220,102,128,1,RG_ROP_XOR);
+        for(i=0;i<128u;++i) CHECK(m->vram[65500UL+i]==0);
+        CHECK(m->block_reads==6 && m->block_writes==4 && m->byte_calls==before);
+        (void)rg_read_byte(&dev,2UL*65536UL); /* restore next test's read bank */
+        puts("PASS: ET4000 block bank boundaries, separate bank nibbles and binary ROP dispatch");
+    }
     /* Foreground resumption invalidates cached banks. Simulate a VDD
      * changing both bank nibbles without telling the backend. The next
      * same-bank read must program the register, retaining write bank 1. */
@@ -186,6 +220,7 @@ int main(void)
     CHECK(m->reg==0x21 && m->vram[65536UL]==0xA9);
     CHECK(m->writes_to_bank==n+2 && m->invalid==0);
     rg_hw_close(&binding);
+    CHECK(!dev.read_block && !dev.write_block);
     CHECK(m->restore_calls == 1);
     dev.ops.fill(&dev,0,0,640,480,0);
     CHECK(m->byte_calls==4 && m->fill_calls==490UL);

@@ -43,6 +43,10 @@ typedef struct ET4K_Port {
      * entire range is in the currently selected write bank. Zero if absent.
      * All callers must initialize this field (or zero-initialize ET4K_Port). */
     void (*mem_fill)(void *cookie, unsigned offset, unsigned count, rg_u8 value);
+    /* Optional aperture block operations, initialized to zero if absent.
+     * count never crosses the selected 64 KiB bank. */
+    void (*mem_read_block)(void *, unsigned, rg_u8 *, unsigned);
+    void (*mem_write_block)(void *, unsigned, const rg_u8 *, unsigned);
 } ET4K_Port;
 
 typedef struct ET4K_State {

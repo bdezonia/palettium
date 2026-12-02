@@ -198,3 +198,21 @@ rebind and invalid offset checks; full host suite 140 PASS messages.
 Native compile, timing and actual impact on drag pending. Existing
 OpTrace can isolate slow workloads if required; no new trace or shared
 renderer changes. See docs/v0130-huge-bitmap-window.md.
+
+## v0130 native follow-up / v0131 block storage candidate
+
+User reports little improvement in selection drag; moving outline does not
+really show, placement takes seconds. Enhanced v0130 log with optional
+traces off: 1334 BitBlt, 559 text, 2908 screen Pixel writes, 62 mono
+Pixel reads, 5606 scanline Output, no point failures, zero cursor rejects
+and mask mismatches, balanced repaint counts, normal BIOS restore.
+600x400x8 huge DDB with 109 rows per selector, 136 padding bytes.
+Primary 62864 bytes (2672 free), secondary 6547, DGROUP 24404. Native
+v0130 functional baseline, performance/outline issues unresolved.
+
+v0131 optional block hooks, same-format byte-row binary blit dispatch,
+ET4000 aperture splits and Win16 DDB logical selector spans. Full host
+suite 148 PASS messages; shared BitBlt sanitizer run 7 more PASS.
+300x300 COPY exact 900 logical block reads/writes vs 90000 byte
+reads/writes; not a timing measurement. Native link/runtime pending.
+No new outline fix. See docs/v0131-block-storage.md.

@@ -1099,6 +1099,31 @@ static void pal_win16_huge_write(void *ctx, rg_offset offset, rg_u8 value)
         *(rg_u8 FAR *)MK_FP(selector,within)=value;
 }
 
+/* Map only one contiguous logical span, excluding selector padding. */
+static void pal_win16_bits_block(void *ctx, rg_offset offset, rg_u8 *out,
+                                  const rg_u8 *in, unsigned count)
+{
+    PAL_Win16Bits *bits=(PAL_Win16Bits *)ctx;
+    PAL_U16 selector, within;
+    unsigned n,i;
+    rg_offset room;
+    rg_u8 FAR *p;
+    if (offset>=bits->capacity || count>bits->capacity-offset) return;
+    while (count) {
+        if (!pal_ddi_bitmap_address(bits,offset,&selector,&within)) return;
+        room=bits->segment_bytes?bits->segment_bytes-within:65536UL-within;
+        n=room<count?(unsigned)room:count;
+        p=(rg_u8 FAR *)MK_FP(selector,within);
+        if (out) { for (i=0;i<n;++i) out[i]=p[i]; out+=n; }
+        else { for (i=0;i<n;++i) p[i]=in[i]; in+=n; }
+        offset+=n; count-=n;
+    }
+}
+static void pal_win16_bits_read_block(void *ctx, rg_offset off, rg_u8 *p, unsigned n)
+{ pal_win16_bits_block(ctx,off,p,0,n); }
+static void pal_win16_bits_write_block(void *ctx, rg_offset off, const rg_u8 *p, unsigned n)
+{ pal_win16_bits_block(ctx,off,0,p,n); }
+
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned pal_bitmap_fail_budget=8u;
 static unsigned pal_huge_bitmap_budget=4u;
@@ -1170,6 +1195,8 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
         io.write_byte=pal_win16_bits_write;
     }
     if (!pal_ddi_bitmap_device(storage,&bitmap,io,bits)) return 0;
+    storage->read_block=pal_win16_bits_read_block;
+    storage->write_block=pal_win16_bits_write_block;
 #if defined(PAL_WIN31_BOOTTRACE)
     if (bits->segment_bytes && pal_huge_bitmap_budget) {
         --pal_huge_bitmap_budget;

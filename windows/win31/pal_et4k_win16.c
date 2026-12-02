@@ -36,6 +36,21 @@ static void win16_write(void *ctx, unsigned offset, rg_u8 value)
     p=(volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     *p=value;
 }
+/* The chipset backend has selected and bounded the aperture span. */
+static void win16_read_block(void *ctx,unsigned offset,rg_u8 *out,unsigned n)
+{
+    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    const volatile rg_u8 FAR *p=(const volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
+    unsigned i;
+    for (i=0;i<n;++i) out[i]=p[i];
+}
+static void win16_write_block(void *ctx,unsigned offset,const rg_u8 *in,unsigned n)
+{
+    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    volatile rg_u8 FAR *p=(volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
+    unsigned i;
+    for (i=0;i<n;++i) p[i]=in[i];
+}
 /* Caller has selected the write bank and bounded the span to this aperture.
  * Use indexed volatile stores: never advance a far pointer past FFFFh. */
 static void win16_fill(void *ctx, unsigned offset, unsigned count, rg_u8 value)
@@ -181,6 +196,8 @@ int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
     out->mem_read=win16_read;
     out->mem_write=win16_write;
     out->mem_fill=win16_fill;
+    out->mem_read_block=win16_read_block;
+    out->mem_write_block=win16_write_block;
     out->set_mode=win16_set_mode;
     out->restore=win16_restore;
     out->query_capacity=0; /* Never guess VRAM from register bits. */

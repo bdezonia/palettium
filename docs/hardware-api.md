@@ -39,3 +39,13 @@ Initial implementation uses byte-at-a-time access, not bulk bank-aware transfer.
 It is designed for correctness; performance can be improved without changing
 `RG_Ops`. A separate low-level service layer may be needed for OS-specific
 port I/O and mapping. No device is claimed supported yet.
+
+## v0131 optional block storage
+
+The preceding byte-only description is historical. Providers can now assign
+`RG_Device.read_block` and `write_block` after initialization (including from
+`install_accel`), using the same logical offset and storage context as the
+byte callbacks. The shared binary byte-row path uses these when available.
+No hardware acceleration or OS-specific pointer is required. See
+[v0131 contract](v0131-block-storage.md) for bounds, lifetime, and fallback
+requirements. Rebuild against the new device layout.

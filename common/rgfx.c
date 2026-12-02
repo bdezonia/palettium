@@ -110,6 +110,7 @@ static int setup(RG_Device *d, unsigned w, unsigned h, rg_offset stride,
     d->surface.format = f;
     d->surface.pixel_ops = rg_pixel_ops_for_format(f);
     d->card_data = 0;
+    d->read_block = 0; d->write_block = 0;
     d->ops.pixel = rg_software_pixel; d->ops.line = rg_software_line;
     d->ops.fill = rg_software_fill; d->ops.blit = rg_software_blit;
     return 1;
@@ -247,6 +248,37 @@ static rg_pixel rop_apply(rg_pixel s, rg_pixel d, unsigned rop, rg_pixel mask)
     if (rop & 8U) v |= s & d;
     return v & mask;
 }
+/* Bounded scratch, no allocation. Snapshot each source chunk before writing;
+ * caller chooses reverse chunk order for overlapping rightward copies. */
+static void blit_blocks(RG_Device *dst, RG_Device *src, rg_offset d,
+                        rg_offset s, rg_offset count, int reverse,
+                        unsigned rop, int uses_source, int uses_dest)
+{
+    rg_u8 sb[128], db[128];
+    rg_offset done=0, k;
+    unsigned n,i;
+    while (done<count) {
+        n=count-done>sizeof(sb)?(unsigned)sizeof(sb):(unsigned)(count-done);
+        k=reverse?count-done-n:done;
+        if (rop==RG_ROP_COPY) {
+            if (src->surface.pixels) memcpy(db,src->surface.pixels+s+k,n);
+            else src->read_block(src->vram_context,s+k,db,n);
+        } else {
+            if (uses_source) {
+                if (src->surface.pixels) memcpy(sb,src->surface.pixels+s+k,n);
+                else src->read_block(src->vram_context,s+k,sb,n);
+            } else memset(sb,0,n);
+            if (uses_dest) {
+                if (dst->surface.pixels) memcpy(db,dst->surface.pixels+d+k,n);
+                else dst->read_block(dst->vram_context,d+k,db,n);
+            } else memset(db,0,n);
+            for (i=0;i<n;++i) db[i]=(rg_u8)rop_apply(sb[i],db[i],rop,255UL);
+        }
+        if (dst->surface.pixels) memcpy(dst->surface.pixels+d+k,db,n);
+        else dst->write_block(dst->vram_context,d+k,db,n);
+        done+=n;
+    }
+}
 /* Byte-aligned raw formats share bitwise ROPs on complete byte rows.
  * Work on clipped rows, not individual pixel coordinates.
  * Offset callbacks preserve segmented/banked access;
@@ -272,6 +304,13 @@ static void blit_bytes_row(RG_Device *dst, RG_Device *src,
     }
     if ((rop == RG_ROP_CLEAR || rop == RG_ROP_SET) && dst->surface.pixels) {
         memset(dst->surface.pixels + d, rop == RG_ROP_SET ? 255 : 0, (size_t)count);
+        return;
+    }
+    if ((dst->write_block || src->read_block) &&
+        (dst->surface.pixels || dst->write_block) &&
+        (!uses_dest || dst->surface.pixels || dst->read_block) &&
+        (!uses_source || src->surface.pixels || src->read_block)) {
+        blit_blocks(dst,src,d,s,count,reverse,rop,uses_source,uses_dest);
         return;
     }
     /* Native screen and huge DDBs both use offset callbacks. COPY does

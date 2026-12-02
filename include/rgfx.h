@@ -18,6 +18,11 @@ typedef enum RG_PixelFormat {
 struct RG_Device;
 typedef rg_u8 (*RG_ReadByteFn)(void *, rg_offset);
 typedef void (*RG_WriteByteFn)(void *, rg_offset, rg_u8);
+/* Optional synchronous contiguous transfers, 1..65535 bytes. The caller
+ * validates logical bounds. Providers split at bank/selector boundaries.
+ * Buffer belongs to caller; no retention, no access outside count. */
+typedef void (*RG_ReadBlockFn)(void *, rg_offset, rg_u8 *, unsigned);
+typedef void (*RG_WriteBlockFn)(void *, rg_offset, const rg_u8 *, unsigned);
 typedef struct RG_VramOps {
     RG_ReadByteFn read_byte;
     RG_WriteByteFn write_byte;
@@ -75,6 +80,9 @@ typedef struct RG_Device {
     void *card_data;
     RG_VramOps vram;
     void *vram_context;
+    /* Opt in after initialization; byte-only providers remain compatible. */
+    RG_ReadBlockFn read_block;
+    RG_WriteBlockFn write_block;
 } RG_Device;
 
 unsigned rg_pixel_bits(RG_PixelFormat format);

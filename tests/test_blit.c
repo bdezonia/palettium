@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "rgfx.h"
 #include "sim_bank.h"
@@ -122,7 +123,24 @@ static int row_tests(void)
 #define BW 19
 #define BH 11
 #define BC (BW*4+5)*BH
-static int byte_rows(void)
+static unsigned long block_reads,block_writes,scalar_reads,scalar_writes;
+static void test_read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
+{
+    PAL_BankSim *b=(PAL_BankSim *)ctx;
+    if (!n || n>128u || off>=b->size || n>b->size-off) abort();
+    ++block_reads; memcpy(p,b->backing+off,n);
+}
+static void test_write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
+{
+    PAL_BankSim *b=(PAL_BankSim *)ctx;
+    if (!n || n>128u || off>=b->size || n>b->size-off) abort();
+    ++block_writes; memcpy(b->backing+off,p,n);
+}
+static rg_u8 test_scalar_read(void *ctx,rg_offset off)
+{ ++scalar_reads; return pal_bank_read(ctx,off); }
+static void test_scalar_write(void *ctx,rg_offset off,rg_u8 p)
+{ ++scalar_writes; pal_bank_write(ctx,off,p); }
+static int byte_rows(int blocks)
 {
     static const int cases[][6] = {
         {4,3,2,1,12,5}, {5,1,1,1,12,6}, {1,1,5,1,12,6},
@@ -138,7 +156,8 @@ static int byte_rows(void)
     rg_u8 a[BC], b[BC], before[BC], want[BC];
     unsigned f,mode,rop,c,i,bytes,stride,cap,count=0;
     int same,x,y,dx,dy,sx,sy,w,h,tx,ty,ux,uy;
-    io.read_byte=pal_bank_read; io.write_byte=pal_bank_write;
+    io.read_byte=test_scalar_read; io.write_byte=test_scalar_write;
+    block_reads=block_writes=scalar_reads=scalar_writes=0;
     for(f=RG_FMT_INDEX8;f<=RG_FMT_ARGB8888;++f) {
         bytes=rg_pixel_bits((RG_PixelFormat)f)/8u;
         stride=BW*bytes+5u; cap=stride*BH;
@@ -154,6 +173,8 @@ static int byte_rows(void)
             if(mode&2u) {
                 if(!rg_init_vram(&s,BW,BH,stride,cap,(RG_PixelFormat)f,io,&sb)) return 0;
             } else if(!rg_init(&s,b,BW,BH,stride,cap,(RG_PixelFormat)f)) return 0;
+            if (blocks && (mode&1u)) { d.read_block=test_read_block; d.write_block=test_write_block; }
+            if (blocks && (mode&2u)) { s.read_block=test_read_block; s.write_block=test_write_block; }
             dx=cases[c][0]; dy=cases[c][1]; sx=cases[c][2]; sy=cases[c][3];
             w=cases[c][4]; h=cases[c][5];
             for(y=0;y<h;++y) for(x=0;x<w;++x) {
@@ -174,12 +195,13 @@ static int byte_rows(void)
             ++count;
         }
     }
-    printf("PASS: %u byte-row cases across seven formats, all ROPs, clipping, overlap and storage routes\n",count);
+    if (blocks && (!block_reads || !block_writes || scalar_reads || scalar_writes)) return 0;
+    printf("PASS: %u byte-row cases (%s), seven formats, all ROPs, clipping, overlap and storage routes\n",count,blocks?"block":"legacy");
     return 1;
 }
 /* A legal Win16 coordinate width can require more than 64KiB of
  * storage in one 32bpp row. Never truncate the byte count to WORD. */
-static int wide_row(void)
+static int wide_row(int blocks)
 {
     RG_Device d;
     RG_VramOps io;
@@ -192,11 +214,42 @@ static int wide_row(void)
     memcpy(snapshot,actual,(size_t)count);
     pal_bank_init(&bank,actual,count);
     if(!rg_init_vram(&d,width,1,count,count,RG_FMT_ARGB8888,io,&bank)) return 0;
+    if (blocks) { d.read_block=test_read_block; d.write_block=test_write_block; }
+    block_reads=block_writes=0;
     rg_software_blit(&d,&d,1,0,0,0,(int)width-1,1,RG_ROP_COPY);
     if(memcmp(actual,snapshot,4) || memcmp(actual+4,snapshot,(size_t)count-4)) return 0;
     rg_software_blit(&d,&d,0,0,1,0,(int)width-1,1,RG_ROP_COPY);
     if(memcmp(actual,snapshot,(size_t)count-4)) return 0;
-    puts("PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB");
+    if (blocks && (block_reads!=1250UL || block_writes!=1250UL)) return 0;
+    printf("PASS: 80000-byte %s row, reverse and forward overlapping copy across 64KiB\n",blocks?"block":"callback");
+    return 1;
+}
+/* Exact transfer counts for a Paint-sized rectangle, plus a partially
+ * opted-in provider that must take the old scalar fallback. */
+static int drag_block(void)
+{
+    RG_Device d,s;
+    PAL_BankSim db,sb;
+    RG_VramOps io;
+    rg_offset i;
+    io.read_byte=test_scalar_read; io.write_byte=test_scalar_write;
+    for(i=0;i<90000UL;++i) other[i]=(rg_u8)(i*13UL+5UL);
+    memset(actual,0,90000u);
+    pal_bank_init(&db,actual,90000UL); pal_bank_init(&sb,other,90000UL);
+    if (!rg_init_vram(&d,300,300,300,90000UL,RG_FMT_INDEX8,io,&db) ||
+        !rg_init_vram(&s,300,300,300,90000UL,RG_FMT_INDEX8,io,&sb)) return 0;
+    d.read_block=test_read_block; d.write_block=test_write_block;
+    s.read_block=test_read_block; s.write_block=test_write_block;
+    block_reads=block_writes=scalar_reads=scalar_writes=0;
+    rg_software_blit(&d,&s,0,0,0,0,300,300,RG_ROP_COPY);
+    if (memcmp(actual,other,90000u) || block_reads!=900UL ||
+        block_writes!=900UL || scalar_reads || scalar_writes) return 0;
+    s.read_block=0;
+    rg_software_blit(&d,&s,0,0,0,0,300,300,RG_ROP_XOR);
+    for(i=0;i<90000UL;++i) if (actual[i]) return 0;
+    if (block_reads!=900UL || block_writes!=900UL || scalar_reads!=180000UL ||
+        scalar_writes!=90000UL) return 0;
+    puts("PASS: 300x300 COPY uses 900 read and 900 write blocks, zero scalar calls; incomplete provider falls back");
     return 1;
 }
 int main(void)
@@ -227,7 +280,7 @@ int main(void)
         if (!run_case(&dst,separate ? &src : &dst,dx,dy,sx,sy,w,h,k%16,separate)) return 8;
     }
     if (bank.switch_count == 0) return 9;
-    if (!row_tests() || !byte_rows() || !wide_row()) return 10;
+    if (!row_tests() || !byte_rows(0) || !byte_rows(1) || !wide_row(0) || !wide_row(1) || !drag_block()) return 10;
     printf("PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=%lu\n",bank.switch_count);
     return 0;
 }

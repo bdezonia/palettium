@@ -1,0 +1,7 @@
+Palettium v0131 (apply over v0130)
+Optional block reads/writes on RG_Device, shared byte-row binary blits,
+ET4000 bank splits and Win16 DDB selector spans. All providers retain
+byte fallback. Rebuild ALL objects. Full host test-all PASS (148 PASS
+messages); ASan/UBSan BitBlt PASS (7 more). Native link and performance
+pending; unresolved selection outline symptom tracked separately.
+See docs/v0131-block-storage.md.

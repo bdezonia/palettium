@@ -997,6 +997,22 @@ int main(void)
     assert(huge_segments[0][65279]==255u && huge_segments[1][0]==255u);
     assert(huge_segments[1][11519]==255u && huge_segments[1][11520]==0xa5u);
     assert(huge_segments[0][65280]==0xa5u);
+    {
+        RG_Device blockdev,*bound;
+        PAL_Win16Bits bits;
+        rg_u8 a[128],b[128];
+        unsigned k;
+        assert(pal_win16_device(&dest_header,&blockdev,&bits,&bound));
+        assert(bound==&blockdev && bound->read_block && bound->write_block);
+        for(k=0;k<128u;++k) a[k]=(rg_u8)(k*3u);
+        bound->write_block(bound->vram_context,65240UL,a,128u);
+        bound->read_block(bound->vram_context,65240UL,b,128u);
+        assert(!memcmp(a,b,128u));
+        assert(!memcmp(huge_segments[0]+65240u,a,40u));
+        assert(!memcmp(huge_segments[1],a+40u,88u));
+        for(k=65280u;k<65536UL;++k) assert(huge_segments[0][k]==0xa5u);
+        puts("PASS: actual Win16 DDB block split across selector padding");
+    }
     huge_segments[0][64960]=17u;
     huge_segments[1][0]=31u;
     assert(BitBlt(&dest_header,0,204,&dest_header,0,203,1,2,
