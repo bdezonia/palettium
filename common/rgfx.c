@@ -58,17 +58,17 @@ BYTE_OPS(32,4U)
 #undef BYTE_OPS
 
 static void fill8_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
-static void blit8_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
+static void blit_bytes_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
                       unsigned,unsigned,unsigned,int,unsigned);
 /* Formats with identical storage may share a table. Semantic format identity
  * remains in RG_Surface.format (INDEX16 is not RGB565, for example). */
 static const RG_PixelOps ops1 = {1,1UL,get1,put1,0,0};
 static const RG_PixelOps ops2 = {2,3UL,get2,put2,0,0};
 static const RG_PixelOps ops4 = {4,15UL,get4,put4,0,0};
-static const RG_PixelOps ops8 = {8,255UL,get8,put8,fill8_row,blit8_row};
-static const RG_PixelOps ops16 = {16,0xffffUL,get16,put16,0,0};
-static const RG_PixelOps ops24 = {24,0xffffffUL,get24,put24,0,0};
-static const RG_PixelOps ops32 = {32,0xffffffffUL,get32,put32,0,0};
+static const RG_PixelOps ops8 = {8,255UL,get8,put8,fill8_row,blit_bytes_row};
+static const RG_PixelOps ops16 = {16,0xffffUL,get16,put16,0,blit_bytes_row};
+static const RG_PixelOps ops24 = {24,0xffffffUL,get24,put24,0,blit_bytes_row};
+static const RG_PixelOps ops32 = {32,0xffffffffUL,get32,put32,0,blit_bytes_row};
 const RG_PixelOps *rg_pixel_ops_for_format(RG_PixelFormat f)
 {
     switch (f) {
@@ -247,32 +247,51 @@ static rg_pixel rop_apply(rg_pixel s, rg_pixel d, unsigned rop, rg_pixel mask)
     if (rop & 8U) v |= s & d;
     return v & mask;
 }
-/* INDEX8 is byte-addressable. Work on clipped rows, not individual
- * pixel coordinates. Offset callbacks preserve segmented/banked access;
+/* Byte-aligned raw formats share bitwise ROPs on complete byte rows.
+ * Work on clipped rows, not individual pixel coordinates.
+ * Offset callbacks preserve segmented/banked access;
  * no near pointer is manufactured for a callback-backed surface. */
-static void blit8_row(RG_Device *dst, RG_Device *src,
+static void blit_bytes_row(RG_Device *dst, RG_Device *src,
                       rg_offset drow, rg_offset srow, unsigned dx,
                       unsigned sx, unsigned n, int reverse, unsigned rop)
 {
-    rg_offset d = drow + dx, s = srow + sx;
-    unsigned i;
+    unsigned bytes = dst->surface.pixel_ops->bits_per_pixel / 8u;
+    rg_offset d = drow + (rg_offset)dx * bytes;
+    rg_offset s = srow + (rg_offset)sx * bytes;
+    rg_offset count = (rg_offset)n * bytes, i;
     rg_u8 sv, dv;
     int uses_source = (rop & 3u) != (rop >> 2);
     int uses_dest = (rop & 5u) != ((rop >> 1) & 5u);
-    if (d >= dst->surface.capacity || n > dst->surface.capacity - d ||
-        s >= src->surface.capacity || n > src->surface.capacity - s)
+    if (d >= dst->surface.capacity || count > dst->surface.capacity - d ||
+        s >= src->surface.capacity || count > src->surface.capacity - s)
         return;
     if (rop == 10u) return; /* destination identity */
     if (rop == RG_ROP_COPY && dst->surface.pixels && src->surface.pixels) {
-        memmove(dst->surface.pixels + d, src->surface.pixels + s, n);
+        memmove(dst->surface.pixels + d, src->surface.pixels + s, (size_t)count);
         return;
     }
     if ((rop == RG_ROP_CLEAR || rop == RG_ROP_SET) && dst->surface.pixels) {
-        memset(dst->surface.pixels + d, rop == RG_ROP_SET ? 255 : 0, n);
+        memset(dst->surface.pixels + d, rop == RG_ROP_SET ? 255 : 0, (size_t)count);
         return;
     }
-    for (i = 0; i < n; ++i) {
-        unsigned k = reverse ? n - 1u - i : i;
+    /* Native screen and huge DDBs both use offset callbacks. COPY does
+     * not need a destination read, storage dispatch or a ROP per byte.
+     * Count and offset arithmetic must remain wide even on Win16. */
+    if (rop == RG_ROP_COPY && !dst->surface.pixels && !src->surface.pixels) {
+        rg_offset step = reverse ? (rg_offset)-1 : 1UL;
+        RG_ReadByteFn read = src->vram.read_byte;
+        RG_WriteByteFn write = dst->vram.write_byte;
+        void *sc = src->vram_context, *dc = dst->vram_context;
+        if (reverse) { d += count - 1UL; s += count - 1UL; }
+        for (i = 0; i < count; ++i) {
+            sv = read(sc,s);
+            write(dc,d,sv);
+            s += step; d += step;
+        }
+        return;
+    }
+    for (i = 0; i < count; ++i) {
+        rg_offset k = reverse ? count - 1UL - i : i;
         sv = uses_source ? (src->surface.pixels ? src->surface.pixels[s+k] :
                             src->vram.read_byte(src->vram_context,s+k)) : 0;
         dv = uses_dest ? (dst->surface.pixels ? dst->surface.pixels[d+k] :

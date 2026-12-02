@@ -114,7 +114,7 @@ static int dispatch_matrix(void)
         CHECK(flat[i].surface.pixel_ops->bits_per_pixel==depths[i]);
         CHECK(flat[i].surface.pixel_ops->mask==mask_for(depths[i]));
         CHECK((flat[i].surface.pixel_ops->fill_row!=0)==(depths[i]==8));
-        CHECK((flat[i].surface.pixel_ops->blit_row!=0)==(depths[i]==8));
+        CHECK((flat[i].surface.pixel_ops->blit_row!=0)==(depths[i]>=8));
     }
     for(round=0;round<3;++round) for(y=0;y<2;++y)
         for(x=0;x<width;++x) for(i=0;i<10;++i) {

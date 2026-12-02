@@ -117,6 +117,88 @@ static int row_tests(void)
     puts("PASS: 72 padded INDEX8 row cases, flat/callback combinations, overlap, exact I/O counts");
     return 1;
 }
+/* Independent byte oracle for every byte-aligned format. Full padded
+ * buffers are compared, not just decoded pixels (including unused bits). */
+#define BW 19
+#define BH 11
+#define BC (BW*4+5)*BH
+static int byte_rows(void)
+{
+    static const int cases[][6] = {
+        {4,3,2,1,12,5}, {5,1,1,1,12,6}, {1,1,5,1,12,6},
+        {1,4,1,1,12,6}, {1,1,1,4,12,6}, {-2,-1,1,2,19,11},
+        {2,1,-3,-2,19,11}, {20,0,0,0,5,5}, {0,0,0,0,19,11},
+        {3,4,2,3,30,20}
+    };
+    RG_Device d,s;
+    RG_VramOps io;
+    /* CountedBytes in the existing test is too small for 32bpp. Use
+     * the bank simulator for these full-buffer differential cases. */
+    PAL_BankSim db,sb;
+    rg_u8 a[BC], b[BC], before[BC], want[BC];
+    unsigned f,mode,rop,c,i,bytes,stride,cap,count=0;
+    int same,x,y,dx,dy,sx,sy,w,h,tx,ty,ux,uy;
+    io.read_byte=pal_bank_read; io.write_byte=pal_bank_write;
+    for(f=RG_FMT_INDEX8;f<=RG_FMT_ARGB8888;++f) {
+        bytes=rg_pixel_bits((RG_PixelFormat)f)/8u;
+        stride=BW*bytes+5u; cap=stride*BH;
+        for(mode=0;mode<6;++mode) for(rop=0;rop<16;++rop)
+        for(c=0;c<sizeof cases/sizeof cases[0];++c) {
+            same=mode>=4;
+            for(i=0;i<cap;++i) { a[i]=(rg_u8)(i*29u+7u); b[i]=(rg_u8)(i*17u+11u); }
+            memcpy(before,a,cap); memcpy(want,a,cap);
+            pal_bank_init(&db,a,cap); pal_bank_init(&sb,b,cap);
+            if(mode&1u) {
+                if(!rg_init_vram(&d,BW,BH,stride,cap,(RG_PixelFormat)f,io,&db)) return 0;
+            } else if(!rg_init(&d,a,BW,BH,stride,cap,(RG_PixelFormat)f)) return 0;
+            if(mode&2u) {
+                if(!rg_init_vram(&s,BW,BH,stride,cap,(RG_PixelFormat)f,io,&sb)) return 0;
+            } else if(!rg_init(&s,b,BW,BH,stride,cap,(RG_PixelFormat)f)) return 0;
+            dx=cases[c][0]; dy=cases[c][1]; sx=cases[c][2]; sy=cases[c][3];
+            w=cases[c][4]; h=cases[c][5];
+            for(y=0;y<h;++y) for(x=0;x<w;++x) {
+                tx=dx+x; ty=dy+y; ux=sx+x; uy=sy+y;
+                if(tx<0 || tx>=BW || ty<0 || ty>=BH ||
+                   ux<0 || ux>=BW || uy<0 || uy>=BH) continue;
+                for(i=0;i<bytes;++i) {
+                    unsigned dest=(unsigned)ty*stride+(unsigned)tx*bytes+i;
+                    unsigned source=(unsigned)uy*stride+(unsigned)ux*bytes+i;
+                    want[dest]=reference_rop((same?before:b)[source],before[dest],rop);
+                }
+            }
+            rg_software_blit(&d,same?&d:&s,dx,dy,sx,sy,w,h,rop);
+            if(memcmp(a,want,cap)) {
+                fprintf(stderr,"FAIL byte row format=%u mode=%u rop=%u case=%u\n",f,mode,rop,c);
+                return 0;
+            }
+            ++count;
+        }
+    }
+    printf("PASS: %u byte-row cases across seven formats, all ROPs, clipping, overlap and storage routes\n",count);
+    return 1;
+}
+/* A legal Win16 coordinate width can require more than 64KiB of
+ * storage in one 32bpp row. Never truncate the byte count to WORD. */
+static int wide_row(void)
+{
+    RG_Device d;
+    RG_VramOps io;
+    PAL_BankSim bank;
+    unsigned long i;
+    const unsigned width=20000u;
+    const rg_offset count=80000UL;
+    io.read_byte=pal_bank_read; io.write_byte=pal_bank_write;
+    for(i=0;i<count;++i) actual[i]=(rg_u8)(i*31UL+9UL);
+    memcpy(snapshot,actual,(size_t)count);
+    pal_bank_init(&bank,actual,count);
+    if(!rg_init_vram(&d,width,1,count,count,RG_FMT_ARGB8888,io,&bank)) return 0;
+    rg_software_blit(&d,&d,1,0,0,0,(int)width-1,1,RG_ROP_COPY);
+    if(memcmp(actual,snapshot,4) || memcmp(actual+4,snapshot,(size_t)count-4)) return 0;
+    rg_software_blit(&d,&d,0,0,1,0,(int)width-1,1,RG_ROP_COPY);
+    if(memcmp(actual,snapshot,(size_t)count-4)) return 0;
+    puts("PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB");
+    return 1;
+}
 int main(void)
 {
     RG_Device dst, src;
@@ -145,7 +227,7 @@ int main(void)
         if (!run_case(&dst,separate ? &src : &dst,dx,dy,sx,sy,w,h,k%16,separate)) return 8;
     }
     if (bank.switch_count == 0) return 9;
-    if (!row_tests()) return 10;
+    if (!row_tests() || !byte_rows() || !wide_row()) return 10;
     printf("PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=%lu\n",bank.switch_count);
     return 0;
 }

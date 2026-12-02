@@ -1,0 +1,7 @@
+Palettium v0129 (apply over v0128)
+Record native v0128 text results. Generalize the shared raw byte-row
+BitBlt kernel to seven byte-aligned formats; specialize callback COPY.
+Packed formats, APIs, hardware override dispatch and native adapter
+unchanged. 6720 differential cases, 80000-byte row overlap test; full
+host suite PASS (139 PASS messages), ASan/UBSan BitBlt PASS. Native
+validation pending. See docs/v0129-byte-row-blits.md.

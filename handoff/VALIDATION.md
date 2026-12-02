@@ -155,3 +155,22 @@ public API, DDI, interrupt or storage layout change. Full host suite
 exit 0 (137 PASS messages), 12003 independent text cases with exact
 font reads, callback reads/writes, guards, clipping and override counts.
 Native linking and performance not tested. See docs/v0128-text-row-dispatch.md.
+
+## v0128 native follow-up / v0129 bulk-copy candidate
+
+User reports much snappier File Manager text, better than acceptable
+text repeat in Write and Notepad, and uncertain slight improvement in
+menu drop-downs. Enhanced-mode log: 3576 text, 6472 BitBlt calls, no
+text failure warnings, cursor rejects or mask mismatches, balanced
+repaint enable/disable (224 each), BIOS restoration returned. No
+ScanLR or Pixel calls in this workload. Not a timing benchmark.
+Native primary code 62418 bytes (3118 free), secondary 6547, DGROUP
+24404; KERNEL-only imports. Evidence included. v0128 is stable fallback.
+
+v0129 generalizes raw byte-row BitBlt to all seven byte-aligned formats,
+with specialized callback-to-callback COPY. Packed formats retain the
+existing fallback. No API, adapter, hardware override or memory-layout
+changes. Host full suite exit 0 (139 PASS messages); 6720 new byte-row
+comparisons, 80000-byte cross-64KiB overlap test, existing INDEX8 exact
+I/O tests. ASan/UBSan BitBlt test exit 0. Native build, runtime and
+performance not yet validated.
