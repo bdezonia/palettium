@@ -64,3 +64,11 @@ red F9, white FF, untouched neighbor 00 and single-pixel PatBlt FF all read
 back correctly. Public API dialog text not supplied. v0122 adds optional
 aggregate geometry trace without changing raster behavior. Host test-all
 PASS (125 PASS messages); native validation pending.
+
+## v0122 link failure / v0123 recovery
+
+User reports native E2021 `_TEXT` exceeds 64k by 866 bytes. v0122 never
+reached runtime. v0123 relocates diagnostic code to a second segment with
+explicit far interfaces and keeps the compact model. Host Win16 text-entry,
+operation-profile and unified hook/activation tests pass. Native link,
+segment map and Enhanced runtime pending. Keep v0121 as runtime fallback.

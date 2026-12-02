@@ -146,7 +146,28 @@ typedef struct PAL_OpRecord {
 static unsigned pal_op_trace, pal_op_used[PAL_OP_KINDS];
 static unsigned pal_op_dropped[PAL_OP_KINDS];
 static PAL_OpRecord pal_op_records[PAL_OP_KINDS][PAL_OP_MAX];
-static void pal_op_dump(void);
+/* Explicit cross-segment calls for cold diagnostics. Keep the compact
+ * model and existing near renderer/assembly interfaces unchanged. */
+#if defined(__WATCOMC__) && !defined(__386__)
+#define PAL_DIAG_FAR __far
+#else
+#define PAL_DIAG_FAR
+#endif
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg("PALDIAG_TEXT", "CODE")
+#endif
+static void PAL_DIAG_FAR pal_op_dump(void);
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg()
+#endif
+static void PAL_DIAG_FAR pal_diag_log(const char *event)
+{
+    pal_boottrace(event);
+}
+static void PAL_DIAG_FAR pal_diag_hex(const char *event,unsigned value)
+{
+    pal_boottrace_hex(event,value);
+}
 static unsigned pal_draw_count[PAL_DRAW_TRACE_KINDS];
 static unsigned pal_draw_dropped[PAL_DRAW_TRACE_KINDS];
 static PAL_U32 pal_draw_seen[PAL_DRAW_TRACE_KINDS][PAL_DRAW_TRACE_MAX];
@@ -388,50 +409,56 @@ static void pal_cursor_history_record(const unsigned char *raw,unsigned need)
         entry->mismatches=pal_cursor_mask_mismatches;
 }
 /* Called only at ordinary task-time shutdown, not in cursor exports. */
-static void pal_cursor_history_trace(void)
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg("PALDIAG_TEXT", "CODE")
+#endif
+static void PAL_DIAG_FAR pal_cursor_history_trace(void)
 {
     unsigned i;
     const PAL_CursorHistory *entry;
     if (pal_op_trace) pal_op_dump();
-    pal_boottrace_hex("MASK TRACE EVENTS",pal_mask_serial);
-    pal_boottrace_hex("MASK TRACE DROPPED",pal_mask_dropped);
-    pal_boottrace_hex("CONTROL TRACE EVENTS",pal_control_serial);
-    pal_boottrace_hex("CONTROL TRACE DROPPED",pal_control_dropped);
-    pal_boottrace_hex("SAVE TRACE EVENTS",pal_save_serial);
-    pal_boottrace_hex("SAVE TRACE DROPPED",pal_save_dropped);
+    pal_diag_hex("MASK TRACE EVENTS",pal_mask_serial);
+    pal_diag_hex("MASK TRACE DROPPED",pal_mask_dropped);
+    pal_diag_hex("CONTROL TRACE EVENTS",pal_control_serial);
+    pal_diag_hex("CONTROL TRACE DROPPED",pal_control_dropped);
+    pal_diag_hex("SAVE TRACE EVENTS",pal_save_serial);
+    pal_diag_hex("SAVE TRACE DROPPED",pal_save_dropped);
     if (pal_draw_trace) {
         unsigned k;
         for (k=0;k<PAL_DRAW_TRACE_KINDS;++k) {
-            pal_boottrace_hex("DRAW TRACE KIND",k);
-            pal_boottrace_hex("DRAW TRACE DISTINCT",pal_draw_count[k]);
-            pal_boottrace_hex("DRAW TRACE DROPPED",pal_draw_dropped[k]);
+            pal_diag_hex("DRAW TRACE KIND",k);
+            pal_diag_hex("DRAW TRACE DISTINCT",pal_draw_count[k]);
+            pal_diag_hex("DRAW TRACE DROPPED",pal_draw_dropped[k]);
         }
     }
-    pal_boottrace_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
-    pal_boottrace_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
+    pal_diag_hex("CURSOR HISTORY COUNT",pal_cursor_history_used);
+    pal_diag_hex("CURSOR HISTORY OVERFLOW",pal_cursor_history_overflow);
     for (i=0;i<pal_cursor_history_used;++i) {
         entry=&pal_cursor_history[i];
-        pal_boottrace_hex("CURSOR HISTORY SHAPE",i+1u);
-        pal_boottrace_hex("SHAPE HASH HI",(unsigned)(entry->hash>>16));
-        pal_boottrace_hex("SHAPE HASH LO",(unsigned)(entry->hash&0xffffUL));
-        pal_boottrace_hex("SHAPE HOT X",entry->header[0]);
-        pal_boottrace_hex("SHAPE HOT Y",entry->header[1]);
-        pal_boottrace_hex("SHAPE WIDTH",entry->header[2]);
-        pal_boottrace_hex("SHAPE HEIGHT",entry->header[3]);
-        pal_boottrace_hex("SHAPE STRIDE",entry->header[4]);
-        pal_boottrace_hex("SHAPE COLOR",entry->header[5]);
-        pal_boottrace_hex("SHAPE BLACK",entry->counts[0]);
-        pal_boottrace_hex("SHAPE WHITE",entry->counts[1]);
-        pal_boottrace_hex("SHAPE TRANSPARENT",entry->counts[2]);
-        pal_boottrace_hex("SHAPE INVERT",entry->counts[3]);
-        pal_boottrace_hex("SHAPE CALLS",entry->calls);
-        pal_boottrace_hex("SHAPE IMMEDIATE VISIBLE",entry->visible);
-        pal_boottrace_hex("SHAPE SCAN HIDDEN",entry->scan_hidden);
-        pal_boottrace_hex("SHAPE MASK MISMATCHES",entry->mismatches);
-        pal_boottrace_hex("SHAPE FIRST MASK OP",entry->first_op);
-        pal_boottrace_hex("SHAPE LAST MASK OP",entry->last_op);
+        pal_diag_hex("CURSOR HISTORY SHAPE",i+1u);
+        pal_diag_hex("SHAPE HASH HI",(unsigned)(entry->hash>>16));
+        pal_diag_hex("SHAPE HASH LO",(unsigned)(entry->hash&0xffffUL));
+        pal_diag_hex("SHAPE HOT X",entry->header[0]);
+        pal_diag_hex("SHAPE HOT Y",entry->header[1]);
+        pal_diag_hex("SHAPE WIDTH",entry->header[2]);
+        pal_diag_hex("SHAPE HEIGHT",entry->header[3]);
+        pal_diag_hex("SHAPE STRIDE",entry->header[4]);
+        pal_diag_hex("SHAPE COLOR",entry->header[5]);
+        pal_diag_hex("SHAPE BLACK",entry->counts[0]);
+        pal_diag_hex("SHAPE WHITE",entry->counts[1]);
+        pal_diag_hex("SHAPE TRANSPARENT",entry->counts[2]);
+        pal_diag_hex("SHAPE INVERT",entry->counts[3]);
+        pal_diag_hex("SHAPE CALLS",entry->calls);
+        pal_diag_hex("SHAPE IMMEDIATE VISIBLE",entry->visible);
+        pal_diag_hex("SHAPE SCAN HIDDEN",entry->scan_hidden);
+        pal_diag_hex("SHAPE MASK MISMATCHES",entry->mismatches);
+        pal_diag_hex("SHAPE FIRST MASK OP",entry->first_op);
+        pal_diag_hex("SHAPE LAST MASK OP",entry->last_op);
     }
 }
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg()
+#endif
 static void pal_cursor_measure_masks(const unsigned char *raw,
                                      const RG_Cursor *image)
 {
@@ -459,7 +486,10 @@ static void pal_cursor_count(volatile unsigned *counter)
 {
     if (*counter != 0xffffu) ++*counter;
 }
-static void pal_cursor_trace_snapshot(int force)
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg("PALDIAG_TEXT", "CODE")
+#endif
+static void PAL_DIAG_FAR pal_cursor_trace_snapshot(int force)
 {
     unsigned state;
     if (!force && !pal_render_trace) return;
@@ -475,70 +505,73 @@ static void pal_cursor_trace_snapshot(int force)
     if (pal_cursor_mask_budget && pal_cursor_accepts!=pal_cursor_masks_logged)
         --pal_cursor_mask_budget;
     pal_cursor_masks_logged=pal_cursor_accepts;
-    pal_boottrace("CURSOR SNAPSHOT");
-    pal_boottrace_hex("CURSOR SET CALLS",pal_cursor_sets);
-    pal_boottrace_hex("CURSOR NULL CALLS",pal_cursor_nulls);
-    pal_boottrace_hex("CURSOR ACCEPTS",pal_cursor_accepts);
-    pal_boottrace_hex("CURSOR REJECTS",pal_cursor_rejects);
-    pal_boottrace_hex("CURSOR MOVE CALLS",pal_cursor_moves);
-    pal_boottrace_hex("CURSOR CHECK CALLS",pal_cursor_checks);
+    pal_diag_log("CURSOR SNAPSHOT");
+    pal_diag_hex("CURSOR SET CALLS",pal_cursor_sets);
+    pal_diag_hex("CURSOR NULL CALLS",pal_cursor_nulls);
+    pal_diag_hex("CURSOR ACCEPTS",pal_cursor_accepts);
+    pal_diag_hex("CURSOR REJECTS",pal_cursor_rejects);
+    pal_diag_hex("CURSOR MOVE CALLS",pal_cursor_moves);
+    pal_diag_hex("CURSOR CHECK CALLS",pal_cursor_checks);
     if (pal_cursor_header_seen) {
-        pal_boottrace_hex("CURSOR HOT X",pal_cursor_header[0]);
-        pal_boottrace_hex("CURSOR HOT Y",pal_cursor_header[1]);
-        pal_boottrace_hex("CURSOR WIDTH",pal_cursor_header[2]);
-        pal_boottrace_hex("CURSOR HEIGHT",pal_cursor_header[3]);
-        pal_boottrace_hex("CURSOR STRIDE",pal_cursor_header[4]);
-        pal_boottrace_hex("CURSOR COLOR",pal_cursor_header[5]);
+        pal_diag_hex("CURSOR HOT X",pal_cursor_header[0]);
+        pal_diag_hex("CURSOR HOT Y",pal_cursor_header[1]);
+        pal_diag_hex("CURSOR WIDTH",pal_cursor_header[2]);
+        pal_diag_hex("CURSOR HEIGHT",pal_cursor_header[3]);
+        pal_diag_hex("CURSOR STRIDE",pal_cursor_header[4]);
+        pal_diag_hex("CURSOR COLOR",pal_cursor_header[5]);
     }
     if (pal_cursor_accepts) {
-        pal_boottrace_hex("CURSOR RAW BLACK",pal_cursor_raw_counts[0]);
-        pal_boottrace_hex("CURSOR RAW WHITE",pal_cursor_raw_counts[1]);
-        pal_boottrace_hex("CURSOR RAW TRANSPARENT",pal_cursor_raw_counts[2]);
-        pal_boottrace_hex("CURSOR RAW INVERT",pal_cursor_raw_counts[3]);
-        pal_boottrace_hex("CURSOR DECODED BLACK",pal_cursor_decoded_counts[0]);
-        pal_boottrace_hex("CURSOR DECODED WHITE",pal_cursor_decoded_counts[1]);
-        pal_boottrace_hex("CURSOR DECODED TRANSPARENT",pal_cursor_decoded_counts[2]);
-        pal_boottrace_hex("CURSOR DECODED INVERT",pal_cursor_decoded_counts[3]);
-        pal_boottrace_hex("CURSOR MASK MISMATCHES",pal_cursor_mask_mismatches);
+        pal_diag_hex("CURSOR RAW BLACK",pal_cursor_raw_counts[0]);
+        pal_diag_hex("CURSOR RAW WHITE",pal_cursor_raw_counts[1]);
+        pal_diag_hex("CURSOR RAW TRANSPARENT",pal_cursor_raw_counts[2]);
+        pal_diag_hex("CURSOR RAW INVERT",pal_cursor_raw_counts[3]);
+        pal_diag_hex("CURSOR DECODED BLACK",pal_cursor_decoded_counts[0]);
+        pal_diag_hex("CURSOR DECODED WHITE",pal_cursor_decoded_counts[1]);
+        pal_diag_hex("CURSOR DECODED TRANSPARENT",pal_cursor_decoded_counts[2]);
+        pal_diag_hex("CURSOR DECODED INVERT",pal_cursor_decoded_counts[3]);
+        pal_diag_hex("CURSOR MASK MISMATCHES",pal_cursor_mask_mismatches);
     }
-    pal_boottrace_hex("CURSOR WANTS SHAPE",pal_win16_cursor.wants_shape);
-    pal_boottrace_hex("CURSOR VISIBLE",pal_win16_cursor.image.visible);
-    pal_boottrace_hex("CURSOR X",(unsigned)pal_win16_cursor.x);
-    pal_boottrace_hex("CURSOR Y",(unsigned)pal_win16_cursor.y);
+    pal_diag_hex("CURSOR WANTS SHAPE",pal_win16_cursor.wants_shape);
+    pal_diag_hex("CURSOR VISIBLE",pal_win16_cursor.image.visible);
+    pal_diag_hex("CURSOR X",(unsigned)pal_win16_cursor.x);
+    pal_diag_hex("CURSOR Y",(unsigned)pal_win16_cursor.y);
     if (force) {
         pal_cursor_history_trace();
-        pal_boottrace_hex("CURSOR HIDES SHAPE",pal_win16_cursor.hide_shape);
-        pal_boottrace_hex("CURSOR HIDES FULL",pal_win16_cursor.hide_full);
-        pal_boottrace_hex("CURSOR HIDES OVERLAP",pal_win16_cursor.hide_overlap);
-        pal_boottrace_hex("CURSOR HIDES MOVE",pal_win16_cursor.hide_move);
-        pal_boottrace_hex("CURSOR SHOWS",pal_win16_cursor.shows);
-        pal_boottrace_hex("CURSOR SHAPE REUSE",pal_win16_cursor.shape_reuse);
-        pal_boottrace_hex("CURSOR TRANSPARENT SKIP",pal_win16_cursor.transparent_skip);
-        pal_boottrace_hex("CURSOR SCAN BATCHES",pal_win16_cursor.scan_batches);
-        pal_boottrace_hex("CURSOR SCAN DEFERRALS",pal_win16_cursor.scan_deferrals);
-        pal_boottrace_hex("PERF OUTPUT SCANLINE",pal_perf_scan);
-        pal_boottrace_hex("PERF OUTPUT RECT",pal_perf_rect);
-        pal_boottrace_hex("PERF OUTPUT POLYLINE",pal_perf_poly);
-        pal_boottrace_hex("PERF OUTPUT HINT",pal_perf_hint);
-        pal_boottrace_hex("PERF OUTPUT OTHER",pal_perf_other_output);
-        pal_boottrace_hex("PERF BITBLT",pal_perf_blt);
-        pal_boottrace_hex("PERF TEXT",pal_perf_text);
-        pal_boottrace_hex("PERF PIXEL",pal_perf_pixel);
+        pal_diag_hex("CURSOR HIDES SHAPE",pal_win16_cursor.hide_shape);
+        pal_diag_hex("CURSOR HIDES FULL",pal_win16_cursor.hide_full);
+        pal_diag_hex("CURSOR HIDES OVERLAP",pal_win16_cursor.hide_overlap);
+        pal_diag_hex("CURSOR HIDES MOVE",pal_win16_cursor.hide_move);
+        pal_diag_hex("CURSOR SHOWS",pal_win16_cursor.shows);
+        pal_diag_hex("CURSOR SHAPE REUSE",pal_win16_cursor.shape_reuse);
+        pal_diag_hex("CURSOR TRANSPARENT SKIP",pal_win16_cursor.transparent_skip);
+        pal_diag_hex("CURSOR SCAN BATCHES",pal_win16_cursor.scan_batches);
+        pal_diag_hex("CURSOR SCAN DEFERRALS",pal_win16_cursor.scan_deferrals);
+        pal_diag_hex("PERF OUTPUT SCANLINE",pal_perf_scan);
+        pal_diag_hex("PERF OUTPUT RECT",pal_perf_rect);
+        pal_diag_hex("PERF OUTPUT POLYLINE",pal_perf_poly);
+        pal_diag_hex("PERF OUTPUT HINT",pal_perf_hint);
+        pal_diag_hex("PERF OUTPUT OTHER",pal_perf_other_output);
+        pal_diag_hex("PERF BITBLT",pal_perf_blt);
+        pal_diag_hex("PERF TEXT",pal_perf_text);
+        pal_diag_hex("PERF PIXEL",pal_perf_pixel);
         {
             unsigned op,kind;
             for (op=0;op<PAL_POINT_OPS;++op) {
-                pal_boottrace_hex("POINT OP",op);
+                pal_diag_hex("POINT OP",op);
                 for (kind=0;kind<PAL_POINT_KINDS;++kind) {
-                    pal_boottrace_hex("POINT TARGET",kind);
-                    pal_boottrace_hex("POINT CALLS",pal_point_calls[op][kind]);
-                    pal_boottrace_hex("POINT FAILURES",pal_point_failures[op][kind]);
+                    pal_diag_hex("POINT TARGET",kind);
+                    pal_diag_hex("POINT CALLS",pal_point_calls[op][kind]);
+                    pal_diag_hex("POINT FAILURES",pal_point_failures[op][kind]);
                 }
             }
         }
-        pal_boottrace_hex("PERF FASTBORDER",pal_perf_border);
-        pal_boottrace_hex("PERF DIB",pal_perf_dib);
+        pal_diag_hex("PERF FASTBORDER",pal_perf_border);
+        pal_diag_hex("PERF DIB",pal_perf_dib);
     }
 }
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg()
+#endif
 #define PAL_CURSOR_COUNT(x) pal_cursor_count(&(x))
 #else
 #define PAL_CURSOR_COUNT(x) ((void)0)
@@ -1119,7 +1152,10 @@ static int pal_mask_small(LPVOID operand, PAL_BITMAP16 *b)
     return pal_mask_header(operand,b) && b->bmWidth>0 && b->bmWidth<=64 &&
            b->bmHeight>0 && b->bmHeight<=64;
 }
-static void pal_mask_words(const char *label,const unsigned *v,unsigned count)
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg("PALDIAG_TEXT", "CODE")
+#endif
+static void PAL_DIAG_FAR pal_mask_words(const char *label,const unsigned *v,unsigned count)
 {
     static const char hex[]="0123456789ABCDEF";
     char msg[80];
@@ -1130,11 +1166,14 @@ static void pal_mask_words(const char *label,const unsigned *v,unsigned count)
         for (j=0;j<4u;++j) msg[n++]=hex[(v[i]>>(12u-j*4u))&15u];
     }
     msg[n]=0;
-    pal_boottrace(msg);
+    pal_diag_log(msg);
 }
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg()
+#endif
 /* Screen=0100; memory=depth, OR 0200 for large canvases. FFFF is
  * unknown. Read only the initial BITMAP fields, not pixel data. */
-static unsigned pal_draw_target(LPVOID dest)
+static unsigned PAL_DIAG_FAR pal_draw_target(LPVOID dest)
 {
     const PAL_BITMAP16 FAR *b;
     if (!pal_active_host || !dest) return 0xffffu;
@@ -1167,7 +1206,10 @@ static void pal_draw_record(unsigned kind,const char *label,
 }
 /* Preserve zero and one separately; coalesce larger lengths to bound
  * startup diversity. Negative geometry is distinguishable from zero. */
-static unsigned pal_op_bucket(long n)
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg("PALDIAG_TEXT", "CODE")
+#endif
+static unsigned PAL_DIAG_FAR pal_op_bucket(long n)
 {
     if (n<0L) return 0xffffu;
     if (n<=1L) return (unsigned)n;
@@ -1176,7 +1218,7 @@ static unsigned pal_op_bucket(long n)
     if (n<=128L) return 128u;
     return 129u;
 }
-static void pal_op_record(unsigned kind,const unsigned *key)
+static void PAL_DIAG_FAR pal_op_record(unsigned kind,const unsigned *key)
 {
     unsigned i,j;
     PAL_OpRecord *r;
@@ -1199,7 +1241,7 @@ static void pal_op_record(unsigned kind,const unsigned *key)
     r->calls=1u;
     ++pal_op_used[kind];
 }
-static void pal_op_dump(void)
+static void PAL_DIAG_FAR pal_op_dump(void)
 {
     unsigned k,i,j,v[10];
     const PAL_OpRecord *r;
@@ -1217,7 +1259,7 @@ static void pal_op_dump(void)
 }
 /* Only inspect operand headers after the real DDI validated them. No
  * dereference of ignored source, or of pointers on unsuccessful calls. */
-static void pal_op_blt(LPVOID dest,LPVOID src,short w,short h,
+static void PAL_DIAG_FAR pal_op_blt(LPVOID dest,LPVOID src,short w,short h,
                        unsigned code,LPVOID brush,BOOL result)
 {
     unsigned v[PAL_OP_FIELDS];
@@ -1228,7 +1270,7 @@ static void pal_op_blt(LPVOID dest,LPVOID src,short w,short h,
     v[5]=(brush!=0); v[6]=0u; v[7]=(unsigned)result;
     pal_op_record(0u,v);
 }
-static void pal_op_output(LPVOID dest,WORD style,WORD count,LPVOID points,
+static void PAL_DIAG_FAR pal_op_output(LPVOID dest,WORD style,WORD count,LPVOID points,
                           LPVOID pen,LPVOID brush,LPVOID mode,WORD result)
 {
     unsigned v[PAL_OP_FIELDS],i;
@@ -1263,6 +1305,9 @@ static void pal_op_output(LPVOID dest,WORD style,WORD count,LPVOID points,
     }
     pal_op_record(1u,v);
 }
+#if defined(__WATCOMC__) && !defined(__386__)
+#pragma code_seg()
+#endif
 /* Observe the glyph rectangle rather than the entire DDB. In particular,
  * USER may assemble an OEM resource into a much wider memory bitmap.
  * Only ordinary, validated memory is sampled; no screen reads, no huge

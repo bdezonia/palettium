@@ -198,3 +198,5 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 [v0121](../../docs/v0121-scanline-capability.md) adds the mandatory PC_SCANLINE capability and optional PALPIX.EXE public GDI diagnostic. Native validation pending.
 
 [v0122](../../docs/v0122-operation-trace.md) adds opt-in `OpTrace=1` for aggregate BitBlt, Output and DeviceBitmapBits geometry/return counts. v0121 native point dispatch and physical readback validated; spray still under investigation.
+
+[v0123](../../docs/v0123-code-segments.md) moves diagnostic code into `PALDIAG_TEXT` with explicit far boundaries; native link/runtime validation pending.

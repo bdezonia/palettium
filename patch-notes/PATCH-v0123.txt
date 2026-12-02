@@ -1,0 +1,5 @@
+Palettium v0123 (apply over v0122)
+Address Watcom E2021 _TEXT exceeds 64K by 866 bytes. Separate resident
+Win16 diagnostics code segment, explicit far bridges, unchanged compact
+memory model and rendering algorithms. Targeted host regressions pass;
+Watcom link and runtime pending. See docs/v0123-code-segments.md.

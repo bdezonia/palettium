@@ -134,3 +134,5 @@ sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
 ```
 
 Copy `tests/exes/PALWIN31.DRV` into the VM only after all checks pass.
+
+Win16 build maintenance: [v0123 diagnostic code segmentation](docs/v0123-code-segments.md) addresses the v0122 64 KiB `_TEXT` linker overflow while retaining the compact model.
