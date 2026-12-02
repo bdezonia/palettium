@@ -2022,7 +2022,9 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
         }
     }
     if (count==0) {
-        if (!(options & 2u)) return pal_text_fail(4u);
+        /* DDK: zero characters without ETO_OPAQUE generate no output.
+         * Keep the documented sentinel but do not spend the error budget. */
+        if (!(options & 2u)) return 0x80000000UL;
         pal_cursor_exclude_bounds(target,opaque.left,opaque.top,
                                   opaque.right,opaque.bottom,clip_use);
         return rg_gdi_text_fill(target,opaque,clip_use,bg) ?

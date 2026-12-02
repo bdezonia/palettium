@@ -91,6 +91,8 @@ static void point_tests(void)
     rg_pixel mask,src,dst,out,value;
     unsigned f,b,r,i,style,access,n=0;
     int found;
+    unsigned y,start,pattern,expected_reads,scan_cases=0;
+    int at,step,want;
     io.read_byte=point_read; io.write_byte=point_write;
     for (f=0;f<10u;++f) for (access=0;access<2u;++access) {
         b=depths[f]; mask=masks[f];
@@ -122,6 +124,30 @@ static void point_tests(void)
         }
         assert(rg_gdi_scanlr(&dev,5,0,mask,1,&found) && found==-1);
         assert(rg_gdi_scanlr(&dev,3,0,mask,3,&found) && found==-1);
+        /* Independent scan oracle, every start and style, both rows,
+         * padded stride, ten formats and both storage routes. */
+        for(pattern=0;pattern<32u;++pattern) {
+            memset(actual,0xa5,sizeof(actual));
+            for(y=0;y<2u;++y) for(i=0;i<9u;++i)
+                raw_store(actual,b,i,y,((pattern >> ((i+y)%5u))&1u)?mask:0UL);
+            memcpy(expected,actual,sizeof(actual));
+            for(y=0;y<2u;++y) for(start=0;start<9u;++start)
+                for(style=0;style<4u;++style) {
+                    want=-1; expected_reads=0; step=(style&2u)?-1:1;
+                    for(at=(int)start;at>=0 && at<9;at+=step) {
+                        ++expected_reads;
+                        if (((pattern >> (((unsigned)at+y)%5u))&1u)==(style&1u)) {
+                            want=at; break;
+                        }
+                    }
+                    reads=writes=overrides=0;
+                    assert(rg_gdi_scanlr(&dev,(int)start,(int)y,mask,style,&found));
+                    assert(found==want && !writes && !overrides);
+                    if(access) assert(reads==expected_reads*(b<8u?1u:b/8u));
+                    assert(!memcmp(actual,expected,sizeof(actual)));
+                    ++scan_cases;
+                }
+        }
         memcpy(expected,actual,sizeof(actual)); out=123UL; found=123;
         reads=writes=overrides=0;
         assert(!rg_gdi_pixel(&dev,-1,0,0,13,&out));
@@ -139,6 +165,7 @@ static void point_tests(void)
         assert(out==123UL && found==123 && !reads && !writes && !overrides);
         assert(!memcmp(actual,expected,sizeof(actual)));
     }
+    printf("PASS: %u independent scan cases, exact callback counts and no writes\n",scan_cases);
     printf("PASS: %u shared Pixel ROP2 cases, ten formats, flat/callback storage, ScanLR, dispatch and guards\n",n);
 }
 int main(void)

@@ -69,13 +69,21 @@ int rg_gdi_scanlr(RG_Device *dev, int x, int y, rg_pixel color,
                   unsigned style, int *found)
 {
     rg_pixel value;
+    rg_offset row;
+    const RG_PixelOps *ops;
     int at, step, match;
     if (!found || style>3u || !rg_pixel_valid(dev,x,y) ||
         color>dev->surface.pixel_ops->mask) return 0;
+    /* The initialized surface and starting coordinate are validated once.
+     * Each subsequent x is bounded by the loop; the row is invariant.
+     * Keep format dispatch and byte-access guards, but avoid per-pixel
+     * public API validation and repeated wide row multiplication. */
+    ops=dev->surface.pixel_ops;
+    row=(rg_offset)(unsigned)y*dev->surface.stride;
     step=(style&2u) ? -1 : 1;
     match=!!(style&1u);
     for (at=x; at>=0 && (unsigned)at<dev->surface.width; at+=step) {
-        if (!rg_get_pixel(dev,at,y,&value)) return 0;
+        value=ops->get(dev,row,(unsigned)at);
         if ((value==color)==match) { *found=at; return 1; }
     }
     *found=-1;

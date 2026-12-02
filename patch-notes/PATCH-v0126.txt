@@ -1,0 +1,5 @@
+Palettium v0126 (apply over v0125)
+Record native v0125 validation. Hoist ScanLR invariant work for all formats.
+Keep zero-count no-output sentinel without misleading error log.
+Targeted host tests PASS; native validation pending.
+See docs/v0126-scan-text.md.

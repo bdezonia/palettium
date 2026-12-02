@@ -95,3 +95,20 @@ operation signatures, zero cursor rejects/mismatches, clean shutdown.
 Primary code 64402 bytes (1134 free), second code 3177, DGROUP 24404.
 Treat v0124 as the runtime fallback. v0125 changes diagnostic placement
 and adds map auditing only; new native segment sizes/runtime pending.
+
+
+## v0125 native follow-up / v0126 candidate
+
+Native Enhanced v0125: primary 61446 bytes (4090 free), secondary 6547,
+DGROUP 24404. KERNEL-only imports. Evidence in v0125 boot log and map.
+All 1743 profiled BitBlt, 1564 Output and 125 DIB calls recorded success.
+83 E2 transfers (78 screen, 5 memory). No dropped operation signatures.
+103 control trace events, all return 1; mask trace 192 events, 206 dropped
+at deliberate cap. Zero cursor rejects/mismatches, balanced repaint
+counters, BIOS restore returned. Visual appearance not independently
+confirmed in this run. Six reason-4 text entries match documented empty
+non-opaque no-output sentinel. v0126 preserves sentinel and suppresses
+misleading failure log, hoists invariant ScanLR work across all formats.
+Targeted GDI/text suite PASS (35 messages, 46080 independent scan cases).
+Native v0126 build, runtime and speed pending. v0125 native baseline;
+v0124 previously visual-validated fallback.

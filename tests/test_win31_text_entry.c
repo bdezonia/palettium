@@ -310,6 +310,24 @@ int main(void)
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,-2,
          (LPVOID)font_area,(LPVOID)mode,0,widths,0,0);
     assert(ext==0x0008000CUL); /* overlapping glyphs reach x=12 */
+    /* Empty text without ETO_OPAQUE is a normal no-output sentinel,
+     * not a renderer failure. The optional clip remains validated. */
+    {
+#if defined(PAL_WIN31_BOOTTRACE)
+        unsigned budget=pal_text_fail_budget;
+#endif
+        assert(ExtTextOut(&host.pdevice,0,0,clip,0,0,0,mode,0,0,0,0)
+               ==0x80000000UL);
+        assert(ExtTextOut(&host.pdevice,0,0,clip,0,0,0,mode,0,0,opaque,4)
+               ==0x80000000UL);
+        assert(StrBlt(&host.pdevice,0,0,clip,0,0,0,mode,0)
+               ==0x80000000UL);
+        for(i=0;i<32u*24u;++i) assert(pixels[i]==5);
+#if defined(PAL_WIN31_BOOTTRACE)
+        assert(pal_text_fail_budget==budget);
+#endif
+        puts("PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget");
+    }
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,0,
          0,(LPVOID)mode,0,0,opaque,2);
     assert(ext==1UL && pixels[0]==2 && pixels[8u*32u]==5);
