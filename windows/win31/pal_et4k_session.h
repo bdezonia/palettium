@@ -70,12 +70,15 @@ int pal_et4k_session_start_mode(PAL_ET4KSession *session, ET4K_Port io,
  *
  * PLATFORM AUTHORIZATION IS NOT CONFERRED BY A PLAN. The caller must obtain
  * it separately. The explicit experimental authorization admits ONLY
- * an unverified 512 KiB 640x480 Enhanced startup plan; the platform must
- * enforce the exact VDD/grabber configuration and startup-only restriction. */
+ * an unverified 512 KiB 640x480 Enhanced startup plan, or the separately
+ * authorized 800x600 experiment. The platform must enforce exact OEM
+ * VDD/grabber configuration; neither permit establishes switching safety. */
 /* Distinct authorization values: ordinary Standard callers must never
  * accidentally admit an Enhanced plan. STARTUP is not a switching permit. */
 #define PAL_ET4K_AUTH_STANDARD 1
 #define PAL_ET4K_AUTH_ENH_STARTUP 2
+/* Separate opt-in 800x600 startup experiment; no switching permit. */
+#define PAL_ET4K_AUTH_ENH_800 3
 typedef int (*PAL_ET4KPublish)(void *context, const PAL_PDEVICE *image);
 int pal_et4k_session_start_published(PAL_ET4KSession *session,
                                      ET4K_Port io,

@@ -11,6 +11,7 @@
 #include <conio.h>
 #include "pal_et4k_win16.h"
 #include "pal_boottrace.h"
+#include "pal_trial_gate.h"
 
 static rg_u8 win16_in(void *ctx, unsigned port)
 {
@@ -129,17 +130,25 @@ static void win16_bios_set(unsigned mode)
 {
     (void)pal_win16_bios_int10(mode & 255u);
 }
+static int win16_query_mode(void *ctx,unsigned bios)
+{
+    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    return bios==ET4K_BIOS_640X400X8 || bios==ET4K_BIOS_640X480X8 ||
+           (w && w->allow_800 && bios==ET4K_BIOS_800X600X8);
+}
 static int win16_set_mode(void *ctx, unsigned width, unsigned height)
 {
     PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
     unsigned wanted,actual;
     pal_boottrace("BIOS MODE ENTER");
-    if (!w || !w->aperture_selector || width != 640u ||
-        (height != 400u && height != 480u)) {
+    if (!w || !w->aperture_selector ||
+        !((width==640u && (height==400u || height==480u)) ||
+          (w->allow_800 && width==800u && height==600u))) {
         pal_boottrace("BIOS PRECHECK FAIL");
         return 0;
     }
-    wanted=height==400u ? ET4K_BIOS_640X400X8 : ET4K_BIOS_640X480X8;
+    wanted=width==800u ? ET4K_BIOS_800X600X8 :
+           height==400u ? ET4K_BIOS_640X400X8 : ET4K_BIOS_640X480X8;
     /* Save the previous BIOS video mode BEFORE any attempt. Neither RAM
      * size nor ROM support is inferred from a returned BIOS mode number. */
     if (!w->previous_valid) {
@@ -187,6 +196,7 @@ int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
     selector=(unsigned)((unsigned long)entry & 65535UL);
     if (!selector) return 0;
     w->aperture_selector=selector;
+    w->allow_800=0;
     w->saved_bios_mode=0;
     w->previous_valid=0;
     w->bios_mode_attempted=0;
@@ -201,7 +211,7 @@ int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
     out->set_mode=win16_set_mode;
     out->restore=win16_restore;
     out->query_capacity=0; /* Never guess VRAM from register bits. */
-    out->query_mode=0; /* BIOS support is confirmed only by a mode set. */
+    out->query_mode=win16_query_mode; /* Authorization, not firmware proof. */
     return 1;
 }
 
@@ -220,6 +230,7 @@ int pal_win16_et4k_crtc37_advisory(const ET4K_Port *io,
 int pal_win16_et4k_profile_plan(PAL_ET4KPlan *plan)
 {
     unsigned kib;
+    unsigned long flags;
     char display[96];
     if (!plan) return 0;
     /* Windows 3.1 DDK supports reading display configuration using the
@@ -231,6 +242,35 @@ int pal_win16_et4k_profile_plan(PAL_ET4KPlan *plan)
     display[0]=0;
     (void)GetPrivateProfileString("386Enh","display","",display,
                                   sizeof(display),"SYSTEM.INI");
-    return pal_et4k_plan(plan,(unsigned long)kib*1024UL,0UL,
-                          (unsigned long)GetWinFlags(),display);
+    flags=(unsigned long)GetWinFlags();
+    if (!pal_et4k_plan(plan,(unsigned long)kib*1024UL,0UL,flags,display))
+        return 0;
+#ifdef PAL_WIN31_UNIFIED
+    /* Same explicit profile selection for GDIINFO and physical Enable.
+     * Do not probe hardware here. Only the DOS-verified 512KiB reference
+     * configuration is eligible; this is not a VDD compatibility claim. */
+    {
+        unsigned request=(unsigned)GetPrivateProfileInt("Palettium",
+                                      "Experimental800",0,"SYSTEM.INI");
+        if (request) {
+            char grabber[32];
+            unsigned n,key;
+            n=(unsigned)GetPrivateProfileString("boot","386grabber","",
+                                      grabber,sizeof(grabber),"SYSTEM.INI");
+            key=(unsigned)GetPrivateProfileInt("Palettium",
+                                      "EnhancedStartup",0,"SYSTEM.INI");
+            if (request!=1u || n>=sizeof(grabber)-1u ||
+                !pal_win31_enh_startup_permitted(flags,kib,key,display,grabber) ||
+                GetPrivateProfileInt("Palettium","EnhancedHook",0,"SYSTEM.INI")!=4403 ||
+                GetPrivateProfileInt("Palettium","EnhancedRepaint",0,"SYSTEM.INI")!=4404 ||
+                GetPrivateProfileInt("Palettium","EnhancedRuntime",2,"SYSTEM.INI")!=2)
+                return 0;
+            plan->mode.width=800u;
+            plan->mode.height=600u;
+            plan->bios_mode=ET4K_BIOS_800X600X8;
+            plan->framebuffer_bytes=480000UL;
+        }
+    }
+#endif
+    return 1;
 }

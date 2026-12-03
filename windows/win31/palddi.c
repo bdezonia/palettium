@@ -104,9 +104,12 @@ static unsigned pal_enh_runtime=2u;
 #define PAL_ENH_RUNTIME 2u
 #elif defined(PAL_WIN31_ENH_HOOK)
 #define PAL_ENH_RUNTIME 1u
+#else
+#define PAL_ENH_RUNTIME 0u
 #endif
 #else
 #define PAL_ENH_ACTIVE 0
+#define PAL_ENH_RUNTIME 0u
 #endif
 
 /* A FAR offset must not wrap when indexing an entire object. This is
@@ -758,14 +761,21 @@ static int pal_win16_publish_transaction(void *context,
  * Keep the publication callback and by-value ET4K_Port copy here. */
 static int PAL_COLD_FAR pal_cold_profile(PAL_ET4KPlan *p)
 { return pal_win16_et4k_profile_plan(p); }
-static int PAL_COLD_FAR pal_cold_port(ET4K_Port *p)
-{ return pal_win16_et4k_port(&pal_native_adapter,p); }
+static unsigned pal_advertised_bios;
+static int PAL_COLD_FAR pal_cold_port(ET4K_Port *p,const PAL_ET4KPlan *plan)
+{
+    if (!pal_win16_et4k_port(&pal_native_adapter,p)) return 0;
+    pal_native_adapter.allow_800=plan->bios_mode==ET4K_BIOS_800X600X8;
+    return 1;
+}
 static int PAL_COLD_FAR pal_cold_start(ET4K_Port *port,
     const PAL_ET4KPlan *plan, PAL_U32 token, PAL_Win16Commit *commit)
 {
     return pal_et4k_session_start_published(&pal_native_session,*port,plan,
         token,pal_win16_publish_transaction,commit,
-        PAL_ENH_ACTIVE ? PAL_ET4K_AUTH_ENH_STARTUP : PAL_ET4K_AUTH_STANDARD);
+        PAL_ENH_ACTIVE ? (plan->bios_mode==ET4K_BIOS_800X600X8 ?
+            PAL_ET4K_AUTH_ENH_800 : PAL_ET4K_AUTH_ENH_STARTUP) :
+            PAL_ET4K_AUTH_STANDARD);
 }
 static int PAL_COLD_FAR pal_cold_capability(PAL_GDIINFO *i,const PAL_ET4KPlan *p)
 { return pal_et4k_plan_capability(i,p); }
@@ -839,11 +849,20 @@ static int PAL_COLD_FAR pal_win16_activate(LPVOID destination)
      * preflight; no A000 selector or I/O is touched during style=1. */
     if ((PAL_ENH_ACTIVE ?
          (plan.vdd_assessment != PAL_VDD_UNVERIFIED ||
-          plan.configured_bytes != 524288UL || plan.mode.height != 480u) :
+          plan.configured_bytes != 524288UL ||
+          (plan.bios_mode==ET4K_BIOS_800X600X8 ?
+            (plan.mode.width!=800u || plan.mode.height!=600u ||
+             PAL_ENH_RUNTIME!=2u) : plan.mode.height!=480u)) :
          (plan.vdd_assessment != PAL_VDD_NOT_ENHANCED)) ||
         (PAL_U32)(PAL_U16)FP_OFF(destination) +
         (PAL_U32)sizeof(PAL_PDEVICE) > 65536UL) {
         pal_cold_log("ACT PRECHECK FAIL");
+        return 0;
+    }
+    if ((plan.bios_mode==ET4K_BIOS_800X600X8 ||
+         pal_advertised_bios==ET4K_BIOS_800X600X8) &&
+        plan.bios_mode!=pal_advertised_bios) {
+        pal_cold_log("ACT ADVERTISED MODE MISMATCH");
         return 0;
     }
 #ifdef PAL_WIN31_ENH_STARTUP
@@ -859,7 +878,7 @@ static int PAL_COLD_FAR pal_win16_activate(LPVOID destination)
         pal_cold_log("ENH STARTUP ONLY NO ASSISTED SAVE");
     }
 #endif
-    if (!pal_cold_port(&port)) {
+    if (!pal_cold_port(&port,&plan)) {
         pal_cold_log("ACT PORT FAIL");
         return 0;
     }
@@ -870,6 +889,11 @@ static int PAL_COLD_FAR pal_win16_activate(LPVOID destination)
     commit.gdi_far_destination=destination;
     {
         int succeeded=pal_cold_start(&port,&plan,token,&commit);
+        if (succeeded && plan.bios_mode==ET4K_BIOS_800X600X8) {
+            pal_cold_hex("PDEVICE WIDTH",pal_native_session.host.pdevice.width);
+            pal_cold_hex("PDEVICE HEIGHT",pal_native_session.host.pdevice.height);
+            pal_cold_hex("PDEVICE PITCH",pal_native_session.host.pdevice.pitch);
+        }
 #ifdef PAL_WIN31_ENH_HOOK
         if (succeeded && PAL_ENH_ACTIVE && PAL_ENH_RUNTIME!=0u) {
             unsigned status,selector,count;
@@ -3417,6 +3441,7 @@ static WORD PAL_COLD_FAR pal_cold_enable(LPVOID destination, WORD style)
         return 0;
     }
     pal_cold_log("ENABLE1 ENTER");
+    pal_advertised_bios=0;
     /* Never advertise 640x480 on an unknown or 256KiB card. Until we
      * have an authorized in-Windows capacity probe, require explicit
      * [Palettium] VRAMKiB in SYSTEM.INI. This is still just a candidate
@@ -3439,6 +3464,7 @@ static WORD PAL_COLD_FAR pal_cold_enable(LPVOID destination, WORD style)
     pal_cold_hex("GDIINFO TEXT", candidate.dpText);
     pal_cold_hex("GDIINFO WIDTH", candidate.dpHorzRes);
     pal_cold_hex("GDIINFO HEIGHT", candidate.dpVertRes);
+    pal_advertised_bios=plan.bios_mode;
     pal_cold_log("ENABLE1 OK");
     return (WORD)sizeof(candidate);
 }

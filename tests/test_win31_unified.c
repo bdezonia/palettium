@@ -51,6 +51,7 @@ void pal_boottrace_hex(const char *event,unsigned value) { (void)event; (void)va
 /* Route-level stubs: observe calls, not hardware or ABI correctness. */
 static unsigned queries,installs,removes,resolves,ports,starts,stops,last_auth;
 static int plan_assessment;
+static unsigned profile800;
 static unsigned selector=0x3b;
 static unsigned hook_status=1;
 static unsigned fg;
@@ -67,7 +68,14 @@ unsigned PAL_HOOK_CALL pal_hook_read(unsigned index)
 { return index==PAL_HOOK_QUERY ? 1u : index==PAL_HOOK_FG ? fg : 0u; }
 int pal_win16_et4k_profile_plan(PAL_ET4KPlan *p)
 { memset(p,0,sizeof(*p)); p->vdd_assessment=plan_assessment;
-  p->configured_bytes=(unsigned long)vram*1024UL; p->mode.height=vram==256?400:480; return 1; }
+  p->configured_bytes=(unsigned long)vram*1024UL;
+  p->mode.width=profile800?800:640;
+  p->mode.height=profile800?600:vram==256?400:480;
+  p->bios_mode=profile800?0x30:vram==256?0x2f:0x2e;
+  return 1; }
+int pal_et4k_plan_capability(PAL_GDIINFO *i,const PAL_ET4KPlan *p)
+{ memset(i,0,sizeof(*i)); i->dpHorzRes=(PAL_S16)p->mode.width;
+  i->dpVertRes=(PAL_S16)p->mode.height; return 1; }
 int pal_win16_et4k_port(PAL_Win16ET4K *a,ET4K_Port *p)
 { (void)a; memset(p,0,sizeof(*p)); ++ports; return 1; }
 PAL_U32 pal_ddi_far_token(PAL_U16 seg,PAL_U16 off)
@@ -225,6 +233,27 @@ int main(void)
     UserRepaintDisable(0);
     Disable(&dest); CHECK(removes==2 && !pal_active_host);
     puts("PASS: same-binary Enhanced startup-only/passive/native routing and callbacks");
+    {
+        PAL_GDIINFO info;
+        unsigned old_ports=ports, old_queries=queries;
+        profile800=1;
+        CHECK(!pal_win16_activate(&dest) && ports==old_ports && queries==old_queries);
+        CHECK(Enable(&info,1,0,0,0)==sizeof(info));
+        CHECK(info.dpHorzRes==800 && info.dpVertRes==600);
+        profile800=0;
+        CHECK(!pal_win16_activate(&dest) && ports==old_ports && queries==old_queries);
+        profile800=1;
+        CHECK(pal_win16_activate(&dest) && last_auth==PAL_ET4K_AUTH_ENH_800 &&
+              pal_native_adapter.allow_800);
+        Disable(&dest);
+        profile800=0;
+        CHECK(Enable(&info,1,0,0,0)==sizeof(info));
+        CHECK(info.dpHorzRes==640 && info.dpVertRes==480);
+        CHECK(pal_win16_activate(&dest) && last_auth==PAL_ET4K_AUTH_ENH_STARTUP &&
+              !pal_native_adapter.allow_800);
+        Disable(&dest);
+        puts("PASS: actual unified GDIINFO/activation mode consistency, separate permit and reset to default");
+    }
     puts("PASS: actual unified activate/Disable dispatch with mocked platform services");
     return 0;
 }

@@ -16,3 +16,5 @@ test:
 	./tests/exes/palrepaint-trace-test
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_ENH_HOOK -DPAL_WIN31_NATIVE_REPAINT -DPAL_WIN31_UNIFIED -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h tests/test_win31_unified.c windows/win31/pal_trial_gate.c -o tests/exes/palunified-host-test
 	./tests/exes/palunified-host-test
+	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_UNIFIED -Itests/win16_stubs -Itests/dos_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax tests/test_win31_mode_profile.c windows/win31/pal_et4k_win16.c windows/win31/pal_et4k_session.c windows/win31/pal_vdd.c windows/win31/pal_trial_gate.c hardware/tseng/et4000ax/et4k.c -o tests/exes/palmode-profile-test
+	./tests/exes/palmode-profile-test

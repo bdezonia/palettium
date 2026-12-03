@@ -36,7 +36,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | --- | --- |
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
-| ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; v0134 opt-in DOS candidate 800x600x256 (not validated or advertised in Windows); no VESA dependency |
+| ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 explicit Windows Enhanced trial (native Windows validation pending); no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
 | Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0133.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
@@ -85,7 +85,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0134/v0135):** [explicit native mode probe](docs/v0134-native-mode-probe.md) adds an opt-in ET4000AX 800x600x256 DOS test with fail-closed mode admission. Windows remains at the existing geometry/depth gates. Native DOS/Win16 verification pending. [v0135](docs/v0135-dos-test-capture.md) keeps the graphics visible until Q and writes ET4KTEST.TXT for transfer.
+**Current next step (v0136):** [opt-in Windows 800x600 trial](docs/v0136-win31-mode800.md) carries the DOS-verified candidate into the combined driver behind explicit experimental authorization. Default mode remains unchanged. Native 800x600 Windows verification pending.
+
+**Previous step (v0134/v0135):** [explicit native mode probe](docs/v0134-native-mode-probe.md) adds an opt-in ET4000AX 800x600x256 DOS test with fail-closed mode admission. Windows remains at the existing geometry/depth gates. Native DOS mode 30h and v0134 default Windows mode passed. [v0135](docs/v0135-dos-test-capture.md) keeps the graphics visible until Q and writes ET4KTEST.TXT for transfer.
 
 1. Validate consolidated defaults and isolate Paint compatibility issues one
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).

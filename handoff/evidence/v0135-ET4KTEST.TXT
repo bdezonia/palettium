@@ -1,0 +1,19 @@
+PALETTIUM ET4KTEST BUILD v0135
+Arguments: 512 800
+C000h ROM identification hint: V8.01X, BIOS date 04/07/93
+CRTC 37h raw=0Eh (index port 3D4h, previous index 0Fh)
+   Width=16-bit, chip depth=256K; organization HINT=512 KiB
+   NOT verified VRAM! BIOS protection/board wiring may differ.
+   Never use this hint to override the explicit 86Box VRAM setting.
+Trying 800x600x256 (Tseng BIOS 30h) on 512 KiB VRAM.
+Graphics remain visible until Q is pressed (upper or lower case).
+Graphics displayed; gradient sample readback: PASS.
+Full visible framebuffer readback: PASS (480000 bytes).
+Waiting for Q; visual correctness requires user inspection.
+Q received; BIOS mode after restore=03.
+BIOS request=30 actual=30 restored=03
+SEQ04=0E GC05=40 GC06=05 CRTC13=64 14=60 17=AB
+Expected pitch=800, visible bytes=480000, banks=0..7
+PASS: all 480000 visible bytes read back before drawing.
+PASS: ET4000AX VRAM readback. Did graphics appear correct?
+Result exit code=0

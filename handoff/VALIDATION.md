@@ -328,3 +328,35 @@ Windows build marker is v0135; no Windows behavior or mode gate changes.
 Clean full host suite exit 0, 152 PASS messages, including DOS-mock
 keyboard, file and hardware refusal/readback tests. Native run pending;
 v0133 remains the last native validated fallback.
+
+## Native confirmation v0134/v0135 (December 2, 2026 local)
+
+User performed Windows Enhanced smoke using v0134 intentionally;
+v0135 changes DOS test behavior and only the Win16 build marker.
+PALETTIUM BUILD v0134, 512 KiB, mode 2Eh, GDIINFO 640x480,
+Enable success, zero point failures and cursor rejects/mismatches,
+repaint counters balanced (73), hook removed and BIOS restored.
+Primary 63659 bytes (1877 free), secondary 8957 (56579 free),
+DGROUP 24434, KERNEL-only imports. Native evidence and map audit:
+evidence/v0134-PALBOOT-20261203-045054.TXT,
+evidence/v0134-PALWIN31-20261203-045121.map,
+evidence/v0134-native-map-audit.log.
+
+DOS v0135 mode 30h test passed in same reference configuration;
+ET4KTEST.TXT reports V8.01X ROM hint, full 480000-byte readback,
+BIOS mode request and actual 30h, restored 03h, exit code 0. The
+800x600 screenshot shows the expected gradient wrap, crosshair,
+diagonals and borders without apparent geometry or banking corruption.
+Evidence: evidence/v0135-ET4KTEST.TXT and
+evidence/v0135-ET4KTEST-800x600.webp. Native Windows mode 30h is NOT
+validated by this test.
+
+## v0136 candidate
+
+Explicit Experimental800=1 mode 30h trial for combined Win16 driver;
+separate authorization, existing exact reference OEM gates, same
+profile plan at advertisement and activation. Default unchanged;
+no renderer/performance changes. Full clean host test-all exit 0
+(155 PASS messages), full rerun after final diagnostic log additions.
+Native Watcom map and Enhanced 800x600 startup/shutdown pending.
+See docs/v0136-win31-mode800.md. v0134 last tested Windows fallback.

@@ -1,0 +1,14 @@
+Palettium v0136 (incremental over v0135)
+
+- Accept v0134 640x480 Enhanced and v0135 DOS 800x600 native evidence.
+- Explicit Experimental800=1 in combined Win16 profile. Reference
+  512 KiB, exact OEM VDD/grabber, existing Enhanced keys and runtime 2.
+- Separate session authorization; reject inconsistent advertisement,
+  no query approval or unsupported configuration; no default change.
+- Confirm requested BIOS 30h before rendering; log actual published
+  PDEVICE dimensions/pitch; keep current mode save/rollback and palette.
+- Native marker v0136; all shared renderer code unchanged.
+- Host clean test-all: 155 PASS messages; native mode 30h pending.
+  v0134 map 1877 primary bytes free; native new map required.
+- See docs/v0136-win31-mode800.md for first test and future chipset
+  sharing strategy. Retain performance backlog; no new outline fix.

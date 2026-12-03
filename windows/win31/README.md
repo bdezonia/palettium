@@ -215,3 +215,7 @@ See [v0134 native mode probe](../../docs/v0134-native-mode-probe.md). Windows st
 ### v0135 diagnostic follow-up
 
 Only the Windows build marker changes to v0135. No Win16 behavior changes; the native v0134 regression remains pending. The DOS probe now waits for Q and saves a report. See [v0135](../../docs/v0135-dos-test-capture.md).
+
+### v0136 opt-in mode 30h
+
+See [native Windows trial](../../docs/v0136-win31-mode800.md). Keep the existing 512 KiB Enhanced OEM configuration; add Experimental800=1 in [Palettium] to select 800x600x256. Missing/zero retains the existing default. Mode 30h has passed DOS, not yet Windows. Validate startup, desktop, corner cursor, drawing and shutdown before DOS switching.

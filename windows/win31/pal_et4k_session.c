@@ -146,11 +146,16 @@ int pal_et4k_session_start_published(PAL_ET4KSession *session,
         !publish || session->host.running ||
         plan->status != PAL_ET4K_PLAN_OK ||
         !((platform_authorized==PAL_ET4K_AUTH_STANDARD &&
-           plan->vdd_assessment==PAL_VDD_NOT_ENHANCED) ||
+           plan->vdd_assessment==PAL_VDD_NOT_ENHANCED &&
+           plan->bios_mode!=ET4K_BIOS_800X600X8) ||
           (platform_authorized==PAL_ET4K_AUTH_ENH_STARTUP &&
            plan->vdd_assessment==PAL_VDD_UNVERIFIED &&
            plan->configured_bytes==524288UL && plan->mode.width==640u &&
-           plan->mode.height==480u && plan->mode.format==RG_FMT_INDEX8)) ||
+           plan->mode.height==480u && plan->mode.format==RG_FMT_INDEX8) ||
+          (platform_authorized==PAL_ET4K_AUTH_ENH_800 &&
+           plan->vdd_assessment==PAL_VDD_UNVERIFIED &&
+           plan->configured_bytes==524288UL && plan->mode.width==800u &&
+           plan->mode.height==600u && plan->mode.format==RG_FMT_INDEX8)) ||
         plan->configured_bytes == 0UL ||
         (plan->observed_hint &&
          plan->configured_bytes != plan->observed_hint) ||

@@ -18,7 +18,7 @@ typedef struct Mock {
     rg_u8 *vram;
     unsigned long bytes;
     unsigned bank, attempted, restored, query_count, bad;
-    unsigned allow400, allow480, force_failure;
+    unsigned allow400, allow480, allow600, force_failure;
     unsigned last_height;
 } Mock;
 static rg_u8 port_in(void *p, unsigned port)
@@ -52,9 +52,10 @@ static int mode_set(void *p, unsigned width, unsigned height)
     Mock *m=(Mock *)p;
     ++m->attempted;
     m->last_height=height;
-    return !m->force_failure && width==640u &&
+    return !m->force_failure && ((width==640u &&
        ((height==400u && m->allow400) ||
-        (height==480u && m->allow480));
+        (height==480u && m->allow480))) ||
+        (width==800u && height==600u && m->allow600));
 }
 static void mode_restore(void *p) { ++((Mock *)p)->restored; }
 static int mode_query(void *p, unsigned bios)
@@ -62,7 +63,8 @@ static int mode_query(void *p, unsigned bios)
     Mock *m=(Mock *)p;
     ++m->query_count;
     return (bios==ET4K_BIOS_640X400X8 && m->allow400) ||
-           (bios==ET4K_BIOS_640X480X8 && m->allow480);
+           (bios==ET4K_BIOS_640X480X8 && m->allow480) ||
+           (bios==ET4K_BIOS_800X600X8 && m->allow600);
 }
 static unsigned long capacity_query(void *p)
 {
@@ -247,6 +249,53 @@ static void test_published_start(Mock *m)
     pal_et4k_session_stop(&session);
     CHECK(m->restored==modes+2 && !session.host.running);
     CHECK(m->bad==0);
+    /* A separate permission is required for 30h, even with valid catalog
+     * geometry and a successful platform mode query. */
+    {
+        PAL_GDIINFO info;
+        PAL_U32 pixel;
+        ET4K_ModeQueryFn previous_query=io.query_mode;
+        plan.mode.width=800u; plan.mode.height=600u;
+        plan.bios_mode=ET4K_BIOS_800X600X8;
+        plan.framebuffer_bytes=480000UL;
+        m->allow600=1;
+        n=m->attempted;
+        modes=m->restored;
+        CHECK(pal_et4k_plan_capability(&info,&plan));
+        CHECK(info.dpHorzRes==800 && info.dpVertRes==600 &&
+              info.dpBitsPixel==8 && info.dpPlanes==1);
+        CHECK(!pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_ENH_STARTUP));
+        plan.vdd_assessment=PAL_VDD_NOT_ENHANCED;
+        CHECK(!pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_STANDARD));
+        plan.vdd_assessment=PAL_VDD_UNVERIFIED;
+        plan.configured_bytes=SIZE1M;
+        CHECK(!pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_ENH_800));
+        plan.configured_bytes=SIZE512;
+        io.query_mode=0;
+        CHECK(!pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_ENH_800));
+        CHECK(m->attempted==n && m->restored==modes);
+        io.query_mode=previous_query;
+        pub.fail=1;
+        CHECK(!pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_ENH_800));
+        CHECK(m->restored==modes+1 && !session.host.running);
+        pub.fail=0;
+        CHECK(pal_et4k_session_start_published(&session,io,&plan,TOKEN,
+                publish_device,&pub,PAL_ET4K_AUTH_ENH_800));
+        CHECK(pub.device.width==800u && pub.device.height==600u &&
+              pub.device.pitch==800u && pub.device.bpp==8u);
+        CHECK(pal_screen_host_pixel(&session.host,TOKEN,799,599,217,13,&pixel));
+        CHECK(m->vram[479999UL]==217u);
+        CHECK(!pal_screen_host_pixel(&session.host,TOKEN,800,599,217,13,&pixel));
+        CHECK(!pal_screen_host_pixel(&session.host,TOKEN,799,600,217,13,&pixel));
+        pal_et4k_session_stop(&session);
+        CHECK(m->restored==modes+2 && !session.host.running && !m->bad);
+        puts("PASS: opt-in 800x600 GDIINFO and transaction, isolated permit, rollback and final-bank bounds");
+    }
 }
 int main(void)
 {

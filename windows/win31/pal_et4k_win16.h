@@ -13,6 +13,7 @@ typedef struct PAL_Win16ET4K {
     unsigned saved_bios_mode;
     unsigned previous_valid;
     unsigned bios_mode_attempted;
+    unsigned allow_800; /* Set only by authorized activation gateway. */
 } PAL_Win16ET4K;
 
 /* Resolves KERNEL's A000h protected-mode selector; no direct physical
