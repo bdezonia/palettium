@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0143.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0144.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -188,3 +188,11 @@ Native v0142 DOS palette and screenshot passed. The
 composes the planar byte bridge and fixed palette into a transactional,
 host-tested hardware binding. No live Win16 link yet. Current
 development handoff: [v0143](handoff/HANDOFF-v0143.md).
+
+### v0144 — staged Win16 planar screen host
+
+[Planar screen admission](docs/v0144-planar-screen.md) connects the generic
+mode-12 backend to a private 4bpp PDEVICE and fixed16 color model,
+transactional publication, Pixel/ScanLR and exact token guards. Host-only;
+the live INDEX8 validator explicitly remains unchanged. No native mode
+advertisement. Next: shared screen/DDB/mono blits and physical objects.

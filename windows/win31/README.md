@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0143.md). |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0144.md). |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -261,3 +261,10 @@ required for this patch.
 Native DOS palette verified; [RG_Hardware planar backend](../../docs/v0143-planar-hardware.md)
 is host-staged, pending Win16 screen/PDEVICE integration. No native
 behavior or native map change except marker.
+
+### v0144 planar screen admission
+
+[Staged planar host](../../docs/v0144-planar-screen.md) uses the existing
+20-byte PDEVICE ABI with logical bpp=4 and pitch=320, valid only via the
+new isolated validator. Transactional publication, ColorInfo, Pixel
+and ScanLR host-tested. No new native link or advertised capabilities.

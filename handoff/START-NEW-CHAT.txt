@@ -1,0 +1,28 @@
+Continue Palettium development from v0144. Read handoff/HANDOFF-v0144.md,
+handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
+the attached full source snapshot before making changes.
+
+Objective: portable C89 graphics driver framework for Windows 3.1,
+WfW 3.11, Windows 95 and 98, shared software renderer and small
+chipset backends with optional per-op hardware acceleration. Avoid VESA.
+Native Win3.1 Enhanced ET4000AX v0136 640x480x256 default / opt-in
+800x600x256 stable; v0142 DOS planar fixed16 palette passed. v0143
+mode-12 RG_Hardware backend and v0144 planar PDEVICE/screen publication,
+Pixel/ScanLR are host-only staged, not native enablement. Start v0145
+with staged screen/DDB/mono target and raw/mask transfer integration;
+preserve INDEX8 and avoid unsupported mode advertisement.
+
+Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
+a dashed drag outline), slow planar scalar performance, portable block
+and mask architecture, and comparable workloads when returning to
+optimization. Do not implement fake outline. Plan a second real chipset
+(S3 Trio64 candidate) with software fallback then actual accelerated
+operations. Emulator results are functional/relative, not physical
+speedup proof; bare metal measurements separate.
+
+Use small sequential fixed-width patches, README/docs and build markers,
+SHA checksums, freshly created ZIP/tar.gz and host tests. I build native
+with Open Watcom and test 86Box Enhanced mode; no routine Standard repeat.
+Verify native map capacity (v0136 only 1409 primary bytes free), keep
+Win16 segmentation local and KERNEL-only imports. If log seems stale,
+ask me first about correct file copied. Keep project context manageable.

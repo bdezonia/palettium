@@ -1,0 +1,12 @@
+CC ?= cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs
+SRC = common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c
+.PHONY: test clean
+test: tests/exes/planarscreen-test
+	./tests/exes/planarscreen-test
+tests/exes/planarscreen-test: $(SRC) windows/win31/pal_planar_screen.h windows/win31/pal_display_format.h hardware/vga_planar/vga_planar_hw.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/planarscreen-test

@@ -482,3 +482,15 @@ injected rollback cases, fixed palette gate, bounds and physical plane
 oracle. Native driver unchanged except marker. No native repeat
 required. See docs/v0143-planar-hardware.md, HANDOFF-v0143.md and
 evidence/v0143-host-test-all.log.
+
+## v0144 staged planar screen admission
+
+Separate host-only planar screen candidate on actual v0143 generic
+RG_Hardware backend over independent DOS mock. Same private 20-byte
+PDEVICE ABI with bpp=4 and logical pitch320, old native validator still
+rejects it; GDIINFO 1x4 candidate never advertised. Atomic publication,
+wrong negotiated format and failed commit rollback, token guards,
+16 fixed ColorInfo values, 4096 ROP2 combinations and ScanLR. Full clean
+test-all exit 0, 175 PASS messages. Native driver unchanged except
+marker, no rebuild/retest required. See docs/v0144-planar-screen.md,
+HANDOFF-v0144.md, evidence/v0144-host-test-all.log.

@@ -1,0 +1,9 @@
+Palettium v0144 (incremental over v0143)
+
+- Staged separate Win16 planar host: same private 20-byte ABI, 4bpp
+  logical pitch320, transactional hardware/atomic publication.
+- Fixed16 ColorInfo, shared Pixel/ScanLR, exact installed token checks.
+- Wrong format/publication rollback, 4096 ROP2 cases; old native
+  INDEX8 validator unchanged.
+- Clean full host suite exit 0, 175 PASS messages.
+- Update handoff and next-chat instructions; native marker only.

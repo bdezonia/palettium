@@ -1,0 +1,426 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c tests/test_raster.c -o tests/exes/raster-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_banked.c -o tests/exes/banked-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_blit.c -o tests/exes/blit-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c tests/test_win16_geometry.c -o tests/exes/win16-guard
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c common/rg_hardware.c hardware/sim_bank/sim_bank.c tests/test_hardware.c -o tests/exes/hardware-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_formats_unified.c -o tests/exes/format-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank common/rgfx.c common/rg_hardware.c tests/test_hardware_formats.c -o tests/exes/hardware-format-test
+./tests/exes/raster-test
+PASS: raster demo created tests/exes/raster-demo.ppm; mock override called 3 times
+./tests/exes/banked-test
+PASS: banked 640x480 agrees with linear framebuffer; bank switches=11
+./tests/exes/blit-test
+PASS: 72 padded INDEX8 row cases, flat/callback combinations, overlap, exact I/O counts
+PASS: 6720 byte-row cases (legacy), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 6720 byte-row cases (block), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB
+PASS: 80000-byte block row, reverse and forward overlapping copy across 64KiB
+PASS: 300x300 COPY uses 900 read and 900 write blocks, zero scalar calls; incomplete provider falls back
+PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=608284
+./tests/exes/win16-guard
+PASS: Win16 integration guard: 32-bit offsets, callback validation
+./tests/exes/hardware-test
+PASS: hardware binding, fallback, override, palette, lifecycle, banked equality
+./tests/exes/format-test
+PASS: 20 simultaneous surfaces; independent packed/LE byte oracle, padding, bounds, reinit, format identity
+PASS: unified 10 formats; clipping, ROPs, overlap, RGB packing, cross-bank pixel
+./tests/exes/hardware-format-test
+PASS: hardware mode negotiates RGB565; ET4000 remains INDEX8-only by contract
+python3 tests/test_build_maintenance.py
+PASS: Win16 ET4000 includes/link list; global clean clears all outputs and preserves sources
+python3 tests/test_win31_importcheck.py
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER.DLL
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: GDI
+DIAGNOSIS: Watcom's default Win16 __STK overflow handler appears to be linked (Stack Overflow! string); it can bring in USER.MessageBox.
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+NE imported modules: (none)
+PASS: no USER/GDI or other pre-startup module dependencies
+NE imported modules: KERNEL, USER
+NE imported modules: KERNEL, USER.DLL
+NE imported modules: KERNEL, GDI
+NE imported modules: KERNEL, USER
+PASS: Win16 NE import audit, no-USER bootstrap policy, corrupted files
+python3 tests/test_win31_segments.py
+PASS: Win16 map audit: physical extents, alignment, limit and placement
+PASS: required cold lifecycle section outside primary with valid extents
+make -f makefiles/Makefile.gdiinfo test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 windows/win31/pal_gdiinfo.c tests/test_win31_gdiinfo.c -o tests/exes/gdiinfo-test
+./tests/exes/gdiinfo-test
+PASS: Win31 GDIINFO 110-byte ABI, offsets, mapping metrics and candidate builder (not installable)
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31diag test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Itests/win16_stubs -Iwindows/win31 windows/win31/paldiag.c windows/win31/pal_vdd.c tests/test_win31_diag.c -o tests/exes/paldiag-host-test
+./tests/exes/paldiag-host-test
+PASS: PALDIAG v0035 read-only VDD configuration + conservative 256K/512K guidance, previous API/VRAM opt-ins
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31enh test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Itests/win16_stubs windows/win31/palenh.c tests/test_win31_enh_probe.c -o tests/exes/palenh-host-test
+./tests/exes/palenh-host-test
+PASS: PALENH configuration, explicit opt-in, protected Enhanced gate, saved checkpoint, raw API return; no API invocation
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31load test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Itests/win16_stubs -Iwindows/win31 windows/win31/palload.c windows/win31/pal_gdiinfo.c tests/test_win31_load.c -o tests/exes/palload-host-test
+./tests/exes/palload-host-test
+PASS: actual Win16 PALLOAD opt-in loader, 19 exports, cursor Inquire, GDIINFO, guard/failure paths; never style=0
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31trial test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 windows/win31/pal_trial_gate.c tests/test_win31_trial.c -o tests/exes/win31-trial-test
+./tests/exes/win31-trial-test
+PASS: v0076 Enhanced experimental gate
+PASS: v0053 trial gate only Standard protected mode, 256/512KiB, key 4401
+cc -std=c89 -fsyntax-only -Werror -DPAL_WIN31_TRIAL_MODE \
+	-Itests/win16_stubs -Iinclude -Iwindows/win31 \
+	-Ihardware/tseng/et4000ax \
+	-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -fsyntax-only -Wall -Wextra -Werror -DPAL_WIN31_TRIAL_MODE \
+	-DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_BOOTTRACE \
+	-Itests/win16_stubs -Iinclude -Iwindows/win31 \
+	-Ihardware/tseng/et4000ax \
+	-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31boottrace test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -DPAL_WIN31_BOOTTRACE -Itests/win16_stubs -Iwindows/win31 windows/win31/pal_boottrace.c tests/test_win31_boottrace.c -o tests/exes/win31-boottrace-test
+./tests/exes/win31-boottrace-test
+PASS: Win16 trial-only KERNEL boottrace create/append/close markers
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -Itests/win16_stubs -Iwindows/win31 -include tests/win16_stubs/driver_syntax.h windows/win31/pal_driver_entry.c
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31text test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_text.c tests/test_text_runs.c -o tests/exes/text-runs-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_text.c windows/win31/pal_font16.c tests/test_win31_text.c -o tests/exes/win31-text-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -DPAL_WIN31_BOOTTRACE -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-trace-test
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.cursor test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_cursor.c tests/test_cursor.c -o tests/exes/cursor-test
+./tests/exes/cursor-test
+PASS: shared software cursor AND/XOR, save-under, move, clip, banked restore
+PASS: all ten cursor formats; 200 position cases, 40 moves and 40 shape replacements, independent byte oracle, flat/callback, clipping, padding, no-op I/O
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make -f makefiles/Makefile.win31cursor test
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_cursor.c windows/win31/pal_cursor16.c tests/test_win31_cursor.c -o tests/exes/win31-cursor-test
+./tests/exes/win31-cursor-test
+PASS: 386 mailbox behavioral model, stationary/queued moves and scan batching
+PASS: Win3.x CURSORSHAPE, atomic-mailbox model, nested compositor guard, banked save-under
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c tests/test_win31_bitmap.c -o tests/exes/bitmap-test
+./tests/exes/bitmap-test
+PASS: 3437852 huge-bitmap cached address comparisons, both directions and jumps
+PASS: Win31 32-byte BITMAP ABI, memory/screen discriminator, safe rejection
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_color.c common/rg_color_blit.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_palette.c tests/test_color_blit.c -o tests/exes/color-blit-test
+./tests/exes/color-blit-test
+PASS: 51200 translated solid/tiled ROP3 blits; 100 format pairs, clipping, overlap, palette translation, callback storage, failure preflight
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_color.c tests/test_color_formats.c -o tests/exes/color-formats-test
+./tests/exes/color-formats-test
+PASS: 1052526 explicit color translations; all ten formats, 100 pairs, palette ownership, exhaustive 16-bit words, alpha/padding and failure atomicity
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_screen_ddi.c tests/test_win31_ddi_bridge.c -o tests/exes/ddi16-test
+./tests/exes/ddi16-test
+PASS: Win31 DDI screen identity, overlap, HW override, rejection and lifecycle
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 common/rgfx.c common/rg_color.c common/rg_fixed16.c windows/win31/pal_gdiinfo.c windows/win31/pal_display_format.c tests/test_win31_display_format.c -o tests/exes/displayformat-test
+./tests/exes/displayformat-test
+PASS: staged Win16 display format policy, identical INDEX8 candidate, planar 1x4 capability and fixed16 color oracle (8192 samples)
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 windows/win31/pal_enable.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c tests/test_win31_enable.c -o tests/exes/enable22-test
+./tests/exes/enable22-test
+PASS: Win31 Enable style-1 candidate, 110-byte layout, safe rejection
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/tseng/et4000ax common/rgfx.c common/rg_gdi_text.c common/rg_hardware.c hardware/tseng/et4000ax/et4k.c tests/test_et4k.c -o tests/exes/et4k-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/tseng/et4000ax common/rgfx.c common/rg_hardware.c hardware/tseng/et4000ax/et4k.c tests/test_et4k_crtc37.c -o tests/exes/et4k-crtc37-test
+./tests/exes/et4k-test
+PASS: ET4000 block bank boundaries, separate bank nibbles and binary ROP dispatch
+PASS: ET4000AX bank register, independent read/write banks, framebuffer, palette and lifecycle
+./tests/exes/et4k-crtc37-test
+PASS: ET4000AX CRTC37 index restore, color/mono ports, memory hints; no VRAM/bank/BIOS writes
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+python3 -c 'from pathlib import Path; s=Path("dos/et4k_demo.c").read_text(); a="p = (rg_u8 __far *)MK_FP(0xA000, offset);"; assert s.count(a)==2; s=s.replace(a,"mock_dos_select(1); "+a.replace("MK_FP","mock_dos_fp"),1); s=s.replace(a,"mock_dos_select(0); "+a,1); Path("tests/exes/et4k-dos-host.c").write_text("void mock_dos_select(int reading);\n"+s)'
+cc -std=c89 -pedantic -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/tseng/et4000ax -Itests/dos_stubs tests/exes/et4k-dos-host.c common/rgfx.c common/rg_hardware.c hardware/tseng/et4000ax/et4k.c tests/test_et4k_dos_mock.c -o tests/exes/et4k-dos-test
+python3 tests/test_et4k_dos.py
+PASS: ET4KTEST Q-only wait, extended keys, flushed checkpoint, fresh report, success/refusal/readback failure and log-open failure
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/tseng/et4000ax -Iwindows/win31 common/rgfx.c common/rg_hardware.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_screen_ddi.c windows/win31/pal_screen_host.c hardware/tseng/et4000ax/et4k.c tests/test_et4k_modes.c -o tests/exes/et4k-modes-test
+./tests/exes/et4k-modes-test
+PASS: explicit 800x600x8 candidate, capacity/query gates, eight banks, all visible bytes and untouched tail
+PASS: ET4000AX 256K/512K/1M modes, BIOS gates, Win31 host, no unsafe VRAM probing
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_rop.c common/rg_cursor.c tests/test_gdi_rop.c -o tests/exes/gdi-rop-test
+./tests/exes/gdi-rop-test
+PASS: 917504 full-width ROP3 and 57344 ROP2 comparisons, seven storage masks
+PASS: 46080 independent scan cases, exact callback counts and no writes
+PASS: 1280 shared Pixel ROP2 cases, ten formats, flat/callback storage, ScanLR, dispatch and guards
+PASS: 322560 cursor read-through searches, ten formats, both storage routes, exact reads and no writes
+PASS: GDI ROP3: 1048576 exhaustive ROP/byte-sample comparisons, 16 pattern-independent reductions
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_rop.c common/rg_gdi_blit.c tests/test_gdi_blit.c -o tests/exes/blit-gdi-test
+./tests/exes/blit-gdi-test
+PASS: all 256 solid ROP3, four depth pairs, clipping, overlap and invalid operands
+PASS: 25600 full-width ROP3 blits, ten formats, flat/callback storage, overlap, padding and rejection
+PASS: GDI BitBlt bridge: 32 overlap/clipping cases, 16 ROP2 reductions, hardware override, safe rejection, source-independent solid ROPs
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_palette.c tests/test_mono_formats.c -o tests/exes/mono-formats-test
+./tests/exes/mono-formats-test
+PASS: 300x300 packed fill and both mask directions, exact storage traffic, padding and override dispatch
+PASS: 18432 mono-mask solid/tiled ROP3 and 576 binary transfers; 18 directed pairs, independent byte layout, clipping, callback storage and rejection
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_objects.c common/rg_palette.c common/rg_gdi_output.c tests/test_pattern_formats.c -o tests/exes/pattern-formats-test
+./tests/exes/pattern-formats-test
+PASS: 25600 full-width tiled ROP3 and 640 geometry cases across ten formats, flat/callback storage, clipping, overlap and padding
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c tests/test_win31_pdevice.c -o tests/exes/pdevice-test
+./tests/exes/pdevice-test
+PASS: Win31 private PDEVICE layout, validation, lifecycle and GDIINFO size
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -pedantic -Wall -Wextra -Werror -O2 -Iinclude -Ihardware/vga_planar common/rgfx.c hardware/vga_planar/planar4.c tests/test_planar4.c -o tests/exes/planar4-test
+mkdir -p tests/exes
+python3 -c 'from pathlib import Path; s=Path("dos/planar_demo.c").read_text(); a="p=(const volatile rg_u8 __far *)MK_FP"; b="p=(volatile rg_u8 __far *)MK_FP"; assert s.count(a)==s.count(b)==1; s=s.replace(a,"mock_planar_direction(1); "+a).replace(b,"mock_planar_direction(0); "+b); Path("tests/exes/planar-dos-host.c").write_text("void mock_planar_direction(unsigned);\n"+s)'
+cc -std=c89 -pedantic -Wall -Wextra -Werror -O2 -Iinclude -Ihardware/vga_planar -Itests/dos_stubs tests/exes/planar-dos-host.c common/rgfx.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c tests/test_planar_dos_mock.c -o tests/exes/planar-dos-test
+python3 tests/test_planar_dos.py
+PASS: mock DOS planar probe, mode/layout refusals, raw plane alias detection, chart BIOS samples and Q-only exit; fixed16 AC/DAC mapping and injected faults
+./tests/exes/planar4-test
+PASS: planar INDEX4 bridge, independent full-plane oracle, 16 ROPs, padding/bounds and exact 64KiB aperture
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 common/rgfx.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c tests/test_win31_planar_bitmap.c -o tests/exes/planarddb-test
+./tests/exes/planarddb-test
+PASS: planar DDB 19x3 pitch 4 scans 0: 48 raw addresses, pixels and untouched padding
+PASS: planar DDB 32x13 pitch 8 scans 0: 416 raw addresses, pixels and untouched padding
+PASS: planar DDB 641x480 pitch 82 scans 199: 157440 raw addresses, pixels and untouched padding
+PASS: planar DDB 640x480 pitch 80 scans 204: 153600 raw addresses, pixels and untouched padding
+PASS: planar DDB 512x400 pitch 64 scans 256: 102400 raw addresses, pixels and untouched padding
+PASS: planar DDB malformed headers and selector boundary checks
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax common/rgfx.c common/rg_hardware.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_screen_ddi.c windows/win31/pal_screen_host.c hardware/tseng/et4000ax/et4k.c tests/test_win31_hw_screen.c -o tests/exes/screen17-test
+./tests/exes/screen17-test
+PASS: Win31 ET4000 banked BitBlt/Pixel/ScanLR, GDI PDEVICE snapshot, palette, Output, mono/color banked BitBlt
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c tests/test_planar_dos_mock.c tests/test_vga_planar_hw.c -o tests/exes/vgaplanarhw-test
+./tests/exes/vgaplanarhw-test ok
+PASS: VGA planar RG_Hardware open/draw/close/reopen, fixed palette, bounds, raw plane oracle
+PAL_REFUSE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_LAYOUT=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+./tests/exes/vgaplanarhw-test gc
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ACMODE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ATTR=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_DAC=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_MASK=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Itests/win16_gdi_stubs windows/win31/palvga.c tests/test_win31_vga_probe.c -o tests/exes/palvga-host-test
+cd tests/exes && ./palvga-host-test
+PASS: PALVGA actual EXE logic: readback, crops, byte report, refusal, short read and cleanup
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 common/rgfx.c common/rg_color.c common/rg_fixed16.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c windows/win31/pal_display_format.c tests/test_win31_vga_reference.c -o tests/exes/vgareference-test
+./tests/exes/vgareference-test
+PASS: actual VGA reference: 513 RGB reads, 285 raw pixels, 274 plane-sequential mismatches, 256 PCOLOR pairs
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_win31_screen.c tests/test_win31_screen.c -o tests/exes/win31-screen-test
+./tests/exes/win31-screen-test
+PASS: Win31 screen BitBlt: 32 reference cases, override, inactive/invalid/unsupported rejection
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_hardware.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_screen_ddi.c windows/win31/pal_screen_host.c windows/win31/pal_ddl_blit.c tests/test_win31_farblt.c -o tests/exes/far20-test
+./tests/exes/far20-test
+PASS: Win31 far-token BitBlt routing, identities, ROP refusal, lifecycle
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+mkdir -p tests/exes
+python3 tests/test_win31_hook.py
+PASS: source instruction model, all 65536 AX values, chain frame, counters, install/remove/conflict
+PASS: NE residency audit positive and negative fixtures
+PASS: private export checker positive and negative fixtures
+PASS: source instruction model, all 65536 AX values, chain frame, counters, install/remove/conflict
+PASS: native callback dispatch, DS, DF, low register and chain-frame model
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_ENH_HOOK -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -O2 -Wall -Wextra -Werror -Itests/win16_stubs tests/test_win31_watch.c -o tests/exes/palwatch-host-test
+./tests/exes/palwatch-host-test
+PASS: watcher simulation, repaint, hidden one-shot, close ordering, late timer, session end/cancel, I/O and timer failure
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax tests/test_win31_switch.c -o tests/exes/palswitch-host-test
+./tests/exes/palswitch-host-test
+PASS: guarded foreground epoch, bank invalidation, cursor discard, repeat and wrap
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_ENH_HOOK -DPAL_WIN31_NATIVE_REPAINT -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iwindows/win31 tests/test_win31_repaint.c -o tests/exes/palrepaint-host-test
+./tests/exes/palrepaint-host-test
+PASS: native repaint policy, defer, recovery gate, reentry, wrap and disarm
+cc -std=c89 -O2 -Wall -Wextra -Werror -DPAL_WIN31_BOOTTRACE -DPAL_WIN31_NATIVE_REPAINT -Itests/win16_stubs -Iwindows/win31 windows/win31/pal_boottrace.c tests/test_win31_boottrace.c -o tests/exes/palrepaint-trace-test
+./tests/exes/palrepaint-trace-test
+PASS: Win16 trial-only KERNEL boottrace create/append/close markers
+cc -std=c89 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_ENH_HOOK -DPAL_WIN31_NATIVE_REPAINT -DPAL_WIN31_UNIFIED -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h tests/test_win31_unified.c windows/win31/pal_trial_gate.c -o tests/exes/palunified-host-test
+./tests/exes/palunified-host-test
+PASS: actual unified activation gate, mode isolation and all 64 low flag combinations
+PASS: absent diagnostic keys choose mode-specific defaults plus bounded draw-color trace
+PASS: scan batching profile independently defaults on and can be disabled
+PASS: cursor timer diagnostic profile defaults on and can be disabled
+PASS: quiet rendering profile preserves unified activation and shutdown
+PASS: 386 mailbox default and override are restricted to the Enhanced route
+PASS: same-binary Enhanced startup-only/passive/native routing and callbacks
+PASS: actual unified GDIINFO/activation mode consistency, separate permit and reset to default
+PASS: actual unified activate/Disable dispatch with mocked platform services
+cc -std=c89 -O2 -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_UNIFIED -Itests/win16_stubs -Itests/dos_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax tests/test_win31_mode_profile.c windows/win31/pal_et4k_win16.c windows/win31/pal_et4k_session.c windows/win31/pal_vdd.c windows/win31/pal_trial_gate.c hardware/tseng/et4000ax/et4k.c -o tests/exes/palmode-profile-test
+./tests/exes/palmode-profile-test
+PASS: actual Win16 profile default, explicit mode 30h and fail-closed OEM/VRAM/runtime keys
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_screen_ddi.c tests/test_win31_pixel.c -o tests/exes/win31-pixel-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_palette.c tests/test_win31_palette.c -o tests/exes/win31-palette-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_rop.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c tests/test_win31_objects.c -o tests/exes/win31-objects-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude common/rgfx.c common/rg_gdi_rop.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c tests/test_win31_lines.c -o tests/exes/win31-lines-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 common/rgfx.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_gdi_rop.c common/rg_objects.c common/rg_palette.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_mem.c -o tests/exes/win31-mem-test
+make -f makefiles/Makefile.win31text test
+make[2]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+make[2]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+./tests/exes/win31-pixel-test
+PASS: Win31 Pixel read/write, 16 ROP2s, token, bounds, lifecycle, override
+./tests/exes/win31-palette-test
+PASS: default Win3.x palette, ColorInfo, mapping/inverse, bounds, remap
+./tests/exes/win31-objects-test
+PASS: all 256 grayscale brush densities, mono endpoints, origin and explicit index policy
+PASS: 10 formats, 16 ROP2s, full-width pens, solid/hatch brushes, clipped rectangles, scanlines and segments
+PASS: COPY fill dispatch, 21,504 clipped rectangle cases and pixel override fallback
+PASS: Win3.x object wire layout, pens/brushes, 6 hatches, clipped ROP2 rectangle
+./tests/exes/win31-lines-test
+PASS: Win3.x scanline/polyline, ROP2, clipping, hatch, joint XOR, 16-bit extremes
+./tests/exes/win31-mem-test
+PASS: Win31 1/8bpp PBITMAP segment bounds, packed pixels, Output, mono/color BitBlt, overlap, huge selector mapping and padding
+python3 tests/test_win31_exportcheck.py
+PASS: Win31 export checker accepts valid ordinals and rejects invalid ones
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+make[1]: Entering directory '/workspace/scratch/9d979ef899d8/src'
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax common/rgfx.c common/rg_hardware.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_palette.c common/rg_objects.c common/rg_gdi_output.c common/rg_win31_screen.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_enable.c windows/win31/pal_screen_ddi.c windows/win31/pal_screen_host.c windows/win31/pal_et4k_session.c windows/win31/pal_vdd.c hardware/tseng/et4000ax/et4k.c tests/test_win31_native.c -o tests/exes/win31-native-test
+./tests/exes/win31-native-test
+PASS: opt-in 800x600 GDIINFO and transaction, isolated permit, rollback and final-bank bounds
+PASS: v0039 transactional GDI publication, VDD/permit gates, rollback, and VRAM-aware host
+make[1]: Leaving directory '/workspace/scratch/9d979ef899d8/src'
+PASS: main and all standalone host regression targets
