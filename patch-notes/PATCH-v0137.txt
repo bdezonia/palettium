@@ -1,0 +1,13 @@
+Palettium v0137 (incremental over v0136)
+
+- Record v0136 Enhanced 800x600 native desktop and switch-log evidence.
+- New portable hardware/vga_planar mapping four VGA planes to packed
+  INDEX4 logical byte access; shared drawing primitives unchanged.
+- DOS-only PALPLAN mode 12h trial with fail-closed planar layout checks,
+  full independent physical/logical readback, BIOS tile samples, fresh
+  PALPLAN.TXT and Q-only exit. No VESA; no native Win16 depth claim.
+- Host tests independent physical oracle, exact 64KiB plane limit,
+  clipping/overlap/all 16 binary ROPs, DOS-mock success and refusal.
+- Clean full test-all exit 0, 157 PASS messages. Native DOS pending.
+- Win16 marker v0137 only; do not rebuild/retest Windows for this step.
+  v0136 map 1409 primary bytes free. See docs/v0137-planar4.md.

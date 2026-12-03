@@ -1,0 +1,23 @@
+CC ?= cc
+CFLAGS = -std=c89 -pedantic -Wall -Wextra -Werror -O2
+INC = -Iinclude -Ihardware/vga_planar
+SRC = common/rgfx.c hardware/vga_planar/planar4.c tests/test_planar4.c
+.PHONY: test clean
+test: tests/exes/planar4-test
+	./tests/exes/planar4-test
+tests/exes/planar4-test: $(SRC) hardware/vga_planar/planar4.h include/rgfx.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/planar4-test tests/exes/planar-dos-test tests/exes/planar-dos-host.c
+
+# Annotate only the two host aperture accesses to model read/write plane
+# selection without adding any test-specific branches to native C.
+test: dos-test
+.PHONY: dos-test
+dos-test: tests/exes/planar-dos-test
+	python3 tests/test_planar_dos.py
+tests/exes/planar-dos-test: dos/planar_demo.c common/rgfx.c hardware/vga_planar/planar4.c tests/test_planar_dos_mock.c tests/dos_stubs/dos.h tests/dos_stubs/conio.h makefiles/Makefile.planar4
+	mkdir -p tests/exes
+	python3 -c 'from pathlib import Path; s=Path("dos/planar_demo.c").read_text(); a="p=(const volatile rg_u8 __far *)MK_FP"; b="p=(volatile rg_u8 __far *)MK_FP"; assert s.count(a)==s.count(b)==1; s=s.replace(a,"mock_planar_direction(1); "+a).replace(b,"mock_planar_direction(0); "+b); Path("tests/exes/planar-dos-host.c").write_text("void mock_planar_direction(unsigned);\n"+s)'
+	$(CC) $(CFLAGS) $(INC) -Itests/dos_stubs tests/exes/planar-dos-host.c common/rgfx.c hardware/vga_planar/planar4.c tests/test_planar_dos_mock.c -o $@

@@ -1,0 +1,4 @@
+Win16 code segment 0001 (primary): 64127 bytes, 1409 free
+WARNING: code segment 0001 has less than 4 KiB headroom
+Win16 code segment 0002: 9093 bytes, 56443 free
+PASS: Win16 code-segment map layout

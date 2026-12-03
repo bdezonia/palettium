@@ -219,3 +219,7 @@ Only the Windows build marker changes to v0135. No Win16 behavior changes; the n
 ### v0136 opt-in mode 30h
 
 See [native Windows trial](../../docs/v0136-win31-mode800.md). Keep the existing 512 KiB Enhanced OEM configuration; add Experimental800=1 in [Palettium] to select 800x600x256. Missing/zero retains the existing default. Mode 30h has passed DOS, not yet Windows. Validate startup, desktop, corner cursor, drawing and shutdown before DOS switching.
+
+### v0137 planar groundwork
+
+v0136 800x600 Enhanced desktop verified; switching log records three successful foreground recoveries and repaint returns. Windows behavior is unchanged in v0137, except marker. DOS-only [planar probe](../../docs/v0137-planar4.md); no native Windows 16-color claim and no Windows repeat required for this patch.

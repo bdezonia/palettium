@@ -360,3 +360,30 @@ no renderer/performance changes. Full clean host test-all exit 0
 (155 PASS messages), full rerun after final diagnostic log additions.
 Native Watcom map and Enhanced 800x600 startup/shutdown pending.
 See docs/v0136-win31-mode800.md. v0134 last tested Windows fallback.
+
+## v0136 native follow-up
+
+Reference 512 KiB ET4000AX, Enhanced, BIOS 30h; user reports desktop
+looks good and works well, screenshot 800x600. Log GDIINFO and PDEVICE
+800x600, pitch 800, zero point failures, cursor rejects and mask
+mismatches, balanced repaint 136/136, hook removal and restore. Separate
+switch log records three BG/FG events and recoveries, three successful
+repaint returns, 78/78 permissions, zero failures/rejects/mismatches,
+normal shutdown. User asked to continue; no separate explicit visual
+confirmation of switch returns. Native map 64127 primary (1409 free),
+9093 secondary (56443 free), DGROUP 24604, KERNEL-only imports.
+Windows Setup description is installation metadata; no mode mismatch.
+Evidence: v0136-PALBOOT-20261203-051204.TXT,
+v0136-PALBOOT-20261203-051744.TXT, v0136-PALWIN31-20261203-051311.map,
+v0136-desktop-800x600.png, v0136-native-map-audit.log.
+
+## v0137 planar candidate
+
+Generic planar VGA four-plane storage provider maps logical packed INDEX4
+without changes to shared renderer. DOS PALPLAN mode 12h probe only,
+explicit VRAM, independent plane and logical byte checks, BIOS tile
+readback and Q-only screenshot wait, PALPLAN.TXT. Full clean host suite
+exit 0, 157 PASS messages; C89 syntax and simulated DOS execution,
+not native Watcom/VM evidence. Native DOS pending. Windows behavior
+unchanged except marker, no routine rebuild or repeat. v0136 native
+fallback. See docs/v0137-planar4.md.
