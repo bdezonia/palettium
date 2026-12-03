@@ -248,3 +248,10 @@ User VGA.DRV report passed. [Reference analysis](../../docs/v0141-vga-reference-
 corrects staged small DDB addressing to row-interleaved and establishes
 a candidate fixed16 palette and nibble PCOLOR contract. No changes
 to live Win16 drawing; actual private DDI layout not yet proven.
+
+### v0142 planar palette
+
+[Generic VGA palette programmer](../../docs/v0142-planar-palette.md)
+and shared fixed16 profile are being tested in DOS first. Neither is
+linked into PALWIN31.DRV; no new native capabilities and no rebuild
+required for this patch.

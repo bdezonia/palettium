@@ -172,3 +172,11 @@ all five public DDB dumps decode with row-interleaved planes (corrects
 the v0139 staged small layout) and one fixed color table. Palettium's
 candidate driver-defined nibble PCOLOR is staged and tested; not live.
 Next native work: explicit mode-12 fixed palette/attribute mapping.
+
+### v0142 — explicit planar reference palette
+
+[Palette programming and DOS probe](docs/v0142-planar-palette.md):
+shared fixed16 color profile and generic VGA attribute/DAC mapping.
+New PALPLAN PALETTE option checks identity mapping and displays a
+compact reference swatch chart; original exhaustive probe remains.
+Native Windows unchanged; DOS palette validation pending.

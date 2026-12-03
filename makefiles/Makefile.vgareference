@@ -1,11 +1,11 @@
 CC ?= cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 INC = -Iinclude -Iwindows/win31
-SRC = common/rgfx.c common/rg_color.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c windows/win31/pal_display_format.c tests/test_win31_vga_reference.c
+SRC = common/rgfx.c common/rg_color.c common/rg_fixed16.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c windows/win31/pal_display_format.c tests/test_win31_vga_reference.c
 .PHONY: test clean
 test: tests/exes/vgareference-test
 	./tests/exes/vgareference-test
-tests/exes/vgareference-test: $(SRC) windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h
+tests/exes/vgareference-test: $(SRC) windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h include/rg_fixed16.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

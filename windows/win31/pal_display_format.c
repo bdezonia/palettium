@@ -1,4 +1,5 @@
 #include "pal_display_format.h"
+#include "rg_fixed16.h"
 
 static const PAL_DisplayFormat index8={RG_FMT_INDEX8,8u,1u,256u,1u};
 static const PAL_DisplayFormat planar16={RG_FMT_INDEX4,1u,4u,16u,0u};
@@ -71,19 +72,9 @@ int pal_fixed16_from_pixel(const RG_ColorModel *model,rg_pixel physical,
     return 1;
 }
 
-/* Raw public plane bit 0 = red, 1 = green, 2 = blue; 7 and 8
- * are the observed dark/light grays respectively. Not BIOS defaults. */
-static const RG_RGBA vga_reference_entries[16] = {
-    {0,0,0,255}, {128,0,0,255}, {0,128,0,255}, {128,128,0,255},
-    {0,0,128,255}, {128,0,128,255}, {0,128,128,255}, {128,128,128,255},
-    {192,192,192,255}, {255,0,0,255}, {0,255,0,255}, {255,255,0,255},
-    {0,0,255,255}, {255,0,255,255}, {0,255,255,255}, {255,255,255,255}
-};
-static const RG_ColorTable vga_reference={vga_reference_entries,16u};
-
 const RG_ColorTable *pal_vga_reference_table(void)
 {
-    return &vga_reference;
+    return rg_fixed16_reference_table();
 }
 
 int pal_fixed16_ddi_color_info(const RG_ColorModel *model,PAL_U32 input,

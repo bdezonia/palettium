@@ -451,3 +451,17 @@ Full clean host test-all exit 0, 166 PASS messages. Native driver
 unchanged apart from marker; no rebuild/retest required. Next native
 DOS palette/attribute map test. Evidence: v0140-PALVGA.TXT,
 v0141-host-test-all.log; docs/v0141-vga-reference-colors.md.
+
+## v0142 explicit planar fixed16 palette
+
+Move observed v0141 reference palette into shared semantic module.
+Generic VGA palette programmer uses caller-owned port callbacks,
+identity attribute mapping, standard 6-bit DAC components and mask,
+restores PAS=1 and verifies readback. Optional PALPLAN 512 PALETTE
+compact chart, 16 BIOS centers and repeated register verification;
+existing full-memory probe remains. Host DOS mock covers independent
+AC/DAC register model, mono/color status ports, injected mapping,
+DAC/mask/mode errors, drift and restore. Full clean host test-all
+exit 0, 166 PASS messages (expanded mock test). Native DOS test pending,
+Watcom unavailable here. Native Windows unchanged except marker.
+See docs/v0142-planar-palette.md and evidence/v0142-host-test-all.log.

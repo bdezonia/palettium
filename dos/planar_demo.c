@@ -5,6 +5,8 @@
 #include <conio.h>
 #include <dos.h>
 #include "planar4.h"
+#include "vga_palette.h"
+#include "rg_fixed16.h"
 
 static RG_Device device;
 static PAL_Planar4 planar;
@@ -143,6 +145,75 @@ static int verify_chart(void)
     fprintf(logfile,"PASS: BIOS readback of 256 tile centers.\n");
     return 1;
 }
+/* Palette-only follow-up: compact chart, no repeat of the exhaustive
+ * v0137 storage pass. Reuse the shared renderer with raw INDEX4. */
+static rg_u8 palette_in(void *cookie,unsigned port)
+{
+    (void)cookie;
+    return (rg_u8)inp(port);
+}
+static void palette_out(void *cookie,unsigned port,rg_u8 value)
+{
+    (void)cookie;
+    outp(port,value);
+}
+static void log_palette(const PAL_VgaPaletteState *s)
+{
+    unsigned i;
+    fprintf(logfile,"AC10=%02X AC12=%02X AC14=%02X DACMASK=%02X\n",
+            (unsigned)s->mode,(unsigned)s->plane_enable,
+            (unsigned)s->color_select,(unsigned)s->pixel_mask);
+    for(i=0;i<16u;++i)
+        fprintf(logfile,"Color %02u AC=%02X DAC=%02X,%02X,%02X\n",i,
+                (unsigned)s->attribute[i],(unsigned)s->dac[i][0],
+                (unsigned)s->dac[i][1],(unsigned)s->dac[i][2]);
+}
+static int draw_palette_chart(void)
+{
+    PAL_VgaPaletteIo io;
+    PAL_VgaPaletteState state;
+    const RG_ColorTable *table=rg_fixed16_reference_table();
+    unsigned i,x,y,got;
+    int result;
+    io.cookie=0; io.in_port=palette_in; io.out_port=palette_out;
+    fprintf(logfile,"Programming explicit reference fixed16 palette.\n");
+    fflush(logfile);
+    result=pal_vga_palette_program(&io,table,&state);
+    if(result) log_palette(&state);
+    if(result!=1) {
+        fprintf(logfile,"FAIL: palette programming result=%d\n",result);
+        return 0;
+    }
+    fprintf(logfile,"PASS: 16 identity AC entries, 48 DAC components, all planes enabled.\n");
+    fflush(logfile);
+    /* 4x4 chart centered on black background. Thin white separators
+     * outline index 0; numerically ordered row-major swatches. */
+    for(i=0;i<16u;++i) {
+        x=192u+(i%4u)*64u; y=144u+(i/4u)*48u;
+        rg_software_fill(&device,(int)x+1,(int)y+1,62,46,i);
+        rg_software_line(&device,(int)x,(int)y,(int)x+63,(int)y,15);
+        rg_software_line(&device,(int)x,(int)y+47,(int)x+63,(int)y+47,15);
+        rg_software_line(&device,(int)x,(int)y,(int)x,(int)y+47,15);
+        rg_software_line(&device,(int)x+63,(int)y,(int)x+63,(int)y+47,15);
+    }
+    for(i=0;i<16u;++i) {
+        x=192u+(i%4u)*64u+32u; y=144u+(i/4u)*48u+24u;
+        got=bios_pixel(x,y);
+        if(got!=i) {
+            fprintf(logfile,"FAIL: palette tile %u BIOS pixel=%u\n",i,got);
+            return 0;
+        }
+    }
+    fprintf(logfile,"PASS: BIOS readback of 16 palette tile centers.\n");
+    result=pal_vga_palette_verify(&io,table,&state);
+    if(result!=1) {
+        if(result) log_palette(&state);
+        fprintf(logfile,"FAIL: palette changed after chart, result=%d\n",result);
+        return 0;
+    }
+    fprintf(logfile,"PASS: palette unchanged after chart and BIOS pixel reads.\n");
+    return 1;
+}
 static void wait_q(void)
 {
     int k;
@@ -154,15 +225,19 @@ static void wait_q(void)
 }
 static int run(int argc,char **argv)
 {
-    int ok=0;
+    int ok=0,palette_only;
     unsigned actual;
-    if (argc!=2 || (strcmp(argv[1],"256") && strcmp(argv[1],"512") &&
-                    strcmp(argv[1],"1024"))) {
-        puts("Usage: PALPLAN 256 | 512 | 1024 (actual VRAM KiB)");
+    if ((argc!=2 && argc!=3) ||
+        (argc==3 && strcmp(argv[2],"PALETTE")) ||
+        (strcmp(argv[1],"256") && strcmp(argv[1],"512") &&
+         strcmp(argv[1],"1024"))) {
+        puts("Usage: PALPLAN 256 | 512 | 1024 [PALETTE] (actual VRAM KiB)");
         fprintf(logfile,"FAIL: invalid configuration arguments.\n");
         return 2;
     }
-    fprintf(logfile,"Configured VRAM KiB=%s\n",argv[1]);
+    palette_only=argc==3;
+    fprintf(logfile,"Configured VRAM KiB=%s test=%s\n",argv[1],
+            palette_only?"PALETTE":"FULL");
     if (bios_mode()!=3u) {
         fprintf(logfile,"FAIL: plain DOS BIOS mode 03h required.\n");
         return 2;
@@ -186,12 +261,21 @@ static int run(int argc,char **argv)
         reg_write(0x3ce,8,0xff);
         if (!pal_planar4_bind(&planar,&device,640,480,0,plane_read,plane_write))
             fprintf(logfile,"FAIL: planar storage binding.\n");
-        else if (verify_memory()) {
-            draw_chart();
-            ok=verify_chart();
-            fprintf(logfile,"Chart displayed; waiting for Q.\n");
-            fflush(logfile);
-            wait_q();
+        else {
+            int displayed=0;
+            if(palette_only) {
+                ok=draw_palette_chart();
+                displayed=ok;
+            } else if(verify_memory()) {
+                draw_chart();
+                ok=verify_chart();
+                displayed=1;
+            }
+            if(displayed) {
+                fprintf(logfile,"Chart displayed; waiting for Q.\n");
+                fflush(logfile);
+                wait_q();
+            }
         }
     }
     bios_set(3u);
@@ -204,7 +288,7 @@ int main(int argc,char **argv)
     int result,failed;
     logfile=fopen("PALPLAN.TXT","w");
     if (!logfile) { puts("Cannot create PALPLAN.TXT; test not started."); return 1; }
-    fprintf(logfile,"PALETTIUM PALPLAN BUILD v0137\n");
+    fprintf(logfile,"PALETTIUM PALPLAN BUILD v0142\n");
     result=run(argc,argv);
     fprintf(logfile,"Result exit code=%d\n",result);
     failed=fflush(logfile)!=0 || ferror(logfile);

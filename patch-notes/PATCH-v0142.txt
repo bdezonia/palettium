@@ -1,0 +1,9 @@
+Palettium v0142 (incremental over v0141)
+
+- Shared fixed16 reference table, generic VGA palette programmer.
+- DOS PALPLAN PALETTE option: compact swatches, AC/DAC readback,
+  BIOS raw index samples, verification after draw, Q-only screenshot
+  wait and mode 03h restore. Original exhaustive option retained.
+- Independent mock register model and injected failures.
+- Full clean host suite exit 0, 166 PASS messages.
+- Native DOS Watcom/86Box pending; no Win16 rebuild required.
