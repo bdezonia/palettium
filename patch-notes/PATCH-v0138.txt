@@ -1,0 +1,13 @@
+Palettium v0138 (incremental over v0137)
+
+- Record successful native DOS planar probe and screenshot.
+- Staged Win16 display format descriptor: INDEX8 8x1 system palette
+  versus planar INDEX4 renderer / GDI 1x4 fixed colors.
+- Candidate GDIINFO and explicit provider-owned 16-color model reuse
+  shared RGB lookup/match. No live DDI advertisement, DDB or native
+  activation change. Native build marker v0138 only.
+- Host format policy tests: byte-identical INDEX8 record, fixed16
+  capability and color mapping, 8192 RGB oracle samples.
+- Clean full host test-all exit 0, 158 PASS messages.
+- Preserve emulator vs real-metal performance distinction, backlog
+  and second chipset (S3 Trio64 candidate) roadmap.

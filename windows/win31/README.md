@@ -223,3 +223,7 @@ See [native Windows trial](../../docs/v0136-win31-mode800.md). Keep the existing
 ### v0137 planar groundwork
 
 v0136 800x600 Enhanced desktop verified; switching log records three successful foreground recoveries and repaint returns. Windows behavior is unchanged in v0137, except marker. DOS-only [planar probe](../../docs/v0137-planar4.md); no native Windows 16-color claim and no Windows repeat required for this patch.
+
+### v0138 staged display format policy
+
+The DOS v0137 planar probe passed. [v0138](../../docs/v0138-display-format-policy.md) adds host-only fixed-16 GDI candidate and color model groundwork, not live activation or additional DDB support. Windows behavior unchanged apart from build marker. No native repeat needed.

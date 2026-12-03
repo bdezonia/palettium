@@ -1,0 +1,12 @@
+CC ?= cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Iinclude -Iwindows/win31
+SRC = common/rgfx.c common/rg_color.c windows/win31/pal_gdiinfo.c windows/win31/pal_display_format.c tests/test_win31_display_format.c
+.PHONY: test clean
+test: tests/exes/displayformat-test
+	./tests/exes/displayformat-test
+tests/exes/displayformat-test: $(SRC) windows/win31/pal_display_format.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/displayformat-test

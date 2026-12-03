@@ -85,7 +85,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0137):** [VGA planar storage and DOS probe](docs/v0137-planar4.md) maps native four-plane memory to the shared packed INDEX4 interface. BIOS mode 12h DOS validation pending; Windows remains INDEX8.
+**Current next step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
+
+**Previous step (v0137):** [VGA planar storage and DOS probe](docs/v0137-planar4.md) maps native four-plane memory to the shared packed INDEX4 interface. BIOS mode 12h DOS validation passed; Windows remains INDEX8.
 
 **Previous step (v0136):** [opt-in Windows 800x600 trial](docs/v0136-win31-mode800.md) carries the DOS-verified candidate into the combined driver behind explicit experimental authorization. Default mode remains unchanged. Native 800x600 Windows desktop and switch log passed.
 

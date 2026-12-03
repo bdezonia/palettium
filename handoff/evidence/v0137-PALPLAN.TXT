@@ -1,0 +1,10 @@
+PALETTIUM PALPLAN BUILD v0137
+Configured VRAM KiB=512
+Trying BIOS 12h, 640x480x16.
+BIOS request=12 actual=12
+SEQ04=06 GC05=00 GC06=05 CRTC13=28 14=00 17=E3
+PASS: all 153600 logical bytes and 153600 physical plane bytes.
+PASS: BIOS readback of 256 tile centers.
+Chart displayed; waiting for Q.
+BIOS restored=03
+Result exit code=0

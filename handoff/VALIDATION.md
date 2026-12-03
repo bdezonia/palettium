@@ -387,3 +387,25 @@ exit 0, 157 PASS messages; C89 syntax and simulated DOS execution,
 not native Watcom/VM evidence. Native DOS pending. Windows behavior
 unchanged except marker, no routine rebuild or repeat. v0136 native
 fallback. See docs/v0137-planar4.md.
+
+## v0137 native DOS follow-up
+
+PALPLAN mode 12h native test on reference ET4000AX 512 KiB: expected
+SEQ/GC/CRTC layout, full logical and physical plane readbacks (153600
+bytes each), 256 BIOS tile samples pass, text restore 03h, exit 0.
+User reports slow test and thought tiled chart was an intermediate
+stage; screenshot is the exact intended final 640x480 chart. Preserve
+scalar planar access performance backlog. Evidence:
+evidence/v0137-PALPLAN.TXT and evidence/v0137-planar-chart.png.
+No Win16 planar activation yet. Native Windows baseline v0136.
+
+## v0138 staged display policy
+
+Separate logical INDEX4 from GDI 1 bit x 4 planes; fixed 16-color model
+using provider table and shared RG_ColorModel. INDEX8 candidate remains
+byte-identical; planar GDIINFO not advertised natively. Full clean
+test-all exit 0, 158 PASS messages (8192 independent fixed16 RGB
+sample comparisons among new checks). Windows build marker updated only;
+no native retest required. User emphasized emulator timing is not real
+hardware timing; preserve the explicit measurement policy and S3
+accelerated backend milestone. See docs/v0138-display-format-policy.md.
