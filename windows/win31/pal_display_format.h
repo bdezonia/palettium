@@ -1,6 +1,6 @@
 #ifndef PAL_DISPLAY_FORMAT_H
 #define PAL_DISPLAY_FORMAT_H
-#include "pal_gdiinfo.h"
+#include "pal_pdevice.h"
 #include "rg_color.h"
 
 /* Staged OS adapter policy (not hardware detection or activation).
@@ -36,4 +36,19 @@ int pal_fixed16_to_pixel(const RG_ColorModel *,rg_pixel rgb,
                          rg_pixel *logical,rg_pixel *physical);
 int pal_fixed16_from_pixel(const RG_ColorModel *,rg_pixel physical,
                            rg_pixel *logical);
+/* Observed VGA.DRV public plane-bit order, not BIOS mode-12 DAC order.
+ * This immutable table is a candidate native target; hardware must be
+ * explicitly programmed to match. */
+const RG_ColorTable *pal_vga_reference_table(void);
+
+/* Palettium's own proposed Win16 PCOLOR wire contract: a zero-extended
+ * raw INDEX4 nibble. The DDK leaves PCOLOR representation to the driver.
+ * Forward (physical nonnull) takes literal RGB; reverse takes PCOLOR.
+ * Failure leaves outputs unchanged; no dynamic palette tags. */
+int pal_fixed16_ddi_color_info(const RG_ColorModel *,PAL_U32 input,
+                               PAL_U32 *physical,PAL_U32 *logical);
+/* Unmarshal the two physical DWORDs of a DRAWMODE after the Win16
+ * boundary has checked the far range. Neither is a logical COLORREF. */
+int pal_fixed16_draw_colors(PAL_U32 background,PAL_U32 text,
+                             rg_pixel *bg,rg_pixel *fg);
 #endif

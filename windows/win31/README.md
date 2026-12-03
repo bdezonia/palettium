@@ -231,8 +231,8 @@ The DOS v0137 planar probe passed. [v0138](../../docs/v0138-display-format-polic
 ### v0139 staged four-plane memory DDB
 
 [Planar DDB provider](../../docs/v0139-planar-ddb.md) separates
-small plane-sequential and huge row-interleaved selector layouts from
-logical INDEX4 storage. Host-only candidate; not linked into the
+initial small plane-sequential hypothesis (corrected in v0141) and
+huge row-interleaved selector layouts from logical INDEX4 storage. Host-only candidate; not linked into the
 native driver, no change to live 1/8-bit paths or supported modes.
 
 ### v0140 VGA.DRV reference diagnostic
@@ -241,3 +241,10 @@ Build `sh windows/win31/build-palvga.sh`, run PALVGA.EXE under Microsoft
 VGA.DRV in Enhanced mode, and return C:\PALVGA.TXT.
 See [probe procedure and evidence limits](../../docs/v0140-vga-reference-probe.md).
 No PALWIN31.DRV rebuild or replacement required.
+
+### v0141 reference reconciliation
+
+User VGA.DRV report passed. [Reference analysis](../../docs/v0141-vga-reference-colors.md)
+corrects staged small DDB addressing to row-interleaved and establishes
+a candidate fixed16 palette and nibble PCOLOR contract. No changes
+to live Win16 drawing; actual private DDI layout not yet proven.

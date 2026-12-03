@@ -435,3 +435,19 @@ short-copy, RGB difference and allocation-failure cases, cleanup.
 Full clean host test-all exit 0, 165 PASS messages. No Watcom toolchain
 available here. Native driver behavior unchanged except marker, no
 native driver repeat. See docs/v0140-vga-reference-probe.md.
+
+## v0140 native VGA reference / v0141 reconciliation
+
+User supplied PALVGA.TXT: genuine v0140, VGA.DRV, 00000C29 Enhanced,
+640x480, four 1-bit planes and 16 colors. All nearest colors exact,
+SMALL PASS, HUGE PASS, RESULT PASS. Raw public transfer evidence
+proves row-interleaved public layout; 285 decoded pixels all match
+one reference table, whereas v0139 plane-sequential assumption
+mismatches 274. 513 public RGB reads match. Actual private DDI layout
+remains a candidate; corrected staged small storage to row interleave.
+Added fixed16 reference table (not BIOS palette) and driver-defined
+candidate nibble PCOLOR ColorInfo/draw-color marshal; 256 pairs pass.
+Full clean host test-all exit 0, 166 PASS messages. Native driver
+unchanged apart from marker; no rebuild/retest required. Next native
+DOS palette/attribute map test. Evidence: v0140-PALVGA.TXT,
+v0141-host-test-all.log; docs/v0141-vga-reference-colors.md.

@@ -1,5 +1,13 @@
 # v0139 — staged planar memory DDB addressing
 
+**Superseded small-layout assumption in v0141.** Native v0140 VGA.DRV
+GetBitmapBits returns row-interleaved bytes, and the final historical
+DDK guide labels the plane-sequential diagram in the April pre-release
+as an EGA-facing format, not independent proof of small RAM layout.
+v0141 changes the staged small adapter to row-interleaved. See
+[v0141 reference reconciliation](v0141-vga-reference-colors.md).
+The notes below preserve the original v0139 hypothesis and tests.
+
 v0138 establishes GDI 1 bit x 4 planes vs shared packed INDEX4. v0139
 implements a separate, host-tested Win16 memory DDB provider. It is not
 linked into the native driver; live mono/INDEX8 DDB paths remain unchanged.
@@ -11,9 +19,10 @@ pre-release, chapter 12 pp. 12-23 through 12-26 (PDF pp. 351–354):
 https://bitsavers.trailing-edge.com/pdf/microsoft/windows_3.0/Windows_3.0_DDK_Pre-Release/Device_Driver_Adaptation_Guide_Version_3.0_19900401.pdf#page=351
 
 The BITMAP description gives a word-aligned byte pitch per plane and
-bmWidthPlanes = pitch * height. The RAM layout diagrams distinguish
-complete consecutive planes in a small bitmap from four-plane-row
-groups in huge bitmaps (illustrated for three planes in the guide).
+bmWidthPlanes = pitch * height. The original v0139 interpretation of the diagrams distinguished
+complete consecutive planes in small bitmaps from four-plane-row
+groups in huge bitmaps. The small interpretation was not established
+and is superseded as noted above.
 This is historical DDK evidence, not yet verified against Win3.1 GDI
 live operands. Do not confuse the DDB RAM format with VGA VRAM, a packed
 4bpp DIB, or the packed INDEX4 logical software format.

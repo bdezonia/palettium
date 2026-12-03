@@ -118,14 +118,15 @@ COLORREF GetPixel(HDC dc,int x,int y)
 }
 long GetBitmapBits(HBITMAP b,long bytes,LPSTR dst)
 {
+    static const unsigned public_index[16]={0,4,2,6,1,5,3,8,7,12,10,14,9,13,11,15};
     int x,y,p;
     REQUIRE(b==1 && objs[b].alive && bytes==48);
     REQUIRE(selections[2]!=b && selections[3]!=b);
     ++dumps;
     memset(dst,0,48);
     for(p=0;p<4;++p) for(y=0;y<3;++y) for(x=0;x<19;++x) {
-        if(objs[b].pixels[position(&objs[b],x,y)]&(1u<<p))
-            ((unsigned char *)dst)[p*12+y*4+x/8]|=(unsigned char)(128u>>(x%8));
+        if(public_index[objs[b].pixels[position(&objs[b],x,y)]]&(1u<<p))
+            ((unsigned char *)dst)[(y*4+p)*4+x/8]|=(unsigned char)(128u>>(x%8));
     }
     return short_copy?47:48;
 }
@@ -184,7 +185,7 @@ static int run(int planes,int short_read,int huge_fail,int wrong)
         CHECK(rc==0 && strstr(report,"RESULT PASS") && strstr(report,"HUGE rows 203..205"));
         CHECK(writes==285 && reads==513 && copies==4 && dumps==5);
         CHECK(strstr(report,"GetBitmapBits requested=48 returned=48"));
-        CHECK(strstr(report,"raw: 55 55 A0 00")); /* independently known row 0 plane 0 */
+        CHECK(strstr(report,"raw: 0E 8F 00 00")); /* independently known row 0 plane 0 */
     }
     return 0;
 }

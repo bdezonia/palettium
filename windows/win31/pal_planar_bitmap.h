@@ -5,8 +5,9 @@
 
 /* Staged Win16 1-bit x 4-plane DDB adapter. No far dereferences here.
  * Plane significance is logical index bit p; native COLORREF/plane
- * negotiation remains separate. Address layout follows the DDK RAM
- * diagrams, not the VGA hardware aperture. */
+ * negotiation remains separate. Address layout follows the DDK huge RAM
+ * diagram and v0140 public small DDB evidence, not the VGA aperture.
+ * Native private layout remains a candidate. */
 typedef rg_u8 (*PAL_DDBRead)(void *, PAL_U16, PAL_U16);
 typedef void (*PAL_DDBWrite)(void *, PAL_U16, PAL_U16, rg_u8);
 typedef struct PAL_PlanarBitmap {

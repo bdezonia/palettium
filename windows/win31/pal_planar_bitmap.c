@@ -53,9 +53,9 @@ int pal_planar_ddb_address(const PAL_PlanarBitmap *p, unsigned plane,
         seg+=(unsigned long)(row/p->scans)*p->increment;
         off=(4UL*(row%p->scans)+plane)*p->pitch+byte;
     } else {
-        /* Small: entire plane 0, then entire plane 1, etc. */
-        off=(p->base&65535UL)+(unsigned long)plane*p->plane_bytes+
-            (unsigned long)row*p->pitch+byte;
+        /* Small: public Win3.1 VGA reference is also row-interleaved.
+         * Candidate private DDI RAM layout, pending native evidence. */
+        off=(p->base&65535UL)+(4UL*row+plane)*p->pitch+byte;
     }
     if (seg>65535UL || off>65535UL) return 0;
     *selector=(PAL_U16)seg; *within=(PAL_U16)off;

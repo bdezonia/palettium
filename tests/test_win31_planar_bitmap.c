@@ -47,7 +47,7 @@ static void header(PAL_BITMAP16 *b, unsigned w, unsigned h,
 }
 
 /* Independent physical pixel oracle: build actual plane byte locations
- * from the DDK layout by walking complete planes or complete scanlines.
+ * from the reference layout by walking complete raster rows.
  * No adapter calls used to construct expected bytes. */
 static unsigned long starts[4][500];
 static int run(unsigned width, unsigned height, unsigned pitch,
@@ -69,8 +69,8 @@ static int run(unsigned width, unsigned height, unsigned pitch,
     memset(expected,0xa5,sizeof(expected));
     if (!scans) {
         off=offset;
-        for(i=0;i<4u;++i)
-            for(y=0;y<height;++y) {
+        for(y=0;y<height;++y)
+            for(i=0;i<4u;++i) {
                 starts[i][y]=off; off+=pitch;
             }
     } else {

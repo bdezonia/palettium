@@ -1,0 +1,9 @@
+Palettium v0141 (incremental over v0140)
+
+- Save and replay user VGA.DRV native Enhanced reference report.
+- Correct staged small DDB candidate to row-interleaved layout.
+- Add immutable observed reference palette in raw index order.
+- Stage driver-defined low-nibble PCOLOR and draw-color checks.
+- 513 RGB reads, 285 raw pixels, 256 PCOLOR pairs; old layout
+  mismatches 274 pixels. Full clean test-all exit 0, 166 PASS.
+- No new live native capabilities; no native rebuild or repeat.

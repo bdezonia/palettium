@@ -70,3 +70,39 @@ int pal_fixed16_from_pixel(const RG_ColorModel *model,rg_pixel physical,
     *logical=colorref(&c);
     return 1;
 }
+
+/* Raw public plane bit 0 = red, 1 = green, 2 = blue; 7 and 8
+ * are the observed dark/light grays respectively. Not BIOS defaults. */
+static const RG_RGBA vga_reference_entries[16] = {
+    {0,0,0,255}, {128,0,0,255}, {0,128,0,255}, {128,128,0,255},
+    {0,0,128,255}, {128,0,128,255}, {0,128,128,255}, {128,128,128,255},
+    {192,192,192,255}, {255,0,0,255}, {0,255,0,255}, {255,255,0,255},
+    {0,0,255,255}, {255,0,255,255}, {0,255,255,255}, {255,255,255,255}
+};
+static const RG_ColorTable vga_reference={vga_reference_entries,16u};
+
+const RG_ColorTable *pal_vga_reference_table(void)
+{
+    return &vga_reference;
+}
+
+int pal_fixed16_ddi_color_info(const RG_ColorModel *model,PAL_U32 input,
+                               PAL_U32 *physical,PAL_U32 *logical)
+{
+    rg_pixel rgb,index;
+    if (!logical || physical==logical) return 0;
+    if (physical) {
+        if (!pal_fixed16_to_pixel(model,(rg_pixel)input,&rgb,&index)) return 0;
+        *physical=(PAL_U32)index;
+    } else if (!pal_fixed16_from_pixel(model,(rg_pixel)input,&rgb)) return 0;
+    *logical=(PAL_U32)rgb;
+    return 1;
+}
+
+int pal_fixed16_draw_colors(PAL_U32 background,PAL_U32 text,
+                             rg_pixel *bg,rg_pixel *fg)
+{
+    if (!bg || !fg || bg==fg || background>15UL || text>15UL) return 0;
+    *bg=(rg_pixel)background; *fg=(rg_pixel)text;
+    return 1;
+}

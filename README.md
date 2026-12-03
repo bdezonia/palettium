@@ -163,3 +163,12 @@ GDI diagnostic for Microsoft's 640x480x16 VGA.DRV. Captures public
 bitmap format, color mapping, raw small bitmap bytes and large bitmap
 boundary/crop readback in C:\PALVGA.TXT. Native driver behavior unchanged;
 no private DDI inspection or planar activation.
+
+### v0141 — native VGA reference reconciliation
+
+The v0140 reference probe passed on Microsoft VGA.DRV in Enhanced mode.
+[Reference layout and color contract](docs/v0141-vga-reference-colors.md):
+all five public DDB dumps decode with row-interleaved planes (corrects
+the v0139 staged small layout) and one fixed color table. Palettium's
+candidate driver-defined nibble PCOLOR is staged and tested; not live.
+Next native work: explicit mode-12 fixed palette/attribute mapping.
