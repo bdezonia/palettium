@@ -1,0 +1,12 @@
+CC ?= cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Iinclude -Iwindows/win31
+SRC = common/rgfx.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c tests/test_win31_planar_bitmap.c
+.PHONY: test clean
+test: tests/exes/planarddb-test
+	./tests/exes/planarddb-test
+tests/exes/planarddb-test: $(SRC) windows/win31/pal_planar_bitmap.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/planarddb-test

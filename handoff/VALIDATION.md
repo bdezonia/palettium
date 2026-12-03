@@ -409,3 +409,16 @@ sample comparisons among new checks). Windows build marker updated only;
 no native retest required. User emphasized emulator timing is not real
 hardware timing; preserve the explicit measurement policy and S3
 accelerated backend milestone. See docs/v0138-display-format-policy.md.
+
+## v0139 staged planar memory DDB
+
+Separate host-only four-plane memory bitmap provider, using historical
+DDK small plane-sequential and huge row-interleaved layout diagrams.
+Native layout not yet verified. Five geometries: 413904 raw address
+checks in all, independent bit-plane memory oracle, positive and
+negative header tests, odd-width tail bits and selector padding,
+including full 64 KiB segment and selector overflow. Full clean
+host test-all exit 0, 164 PASS messages. Existing live 1/8bpp
+paths unchanged; build marker only, no additional native code
+or native test required. See docs/v0139-planar-ddb.md and
+evidence/v0139-host-test-all.log. Native fallback v0136.

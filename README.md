@@ -146,3 +146,12 @@ sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
 Copy `tests/exes/PALWIN31.DRV` into the VM only after all checks pass.
 
 Win16 build maintenance: [v0123 diagnostic code segmentation](docs/v0123-code-segments.md) addresses the v0122 64 KiB `_TEXT` linker overflow while retaining the compact model.
+
+### v0139 — staged planar Win16 DDB provider
+
+The 1-bit × 4-plane memory DDB storage candidate now maps small and
+huge selector layouts to the shared packed INDEX4 renderer. See
+[layout rules and tests](docs/v0139-planar-ddb.md). Native Win3.1
+advertisement and activation remain unchanged; live GDI layout and
+physical-color encoding still require verification. No native retest
+for this host-only step.

@@ -227,3 +227,10 @@ v0136 800x600 Enhanced desktop verified; switching log records three successful 
 ### v0138 staged display format policy
 
 The DOS v0137 planar probe passed. [v0138](../../docs/v0138-display-format-policy.md) adds host-only fixed-16 GDI candidate and color model groundwork, not live activation or additional DDB support. Windows behavior unchanged apart from build marker. No native repeat needed.
+
+### v0139 staged four-plane memory DDB
+
+[Planar DDB provider](../../docs/v0139-planar-ddb.md) separates
+small plane-sequential and huge row-interleaved selector layouts from
+logical INDEX4 storage. Host-only candidate; not linked into the
+native driver, no change to live 1/8-bit paths or supported modes.

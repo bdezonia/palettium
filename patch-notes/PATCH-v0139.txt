@@ -1,0 +1,10 @@
+Palettium v0139 (incremental over v0138)
+
+- Stage four-plane Win16 memory DDB provider, small plane-sequential and
+  huge row-interleaved layouts, checked selector arithmetic, independent
+  packed INDEX4 renderer byte callbacks. Preserve padding.
+- Five host geometries, raw physical/address oracles, malformed headers.
+- Clean full host suite: exit 0, 164 PASS messages.
+- Document historical DDK assumptions and pending live confirmation.
+- Native driver unchanged apart from build marker; no new advertised
+  capabilities, no native test/rebuild required.
