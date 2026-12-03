@@ -1,0 +1,15 @@
+Palettium v0134 (incremental over v0133)
+
+- Add explicit ET4000AX BIOS 30h (800x600x256) hardware candidate.
+- Mandatory positive platform query; 512 KiB minimum. No new preferred
+  mode, Windows mode advertisement, DDI format, renderer or VDD change.
+- DOS ET4KTEST 512 800 (or 1024 800) opt-in probe: mode/organization
+  verification, full visible-byte readback, geometry/palette display,
+  register diagnostics and restore. No VESA.
+- Native build marker v0134. Keep stable v0133 fallback.
+- Clean host test-all exit 0, 151 PASS messages. DOS source C89 syntax
+  check with stub declarations only. Native DOS and Win16 not built here.
+- Baseline map re-audited: 1923 primary bytes free. New map pending.
+- See docs/v0134-native-mode-probe.md for scope, next steps and tests.
+- Paintbrush actual drag-pixel lag remains explicit performance backlog;
+  no fake dashed-outline fix and no new timing claim.

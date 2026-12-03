@@ -69,11 +69,15 @@ int et4k_mode_info(unsigned width, unsigned height, RG_PixelFormat format,
                    ET4K_ModeInfo *info)
 {
     ET4K_ModeInfo found;
-    if (format != RG_FMT_INDEX8 || width != 640u) return 0;
+    if (format != RG_FMT_INDEX8) return 0;
     found.width = width;
     found.height = height;
     found.format = RG_FMT_INDEX8;
-    if (height == 480u) {
+    if (width == 800u && height == 600u) {
+        found.bios_mode = ET4K_BIOS_800X600X8;
+        found.minimum_vram = 480000UL;
+    } else if (width != 640u) return 0;
+    else if (height == 480u) {
         found.bios_mode = ET4K_BIOS_640X480X8;
         found.minimum_vram = 307200UL;
     } else if (height == 400u) {
@@ -92,6 +96,10 @@ int et4k_mode_eligible(const ET4K_State *s,
         !et4k_mode_info(info->width, info->height, info->format, &known) ||
         known.bios_mode != info->bios_mode ||
         s->capacity < known.minimum_vram) return 0;
+    /* Never let a new catalog entry silently enable an unverified mode
+     * on an existing platform (notably Win16, which has no query hook). */
+    if (known.bios_mode == ET4K_BIOS_800X600X8 && !s->io.query_mode)
+        return 0;
     return !s->io.query_mode ||
            s->io.query_mode(s->io.cookie, known.bios_mode);
 }

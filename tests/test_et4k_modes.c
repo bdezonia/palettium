@@ -19,7 +19,7 @@ typedef struct Mock {
     unsigned long installed;
     rg_u8 bank;
     unsigned bad, modes, restores, capacity_queries, mode_queries;
-    unsigned accepted_400, accepted_480;
+    unsigned accepted_400, accepted_480, accepted_600;
     unsigned last_width, last_height;
 } Mock;
 
@@ -55,8 +55,9 @@ static int set_mode(void *ctx, unsigned width, unsigned height)
     Mock *m=(Mock *)ctx;
     ++m->modes;
     m->last_width=width; m->last_height=height;
-    return width==640u && ((height==400u && m->accepted_400) ||
-                           (height==480u && m->accepted_480));
+    return (width==640u && ((height==400u && m->accepted_400) ||
+                           (height==480u && m->accepted_480))) ||
+           (width==800u && height==600u && m->accepted_600);
 }
 static void restore(void *ctx) { ++((Mock *)ctx)->restores; }
 static unsigned long query_capacity(void *ctx)
@@ -70,7 +71,8 @@ static int query_mode(void *ctx, unsigned bios)
     Mock *m=(Mock *)ctx;
     ++m->mode_queries;
     return (bios==ET4K_BIOS_640X400X8 && m->accepted_400) ||
-           (bios==ET4K_BIOS_640X480X8 && m->accepted_480);
+           (bios==ET4K_BIOS_640X480X8 && m->accepted_480) ||
+           (bios==ET4K_BIOS_800X600X8 && m->accepted_600);
 }
 static void prepare(Mock *m, ET4K_Port *io)
 {
@@ -133,7 +135,12 @@ int main(void)
           info.bios_mode==ET4K_BIOS_640X480X8 &&
           info.minimum_vram==307200UL);
     CHECK(!et4k_mode_info(640u,480u,RG_FMT_INDEX4,&info));
-    CHECK(!et4k_mode_info(800u,600u,RG_FMT_INDEX8,&info));
+    CHECK(et4k_mode_info(800u,600u,RG_FMT_INDEX8,&info));
+    CHECK(info.bios_mode==ET4K_BIOS_800X600X8 &&
+          info.minimum_vram==480000UL);
+    CHECK(!et4k_mode_info(800u,600u,RG_FMT_INDEX4,0));
+    CHECK(!et4k_mode_info(800u,480u,RG_FMT_INDEX8,0));
+    CHECK(!et4k_mode_info(640u,600u,RG_FMT_INDEX8,0));
     CHECK(!et4k_mode_info(640u,350u,RG_FMT_INDEX8,&info));
     et4k_setup(&state,io,KB256);
     CHECK(et4k_preferred_mode(&state,&mode) && mode.height==400u);
@@ -233,6 +240,57 @@ int main(void)
     old_modes=m->modes; old_restores=m->restores;
     CHECK(!rg_hw_open(&binding,&dev,&hw,&mode));
     CHECK(m->modes==old_modes+1 && m->restores==old_restores+1);
+    /* Explicit experimental candidate: no automatic selection, no mode
+     * attempt without sufficient capacity and a positive platform query. */
+    {
+        rg_offset p;
+        unsigned bank;
+        m->accepted_480=1;
+        m->accepted_600=1;
+        m->installed=KB512;
+        io.query_mode=0;
+        et4k_setup(&state,io,KB512);
+        et4k_make_hardware(&state,&hw);
+        CHECK(et4k_preferred_mode(&state,&mode) && mode.width==640u);
+        mode.width=800u; mode.height=600u;
+        mode.format=RG_FMT_INDEX8; mode.stride=0; mode.capacity=0;
+        CHECK(et4k_mode_info(800u,600u,RG_FMT_INDEX8,&info));
+        old_modes=m->modes; old_restores=m->restores;
+        CHECK(!et4k_mode_eligible(&state,&info));
+        CHECK(!rg_hw_open(&binding,&dev,&hw,&mode));
+        CHECK(m->modes==old_modes && m->restores==old_restores);
+        io.query_mode=query_mode;
+        et4k_setup(&state,io,KB256);
+        CHECK(!et4k_mode_eligible(&state,&info));
+        CHECK(!rg_hw_open(&binding,&dev,&hw,&mode));
+        CHECK(m->modes==old_modes && m->restores==old_restores);
+        m->accepted_600=0;
+        et4k_setup(&state,io,KB512);
+        CHECK(!rg_hw_open(&binding,&dev,&hw,&mode));
+        CHECK(m->modes==old_modes && m->restores==old_restores);
+        m->accepted_600=1;
+        CHECK(et4k_mode_eligible(&state,&info));
+        CHECK(rg_hw_open(&binding,&dev,&hw,&mode));
+        CHECK(mode.stride==800UL && mode.capacity==KB512);
+        CHECK(dev.surface.width==800u && dev.surface.height==600u);
+        CHECK(m->last_width==800u && m->last_height==600u);
+        memset(m->vram,0xa5,KB512);
+        for (p=0; p<480000UL; ++p)
+            rg_write_byte(&dev,p,(rg_u8)(p^(p>>8)^((p>>16)*29UL)));
+        for (p=0; p<480000UL; ++p)
+            CHECK(rg_read_byte(&dev,p)==(rg_u8)(p^(p>>8)^((p>>16)*29UL)));
+        /* Check physical mock storage independently of the read path. */
+        for (bank=0; bank<8u; ++bank)
+            CHECK(m->vram[(unsigned long)bank*65536UL]==(rg_u8)(bank*29u));
+        for (p=480000UL; p<KB512; ++p) CHECK(m->vram[p]==0xa5u);
+        rg_software_pixel(&dev,799,599,0x7bu);
+        CHECK(m->vram[479999UL]==0x7bu);
+        CHECK(m->bad==0);
+        rg_hw_close(&binding);
+        CHECK(m->restores==old_restores+1);
+        CHECK(et4k_preferred_mode(&state,&mode) && mode.width==640u && mode.height==480u);
+        puts("PASS: explicit 800x600x8 candidate, capacity/query gates, eight banks, all visible bytes and untouched tail");
+    }
     free(m->vram);
     free(m);
     puts("PASS: ET4000AX 256K/512K/1M modes, BIOS gates, Win31 host, no unsafe VRAM probing");

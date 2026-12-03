@@ -1,4 +1,6 @@
-# Validation evidence — v0119 handoff
+# Validation evidence — v0133 handoff
+
+The initial v0119 verification section below is historical; see the final v0133 section for the current checkpoint.
 
 ## Fresh source verification in this handoff
 
@@ -248,3 +250,70 @@ Full host suite 150 PASS messages, including unified mocked lifecycle and
 required cold section map audit. Native link/headroom/far calls and mask
 performance pending. No renderer changes relative to v0132.
 See docs/v0133-lifecycle-segments.md.
+
+
+## v0133 native acceptance / VGA comparison (December 2, 2026)
+
+The new native boot log starts with `PALETTIUM BUILD v0133`. Enhanced
+mode, runtime 2, 512 KiB ET4000AX, 640x480x8, quiet optional tracing.
+User reports selecting works fine; actual selected pixels follow the
+mouse but lag somewhat. Lasso/rectangle select and paste/place are now
+usable. Native startup, hook installation/removal and BIOS restoration
+passed; 2591 BitBlt, 4926 scanline Output, 404 polyline, 708 text, 5070
+screen Pixel writes, 221 mono Pixel reads, 2074 cursor movements. All
+point failure counts zero, cursor rejects/mask mismatches zero, repaint
+disables/enables both 85. 600x400x8 huge DDB, 109 rows/selector, 136
+bytes inter-selector padding. No new Standard-mode test.
+
+Map `_TEXT` 0xF87D = 63613 bytes, 1923 free. Physical segment 2 extent
+0x22FD = 8957 bytes (PALINIT_TEXT 0x96A, PALDIAG_TEXT 0x17BB,
+PALHOOK_CODE 0x1D7, one alignment byte). DGROUP 0x5F72 = 24434.
+KERNEL-only imports. Native link blocker resolved. Original full host
+suite 150 PASS messages (preserved as evidence/v0133-original-host-tests.log).
+
+Final user VGA.DRV comparison on black pencil marks on a white canvas:
+Microsoft VGA does NOT maintain a dashed outline while dragging either.
+Actual image pixels move rapidly, never fall behind, and are easy to
+place. Palettium is usable but still slower. Do not classify the missing
+outline alone as a defect; the persistent speed gap is an explicit
+future requirement, not a current blocker. Qualitative comparison, not
+a controlled timing measurement. No new VGA log or screenshot supplied.
+
+Current baseline v0133. Native evidence: `evidence/v0133-PALBOOT-20261202-222704.TXT`
+and `evidence/v0133-PALWIN31.map`.
+
+## Handoff verification (current package)
+
+- Original source archive 522 members; v0133 historical manifest passed before
+  documentation updates. Every present final patch file from v0120–v0133 matched
+  the corresponding latest patch byte-for-byte (102 of 111 paths); nine
+  historical maps absent from source ZIP restored from patches. No implementation
+  edits in this handoff. Earlier evidence restored from v0119 full snapshot.
+- Fresh clean host test-all interrupted by tool timeout during later compilation
+  after 106 PASS messages. Complete rerun with `make -f makefiles/Makefile -j4
+  test-all` reused built objects and completed exit 0, 150 PASS messages.
+  See evidence/v0133-handoff-clean.log, v0133-handoff-tests.log and
+  v0133-handoff-tests-rerun.log. Not one uninterrupted clean build.
+- Current map audit with --require-init --require-diag --require-hook: PASS,
+  expected <4 KiB primary headroom warning. See evidence/v0133-map-audit.log.
+- No native toolchain/VM run performed by assistant. User's supplied log/map
+  are native validation evidence; VGA comparison is the user's qualitative report.
+- `handoff/PACKAGE-SHA256.sha256` verifies all packaged files except itself.
+  Historical patch manifests retain original patch digests, not current tree
+  digests. Documentation updates in this snapshot are intentional.
+
+## v0134 capability candidate (native pending)
+
+Original v0133 snapshot package manifest verified on extraction. New
+ET4000 mode 30h candidate 800x600x8 is explicit-only, requires sufficient
+VRAM and platform query approval; Windows mode selection and activation
+remain unchanged. Clean full host test-all exit 0, 151 PASS messages;
+new test exercises refusal without query/insufficient capacity/veto,
+all 480000 visible bytes in eight mock banks, physical bank signatures,
+untouched tail and shutdown. Existing preferred modes unchanged.
+DOS source additionally passes C89 syntax check with minimal mock DOS
+headers (not a DOS build or runtime test). v0133 supplied map re-audited:
+63613 primary bytes, 1923 free; secondary 8957, 56579 free. No Watcom or
+86Box available here. New map, real BIOS/register/readback/visual result
+and Windows Enhanced regression pending. See docs/v0134-native-mode-probe.md.
+Native fallback remains v0133. Retain performance backlog unchanged.

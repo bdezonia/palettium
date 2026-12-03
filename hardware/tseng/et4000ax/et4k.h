@@ -10,6 +10,8 @@
  */
 #define ET4K_BIOS_640X400X8 0x2Fu
 #define ET4K_BIOS_640X480X8 0x2Eu
+/* Experimental candidate: requires explicit platform query approval. */
+#define ET4K_BIOS_800X600X8 0x30u
 
 /* 0x3CD: low nibble write bank, high nibble read bank; 64 KiB windows.
  * No OS-specific port I/O, BIOS calls, far pointers or VRAM probes here.
@@ -26,7 +28,8 @@ typedef void (*ET4K_RestoreFn)(void *cookie);
 typedef unsigned long (*ET4K_CapacityFn)(void *cookie);
 /* Optional non-destructive firmware/board-specific availability query.
  * If absent, mode listing reports VRAM-compatible CANDIDATES only;
- * set_mode is still authoritative and may refuse a mode. */
+ * set_mode is still authoritative and may refuse a mode.
+ * Experimental 30h additionally REQUIRES a positive query result. */
 typedef int (*ET4K_ModeQueryFn)(void *cookie, unsigned bios_mode);
 
 typedef struct ET4K_Port {
