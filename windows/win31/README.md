@@ -211,3 +211,7 @@ keys. If Standard startup reports `GATE BLOCKED` and `KEY=0000`, check
 ### v0134 capability-expansion candidate
 
 See [v0134 native mode probe](../../docs/v0134-native-mode-probe.md). Windows still selects the existing 640-wide INDEX8 modes only; the 800x600 DOS candidate is not advertised or enabled here. The native build marker is v0134. Rebuild and audit the map; v0133 remains the native fallback (1923 primary bytes free). Enhanced smoke test only.
+
+### v0135 diagnostic follow-up
+
+Only the Windows build marker changes to v0135. No Win16 behavior changes; the native v0134 regression remains pending. The DOS probe now waits for Q and saves a report. See [v0135](../../docs/v0135-dos-test-capture.md).

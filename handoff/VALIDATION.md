@@ -317,3 +317,14 @@ headers (not a DOS build or runtime test). v0133 supplied map re-audited:
 86Box available here. New map, real BIOS/register/readback/visual result
 and Windows Enhanced regression pending. See docs/v0134-native-mode-probe.md.
 Native fallback remains v0133. Retain performance backlog unchanged.
+
+## v0135 DOS evidence-capture candidate
+
+User requested Q-only graphics exit for 86Box screenshots and copyable
+diagnostics. ET4KTEST now logs to fresh ET4KTEST.TXT in the current
+directory, flushes before mode attempt and during graphics wait, ignores
+other keys/extended scan codes and closes after Q/q or failure. The
+Windows build marker is v0135; no Windows behavior or mode gate changes.
+Clean full host suite exit 0, 152 PASS messages, including DOS-mock
+keyboard, file and hardware refusal/readback tests. Native run pending;
+v0133 remains the last native validated fallback.

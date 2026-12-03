@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0134):** [explicit native mode probe](docs/v0134-native-mode-probe.md) adds an opt-in ET4000AX 800x600x256 DOS test with fail-closed mode admission. Windows remains at the existing geometry/depth gates. Native DOS/Win16 verification pending.
+**Current next step (v0134/v0135):** [explicit native mode probe](docs/v0134-native-mode-probe.md) adds an opt-in ET4000AX 800x600x256 DOS test with fail-closed mode admission. Windows remains at the existing geometry/depth gates. Native DOS/Win16 verification pending. [v0135](docs/v0135-dos-test-capture.md) keeps the graphics visible until Q and writes ET4KTEST.TXT for transfer.
 
 1. Validate consolidated defaults and isolate Paint compatibility issues one
    at a time (see [large bitmap support](docs/v0099-huge-bitmaps.md)).

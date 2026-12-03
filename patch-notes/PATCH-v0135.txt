@@ -1,0 +1,11 @@
+Palettium v0135 (incremental over v0134)
+
+- DOS ET4KTEST exits graphics on Q or q only; ignore other keys and
+  extended scan codes so 86Box screenshots are easier.
+- Fresh ET4KTEST.TXT mirrors diagnostics, including build/arguments,
+  refusal and readback errors, flushed display-wait checkpoint, final
+  results and restore status. Refuse to start if file cannot be created.
+- New host DOS-service/keyboard integration regression.
+- Windows marker v0135 only; existing graphics and mode gates unchanged.
+- Native tests pending; see docs/v0135-dos-test-capture.md.
+- Clean full host test-all exit 0 (152 PASS messages).

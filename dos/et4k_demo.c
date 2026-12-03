@@ -4,6 +4,7 @@
  * User MUST supply the VM's actual capacity; a wrong larger value is unsafe.
  */
 #include <stdio.h>
+#include <stdarg.h>
 #include <conio.h>
 #include <dos.h>
 #include <string.h>
@@ -16,10 +17,39 @@ static RG_Device device;
 static RG_HwBinding binding;
 static RG_Mode mode;
 static int probe800;
+static FILE *report_file;
 static unsigned requested_mode, actual_mode;
 static unsigned seq4, gc5, gc6, crtc13, crtc14, crtc17;
 static rg_offset failed_offset;
 static unsigned failed_expected, failed_actual;
+
+/* All console diagnostics are issued before switching or after restore.
+ * Mirror them to a fresh, DOS-friendly text file. */
+static void report(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vprintf(format, args);
+    va_end(args);
+    va_start(args, format);
+    vfprintf(report_file, format, args);
+    va_end(args);
+}
+
+/* Ignore all non-Q keys and consume extended-key scan codes as a pair.
+ * In particular, an extended key with scan code 0x51 must not exit. */
+static void wait_for_quit(void)
+{
+    int key;
+    for (;;) {
+        key = getch();
+        if (key == 0 || key == 0xe0) {
+            (void)getch();
+            continue;
+        }
+        if (key == 'q' || key == 'Q') return;
+    }
+}
 
 static unsigned dos_current_mode(void)
 {
@@ -122,7 +152,7 @@ static void dos_rom_identity(void)
     if (rom[0]!=0x55u || rom[1]!=0xaau || rom[2]!=0x40u ||
         rom[0x98u]!='V' || (rom[0x99u]!='1' && rom[0x99u]!='8') ||
         rom[0x9au]!='.') {
-        puts("C000h: no recognized ET4000 32KiB ROM signature.");
+        report("C000h: no recognized ET4000 32KiB ROM signature.\n");
         return;
     }
     for (n=0;n<8u;++n) date[n]=(char)rom[0x8fu+n];
@@ -130,10 +160,10 @@ static void dos_rom_identity(void)
     for (n=0;n<6u;++n) version[n]=(char)rom[0x98u+n];
     version[6]='\0';
     if (date[2]!='/' || date[5]!='/') {
-        puts("C000h: ET4000-like ROM signature, date format unknown.");
+        report("C000h: ET4000-like ROM signature, date format unknown.\n");
         return;
     }
-    printf("C000h ROM identification hint: %s, BIOS date %s\n",
+    report("C000h ROM identification hint: %s, BIOS date %s\n",
            version, date);
 }
 
@@ -141,17 +171,17 @@ static void dos_crtc37_report(const ET4K_Port *io)
 {
     ET4K_Crtc37 info;
     if (!et4k_crtc37_snapshot(io,&info)) {
-        puts("CRTC 37h: unavailable (missing I/O callback).");
+        report("CRTC 37h: unavailable (missing I/O callback).\n");
         return;
     }
-    printf("CRTC 37h raw=%02Xh (index port %03Xh, previous index %02Xh)\n",
+    report("CRTC 37h raw=%02Xh (index port %03Xh, previous index %02Xh)\n",
            (unsigned)info.raw_value,info.crtc_index_port,
            (unsigned)info.previous_index);
-    printf("   Width=%u-bit, chip depth=%uK; organization HINT=%lu KiB\n",
+    report("   Width=%u-bit, chip depth=%uK; organization HINT=%lu KiB\n",
            info.bus_width_bits,info.chip_depth_k,
            info.capacity_hint/1024UL);
-    puts("   NOT verified VRAM! BIOS protection/board wiring may differ.");
-    puts("   Never use this hint to override the explicit 86Box VRAM setting.");
+    report("   NOT verified VRAM! BIOS protection/board wiring may differ.\n");
+    report("   Never use this hint to override the explicit 86Box VRAM setting.\n");
 }
 
 /* Exercise every visible byte, including distinct bank signatures.
@@ -181,13 +211,13 @@ static int dos_probe800_memory(void)
 
 static void dos_probe800_report(void)
 {
-    printf("BIOS request=%02X actual=%02X restored=%02X\n",
+    report("BIOS request=%02X actual=%02X restored=%02X\n",
            requested_mode, actual_mode, dos_current_mode());
-    printf("SEQ04=%02X GC05=%02X GC06=%02X CRTC13=%02X 14=%02X 17=%02X\n",
+    report("SEQ04=%02X GC05=%02X GC06=%02X CRTC13=%02X 14=%02X 17=%02X\n",
            seq4, gc5, gc6, crtc13, crtc14, crtc17);
 }
 
-int main(int argc, char **argv)
+static int run_test(int argc, char **argv)
 {
     ET4K_Port io;
     unsigned y, x;
@@ -200,11 +230,11 @@ int main(int argc, char **argv)
                       strcmp(argv[1],"1024") != 0) ||
         (probe800 && strcmp(argv[1],"512") != 0 &&
                      strcmp(argv[1],"1024") != 0)) {
-        puts("Usage: ET4KTEST INFO | 256 | 512 | 1024");
-        puts("Experimental: ET4KTEST 512 800 | 1024 800 (mode 30h)");
-        puts("INFO: DOS-only read-only ROM/register report, no mode switch.");
-        puts("Graphics: enter VRAM KiB explicitly, matching your 86Box setting.");
-        puts("A falsely larger VRAM value can corrupt graphics memory.");
+        report("Usage: ET4KTEST INFO | 256 | 512 | 1024\n");
+        report("Experimental: ET4KTEST 512 800 | 1024 800 (mode 30h)\n");
+        report("INFO: DOS-only read-only ROM/register report, no mode switch.\n");
+        report("Graphics: enter VRAM KiB explicitly, matching your 86Box setting.\n");
+        report("A falsely larger VRAM value can corrupt graphics memory.\n");
         return 2;
     }
     memset(&io, 0, sizeof io);
@@ -214,11 +244,11 @@ int main(int argc, char **argv)
     dos_rom_identity();
     dos_crtc37_report(&io);
     if (strcmp(argv[1],"INFO") == 0) {
-        puts("INFO finished: no BIOS mode call, VRAM access or bank change.");
+        report("INFO finished: no BIOS mode call, VRAM access or bank change.\n");
         return 0;
     }
     if (probe800 && dos_current_mode() != 3u) {
-        puts("Mode 30h test requires plain DOS BIOS text mode 03h.");
+        report("Mode 30h test requires plain DOS BIOS text mode 03h.\n");
         return 2;
     }
     installed=(unsigned long)atoi(argv[1])*1024UL;
@@ -233,23 +263,30 @@ int main(int argc, char **argv)
         mode.width = 800u; mode.height = 600u;
         mode.format = RG_FMT_INDEX8; mode.stride = 0; mode.capacity = 0;
     } else if (!et4k_preferred_mode(&card, &mode)) {
-        puts("No compatible packed 8-bit ET4000AX mode for this VRAM size.");
+        report("No compatible packed 8-bit ET4000AX mode for this VRAM size.\n");
         return 1;
     }
-    printf("Trying %ux%ux256 (Tseng BIOS %02Xh) on %s KiB VRAM.\n",
+    report("Trying %ux%ux256 (Tseng BIOS %02Xh) on %s KiB VRAM.\n",
            mode.width,mode.height,
            probe800 ? ET4K_BIOS_800X600X8 :
            (mode.height == 480 ? ET4K_BIOS_640X480X8 : ET4K_BIOS_640X400X8),
            argv[1]);
+    report("Graphics remain visible until Q is pressed (upper or lower case).\n");
+    /* Persist preflight before changing mode; refuse if logging failed. */
+    fflush(stdout);
+    if (fflush(report_file) != 0 || ferror(report_file)) {
+        puts("Cannot write ET4KTEST.TXT; mode not attempted.");
+        return 1;
+    }
     if (!rg_hw_open(&binding, &device, &hardware, &mode)) {
-        puts("ET4000AX setup failed. Check selected 86Box adapter.");
+        report("ET4000AX setup failed. Check selected 86Box adapter.\n");
         if (probe800) dos_probe800_report();
         return 1;
     }
     if (probe800 && !dos_probe800_memory()) {
         rg_hw_close(&binding);
         dos_probe800_report();
-        printf("FAIL: mode 30h readback offset=%lu expected=%02X actual=%02X\n",
+        report("FAIL: mode 30h readback offset=%lu expected=%02X actual=%02X\n",
                (unsigned long)failed_offset, failed_expected, failed_actual);
         return 1;
     }
@@ -279,22 +316,59 @@ int main(int argc, char **argv)
         rg_software_line(&device, 0, 300, 799, 300, 255);
     }
     /* A user-visible image constitutes the primary mode verification. */
-    getch();
+    /* No console output while graphics are visible. Flush a file-only
+     * checkpoint so the test can be identified even before Q. */
+    fprintf(report_file, "Graphics displayed; gradient sample readback: %s.\n",
+            ok ? "PASS" : "FAIL");
+    if (probe800)
+        fprintf(report_file, "Full visible framebuffer readback: PASS (480000 bytes).\n");
+    fprintf(report_file, "Waiting for Q; visual correctness requires user inspection.\n");
+    fflush(report_file);
+    wait_for_quit();
     rg_hw_close(&binding);
+    report("Q received; BIOS mode after restore=%02X.\n", dos_current_mode());
     if (probe800) {
         dos_probe800_report();
-        printf("Expected pitch=%lu, visible bytes=480000, banks=0..7\n",
+        report("Expected pitch=%lu, visible bytes=480000, banks=0..7\n",
                (unsigned long)mode.stride);
-        puts("PASS: all 480000 visible bytes read back before drawing.");
+        report("PASS: all 480000 visible bytes read back before drawing.\n");
         if (dos_current_mode() != 3u) {
-            puts("FAIL: BIOS did not return to text mode 03h.");
+            report("FAIL: BIOS did not return to text mode 03h.\n");
             return 1;
         }
     }
     if (!ok) {
-        puts("FAIL: ET4000AX VRAM readback");
+        report("FAIL: ET4000AX VRAM readback\n");
         return 1;
     }
-    puts("PASS: ET4000AX VRAM readback. Did graphics appear correct?");
+    report("PASS: ET4000AX VRAM readback. Did graphics appear correct?\n");
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    int result;
+    int i;
+    int log_failed;
+    /* Overwrite rather than append: one file corresponds to one run. */
+    report_file = fopen("ET4KTEST.TXT", "w");
+    if (!report_file) {
+        puts("Cannot create ET4KTEST.TXT in current directory; test not started.");
+        return 1;
+    }
+    report("PALETTIUM ET4KTEST BUILD v0135\n");
+    report("Arguments:");
+    for (i = 1; i < argc; ++i) report(" %s", argv[i]);
+    report("\n");
+    result = run_test(argc, argv);
+    report("Result exit code=%d\n", result);
+    /* Check all previous writes, flush and close even if an error occurred. */
+    log_failed = fflush(report_file) != 0 || ferror(report_file);
+    if (fclose(report_file) != 0) log_failed = 1;
+    if (log_failed) {
+        puts("ERROR: ET4KTEST.TXT may be incomplete (write or close failed).");
+        return 1;
+    }
+    puts("Diagnostic file: ET4KTEST.TXT (current directory).");
+    return result;
 }

@@ -1,0 +1,14 @@
+# Host-only DOS diagnostic I/O and keyboard simulation, no Watcom ABI.
+CC ?= cc
+CFLAGS = -std=c89 -pedantic -O2 -Wall -Wextra -Werror
+INC = -Iinclude -Ihardware/tseng/et4000ax -Itests/dos_stubs
+SRC = common/rgfx.c common/rg_hardware.c hardware/tseng/et4000ax/et4k.c tests/test_et4k_dos_mock.c
+.PHONY: test clean
+test: tests/exes/et4k-dos-test
+	python3 tests/test_et4k_dos.py
+tests/exes/et4k-dos-test: dos/et4k_demo.c $(SRC) tests/dos_stubs/dos.h tests/dos_stubs/conio.h makefiles/Makefile.et4kdos
+	mkdir -p tests/exes
+	python3 -c 'from pathlib import Path; s=Path("dos/et4k_demo.c").read_text(); a="p = (rg_u8 __far *)MK_FP(0xA000, offset);"; assert s.count(a)==2; s=s.replace(a,"mock_dos_select(1); "+a.replace("MK_FP","mock_dos_fp"),1); s=s.replace(a,"mock_dos_select(0); "+a,1); Path("tests/exes/et4k-dos-host.c").write_text("void mock_dos_select(int reading);\n"+s)'
+	$(CC) $(CFLAGS) $(INC) tests/exes/et4k-dos-host.c $(SRC) -o $@
+clean:
+	rm -f tests/exes/et4k-dos-test tests/exes/et4k-dos-host.c

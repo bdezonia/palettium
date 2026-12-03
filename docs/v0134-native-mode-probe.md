@@ -51,7 +51,7 @@ legacy gradient, two diagonals, four edge lines and center crosshair.
 Check full screen fills correctly, no wrapped rows, black strips, repeated
 banks, skew or missing bottom/right border. Visual inspection is necessary:
 VRAM readback alone cannot prove display scanout geometry or palette.
-Press a key; DOS text mode 03h restored and checked on success. On mode
+With v0135, press Q/q (not any key); copy ET4KTEST.TXT back. DOS text mode 03h restored and checked on success. On mode
 failure the backend calls restore if a mode was attempted. Use a VM snapshot
 in case of firmware/emulator failure. Send final console output, ROM version,
 VRAM configuration and visual result (screenshot if useful).
