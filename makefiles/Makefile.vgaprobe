@@ -1,0 +1,12 @@
+CC ?= cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Itests/win16_gdi_stubs
+SRC = windows/win31/palvga.c tests/test_win31_vga_probe.c
+.PHONY: test clean
+test: tests/exes/palvga-host-test
+	cd tests/exes && ./palvga-host-test
+tests/exes/palvga-host-test: $(SRC) tests/win16_gdi_stubs/windows.h tests/win16_stubs/windows.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/palvga-host-test

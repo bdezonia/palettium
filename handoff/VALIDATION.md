@@ -422,3 +422,16 @@ host test-all exit 0, 164 PASS messages. Existing live 1/8bpp
 paths unchanged; build marker only, no additional native code
 or native test required. See docs/v0139-planar-ddb.md and
 evidence/v0139-host-test-all.log. Native fallback v0136.
+
+## v0140 Win16 reference diagnostic
+
+Standalone PALVGA.EXE source and Watcom build script. Reports public
+GetDeviceCaps, nearest RGB, small 19x3 DDB public metadata and raw
+GetBitmapBits bytes, large 640x480 bitmap readback and crops across
+staged v0139 selector boundaries. No private DDI inspection or hardware
+access. C:\PALVGA.TXT report refreshed on run; native VGA.DRV Enhanced
+test pending. Actual probe source simulated with successful, refusal,
+short-copy, RGB difference and allocation-failure cases, cleanup.
+Full clean host test-all exit 0, 165 PASS messages. No Watcom toolchain
+available here. Native driver behavior unchanged except marker, no
+native driver repeat. See docs/v0140-vga-reference-probe.md.

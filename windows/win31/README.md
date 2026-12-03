@@ -234,3 +234,10 @@ The DOS v0137 planar probe passed. [v0138](../../docs/v0138-display-format-polic
 small plane-sequential and huge row-interleaved selector layouts from
 logical INDEX4 storage. Host-only candidate; not linked into the
 native driver, no change to live 1/8-bit paths or supported modes.
+
+### v0140 VGA.DRV reference diagnostic
+
+Build `sh windows/win31/build-palvga.sh`, run PALVGA.EXE under Microsoft
+VGA.DRV in Enhanced mode, and return C:\PALVGA.TXT.
+See [probe procedure and evidence limits](../../docs/v0140-vga-reference-probe.md).
+No PALWIN31.DRV rebuild or replacement required.

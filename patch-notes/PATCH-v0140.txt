@@ -1,0 +1,9 @@
+Palettium v0140 (incremental over v0139)
+
+- Standalone PALVGA.EXE Win16 public GDI probe for Microsoft VGA.DRV.
+- Captures nearest colors, small planar DDB bytes and large bitmap
+  pixel/crop readback near expected selector boundaries.
+- Writes C:\PALVGA.TXT; no screenshots, direct DDI or hardware I/O.
+- Actual EXE logic host regression, native Watcom build/run pending.
+- Full clean host suite exit 0, 165 PASS messages.
+- Native driver unchanged except build marker; no PALWIN31 rebuild.

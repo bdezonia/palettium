@@ -155,3 +155,11 @@ huge selector layouts to the shared packed INDEX4 renderer. See
 advertisement and activation remain unchanged; live GDI layout and
 physical-color encoding still require verification. No native retest
 for this host-only step.
+
+### v0140 — Windows VGA reference probe
+
+[PALVGA.EXE](docs/v0140-vga-reference-probe.md) is a standalone Win16
+GDI diagnostic for Microsoft's 640x480x16 VGA.DRV. Captures public
+bitmap format, color mapping, raw small bitmap bytes and large bitmap
+boundary/crop readback in C:\PALVGA.TXT. Native driver behavior unchanged;
+no private DDI inspection or planar activation.
