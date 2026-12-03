@@ -21,6 +21,14 @@ typedef struct PAL_Planar4 {
  * Width must be divisible by eight and each plane must fit 64 KiB.
  * State must remain alive and unmodified throughout the device lifetime.
  * This is correctness-first storage translation, not accelerated I/O. */
+/* Prepare the same storage translation without constructing an RG_Device,
+ * for RG_Hardware backends that use rg_hw_open. The provider retains
+ * lifetime ownership; bounds checks are unchanged. */
+int pal_planar4_prepare(PAL_Planar4 *, unsigned width,unsigned height,
+                       void *, PAL_PlaneRead, PAL_PlaneWrite);
+rg_u8 pal_planar4_read_byte(void *,rg_offset);
+void pal_planar4_write_byte(void *,rg_offset,rg_u8);
+
 int pal_planar4_bind(PAL_Planar4 *, RG_Device *, unsigned width,
                      unsigned height, void *cookie, PAL_PlaneRead,
                      PAL_PlaneWrite);

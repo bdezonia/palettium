@@ -1,0 +1,178 @@
+/* RG_Hardware integration over independent DOS VGA register/plane mock.
+ * Each invocation starts a fresh simulated machine. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "dos.h"
+#include "conio.h"
+#include "vga_planar_hw.h"
+
+#define CHECK(c) do { if(!(c)) {fprintf(stderr,"FAIL %d %s\n",__LINE__,#c); return 1;} } while(0)
+extern void mock_planar_direction(unsigned);
+typedef struct Fixture {
+    unsigned attempts,restores,reads,writes,port_reads,port_writes;
+    PAL_VgaPlanarHardware *card;
+    int fail_gc,restore_active;
+} Fixture;
+
+static unsigned bios_mode(void)
+{
+    union REGS r;
+    memset(&r,0,sizeof r); r.h.ah=0x0f; int86(0x10,&r,&r);
+    return r.h.al;
+}
+static void bios_set(unsigned mode)
+{
+    union REGS r;
+    memset(&r,0,sizeof r); r.h.al=(unsigned char)mode; int86(0x10,&r,&r);
+}
+static int set_mode(void *ctx)
+{
+    Fixture *f=(Fixture *)ctx;
+    ++f->attempts; bios_set(0x12);
+    return bios_mode()==0x12;
+}
+static void restore(void *ctx)
+{
+    Fixture *f=(Fixture *)ctx;
+    if(f->card->active || f->card->attempted) f->restore_active=1;
+    ++f->restores; bios_set(3);
+}
+static rg_u8 io_in(void *ctx,unsigned port)
+{
+    Fixture *f=(Fixture *)ctx;
+    ++f->port_reads;
+    return (rg_u8)inp(port);
+}
+static void io_out(void *ctx,unsigned port,rg_u8 value)
+{
+    Fixture *f=(Fixture *)ctx;
+    ++f->port_writes;
+    if(f->fail_gc && port==0x3cf && inp(0x3ce)==8) return;
+    outp(port,value);
+}
+static rg_u8 mem_read(void *ctx,unsigned addr)
+{
+    Fixture *f=(Fixture *)ctx;
+    ++f->reads;
+    mock_planar_direction(1);
+    return *(rg_u8 *)mock_dos_fp(0xa000,addr);
+}
+static void mem_write(void *ctx,unsigned addr,rg_u8 val)
+{
+    Fixture *f=(Fixture *)ctx;
+    ++f->writes;
+    mock_planar_direction(0);
+    *(rg_u8 *)mock_dos_fp(0xa000,addr)=val;
+}
+int main(int argc,char **argv)
+{
+    PAL_VgaPlanarHardware card;
+    PAL_VgaPlanarPort io;
+    Fixture f;
+    RG_Hardware hw;
+    RG_HwBinding b,other;
+    RG_Device dev,second;
+    RG_Mode m,request;
+    unsigned x,y,p,expected,ports,mem,opens,stops;
+    rg_pixel px;
+    int failure;
+    CHECK(argc==2);
+    memset(&f,0,sizeof f); memset(&b,0,sizeof b); memset(&other,0,sizeof other);
+    f.card=&card;
+    io.ports.cookie=&f; io.ports.in_port=io_in; io.ports.out_port=io_out;
+    io.mem_read=mem_read; io.mem_write=mem_write; io.set_mode12=set_mode;
+    io.restore=restore;
+    request.width=640; request.height=480; request.format=RG_FMT_INDEX4;
+    request.stride=0; request.capacity=0;
+    /* Preflight failures before mode attempt must do no I/O or restore. */
+    pal_vga_planar_setup(&card,io,0);
+    pal_vga_planar_make_hardware(&card,&hw);
+    m=request; CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(!f.attempts && !f.restores && !f.port_reads && !f.port_writes);
+    pal_vga_planar_setup(&card,io,524288UL);
+    m=request; m.format=RG_FMT_INDEX8;
+    CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+    m=request; m.width=800;
+    CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(!f.attempts && !f.restores && !f.port_reads && !f.port_writes);
+    io.restore=0;
+    pal_vga_planar_setup(&card,io,524288UL);
+    m=request; CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(!f.attempts && !f.restores && !f.port_reads && !f.port_writes);
+    io.restore=restore;
+    pal_vga_planar_setup(&card,io,524288UL);
+    failure=strcmp(argv[1],"ok")!=0;
+    f.fail_gc=strcmp(argv[1],"gc")==0;
+    m=request;
+    if(failure) {
+        CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+        CHECK(!b.active && !card.active && !card.attempted);
+        CHECK(f.attempts==1 && f.restores==1 && !f.restore_active);
+        CHECK(!f.reads && !f.writes && bios_mode()==3);
+        CHECK(m.stride==0 && m.capacity==0);
+        ports=f.port_reads+f.port_writes;
+        CHECK(hw.read_byte(hw.context,0)==0);
+        hw.write_byte(hw.context,0,255);
+        rg_hw_close(&b); hw.shutdown(hw.context);
+        CHECK(f.restores==1 && f.port_reads+f.port_writes==ports);
+        puts("PASS: VGA planar hardware rollback before framebuffer access");
+        return 0;
+    }
+
+    CHECK(rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(b.active && card.active && card.attempted && f.attempts==1 &&
+          f.restores==0 && bios_mode()==0x12);
+    CHECK(m.stride==320UL && m.capacity==153600UL &&
+          dev.surface.format==RG_FMT_INDEX4 && dev.surface.pixel_ops);
+    CHECK(!hw.set_palette && !hw.install_accel &&
+          !rg_hw_palette(&b,0,255,255,255));
+    ports=f.port_reads+f.port_writes;
+    CHECK(!rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(!rg_hw_open(&other,&second,&hw,&m));
+    CHECK(f.attempts==1 && f.port_reads+f.port_writes==ports);
+    /* Draw two full 16-pixel rows plus last cell via shared renderer.
+     * Independently check raw VGA plane bits from mock aperture. */
+    for(y=0;y<2;++y) for(x=0;x<16;++x)
+        CHECK(rg_put_pixel(&dev,(int)x,(int)y,(x+3*y)&15u));
+    CHECK(rg_put_pixel(&dev,639,479,11));
+    for(y=0;y<2;++y) for(x=0;x<16;++x) {
+        CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px));
+        CHECK(px==((x+3*y)&15u));
+    }
+    CHECK(rg_get_pixel(&dev,639,479,&px) && px==11);
+    mock_planar_direction(1);
+    for(p=0;p<4;++p) {
+        outp(0x3ce,4); outp(0x3cf,p);
+        for(y=0;y<2;++y) {
+            unsigned byte,k;
+            for(byte=0;byte<2;++byte) {
+                expected=0;
+                for(k=0;k<8;++k)
+                    if(((byte*8u+k+3u*y)&15u)&(1u<<p)) expected|=128u>>k;
+                CHECK(*(rg_u8 *)mock_dos_fp(0xa000,y*80u+byte)==expected);
+            }
+        }
+        CHECK(*(rg_u8 *)mock_dos_fp(0xa000,38399u)==((11u&(1u<<p))?1u:0u));
+    }
+    ports=f.port_reads+f.port_writes; mem=f.reads+f.writes;
+    CHECK(hw.read_byte(hw.context,153600UL)==0);
+    hw.write_byte(hw.context,153600UL,255);
+    CHECK(f.port_reads+f.port_writes==ports && f.reads+f.writes==mem);
+    rg_hw_close(&b);
+    CHECK(!card.active && !b.active && !dev.surface.capacity &&
+          f.restores==1 && !f.restore_active && bios_mode()==3);
+    CHECK(hw.read_byte(hw.context,0)==0);
+    hw.write_byte(hw.context,0,255);
+    rg_hw_close(&b); hw.shutdown(hw.context);
+    CHECK(f.port_reads+f.port_writes==ports && f.reads+f.writes==mem &&
+          f.restores==1);
+    /* Reopening an inactive backend is permitted. */
+    opens=f.attempts; stops=f.restores;
+    m=request; CHECK(rg_hw_open(&b,&dev,&hw,&m));
+    CHECK(f.attempts==opens+1 && card.active);
+    rg_hw_close(&b);
+    CHECK(f.restores==stops+1 && !card.active && bios_mode()==3);
+    puts("PASS: VGA planar RG_Hardware open/draw/close/reopen, fixed palette, bounds, raw plane oracle");
+    return 0;
+}

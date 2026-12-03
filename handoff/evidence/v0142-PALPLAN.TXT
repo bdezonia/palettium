@@ -1,0 +1,29 @@
+PALETTIUM PALPLAN BUILD v0142
+Configured VRAM KiB=512 test=PALETTE
+Trying BIOS 12h, 640x480x16.
+BIOS request=12 actual=12
+SEQ04=06 GC05=00 GC06=05 CRTC13=28 14=00 17=E3
+Programming explicit reference fixed16 palette.
+AC10=01 AC12=0F AC14=00 DACMASK=FF
+Color 00 AC=00 DAC=00,00,00
+Color 01 AC=01 DAC=20,00,00
+Color 02 AC=02 DAC=00,20,00
+Color 03 AC=03 DAC=20,20,00
+Color 04 AC=04 DAC=00,00,20
+Color 05 AC=05 DAC=20,00,20
+Color 06 AC=06 DAC=00,20,20
+Color 07 AC=07 DAC=20,20,20
+Color 08 AC=08 DAC=30,30,30
+Color 09 AC=09 DAC=3F,00,00
+Color 10 AC=0A DAC=00,3F,00
+Color 11 AC=0B DAC=3F,3F,00
+Color 12 AC=0C DAC=00,00,3F
+Color 13 AC=0D DAC=3F,00,3F
+Color 14 AC=0E DAC=00,3F,3F
+Color 15 AC=0F DAC=3F,3F,3F
+PASS: 16 identity AC entries, 48 DAC components, all planes enabled.
+PASS: BIOS readback of 16 palette tile centers.
+PASS: palette unchanged after chart and BIOS pixel reads.
+Chart displayed; waiting for Q.
+BIOS restored=03
+Result exit code=0

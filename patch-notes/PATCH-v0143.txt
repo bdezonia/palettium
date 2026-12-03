@@ -1,0 +1,10 @@
+Palettium v0143 (incremental over v0142)
+
+- Record native mode-12 palette and screenshot pass.
+- Reusable VGA planar RG_Hardware backend, fixed16 palette and
+  planar byte bridge, isolated transactional mode lifecycle.
+- Extract prepare/byte callbacks from existing plane storage.
+- Host mode, rollback, draw, bounds and reopen tests; seven faults.
+- Full clean test-all exit 0, 174 PASS messages.
+- Updated development handoff. No change to native driver except
+  build marker; no native rebuild/retest required.

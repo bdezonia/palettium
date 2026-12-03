@@ -465,3 +465,20 @@ DAC/mask/mode errors, drift and restore. Full clean host test-all
 exit 0, 166 PASS messages (expanded mock test). Native DOS test pending,
 Watcom unavailable here. Native Windows unchanged except marker.
 See docs/v0142-planar-palette.md and evidence/v0142-host-test-all.log.
+
+## v0142 native DOS palette / v0143 planar hardware lifecycle
+
+User native corrected report PALETTIUM PALPLAN BUILD v0142, 512 KiB
+PALETTE test, correct mode 12h layout, AC10=01 AC12=0F AC14=00
+DACMASK=FF and all 16 identity entries and 48 DAC values. All 16 BIOS
+tile centers pass; palette unchanged; restore 03h, exit 0. Screenshot
+640x480 matches chart, all 16 sampled RGB centers as expected for
+6-bit DAC expansion. First attachment was stale v0137, not counted.
+Evidence: v0142-PALPLAN.TXT, v0142-palette-chart.png.
+v0143 composes the proven primitives via generic RG_Hardware mode-12
+backend, host-only, not linked into PALWIN31 or PALPLAN. Full clean
+host test-all exit 0, 174 PASS messages; successful lifecycle and seven
+injected rollback cases, fixed palette gate, bounds and physical plane
+oracle. Native driver unchanged except marker. No native repeat
+required. See docs/v0143-planar-hardware.md, HANDOFF-v0143.md and
+evidence/v0143-host-test-all.log.
