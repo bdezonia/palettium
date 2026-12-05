@@ -1,4 +1,4 @@
-Continue Palettium development from v0152. Read handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0153. Read handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -25,7 +25,9 @@ Actual v0150 naming/runtime log and map pass: code segment reserves
 21955 and 32635 bytes, KERNEL-only imports. v0151 shares the live
 native and staged target binder, retaining native optimized packed
 callbacks. v0151 Watcom compile stopped on a structure-valued ?: expression;
-v0152 uses ordinary if/else assignments. After v0152 native smoke, unify aliases and BitBlt/Output
+v0152 uses ordinary if/else assignments but Watcom still rejects
+fast->huge (memory-model keyword). v0153 renames members to
+small_ops/huge_ops. After v0153 native smoke, unify aliases and BitBlt/Output
 dispatch before shared text/cursor/DIB.
 Preserve INDEX8 and avoid unsupported mode advertisement.
 

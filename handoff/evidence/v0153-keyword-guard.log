@@ -1,0 +1,45 @@
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_planar_bitmap.c

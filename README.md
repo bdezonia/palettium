@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0152.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0153.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0152):** [Shared target binding](docs/v0151-target-binding.md) is live in native Win16 and staged INDEX4/INDEX8. Actual v0150 code reserve confirmed (21955 / 32635 bytes free). v0152 corrects a Watcom parsing error in v0151; validate v0152 natively, then consolidate alias/BitBlt/Output dispatch and shared text/cursor/DIB before planar activation. Second chipset candidate: S3 Trio64.
+**Current next step (v0153):** [Shared target binding](docs/v0151-target-binding.md) is live in native Win16 and staged INDEX4/INDEX8. Actual v0150 code reserve confirmed (21955 / 32635 bytes free). v0153 avoids the Watcom huge keyword collision; validate v0153 natively, then consolidate alias/BitBlt/Output dispatch and shared text/cursor/DIB before planar activation. Second chipset candidate: S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -256,3 +256,9 @@ native mode or capabilities.
 Replace a structure-valued conditional expression in the common target
 binder with ordinary assignments. Native v0151 compilation stopped;
 [v0152 handoff](handoff/HANDOFF-v0152.md) retains the same architecture.
+
+### v0153 — Watcom keyword correction
+
+Rename the binder callback table members small/huge to small_ops/huge_ops.
+Native v0152 still reported E1016 on fast->huge. See the
+[v0153 handoff](handoff/HANDOFF-v0153.md). No rendering changes.

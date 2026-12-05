@@ -1,0 +1,10 @@
+Palettium v0153 (incremental over v0152)
+
+Watcom still reports E1016 "Expecting identifier" at fast->huge.
+Avoid the extension keyword: rename callback-table members from
+small/huge to small_ops/huge_ops. Keep v0152 explicit assignments.
+Host syntax guard for the keyword collision; same callback choice.
+No mode, ABI, rendering or naming change. Build marker v0153.
+No files to remove.
+
+Clean host suite: 189 PASS messages plus keyword syntax check.

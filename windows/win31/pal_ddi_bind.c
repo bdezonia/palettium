@@ -40,8 +40,8 @@ RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
         (format!=RG_FMT_INDEX8 || bitmap->bmBitsPixel!=8u)) ||
        !pal_ddi_bitmap_address_init(&storage->packed.map,bitmap)) return 0;
     if(fast) {
-        if(storage->packed.map.segment_bytes) ops=fast->huge;
-        else ops=fast->small;
+        if(storage->packed.map.segment_bytes) ops=fast->huge_ops;
+        else ops=fast->small_ops;
         context=&storage->packed.map;
     } else {
         storage->packed.io=io;

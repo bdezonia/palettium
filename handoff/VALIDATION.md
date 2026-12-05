@@ -630,3 +630,15 @@ native runtime test occurred. v0150 remains the native fallback.
 Clean host test-all exit 0, 189 PASS messages. Both small and huge
 callback selections covered by the native-wrapper tests; Watcom
 compile and Enhanced runtime pending.
+
+## v0152 native build follow-up
+
+Watcom E1016 "Expecting identifier" at fast->huge, line 43. v0153
+renames the two members to avoid memory-model keyword collisions.
+No native runtime tests at v0151/v0152; v0150 remains fallback.
+
+## v0153 host validation
+
+Clean host test-all exit 0, 189 PASS messages. Additional syntax
+check with huge/small replaced by reserved tokens passes, as do both
+trace/no-trace callback selection tests. Actual Watcom retest pending.

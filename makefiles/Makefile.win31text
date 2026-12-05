@@ -8,6 +8,8 @@ test: tests/exes/text-runs-test tests/exes/win31-text-test tests/exes/win31-text
 	./tests/exes/win31-text-entry-test
 	./tests/exes/win31-text-entry-trace-test
 	$(CC) -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+	# Guard against unprefixed Win16 memory-model keyword collisions.
+	$(CC) $(CFLAGS) -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_planar_bitmap.c
 
 tests/exes/win31-text-test: tests/test_win31_text.c common/rg_gdi_text.c windows/win31/pal_font16.c common/rgfx.c | tests/exes
 	$(CC) $(CFLAGS) common/rgfx.c common/rg_gdi_text.c windows/win31/pal_font16.c tests/test_win31_text.c -o $@

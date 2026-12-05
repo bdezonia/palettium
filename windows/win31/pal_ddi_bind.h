@@ -23,7 +23,7 @@ typedef union PAL_DDIBitmapStorage {
  * Context is the validated PAL_BitmapAddress. These optional callbacks
  * are not used for planar buffers, which use the selector-byte provider. */
 typedef struct PAL_DDIPackedOps {
-    RG_VramOps small, huge;
+    RG_VramOps small_ops, huge_ops;
     RG_ReadBlockFn read_block;
     RG_WriteBlockFn write_block;
 } PAL_DDIPackedOps;
