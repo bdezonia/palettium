@@ -511,3 +511,19 @@ disabled and halt-on-error UBSan passed both integration and lifecycle
 tests. No native Watcom build or VM test, and no new native linkage
 except the same-width marker. Native fallback v0136 unchanged.
 See docs/v0145-planar-targets.md and evidence/v0145-* logs.
+
+## v0146 staged planar objects and Output
+
+Fixed16 cached physical pens and brushes, all 256 grayscale mono
+dither populations, six hatches, owned 8x8 mono and planar DDB tiles,
+DRAWMODE prefix, patterned transfer and geometry routing integrated
+with existing v0145 resolver. 27648 independent ROP3 comparisons
+across two tiles, all nine target pairs and all 256 truths; full raw
+memory and object cache checks. Ternary overlap across huge selector
+boundary, clipped rectangle/scanline/polyline, transparent hatch,
+dark-gray PATCOPY and atomic refusal. Clean full host suite exit 0,
+177 PASS messages; final test-all rerun also exit 0, 177 PASS.
+Targeted ASan/UBSan passed with leak detection disabled (ptrace
+limitation established in v0145). No native linkage, mode or
+capability change beyond same-width build marker, no native retest.
+See docs/v0146-planar-objects.md and evidence/v0146-* logs.

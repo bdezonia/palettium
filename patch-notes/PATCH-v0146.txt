@@ -1,0 +1,9 @@
+Palettium v0146 (incremental over v0145)
+
+- Fixed16 cached physical pens and brushes; RGB-preserving mono dither.
+- Owned planar/mono bitmap tiles and physical DRAWMODE prefix.
+- Shared object BitBlt and Output rectangles, scanline lists, polylines.
+- 27648 independent patterned ROP3 pixel comparisons, all grayscale
+  dither intensities, huge overlap, clipping and failure guards.
+- 177 PASS messages clean suite and final rerun; ASan/UBSan passed
+  with leak detection disabled. Native marker only.

@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0145.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0146.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0145):** [staged planar target integration](docs/v0145-planar-targets.md) connects mode-12 screen and candidate planar/mono DDBs. Next v0146: physical objects, DRAWMODE and tile realization. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
+**Current next step (v0146):** [staged planar objects and geometry](docs/v0146-planar-objects.md) connects fixed16 pens/brushes, mono dither, owned tiles, DRAWMODE, object blits and Output to the staged resolver. Next v0147: text, then cursor and DIB integration. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -206,3 +206,10 @@ advertisement. Next: shared screen/DDB/mono blits and physical objects.
 ScanLR and raw/mask/solid ROP3 paths. Correct overlap normalization and
 checked selector layout; no new native activation. Next: physical
 objects, DRAWMODE and tile realization.
+
+### v0146 — staged planar objects and geometry
+
+[Physical object and Output routing](docs/v0146-planar-objects.md) adds fixed16
+pens/brushes, RGB-preserving mono dithering, cached planar/mono tile capture,
+DRAWMODE resolution and patterned blits, rectangles, scanlines and polylines.
+Host-only; native INDEX8 unchanged except marker.

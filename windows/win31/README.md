@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0145.md). |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0146.md). |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -274,3 +274,9 @@ and ScanLR host-tested. No new native link or advertised capabilities.
 [Target routing](../../docs/v0145-planar-targets.md) ties the staged
 screen and candidate planar/mono memory DDBs to shared raster operations.
 Host only, no native mode advertisement or changes to live INDEX8.
+
+### v0146 staged planar objects and Output
+
+[Physical objects](../../docs/v0146-planar-objects.md) and DRAWMODE extend
+the staged target adapter to geometry and patterned transfers. Native
+RealizeObject/Output and mode advertisement remain unchanged.
