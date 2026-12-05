@@ -50,7 +50,7 @@ static int target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
     RG_Device *d,*s=0;
     rg_pixel p=0,text=0,bg=0;
     RG_Brush resolved;
-    int tiled=0;
+    const RG_Brush *tile=0;
     PAL_DDIMaskColors mc;
     unsigned code=rg_gdi_rop3_code(rop);
     int uses_pattern=rg_gdi_rop3_to_rop2(code)<0;
@@ -61,7 +61,7 @@ static int target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
         if(objects) {
             if(!pal_ddi_brush_resolve(&h->policy,d->surface.format,
                                          brush,mode,&resolved)) return 0;
-            if(resolved.style==RG_BRUSH_PATTERN) tiled=1;
+            if(resolved.style==RG_BRUSH_PATTERN) tile=&resolved;
             else if(resolved.style==RG_BRUSH_SOLID) p=resolved.foreground;
             else return 0;
         } else {
@@ -88,9 +88,7 @@ static int target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
             bg=(rg_pixel)colors->background;
         }
     }
-    if(tiled)
-        return rg_gdi_blit_tile(d,s,dx,dy,sx,sy,w,height,rop,&resolved,text,bg);
-    return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,w,height,rop,p,text,bg);
+    return rg_gdi_blit_resolved(d,s,dx,dy,sx,sy,w,height,rop,p,tile,text,bg);
 }
 
 int pal_ddi_target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,

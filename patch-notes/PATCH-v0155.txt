@@ -1,0 +1,11 @@
+Palettium v0155 (incremental over v0154)
+
+v0154 native smoke log archived.
+One common resolved BitBlt operation dispatcher in portable GDI bridge.
+Native and staged wrappers share solid/tile/binary/ternary routing;
+screen fast path, native callbacks, cursor and diagnostics preserved.
+No native mode or capability changes. Build marker v0155.
+Repeat usual complete build and Enhanced smoke, send new
+PALLOG.TXT and PET4K31.map. No files to remove.
+
+Clean host suite: 194 PASS messages; targeted ASan/UBSan passed.

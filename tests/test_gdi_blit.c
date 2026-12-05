@@ -15,6 +15,11 @@ static void counted(RG_Device *dst, RG_Device *src, int dx,int dy,int sx,int sy,
     ++intercepts;
     rg_software_blit(dst,src,dx,dy,sx,sy,w,h,rop);
 }
+static void counted_fill(RG_Device *dst,int x,int y,int w,int h,rg_pixel color)
+{
+    ++intercepts;
+    rg_software_fill(dst,x,y,w,h,color);
+}
 static void seed(void)
 {
     unsigned i;
@@ -192,6 +197,33 @@ static void wide_blits(void)
     assert(!memcmp(dstbuf,refbuf,sizeof(dstbuf)));
     printf("PASS: %lu full-width ROP3 blits, ten formats, flat/callback storage, overlap, padding and rejection\n",cases);
 }
+static void resolved_dispatch(void)
+{
+    RG_Brush ignored;
+    unsigned i;
+    memset(&ignored,0,sizeof(ignored)); /* not a valid tile */
+    seed();
+    reference(7,5,3,2,26,10,0xccu);
+    da.ops.blit=counted;
+    intercepts=0;
+    assert(rg_gdi_blit_resolved(&da,&da,7,5,3,2,26,10,
+                                  0xcc0000UL,0,&ignored,0,0));
+    assert(intercepts==1 && !memcmp(a,b,sizeof(a)));
+    seed();
+    da.ops.fill=counted_fill;
+    intercepts=0;
+    assert(rg_gdi_blit_resolved(&da,0,-2,1,0,0,12,3,
+                                  0xf00000UL,0x5a,0,0,0));
+    assert(intercepts==1);
+    for(i=0;i<W*H;++i)
+        assert(a[i]==(i/W>=1u && i/W<4u && i%W<10u?0x5au:b[i]));
+    /* A needed invalid tile refuses rather than falling back to solid. */
+    memcpy(backup,a,sizeof(a));
+    assert(!rg_gdi_blit_resolved(&da,0,0,0,0,0,8,8,
+                                   0xf00000UL,0x5a,&ignored,0,0));
+    assert(intercepts==1 && !memcmp(a,backup,sizeof(a)));
+    puts("PASS: resolved BitBlt dispatch preserves blit/fill overrides, ignores unused tile, rejects required invalid tile");
+}
 int main(void)
 {
     unsigned rop;
@@ -260,6 +292,7 @@ int main(void)
     assert(!memcmp(a,backup,32));
     ternary();
     wide_blits();
+    resolved_dispatch();
     puts("PASS: GDI BitBlt bridge: 32 overlap/clipping cases, 16 ROP2 reductions, hardware override, safe rejection, source-independent solid ROPs");
     return 0;
 }

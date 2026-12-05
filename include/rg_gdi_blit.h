@@ -33,6 +33,16 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
                         unsigned long win_rop,rg_pixel pattern,
                         rg_pixel text_color,rg_pixel background_color);
+/* Resolved BitBlt dispatch: optional destination-format tile for a
+ * pattern-dependent truth table, otherwise a solid pattern. Callers
+ * resolve operands/colors/brushes and normalize aliases before entry;
+ * supply zero as solid when no pattern is required. Both binary and
+ * uniform-fill fast paths remain available. */
+int rg_gdi_blit_resolved(RG_Device *dst, RG_Device *src,
+                         int dx,int dy,int sx,int sy,int width,int height,
+                         unsigned long win_rop,rg_pixel pattern,
+                         const RG_Brush *tile,rg_pixel text_color,
+                         rg_pixel background_color);
 /* Tiled ROP3. Valid tile must already be converted to the destination
  * format, with matching storage depth. Same-format all ten formats;
  * INDEX1 to/from any format for mono-mask transfers. Source-independent operations

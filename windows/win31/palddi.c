@@ -2305,72 +2305,56 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
                        short width, short height, DWORD rop,
                        LPVOID brush, LPVOID drawmode)
 {
-    PAL_U32 dt, st;
+    PAL_U32 dt, st=0;
     PAL_DDIBitmapStorage dbits, sbits;
-    RG_Device dmem, smem, *d, *s;
+    RG_Device dmem, smem, *d, *s=0;
     unsigned text=0, background=0, pattern=0;
     RG_Brush resolved;
+    const RG_Brush *tile=0;
     unsigned code=rg_gdi_rop3_code((unsigned long)rop);
     int needs_pattern=(code&15u)!=(code>>4);
+    int needs_source=(code&0x33u)!=((code>>2)&0x33u);
+    BOOL result;
 #if defined(PAL_WIN31_BOOTTRACE)
     int trace_bitmap=0;
-    BOOL result;
 #endif
     if (!pal_active_host || !dest || width <= 0 || height <= 0)
         return FALSE;
-    /* Ignore source entirely whenever the truth table does not depend on
-     * it.  Previously PATINVERT and DSTINVERT with NULL source failed. */
-    if ((code & 0x33u)==((code>>2)&0x33u)) {
-        if (!pal_win16_device(dest,&dmem,&dbits,&d)) return FALSE;
-        if (needs_pattern && !pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;
-#if defined(PAL_WIN31_BOOTTRACE)
-        if (pal_draw_trace && d->surface.width>=128 && d->surface.height>=128 &&
-            d!=&pal_active_host->device) {
-            unsigned v[6];
-            v[0]=pal_draw_target(dest); v[1]=0xffffu; v[2]=code;
-            v[3]=0xffffu; v[4]=0xffffu; v[5]=needs_pattern?(resolved.style==RG_BRUSH_PATTERN?0xfffeu:pattern):0xffffu;
-            pal_draw_record(4u,"DRAW BLT",v,6u);
-        }
-#endif
-        if (needs_pattern && resolved.style==RG_BRUSH_PATTERN)
-            return rg_gdi_blit_tile(d,0,dx,dy,0,0,width,height,rop,&resolved,0,0)?TRUE:FALSE;
-        return rg_gdi_blit_solid(d,dx,dy,width,height,(unsigned long)rop,pattern)
-                   ? TRUE : FALSE;
-    }
-    if (!src) return FALSE;
     dt=pal_ddi_far_token((PAL_U16)FP_SEG(dest),(PAL_U16)FP_OFF(dest));
-    st=pal_ddi_far_token((PAL_U16)FP_SEG(src),(PAL_U16)FP_OFF(src));
-    if (!needs_pattern && dt == pal_active_host->ddi.screen_token && dt == st)
-        return pal_screen_host_bitblt(pal_active_host,dt,dx,dy,st,sx,sy,
-                                      width,height,(unsigned long)rop)
-                   ? TRUE : FALSE;
-    if (!pal_win16_device(dest,&dmem,&dbits,&d) ||
-        !pal_win16_device(src,&smem,&sbits,&s)) return FALSE;
-    s=pal_ddi_alias_source(d,d==&pal_active_host->device?0:&dbits,
-        s,s==&pal_active_host->device?0:&sbits,dt==st);
-    if (!s) return FALSE;
-    if (d->surface.format != s->surface.format &&
-        !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
-    if (needs_pattern && !pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;
+    /* Never resolve source operands when the truth table ignores them. */
+    if (needs_source) {
+        if (!src) return FALSE;
+        st=pal_ddi_far_token((PAL_U16)FP_SEG(src),(PAL_U16)FP_OFF(src));
+        if (!needs_pattern && dt==pal_active_host->ddi.screen_token && dt==st)
+            return pal_screen_host_bitblt(pal_active_host,dt,dx,dy,st,sx,sy,
+                                          width,height,(unsigned long)rop)
+                       ? TRUE : FALSE;
+    }
+    if (!pal_win16_device(dest,&dmem,&dbits,&d)) return FALSE;
+    if (needs_source) {
+        if (!pal_win16_device(src,&smem,&sbits,&s)) return FALSE;
+        s=pal_ddi_alias_source(d,d==&pal_active_host->device?0:&dbits,
+            s,s==&pal_active_host->device?0:&sbits,dt==st);
+        if (!s) return FALSE;
+        if (d->surface.format!=s->surface.format &&
+            !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
+    }
+    if (needs_pattern) {
+        if (!pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;
+        if (resolved.style==RG_BRUSH_PATTERN) tile=&resolved;
+    }
 #if defined(PAL_WIN31_BOOTTRACE)
-    if (pal_draw_trace && (d->surface.format!=s->surface.format || needs_pattern)) {
+    if (pal_draw_trace && (s ? (d->surface.format!=s->surface.format || needs_pattern) :
+        (d->surface.width>=128 && d->surface.height>=128 && d!=&pal_active_host->device))) {
         unsigned v[6];
-        v[0]=pal_draw_target(dest); v[1]=pal_draw_target(src); v[2]=code;
-        v[3]=d->surface.format!=s->surface.format?text:0xffffu;
-        v[4]=d->surface.format!=s->surface.format?background:0xffffu;
-        v[5]=needs_pattern?(resolved.style==RG_BRUSH_PATTERN?0xfffeu:pattern):0xffffu;
+        v[0]=pal_draw_target(dest); v[1]=s?pal_draw_target(src):0xffffu; v[2]=code;
+        v[3]=s && d->surface.format!=s->surface.format?text:0xffffu;
+        v[4]=s && d->surface.format!=s->surface.format?background:0xffffu;
+        v[5]=needs_pattern?(tile?0xfffeu:pattern):0xffffu;
         pal_draw_record(4u,"DRAW BLT",v,6u);
     }
-#endif
-    if (needs_pattern) {
-        if (resolved.style==RG_BRUSH_PATTERN)
-            return rg_gdi_blit_tile(d,s,dx,dy,sx,sy,width,height,rop,&resolved,text,background)?TRUE:FALSE;
-        return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,width,height,
-                  (unsigned long)rop,pattern,text,background)?TRUE:FALSE;
-    }
-#if defined(PAL_WIN31_BOOTTRACE)
-    if (pal_render_trace && pal_bitmap_trace_budget && d!=&pal_active_host->device &&
-        s!=&pal_active_host->device &&
+    if (s && !needs_pattern && pal_render_trace && pal_bitmap_trace_budget &&
+        d!=&pal_active_host->device && s!=&pal_active_host->device &&
         d->surface.format!=RG_FMT_INDEX4 && s->surface.format!=RG_FMT_INDEX4) {
         --pal_bitmap_trace_budget;
         trace_bitmap=1;
@@ -2383,19 +2367,17 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
         pal_boottrace("BMP SOURCE");
         pal_trace_bitmap_region(s,s==d?&dbits.packed.map:&sbits.packed.map,sx,sy,width,height);
     }
-    result=rg_gdi_blit_color(d,s,dx,dy,sx,sy,width,height,
-                            (unsigned long)rop,text,background)?TRUE:FALSE;
+#endif
+    result=rg_gdi_blit_resolved(d,s,dx,dy,sx,sy,width,height,
+                              (unsigned long)rop,pattern,tile,text,background)?TRUE:FALSE;
+#if defined(PAL_WIN31_BOOTTRACE)
     if (trace_bitmap) {
         pal_boottrace_hex("BMP RESULT",(unsigned)result);
         pal_boottrace("BMP DEST AFTER");
         pal_trace_bitmap_region(d,&dbits.packed.map,dx,dy,width,height);
     }
-    return result;
-#else
-    return rg_gdi_blit_color(d,s,dx,dy,sx,sy,width,height,
-                              (unsigned long)rop,text,background)
-               ? TRUE : FALSE;
 #endif
+    return result;
 }
 
 #if defined(PAL_WIN31_BOOTTRACE)

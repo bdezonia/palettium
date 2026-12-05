@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0154.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0155.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0154):** [Common alias normalization](docs/v0154-ddi-aliases.md) is shared by native and staged BitBlt. v0153 native smoke passed. Validate v0154 natively, then unify resolved BitBlt and Output dispatch before shared text/cursor/DIB and planar activation. Second chipset candidate: S3 Trio64.
+**Current next step (v0155):** [Resolved BitBlt dispatch](docs/v0155-resolved-bitblt.md) is shared by native and staged adapters. v0154 runtime log passed. Validate v0155 natively, then unify Output and remaining drawmode/color policy, text/cursor/DIB before planar activation. Second chipset candidate: S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -268,3 +268,9 @@ Native v0152 still reported E1016 on fast->huge. See the
 [Common alias policy](docs/v0154-ddi-aliases.md) for native and staged
 BitBlt after target binding. Native v0153 smoke confirmed; v0154 needs
 native Watcom build/map and Enhanced smoke.
+
+### v0155 — common resolved BitBlt dispatch
+
+[Shared operation selection](docs/v0155-resolved-bitblt.md) for solid,
+tile, binary and ternary transfers. Existing native fast paths retained.
+v0154 native log validated; v0155 native smoke pending.

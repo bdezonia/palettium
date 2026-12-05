@@ -213,14 +213,18 @@ static int blit_pixels(RG_Device *, RG_Device *, int,int,int,int,int,int,
                        unsigned long,const RG_Brush *,rg_pixel,rg_pixel,
                        rg_pixel,RG_SourceTranslateFn,const void *);
 
-int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
+int rg_gdi_blit_resolved(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
                         unsigned long win_rop,rg_pixel pattern,
-                        rg_pixel text_color,rg_pixel background_color)
+                        const RG_Brush *tile,rg_pixel text_color,
+                        rg_pixel background_color)
 {
     unsigned code=rg_gdi_rop3_code(win_rop), truth;
     rg_pixel mask;
     if (!dst || width<=0 || height<=0 || !dst->surface.pixel_ops) return 0;
+    if (tile && rg_gdi_rop3_to_rop2(code)<0)
+        return rg_gdi_blit_tile(dst,src,dx,dy,sx,sy,width,height,
+                                win_rop,tile,text_color,background_color);
     mask=dst->surface.pixel_ops->mask;
     if (pattern>mask) return 0;
     if ((code&0x33u)==((code>>2)&0x33u))
@@ -236,6 +240,15 @@ int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
     }
     return blit_pixels(dst,src,dx,dy,sx,sy,width,height,win_rop,0,
                        text_color,background_color,pattern,0,0);
+}
+
+int rg_gdi_blit_pattern(RG_Device *dst, RG_Device *src,
+                        int dx,int dy,int sx,int sy,int width,int height,
+                        unsigned long win_rop,rg_pixel pattern,
+                        rg_pixel text_color,rg_pixel background_color)
+{
+    return rg_gdi_blit_resolved(dst,src,dx,dy,sx,sy,width,height,
+                                 win_rop,pattern,0,text_color,background_color);
 }
 
 /* Shared clipped, overlap-safe ROP3 loop. Translation is optional. */

@@ -1,0 +1,8 @@
+User supplied PALLOG.TXT after v0154 test. Correct build v0154
+confirms native compilation and Enhanced runtime 0002, mode 0030,
+800x600x256, 512 KiB. Successful hook install, chain probe/removal,
+repaint disable/enable counts both 0071, zero point failures,
+cursor rejects and mask mismatches. BitBlt 2695, text 1104,
+scanline Output 1218. Normal BIOS restoration to mode 0003.
+This is log-based validation; no separate visual report or
+v0154 map/NE binary supplied. Last audited map is v0150.

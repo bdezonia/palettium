@@ -656,3 +656,16 @@ Clean host test-all exit 0, 193 PASS messages. Native wrapper tests
 verify identical small/huge views, conflicting overlaps, adjacent
 spans and staged planar physical-pitch conflict. Targeted ASan/UBSan
 passes (leak detection disabled). Native Watcom map/NE and smoke pending.
+
+## v0154 native follow-up
+
+Supplied v0154 PALLOG.TXT confirms Enhanced 800x600x256 operation,
+zero point failures and cursor mismatches, balanced repaint, hook lifecycle
+and normal BIOS restoration. No map supplied. See native evidence.
+
+## v0155 resolved BitBlt
+
+Clean host test-all exit 0, 194 PASS messages. Common dispatch
+preserves hardware blit/fill overrides, ignores unused tile and refuses
+required invalid tile. Native-shaped and staged ROP matrices pass.
+Targeted ASan/UBSan passes. Native Watcom link and smoke pending.
