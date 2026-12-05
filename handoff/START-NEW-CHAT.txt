@@ -1,4 +1,4 @@
-Continue Palettium development from v0155. Read handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0159. Read handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -29,8 +29,11 @@ v0152 uses ordinary if/else assignments but Watcom still rejects
 fast->huge (memory-model keyword). v0153 renames members to
 small_ops/huge_ops. Native v0153 smoke passed; log confirms. v0154
 shares DDB alias normalization; v0154 native log passed. v0155 shares
-resolved BitBlt operation dispatch. After v0155 smoke, unify Output
-and drawmode/color policy before shared text/cursor/DIB.
+resolved BitBlt operation dispatch. User requested multiple code
+iterations per native test: v0156 common Output, v0157 shared cached
+object resolution, v0158 header format/ColorInfo/text policy, v0159
+shared tile capture and DIB table coloring. Cumulative native smoke
+is pending; then integrate staged mode-12 lifecycle/activation.
 Preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
@@ -41,7 +44,8 @@ optimization. Do not implement fake outline. Plan a second real chipset
 operations. Emulator results are functional/relative, not physical
 speedup proof; bare metal measurements separate.
 
-Use small sequential fixed-width patches, README/docs and build markers,
+Use sequential fixed-width patches, batching several host-tested
+iterations between native smoke tests when appropriate. README/docs and build markers,
 SHA checksums, freshly created ZIP/tar.gz and host tests. I build native
 with Open Watcom and test 86Box Enhanced mode; no routine Standard repeat.
 Verify native map and NE capacity (8 KiB reserve per code segment),

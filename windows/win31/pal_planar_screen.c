@@ -1,5 +1,6 @@
 #include <string.h>
 #include "pal_planar_screen.h"
+#include "pal_ddi_objects.h"
 #include "rg_gdi_rop.h"
 
 int pal_planar_pd_prepare(PAL_PDEVICE *pd,unsigned width,unsigned height,
@@ -96,8 +97,15 @@ int pal_planar_screen_snapshot(PAL_PlanarScreen *h,PAL_U32 token,
 int pal_planar_screen_colorinfo(PAL_PlanarScreen *h,PAL_U32 token,PAL_U32 color,
                                 PAL_U32 *physical,PAL_U32 *logical)
 {
-    if(!pal_planar_screen_device(h,token)) return 0;
-    return pal_fixed16_ddi_color_info(&h->colors,color,physical,logical);
+    PAL_ObjectPolicy policy;
+    rg_pixel rgb,index=0;
+    if(!logical || physical==logical || !pal_planar_screen_device(h,token) ||
+       !pal_ddi_policy_fixed16(&policy,&h->colors) ||
+       !pal_ddi_color_info(&policy,policy.format,color,physical!=0,&rgb,&index))
+        return 0;
+    *logical=(PAL_U32)rgb;
+    if(physical) *physical=(PAL_U32)index;
+    return 1;
 }
 
 int pal_planar_screen_pixel(PAL_PlanarScreen *h,PAL_U32 token,int x,int y,

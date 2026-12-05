@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "pal_ddi_target.h"
+#include "pal_ddi_output.h"
 #include "pal_planar_screen.h"
 #define CHECK(e) do {if(!(e)) {fprintf(stderr,"FAIL target %d: %s\n",__LINE__,#e);return 1;}} while(0)
 #define BANKS 8
@@ -80,6 +81,115 @@ static unsigned tile_val(unsigned type,unsigned x,unsigned y)
 {
     return (3u*x+5u*y+(x>>1))&(type==0?1u:15u);
 }
+static int policy_color_contract(const PAL_ObjectPolicy *m)
+{
+    PAL_DDIDrawMode mode;
+    rg_pixel fg,bg,v,logical,physical;
+    unsigned i,j,limit=(unsigned)rg_pixel_ops_for_format(m->format)->mask;
+    unsigned long cases=0;
+    mode.rop2=13; mode.background_mode=2;
+    CHECK(pal_ddi_memory_format(m->format,1,1)==RG_FMT_INDEX1);
+    CHECK(pal_ddi_memory_format(m->format,m->format==RG_FMT_INDEX4?4:1,
+                                m->format==RG_FMT_INDEX4?1:8)==m->format);
+    CHECK(!pal_ddi_memory_format(m->format,1,4));
+    CHECK(!pal_ddi_memory_format(m->format,2,1));
+    CHECK(!pal_ddi_memory_format(m->format,m->format==RG_FMT_INDEX4?1:4,
+                                m->format==RG_FMT_INDEX4?8:1));
+    for(i=0;i<=limit;++i) {
+        unsigned want;
+        mode.text=i;
+        CHECK(pal_ddi_dib_color(m,m->format,(PAL_U16)i,&v) && v==i);
+        if(m->format==RG_FMT_INDEX4) {
+            CHECK(pal_ddi_color_info(m,m->format,rgb16[i],1,&logical,&physical) &&
+                  logical==rgb16[i] && physical==i);
+            CHECK(pal_ddi_color_info(m,m->format,i,0,&logical,0) &&
+                  logical==rgb16[i]);
+            want=bw[i];
+        } else {
+            const RG_Palette *p=(const RG_Palette *)m->context;
+            rg_pixel old_l,old_p;
+            unsigned translated;
+            RG_Color rgb;
+            CHECK(rg_palette_color_info(p,0xff000000UL|i,1,&old_l,&old_p));
+            CHECK(pal_ddi_color_info(m,m->format,0xff000000UL|i,1,&logical,&physical)
+                  && logical==old_l && physical==old_p);
+            CHECK(rg_palette_color_info(p,i,0,&old_l,&old_p));
+            CHECK(pal_ddi_color_info(m,m->format,i,0,&logical,0) && logical==old_l);
+            CHECK(rg_palette_translate(p,i,&translated) && rg_palette_get_entry(p,translated,&rgb));
+            want=((unsigned)rgb.red+rgb.green+rgb.blue>=383u);
+        }
+        if(i==0) want=0; /* documented DIB monochrome sentinel */
+        CHECK(pal_ddi_dib_color(m,RG_FMT_INDEX1,(PAL_U16)i,&v) && v==want);
+        for(j=0;j<=limit;++j) {
+            unsigned df=i,db=j;
+            mode.background=j;
+            CHECK(pal_ddi_text_colors(m->format,m->format,&mode,&fg,&bg) &&
+                  fg==i && bg==j);
+            if((i<=1u||i==limit)&&(j<=1u||j==limit)) {df=i!=0;db=j!=0;}
+            else {df=i==j;db=1;}
+            CHECK(pal_ddi_text_colors(m->format,RG_FMT_INDEX1,&mode,&fg,&bg) &&
+                  fg==df && bg==db);
+            ++cases;
+        }
+    }
+    CHECK(pal_ddi_dib_color(m,RG_FMT_INDEX1,0xffffu,&v) && v==1);
+    v=77; CHECK(!pal_ddi_dib_color(m,m->format,0xffffu,&v) && v==77);
+    CHECK(!pal_ddi_dib_color(m,RG_FMT_INDEX1,(PAL_U16)(limit+1u),&v) && v==77);
+    fg=77;bg=78;mode.text=limit+1u;
+    CHECK(!pal_ddi_text_colors(m->format,m->format,&mode,&fg,&bg) && fg==77 && bg==78);
+    CHECK(pal_ddi_color_info(m,RG_FMT_INDEX1,0xffffffUL,1,&logical,&physical) &&
+        logical==0xffffffUL && physical==1);
+    CHECK(pal_ddi_color_info(m,RG_FMT_INDEX1,0,0,&logical,0) && logical==0);
+    CHECK(!pal_ddi_color_info(m,RG_FMT_INDEX1,2,0,&logical,0) && logical==0);
+    printf("PASS: common profile color contract INDEX%u, %lu text pairs, DIB tables and forward/reverse ColorInfo\n",
+           rg_pixel_bits(m->format),cases);
+    return 0;
+}
+
+static unsigned exclusion_calls,exclusion_bad;
+static rg_u8 *exclusion_bytes;
+static unsigned exclusion_size;
+static long exclusion_box[4];
+static void record_exclusion(RG_Device *d,long l,long t,long r,long b,
+                             const RG_Rect *clip)
+{
+    unsigned j;
+    (void)d; (void)clip;
+    for(j=0;j<exclusion_size;++j) if(exclusion_bytes[j]) ++exclusion_bad;
+    ++exclusion_calls;
+    exclusion_box[0]=l;exclusion_box[1]=t;exclusion_box[2]=r;exclusion_box[3]=b;
+}
+static int output_exclusion_contract(const PAL_ObjectPolicy *m)
+{
+    RG_Device dev;
+    RG_Pen pen;
+    PAL_POINT16 pt[3];
+    rg_u8 buf[64];
+    rg_pixel v;
+    unsigned bytes=(unsigned)rg_min_stride(m->format,8)*8u;
+    memset(buf,0,sizeof(buf));
+    CHECK(rg_init(&dev,buf,8,8,bytes/8u,bytes,m->format));
+    CHECK(rg_pen_realize_physical(m->format,RG_PEN_SOLID,1,1,&pen));
+    exclusion_bytes=buf;exclusion_size=bytes;
+    exclusion_calls=exclusion_bad=0;
+    pt[0].x=0;pt[0].y=1;pt[1].x=0;pt[1].y=3;pt[2].x=4;pt[2].y=3;
+    CHECK(!pal_ddi_output_resolved(&dev,4,3,pt,0,&pen,0,13,2,record_exclusion));
+    CHECK(!exclusion_calls && !exclusion_bad);
+    pt[2].y=7;
+    CHECK(pal_ddi_output_resolved(&dev,4,3,pt,0,&pen,0,13,2,record_exclusion));
+    CHECK(exclusion_calls==2 && !exclusion_bad && exclusion_box[0]==4 &&
+          exclusion_box[1]==1 && exclusion_box[2]==7 && exclusion_box[3]==2);
+    CHECK(rg_get_pixel(&dev,0,1,&v) && v==1);
+    CHECK(rg_get_pixel(&dev,3,1,&v) && v==0);
+    CHECK(rg_get_pixel(&dev,6,1,&v) && v==1);
+    memset(buf,0,sizeof(buf));exclusion_calls=0;
+    pt[0].x=0;pt[0].y=0;pt[1].x=7;pt[1].y=0;pt[2].x=7;pt[2].y=32767;
+    CHECK(pal_ddi_output_resolved(&dev,18,3,pt,0,&pen,0,13,2,record_exclusion));
+    CHECK(exclusion_calls==1 && !exclusion_bad && exclusion_box[3]==32768L);
+    puts("PASS: shared Output span preflight, pre-draw exclusion, exact bounds and long polyline extent");
+    return 0;
+}
+
 static int object_tests(PAL_DDISession *h,const PAL_DDIMemory *io,
                          PAL_DDITarget *t,const PAL_DDITarget *ht)
 {
@@ -417,6 +527,8 @@ int test_planar_targets(PAL_DDISession *h,PAL_U32 token)
     CHECK(pal_ddi_target_pixel(h,&io,&t[1],0,0,0,0,&v) && v==3);
     raw_set(expected,&small,0,0,3);
     CHECK(!memcmp(ram,expected,sizeof(ram)) && !faults);
+    CHECK(!policy_color_contract(&h->policy));
+    CHECK(!output_exclusion_contract(&h->policy));
     CHECK(!object_tests(h,&io,t,&ht));
     puts("PASS: staged target routing, 13824 ROP3 pixels, raw DDB/mono selector crossings, clipping, alias and refusal guards");
     return 0;
@@ -476,6 +588,8 @@ int test_index8_targets(void)
     CHECK(rg_palette_set_translation(&palette,map));
     h.screen=packed_screen;h.screen_context=&host;h.token=host.token;
     CHECK(pal_ddi_policy_index8(&h.policy,&palette));
+    CHECK(!policy_color_contract(&h.policy));
+    CHECK(!output_exclusion_contract(&h.policy));
     io.cookie=0;io.read=rd;io.write=wr;
     header(&color,1,19,7,20,0x5004,12,0);color.bmBitsPixel=8;
     header(&mono,1,19,7,4,0x6004,8,0);

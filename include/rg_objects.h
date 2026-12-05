@@ -64,6 +64,9 @@ int rg_brush_realize(const RG_Palette *palette, unsigned style,
 int rg_brush_realize_pattern_physical(RG_PixelFormat format,
                                       const rg_pixel *tile,
                                       unsigned phase_x, unsigned phase_y, RG_Brush *out);
+/* Capture an already bound 8x8 bitmap. No pointer-decoding or color
+ * conversion; the returned tile owns the source's physical pixels. */
+int rg_brush_capture_pattern(RG_Device *,unsigned,unsigned,RG_Brush *);
 /* Legacy Win16 byte tile constructor; adapter resolves mono masks. */
 int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
                              unsigned phase_x, unsigned phase_y, RG_Brush *out);

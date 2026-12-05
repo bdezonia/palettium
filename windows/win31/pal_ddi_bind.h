@@ -28,6 +28,10 @@ typedef struct PAL_DDIPackedOps {
     RG_WriteBlockFn write_block;
 } PAL_DDIPackedOps;
 
+/* Header-only format admission, also used for RealizeObject/ColorInfo
+ * when GDI has not allocated any backing bits. Zero means unsupported. */
+RG_PixelFormat pal_ddi_memory_format(RG_PixelFormat,unsigned,unsigned);
+
 /* NULL bitmap means screen. A memory target needs a distinct nonzero
  * token, storage and I/O. Returns NULL without accessing pixels on
  * failure. For packed surfaces fast may be NULL (selector-byte default).

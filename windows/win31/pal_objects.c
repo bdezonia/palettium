@@ -142,12 +142,11 @@ int pal_object_palette_mono(const void *ctx,rg_pixel color,unsigned *bit)
 
 /* Shared Win16 logical-to-physical object realization. Profile policies
  * translate colors; cached object format and RGB intent are common. */
-static int palette_fg(const void *ctx,PAL_U32 input,rg_pixel *out)
+static int palette_color_info(const void *ctx,PAL_U32 input,int forward,
+                              rg_pixel *logical,rg_pixel *physical)
 {
-    rg_pixel rgb,physical;
-    if(!rg_palette_color_info((const RG_Palette *)ctx,input,1,&rgb,&physical))
-        return 0;
-    *out=physical;return 1;
+    return rg_palette_color_info((const RG_Palette *)ctx,input,forward,
+                                  logical,physical);
 }
 static int palette_bg(const void *ctx,PAL_U32 input,rg_pixel *out)
 {
@@ -156,25 +155,58 @@ static int palette_bg(const void *ctx,PAL_U32 input,rg_pixel *out)
     *out=physical;return 1;
 }
 
+static int palette_logical_index(const void *ctx,PAL_U32 input,rg_pixel *out)
+{
+    unsigned idx;
+    if(input>255UL || !rg_palette_translate((const RG_Palette *)ctx,
+                                             (unsigned)input,&idx)) return 0;
+    *out=idx; return 1;
+}
+
 int pal_ddi_policy_index8(PAL_ObjectPolicy *p,const RG_Palette *palette)
 {
     if(!p || !palette || !palette->initialized) return 0;
     p->format=RG_FMT_INDEX8;p->context=palette;
-    p->foreground=palette_fg;p->background=palette_bg;
+    p->color_info=palette_color_info;p->background=palette_bg; p->logical_index=palette_logical_index;
     p->mono=pal_object_palette_mono;return 1;
 }
 int pal_ddi_policy_valid(const PAL_ObjectPolicy *p)
 {
-    return p && p->context && p->foreground && p->background && p->mono &&
+    return p && p->context && p->color_info && p->background && p->logical_index && p->mono &&
         p->format!=RG_FMT_INDEX1 && rg_pixel_ops_for_format(p->format)!=0;
+}
+
+int pal_ddi_color_info(const PAL_ObjectPolicy *m,RG_PixelFormat fmt,
+                       PAL_U32 input,int forward,rg_pixel *logical,
+                       rg_pixel *physical)
+{
+    rg_pixel idx;
+    unsigned sum;
+    if(!pal_ddi_policy_valid(m) || !logical ||
+       (forward && (!physical || physical==logical))) return 0;
+    if(fmt==m->format)
+        return m->color_info(m->context,input,forward,logical,physical);
+    if(fmt!=RG_FMT_INDEX1) return 0;
+    if(forward) {
+        if(input&0xff000000UL) return 0;
+        sum=(unsigned)(input&255UL)+(unsigned)((input>>8)&255UL)+
+            (unsigned)((input>>16)&255UL);
+        idx=(sum>=383u);
+        *physical=idx;
+    } else {
+        if(input>1UL) return 0;
+        idx=input;
+    }
+    *logical=idx?0xffffffUL:0UL;
+    return 1;
 }
 
 int pal_ddi_pen_realize(const PAL_ObjectPolicy *m,const PAL_LogicalPen *p,RG_Pen *out)
 {
-    rg_pixel color=0;
+    rg_pixel color=0,logical;
     if(!pal_ddi_policy_valid(m) || !p || !out || !pal_object_layout_ok() ||
        p->style>RG_PEN_INSIDEFRAME) return 0;
-    if(p->style!=RG_PEN_NULL && !m->foreground(m->context,p->color,&color))
+    if(p->style!=RG_PEN_NULL && !pal_ddi_color_info(m,m->format,p->color,1,&logical,&color))
         return 0;
     return rg_pen_realize_physical(m->format,p->style,p->width.x,color,out);
 }
@@ -182,10 +214,10 @@ int pal_ddi_pen_realize(const PAL_ObjectPolicy *m,const PAL_LogicalPen *p,RG_Pen
 int pal_ddi_brush_realize(const PAL_ObjectPolicy *m,const PAL_LogicalBrush *b,
                              unsigned ox,unsigned oy,RG_Brush *out)
 {
-    rg_pixel color=0,bg=0;
+    rg_pixel color=0,bg=0,logical;
     if(!pal_ddi_policy_valid(m) || !b || !out || !pal_object_layout_ok() ||
        b->style>RG_BRUSH_HATCHED) return 0;
-    if(b->style!=RG_BRUSH_HOLLOW && !m->foreground(m->context,b->color,&color))
+    if(b->style!=RG_BRUSH_HOLLOW && !pal_ddi_color_info(m,m->format,b->color,1,&logical,&color))
         return 0;
     if(b->style==RG_BRUSH_HATCHED && !m->background(m->context,b->background,&bg))
         return 0;
@@ -196,3 +228,124 @@ int pal_ddi_brush_realize(const PAL_ObjectPolicy *m,const PAL_LogicalBrush *b,
     return 1;
 }
 
+
+int pal_ddi_draw_layout_ok(void)
+{
+    return sizeof(PAL_DDIDrawMode)==12u &&
+        offsetof(PAL_DDIDrawMode,background_mode)==2u &&
+        offsetof(PAL_DDIDrawMode,background)==4u &&
+        offsetof(PAL_DDIDrawMode,text)==8u;
+}
+int pal_ddi_draw_geometry(const PAL_DDIDrawMode *m)
+{
+    return m && pal_ddi_draw_layout_ok() &&
+        m->rop2>=1u && m->rop2<=16u &&
+        m->background_mode>=1u && m->background_mode<=2u;
+}
+
+static int mono_color(const PAL_ObjectPolicy *m,RG_PhysicalColor *p)
+{
+    unsigned bit;
+    if(!m->mono(m->context,*p,&bit) || bit>1u) return 0;
+    *p=bit;return 1;
+}
+
+int pal_ddi_pen_resolve(const PAL_ObjectPolicy *m,RG_PixelFormat fmt,
+                          const RG_Pen *p,RG_Pen *out)
+{
+    RG_Pen t;
+    if(!pal_ddi_policy_valid(m) || !out || !rg_pen_valid_for_format(p,m->format) ||
+       (fmt!=m->format && fmt!=RG_FMT_INDEX1)) return 0;
+    t=*p;
+    if(fmt==RG_FMT_INDEX1 && t.style!=RG_PEN_NULL && !mono_color(m,&t.color))
+        return 0;
+    *out=t;return 1;
+}
+
+int pal_ddi_draw_colors(RG_PixelFormat fmt,const PAL_DDIDrawMode *m,
+                        rg_pixel *fg,rg_pixel *bg)
+{
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(fmt);
+    if(!ops || !m || !fg || !bg || fg==bg || !pal_ddi_draw_layout_ok() ||
+       m->text>ops->mask || m->background>ops->mask) return 0;
+    *fg=m->text; *bg=m->background;
+    return 1;
+}
+
+int pal_ddi_dib_color(const PAL_ObjectPolicy *m,RG_PixelFormat fmt,
+                       PAL_U16 word,rg_pixel *out)
+{
+    const RG_PixelOps *ops;
+    rg_pixel physical;
+    unsigned bit;
+    if(!pal_ddi_policy_valid(m) || !out ||
+       (fmt!=m->format && fmt!=RG_FMT_INDEX1)) return 0;
+    ops=rg_pixel_ops_for_format(m->format);
+    if(fmt==RG_FMT_INDEX1 && (word==0u || word==0xffffu)) {
+        *out=(word!=0u); return 1;
+    }
+    if(word>ops->mask) return 0;
+    if(fmt==m->format) {
+        *out=word; return 1; /* DDB uses logical palette indices */
+    }
+    if(!m->logical_index(m->context,word,&physical) ||
+       !m->mono(m->context,physical,&bit) || bit>1u) return 0;
+    *out=bit; return 1;
+}
+
+/* Text physical colors are both meaningful for monochrome glyphs.
+ * Preserve the native legacy fallback when given display-index pairs. */
+int pal_ddi_text_colors(RG_PixelFormat display,RG_PixelFormat fmt,
+    const PAL_DDIDrawMode *m,rg_pixel *fg,rg_pixel *bg)
+{
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(display);
+    rg_pixel f,b;
+    if(!ops || !fg || !bg || fg==bg ||
+       (fmt!=display && fmt!=RG_FMT_INDEX1) ||
+       !pal_ddi_draw_colors(display,m,&f,&b)) return 0;
+    if(fmt==RG_FMT_INDEX1) {
+        if((f<=1UL || f==ops->mask) && (b<=1UL || b==ops->mask)) {
+            f=(f!=0); b=(b!=0);
+        } else {
+            f=(f==b); b=1;
+        }
+    }
+    *fg=f; *bg=b; return 1;
+}
+
+int pal_ddi_brush_resolve_inplace(const PAL_ObjectPolicy *m,RG_PixelFormat fmt,
+    RG_Brush *b,const PAL_DDIDrawMode *mode)
+{
+    const RG_PixelOps *ops;
+    rg_pixel fg=0,bg=0;
+    if(!pal_ddi_policy_valid(m) || !rg_brush_valid(b) ||
+       (fmt!=m->format && fmt!=RG_FMT_INDEX1)) return 0;
+    ops=rg_pixel_ops_for_format(m->format);
+    /* Cached private objects carry display-format color fields. */
+    if(b->foreground>ops->mask || b->background>ops->mask) return 0;
+    if(b->style==RG_BRUSH_PATTERN) {
+        if(b->pattern_depth==1u &&
+           !pal_ddi_draw_colors(m->format,mode,&fg,&bg)) return 0;
+        return pal_object_resolve_tile(b,m->format,fmt,fg,bg,m->mono,m->context);
+    }
+    if(fmt==RG_FMT_INDEX1) {
+        if(b->style==RG_BRUSH_SOLID) {
+            if((b->tile[0]&0xff000000UL)==PAL_SOLID_RGB_TAG)
+                return pal_object_rgb_dither(b);
+            return mono_color(m,&b->foreground);
+        }
+        if(b->style==RG_BRUSH_HATCHED)
+            return mono_color(m,&b->foreground) && mono_color(m,&b->background);
+    }
+    return 1;
+}
+
+int pal_ddi_brush_resolve(const PAL_ObjectPolicy *m,RG_PixelFormat fmt,
+    const RG_Brush *b,const PAL_DDIDrawMode *mode,RG_Brush *out)
+{
+    RG_Brush t;
+    if(!b || !out) return 0;
+    t=*b;
+    if(!pal_ddi_brush_resolve_inplace(m,fmt,&t,mode)) return 0;
+    *out=t; return 1;
+}

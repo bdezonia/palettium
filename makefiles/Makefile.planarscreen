@@ -1,11 +1,11 @@
 CC ?= cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 INC = -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs
-SRC = common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c
+SRC = common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c
 .PHONY: test clean
 test: tests/exes/planarscreen-test
 	./tests/exes/planarscreen-test
-tests/exes/planarscreen-test: $(SRC) windows/win31/pal_planar_screen.h windows/win31/pal_ddi_bind.h windows/win31/pal_ddi_target.h windows/win31/pal_ddi_objects.h windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h hardware/vga_planar/vga_planar_hw.h
+tests/exes/planarscreen-test: $(SRC) windows/win31/pal_planar_screen.h windows/win31/pal_ddi_bind.h windows/win31/pal_ddi_output.h windows/win31/pal_objects.h windows/win31/pal_ddi_target.h windows/win31/pal_ddi_objects.h windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h hardware/vga_planar/vga_planar_hw.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

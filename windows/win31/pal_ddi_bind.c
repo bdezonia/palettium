@@ -16,6 +16,16 @@ static void packed_write(void *ctx,rg_offset pos,rg_u8 value)
         b->packed.io->write(b->packed.io->cookie,sel,off,value);
 }
 
+RG_PixelFormat pal_ddi_memory_format(RG_PixelFormat display,
+                                     unsigned planes,unsigned bpp)
+{
+    if(display!=RG_FMT_INDEX4 && display!=RG_FMT_INDEX8) return 0;
+    if(planes==1u && bpp==1u) return RG_FMT_INDEX1;
+    if(display==RG_FMT_INDEX4 && planes==4u && bpp==1u) return display;
+    if(display==RG_FMT_INDEX8 && planes==1u && bpp==8u) return display;
+    return 0;
+}
+
 RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
     PAL_U32 token, const PAL_BITMAP16 *bitmap, RG_Device *memory,
     PAL_DDIBitmapStorage *storage, const PAL_DDIMemory *io,
@@ -30,15 +40,14 @@ RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
     if(!bitmap) return token==screen_token?screen:0;
     if(token==screen_token || !memory || !storage ||
        !io || !io->read || !io->write) return 0;
-    if(bitmap->bmPlanes==4u) {
-        if(format!=RG_FMT_INDEX4 ||
-           !pal_planar_ddb_bind(&storage->planar,memory,bitmap,
+    format=pal_ddi_memory_format(format,bitmap->bmPlanes,bitmap->bmBitsPixel);
+    if(!format) return 0;
+    if(format==RG_FMT_INDEX4) {
+        if(!pal_planar_ddb_bind(&storage->planar,memory,bitmap,
                                 io->cookie,io->read,io->write)) return 0;
         return memory;
     }
-    if((bitmap->bmBitsPixel!=1u &&
-        (format!=RG_FMT_INDEX8 || bitmap->bmBitsPixel!=8u)) ||
-       !pal_ddi_bitmap_address_init(&storage->packed.map,bitmap)) return 0;
+    if(!pal_ddi_bitmap_address_init(&storage->packed.map,bitmap)) return 0;
     if(fast) {
         if(storage->packed.map.segment_bytes) ops=fast->huge_ops;
         else ops=fast->small_ops;

@@ -61,6 +61,7 @@
 #include "pal_vdd.h"
 #include "pal_objects.h"
 #include "pal_ddi_bind.h"
+#include "pal_ddi_output.h"
 #include "rg_gdi_blit.h"
 #include "rg_gdi_rop.h"
 #include "rg_gdi_text.h"
@@ -1551,6 +1552,14 @@ static PAL_U32 pal_dib_dword(const unsigned char FAR *p)
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned pal_dib_trace_budget=128u;
 #endif
+/* A live session supplies its display-color policy at the DDI boundary. */
+static int pal_win16_policy(PAL_ObjectPolicy *policy)
+{
+    return pal_active_host && pal_active_host->running &&
+        pal_active_host->device.surface.format==RG_FMT_INDEX8 &&
+        pal_ddi_policy_index8(policy,&pal_active_host->palette);
+}
+
 static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
                                LPVOID data, LPVOID info, LPVOID translate,
                                int traced, unsigned save_op)
@@ -1559,14 +1568,14 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     unsigned char FAR *buffer=(unsigned char FAR *)data;
     const unsigned char FAR *table=(const unsigned char FAR *)translate;
     RG_Device mem,*d;
+    PAL_ObjectPolicy policy;
     PAL_DDIBitmapStorage bits;
     PAL_U32 width,height,stride,bytes,used,off;
-    unsigned bpp,colors,n,x,y,i,v,shift,mask,physical,dbpp;
+    unsigned bpp,colors,n,x,y,i,v,shift,mask,dbpp;
     unsigned char map[256];
     unsigned char FAR *cell;
     int is_huge;
     rg_pixel pixel;
-    RG_Color rgb;
 #if defined(PAL_WIN31_BOOTTRACE)
     unsigned seen_src[16],seen_out[16],sv[9];
     if (save_op) {
@@ -1600,13 +1609,22 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         return 0xffffu;
     }
     dbpp=rg_pixel_bits(d->surface.format);
-    if (dbpp!=1u && dbpp!=8u) return 0xffffu;
+    if (!pal_win16_policy(&policy) ||
+        (d->surface.format!=RG_FMT_INDEX1 && d->surface.format!=policy.format))
+        return 0xffffu;
 #if defined(PAL_WIN31_BOOTTRACE)
     if (save_op) {
+        PAL_U32 segment_bytes;
         sv[0]=save_op; sv[1]=dbpp; sv[2]=(unsigned)width;
         sv[3]=(unsigned)height; sv[4]=(unsigned)stride;
-        sv[5]=bits.packed.map.increment; sv[6]=(unsigned)bits.packed.map.segment_bytes;
-        sv[7]=(unsigned)(bits.packed.map.segment_bytes>>16);
+        if(d->surface.format==RG_FMT_INDEX4) {
+            sv[5]=bits.planar.increment;
+            segment_bytes=4UL*bits.planar.pitch*bits.planar.scans;
+        } else {
+            sv[5]=bits.packed.map.increment;
+            segment_bytes=bits.packed.map.segment_bytes;
+        }
+        sv[6]=(unsigned)segment_bytes; sv[7]=(unsigned)(segment_bytes>>16);
         pal_mask_words("SAVE SOURCE",sv,8u);
     }
 #endif
@@ -1651,15 +1669,7 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
 #endif
         for (i=0;i<n;++i) {
             v=pal_dib_word(h+40u+2u*i);
-            /* GDI.EXE seg 11:0479..0496 returns 0000 or FFFF;
-             * 05B8..05C8 stores the result as a WORD. Its SetDIBits
-             * path at 0863..087C selects this for a 0101 destination.
-             * These are already monochrome values, not palette indices. */
-            if (dbpp==1u && (v==0u || v==0xffffu)) {
-                map[i]=(unsigned char)(v!=0u);
-                continue;
-            }
-            if (v>=256u) {
+            if (!pal_ddi_dib_color(&policy,d->surface.format,(PAL_U16)v,&pixel)) {
 #if defined(PAL_WIN31_BOOTTRACE)
                 if (traced) {
                     pal_boottrace_hex("DIB BAD TABLE INDEX",i);
@@ -1668,11 +1678,7 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
 #endif
                 return 0;
             }
-            if (dbpp==1u) {
-                if (!rg_palette_translate(&pal_active_host->palette,v,&physical) ||
-                    !rg_palette_get_entry(&pal_active_host->palette,physical,&rgb)) return 0;
-                map[i]=(unsigned char)(((unsigned)rgb.red+rgb.green+rgb.blue)>=383u);
-            } else map[i]=(unsigned char)v; /* memory DDB uses logical indices */
+            map[i]=(unsigned char)pixel;
         }
         /* Preflight truncated color tables before modifying destination. */
         if (n<colors) {
@@ -1693,8 +1699,8 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         }
 #endif
     } else {
-        n=dbpp==1u?2u:256u;
-        if (dbpp==8u && bpp==8u) {
+        n=1u<<dbpp;
+        if (dbpp!=1u && dbpp==bpp) {
             for (i=0;i<n;++i) map[i]=(unsigned char)i;
         } else {
             if (!PAL_FAR_FITS(translate,(PAL_U32)n)) return 0xffffu;
@@ -1850,29 +1856,33 @@ WORD FAR PASCAL CreateDIBitmap(void)
  * DWORD) and TextColor (physical DWORD). For mixed-depth bitmap blits
  * we need both physical indices. Return failure for absent/invalid data;
  * never guess colors when a conversion would change the result. */
-static int pal_win16_mode_colors(LPVOID mode, unsigned *text,
-                                 unsigned *background)
+static int pal_win16_read_mode_colors(LPVOID mode,PAL_DDIDrawMode *m)
 {
     const WORD FAR *w=(const WORD FAR *)mode;
-    PAL_U32 bg, fg;
-    if (!mode || !text || !background ||
-        (PAL_U32)(PAL_U16)FP_OFF(mode)+12UL>65536UL) return 0;
-    bg=(PAL_U32)w[2] | ((PAL_U32)w[3] << 16);
-    fg=(PAL_U32)w[4] | ((PAL_U32)w[5] << 16);
-    if (bg > 255UL || fg > 255UL) {
+    rg_pixel fg,bg;
+    if (!m || !PAL_FAR_FITS(mode,12UL) || !pal_active_host) return 0;
+    m->rop2=w[0]; m->background_mode=w[1];
+    m->background=(PAL_U32)w[2] | ((PAL_U32)w[3]<<16);
+    m->text=(PAL_U32)w[4] | ((PAL_U32)w[5]<<16);
+    if (!pal_ddi_draw_colors(pal_active_host->device.surface.format,m,&fg,&bg)) {
 #if defined(PAL_WIN31_BOOTTRACE)
         if (pal_mode_fail_budget) {
             --pal_mode_fail_budget;
-            pal_boottrace_hex("MODE REJECT BG LO",(unsigned)bg);
-            pal_boottrace_hex("MODE REJECT BG HI",(unsigned)(bg>>16));
-            pal_boottrace_hex("MODE REJECT FG LO",(unsigned)fg);
-            pal_boottrace_hex("MODE REJECT FG HI",(unsigned)(fg>>16));
+            pal_boottrace_hex("MODE REJECT BG LO",(unsigned)m->background);
+            pal_boottrace_hex("MODE REJECT BG HI",(unsigned)(m->background>>16));
+            pal_boottrace_hex("MODE REJECT FG LO",(unsigned)m->text);
+            pal_boottrace_hex("MODE REJECT FG HI",(unsigned)(m->text>>16));
         }
 #endif
         return 0;
     }
-    *background=(unsigned)bg;
-    *text=(unsigned)fg;
+    return 1;
+}
+static int pal_win16_mode_colors(LPVOID mode,unsigned *text,unsigned *background)
+{
+    PAL_DDIDrawMode m;
+    if(!text || !background || !pal_win16_read_mode_colors(mode,&m)) return 0;
+    *text=(unsigned)m.text; *background=(unsigned)m.background;
     return 1;
 }
 
@@ -1932,7 +1942,9 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
     const short FAR *mode=(const short FAR *)drawmode;
     const short FAR *dx=(const short FAR *)widths;
     const unsigned char FAR *str=(const unsigned char FAR *)text;
-    unsigned n,i, fg,bg, bgmode, code;
+    unsigned n,i,bgmode,code;
+    rg_pixel fg,bg;
+    PAL_DDIDrawMode colors;
     long cursor, next, minimum, maximum, advance;
     long space_adjust, min_end, max_end;
     int pass;
@@ -1960,24 +1972,12 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
         }
     }
 #endif
-    if (!pal_win16_mode_colors(drawmode,&fg,&bg)) return pal_text_fail(104u);
+    if (!pal_win16_read_mode_colors(drawmode,&colors) ||
+        !pal_ddi_text_colors(pal_active_host->device.surface.format,target->surface.format,
+                            &colors,&fg,&bg)) return pal_text_fail(104u);
     if ((PAL_U32)(PAL_U16)FP_OFF(drawmode)+24UL>65536UL) return pal_text_fail(105u);
     bgmode=(unsigned)mode[1];
     if (bgmode!=1u && bgmode!=2u) return pal_text_fail(1u);
-    if (target->surface.format==RG_FMT_INDEX1) {
-        /* A text draw to a mono device already has physical colors.
-         * Honor both bits independently. The BitBlt background-match
-         * rule is for color-to-mono transfers, not text glyphs.
-         * Accept FF as the conventional all-white physical byte too.
-         * Retain the previous mapping for other color-index pairs
-         * until native traces establish their intended representation. */
-        if ((fg<=1u || fg==255u) && (bg<=1u || bg==255u)) {
-            fg=fg!=0u; bg=bg!=0u;
-        } else {
-            fg=rg_gdi_mono_color(fg,bg);
-            bg=1u;
-        }
-    }
     if (clip_rect) {
         if (!pal_win16_rect(clip_rect,&clip)) return pal_text_fail(2u);
         clip_use=&clip;
@@ -2264,35 +2264,33 @@ static void pal_trace_bitmap_region(RG_Device *d, PAL_Win16Bits *bits,
 }
 #endif
 
-/* Resolve a bitmap pattern at draw time. Mono tiles use the actual
- * DRAWMODE colors, not the logical brush's pointer fields. */
-static int pal_win16_resolve_tile(RG_Brush *b,RG_Device *d,LPVOID mode)
+/* FAR DRAWMODE access is needed only for cached monochrome tiles. */
+static int pal_win16_resolve_brush(const PAL_ObjectPolicy *policy,RG_Brush *b,
+                                   RG_Device *d,LPVOID mode)
 {
-    unsigned fg=0,bg=0;
-    if (b->pattern_depth==1u && !pal_win16_mode_colors(mode,&fg,&bg))
-        return 0;
-    return pal_object_resolve_tile(b,RG_FMT_INDEX8,d->surface.format,fg,bg,
-                         pal_object_palette_mono,&pal_active_host->palette);
+    PAL_DDIDrawMode colors;
+    const PAL_DDIDrawMode *cp=0;
+    if(b->style==RG_BRUSH_PATTERN && b->pattern_depth==1u) {
+        if(!pal_win16_read_mode_colors(mode,&colors)) return 0;
+        cp=&colors;
+    }
+    return pal_ddi_brush_resolve_inplace(policy,d->surface.format,b,cp);
 }
 
 /* Preserve solid-pattern fast paths, otherwise resolve the owned tile. */
 static int pal_win16_pattern(LPVOID brush,RG_Device *d,LPVOID mode,
                              RG_Brush *b,unsigned *value)
 {
+    PAL_ObjectPolicy policy;
     unsigned i;
     const unsigned char FAR *from;
     unsigned char *to;
-    if (!brush || !PAL_FAR_FITS(brush,sizeof(*b))) return 0;
+    if (!brush || !PAL_FAR_FITS(brush,sizeof(*b)) || !pal_win16_policy(&policy)) return 0;
     from=(const unsigned char FAR *)brush; to=(unsigned char *)b;
     for(i=0;i<sizeof(*b);++i) to[i]=from[i];
-    if(!rg_brush_valid(b) || b->foreground>=256UL || b->background>=256UL) return 0;
-    if(b->style==RG_BRUSH_PATTERN) return pal_win16_resolve_tile(b,d,mode);
-    if(b->style!=RG_BRUSH_SOLID) return 0;
-    *value=b->foreground;
-    if(d->surface.format==RG_FMT_INDEX1) {
-        if (!pal_object_mono_brush(&pal_active_host->palette,b)) return 0;
-        *value=b->foreground;
-    }
+    if(b->style!=RG_BRUSH_PATTERN && b->style!=RG_BRUSH_SOLID) return 0;
+    if(!pal_win16_resolve_brush(&policy,b,d,mode)) return 0;
+    *value=(unsigned)b->foreground;
     return 1;
 }
 
@@ -2590,17 +2588,23 @@ DWORD FAR PASCAL Pixel(LPVOID dest, short x, short y,
  * A size query can precede allocation of the bitmap's bits. Keep the
  * existing physical pen/brush representation for both screen and memory;
  * Output already converts physical indices for monochrome destinations. */
-static int pal_win16_object_target(LPVOID dest)
+static RG_PixelFormat pal_win16_object_format(LPVOID dest)
 {
     const PAL_BITMAP16 FAR *bitmap;
     PAL_U32 token;
+    RG_PixelFormat display;
     if (!pal_active_host || !pal_active_host->running || !dest) return 0;
+    display=pal_active_host->device.surface.format;
     token=pal_ddi_far_token((PAL_U16)FP_SEG(dest), (PAL_U16)FP_OFF(dest));
-    if (token == pal_active_host->ddi.screen_token) return 1;
-    if ((PAL_U32)(PAL_U16)FP_OFF(dest)+10UL > 65536UL) return 0;
+    if (token==pal_active_host->ddi.screen_token) return display;
+    if (!PAL_FAR_FITS(dest,10UL)) return 0;
     bitmap=(const PAL_BITMAP16 FAR *)dest;
-    return bitmap->bmType == 0 && bitmap->bmPlanes == 1 &&
-           (bitmap->bmBitsPixel == 1 || bitmap->bmBitsPixel == 8);
+    if (bitmap->bmType!=0) return 0;
+    return pal_ddi_memory_format(display,bitmap->bmPlanes,bitmap->bmBitsPixel);
+}
+static int pal_win16_object_target(LPVOID dest)
+{
+    return pal_win16_object_format(dest)!=0;
 }
 #if defined(PAL_WIN31_BOOTTRACE)
 static void pal_trace_object_target(LPVOID dest)
@@ -2642,7 +2646,7 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
     if (!input) return 0;
     source = 0;
     size = 0;
-    if (!pal_ddi_policy_index8(&policy,&pal_active_host->palette)) return 0;
+    if (!pal_win16_policy(&policy)) return 0;
     if (style == 1) { /* OBJ_PEN */
         PAL_LogicalPen logical;
         if (!PAL_FAR_FITS(input, sizeof(*in_pen))) return 0;
@@ -2662,11 +2666,13 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
         if (in_brush->style==RG_BRUSH_PATTERN) {
             const PAL_BITMAP16 FAR *pb;
             const unsigned char FAR *raw;
-            PAL_U32 bytes, addr;
-            rg_u8 tile[64];
-            unsigned x,y,depth,stride;
+            PAL_U32 bytes, addr, header_token;
+            PAL_BITMAP16 header;
+            PAL_DDIBitmapStorage storage;
+            RG_Device memory,*tile;
+            RG_PixelFormat format;
             if (!output) return (DWORD)sizeof(phys_brush);
-            addr=in_brush->color;
+            addr=in_brush->color; header_token=addr;
             if (!(addr>>16)) return 0;
             pb=(const PAL_BITMAP16 FAR *)MK_FP((unsigned)(addr>>16),(unsigned)(addr&65535UL));
             if (!PAL_FAR_FITS(pb,sizeof(*pb)) || IsBadHugeReadPtr((LPVOID)pb,sizeof(*pb))) return 0;
@@ -2680,21 +2686,26 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
                 pal_draw_record(6u,"DRAW TILE",v,6u);
             }
 #endif
-            if (pb->bmType || pb->bmPlanes!=1u || pb->bmWidth!=8 || pb->bmHeight!=8 ||
-                pb->bmWidthBytes<=0) return 0;
-            depth=pb->bmBitsPixel;
-            stride=(unsigned)pb->bmWidthBytes;
-            if ((depth!=1u && depth!=8u) || stride<depth) return 0;
-            addr=pb->bmBits;
-            bytes=(PAL_U32)stride*8UL;
+            header=*pb;
+            format=pal_ddi_memory_format(policy.format,header.bmPlanes,header.bmBitsPixel);
+            if (!format || header.bmType || header.bmWidth!=8 || header.bmHeight!=8 ||
+                header.bmWidthBytes<=0) return 0;
+            /* GDI's 8x8 brush BITMAP prefix need not contain meaningful
+             * huge/plane-size metadata. The validated contiguous span is
+             * sufficient; normalize the local header, never GDI's bytes. */
+            header.bmWidthPlanes=(PAL_U32)(PAL_U16)header.bmWidthBytes*8UL;
+            header.bmSegmentIndex=header.bmScanSegment=header.bmFillBytes=0;
+            bytes=header.bmWidthPlanes*header.bmPlanes;
+            addr=header.bmBits;
             if (!(addr>>16) || (addr&65535UL)+bytes>65536UL) return 0;
             raw=(const unsigned char FAR *)MK_FP((unsigned)(addr>>16),(unsigned)(addr&65535UL));
             if (IsBadHugeReadPtr((LPVOID)raw,bytes)) return 0;
-            for (y=0;y<8u;++y) for (x=0;x<8u;++x)
-                tile[y*8u+x]=(rg_u8)(depth==1u ?
-                     ((raw[y*stride]>>(7u-x))&1u) : raw[y*stride+x]);
-            if (!rg_brush_realize_pattern(depth,tile,(8u-x_phase)&7u,
-                                          (8u-y_phase)&7u,&phys_brush)) return 0;
+            tile=pal_ddi_bind_target(&pal_active_host->device,
+                pal_active_host->ddi.screen_token,header_token,&header,&memory,
+                &storage,&pal_native_ddb_io,&pal_native_packed_ops);
+            if (tile!=&memory ||
+                !rg_brush_capture_pattern(tile,(8u-x_phase)&7u,(8u-y_phase)&7u,
+                                           &phys_brush)) return 0;
         } else {
             PAL_LogicalBrush logical;
             logical=*in_brush;
@@ -2793,9 +2804,10 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
     const WORD FAR *draw;
     const unsigned char FAR *source;
     unsigned char *dst_bytes;
+    PAL_ObjectPolicy policy;
     RG_Pen near_pen;
     RG_Brush near_brush;
-    RG_Rect bounds, clipped;
+    RG_Rect clipped;
     PAL_DDIBitmapStorage mbits;
     RG_Device mdevice, *target;
     const RG_Rect *cptr=0;
@@ -2809,7 +2821,7 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
     if ((style != 4u && style != 6u && style != 18u) ||
         count < 2u || count > 16384u || !points || !drawmode ||
         !pal_object_layout_ok()) return (WORD)-1;
-    if (style == 6u && count != 2u) return (WORD)-1;
+    if ((style == 6u && count != 2u) || !pal_win16_policy(&policy)) return (WORD)-1;
     /* Win16 far pointers have a 16-bit offset. Do not index a POINT
      * sequence across a 64 KiB segment wrap. */
     if ((PAL_U32)(PAL_U16)FP_OFF(points) +
@@ -2835,14 +2847,14 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         source = (const unsigned char FAR *)pen;
         dst_bytes = (unsigned char *)&near_pen;
         for (i=0; i<sizeof(near_pen); ++i) dst_bytes[i]=source[i];
-        if (!rg_pen_valid_for_format(&near_pen,RG_FMT_INDEX8)) return (WORD)-1;
+        if (!rg_pen_valid_for_format(&near_pen,policy.format)) return (WORD)-1;
     }
     if (brush) {
         source = (const unsigned char FAR *)brush;
         dst_bytes = (unsigned char *)&near_brush;
         for (i=0; i<sizeof(near_brush); ++i) dst_bytes[i]=source[i];
-        if (!rg_brush_valid(&near_brush) || near_brush.foreground>=256UL ||
-            near_brush.background>=256UL) return (WORD)-1;
+        if (!rg_brush_valid(&near_brush) || near_brush.foreground>rg_pixel_ops_for_format(policy.format)->mask ||
+            near_brush.background>rg_pixel_ops_for_format(policy.format)->mask) return (WORD)-1;
     }
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_draw_trace) {
@@ -2857,68 +2869,14 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
         pal_draw_record(1u,"DRAW OUTPUT",v,9u);
     }
 #endif
-    if (brush && near_brush.style==RG_BRUSH_PATTERN &&
-        !pal_win16_resolve_tile(&near_brush,target,drawmode)) return (WORD)-1;
-    if (target->surface.format == RG_FMT_INDEX1) {
-        unsigned bit;
-        /* Our physical objects always hold INDEX8 palette indices,
-         * including objects cached by GDI for reuse on a monochrome DDB.
-         * Reduce their actual colors to black/white before applying ROP2.
-         * Do NOT use the color-bitmap background-match conversion here. */
-        if (pen && near_pen.style!=RG_PEN_NULL) {
-            if (!pal_object_mono_color(&pal_active_host->palette,
-                                       near_pen.color,&bit)) return (WORD)-1;
-            near_pen.color=(unsigned short)bit;
-        }
-        if (brush && near_brush.style==RG_BRUSH_SOLID) {
-            if (!pal_object_mono_brush(&pal_active_host->palette,&near_brush))
-                return (WORD)-1;
-        } else if (brush && near_brush.style==RG_BRUSH_HATCHED) {
-            if (!pal_object_mono_color(&pal_active_host->palette,
-                         near_brush.foreground,&bit)) return (WORD)-1;
-            near_brush.foreground=(unsigned short)bit;
-            if (!pal_object_mono_color(&pal_active_host->palette,
-                         near_brush.background,&bit)) return (WORD)-1;
-            near_brush.background=(unsigned short)bit;
-        }
-    }
-    if (style == 4u) {
-        /* Preflight every span before the first write: reject malformed
-         * pairs without leaving a half-rendered scanline list. */
-        for (i=1u; i<(unsigned)count; ++i)
-            if (pt[i].x > pt[i].y) return (WORD)-1;
-        for (i=1u; i<(unsigned)count; ++i)
-            pal_cursor_exclude_bounds(target,pt[i].x,pt[0].y,pt[i].y,
-                                      (long)pt[0].y+1L,cptr);
-        for (i=1u; i<(unsigned)count; ++i)
-            if (!rg_gdi_output_scanline(target,
-                    pt[0].y, pt[i].x, pt[i].y, cptr,
-                    pen ? &near_pen : 0, brush ? &near_brush : 0,
-                    rop2, bgmode)) return (WORD)-1;
-        return 1u;
-    }
-    if (style == 18u) {
-        long l=pt[0].x, t=pt[0].y, r=l, b=t;
-        for (i=1u; i<(unsigned)count; ++i) {
-            if (pt[i].x<l) l=pt[i].x;
-            if (pt[i].x>r) r=pt[i].x;
-            if (pt[i].y<t) t=pt[i].y;
-            if (pt[i].y>b) b=pt[i].y;
-        }
-        pal_cursor_exclude_bounds(target,l,t,r+1L,b+1L,cptr);
-        for (i=1u; i<(unsigned)count; ++i)
-            if (!rg_gdi_output_segment(target,
-                    pt[i-1u].x, pt[i-1u].y, pt[i].x, pt[i].y,
-                    cptr, pen ? &near_pen : 0, rop2)) return (WORD)-1;
-        return 1u;
-    }
-    bounds.left = pt[0].x; bounds.top = pt[0].y;
-    bounds.right = pt[1].x; bounds.bottom = pt[1].y;
-    pal_cursor_exclude_bounds(target,bounds.left,bounds.top,
-                              bounds.right,bounds.bottom,cptr);
-    return rg_gdi_output_rectangle(target, bounds, cptr,
-             pen ? &near_pen : 0, brush ? &near_brush : 0,
-             rop2, bgmode) ? 1u : (WORD)-1;
+    if (pen && !pal_ddi_pen_resolve(&policy,target->surface.format,&near_pen,&near_pen))
+        return (WORD)-1;
+    if (brush && !pal_win16_resolve_brush(&policy,&near_brush,target,drawmode))
+        return (WORD)-1;
+    return pal_ddi_output_resolved(target,style,count,pt,cptr,
+        pen?&near_pen:0,brush?&near_brush:0,rop2,bgmode,
+        target==pal_win16_cursor.screen?pal_cursor_exclude_bounds:0)
+        ?1u:(WORD)-1;
 }
 
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -3320,38 +3278,14 @@ static DWORD FAR PASCAL pal_trace_impl_ColorInfo(LPVOID device, DWORD color, LPV
 DWORD FAR PASCAL ColorInfo(LPVOID device, DWORD color, LPVOID physical)
 #endif
 {
-    PAL_U32 logical, index=0;
-    PAL_U32 token;
-    if (!pal_active_host || !device ||
-        (physical && !PAL_FAR_FITS(physical, 4UL))) goto color_reject;
-    token = pal_ddi_far_token((PAL_U16)FP_SEG(device),
-                              (PAL_U16)FP_OFF(device));
-    if (token == pal_active_host->ddi.screen_token) {
-        if (!pal_screen_host_colorinfo(pal_active_host, token, (PAL_U32)color,
-                                       physical != 0, &logical, &index)) goto color_reject;
-    } else {
-        const PAL_BITMAP16 FAR *bmp;
-        rg_pixel rgb, idx=0;
-        unsigned sum;
-        if (!pal_win16_object_target(device)) goto color_reject;
-        bmp=(const PAL_BITMAP16 FAR *)device;
-        if (bmp->bmBitsPixel == 8) {
-            if (!rg_palette_color_info(&pal_active_host->palette,(rg_pixel)color,
-                                       physical != 0,&rgb,&idx)) goto color_reject;
-            logical=(PAL_U32)rgb; index=(PAL_U32)idx;
-        } else {
-            if (physical) {
-                if ((color & 0xFF000000UL) != 0) goto color_reject;
-                sum=(unsigned)(color & 255UL)+(unsigned)((color >> 8)&255UL)+
-                    (unsigned)((color >> 16)&255UL);
-                index=sum>=383u ? 1u : 0u;
-            } else {
-                if (color > 1UL) goto color_reject;
-                index=(PAL_U32)color;
-            }
-            logical=index ? 0x00FFFFFFUL : 0UL;
-        }
-    }
+    PAL_ObjectPolicy policy;
+    RG_PixelFormat format;
+    rg_pixel logical,index=0;
+    if ((physical && !PAL_FAR_FITS(physical,4UL)) ||
+        !pal_win16_policy(&policy)) goto color_reject;
+    format=pal_win16_object_format(device);
+    if (!format || !pal_ddi_color_info(&policy,format,(PAL_U32)color,
+                          physical!=0,&logical,&index)) goto color_reject;
     if (physical) *(DWORD FAR *)physical = (DWORD)index;
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_draw_trace) {

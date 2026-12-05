@@ -1,0 +1,18 @@
+Palettium v0159 (cumulative over v0154 or v0155)
+
+Requested batch, no intermediate native tests:
+v0155 common resolved BitBlt
+v0156 common Output geometry and cursor exclusion hook
+v0157 shared pen/brush resolution and DRAWMODE validation
+v0158 shared format admission, ColorInfo and text-color policy
+v0159 shared bitmap-pattern capture and DIB table interpretation
+
+No native mode, DDI advertisement, driver filename or SYSTEM.INI
+changes. Build marker v0159. Usual complete native build:
+  sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+Install new PET4K31.DRV, retain v0154 fallback. Test Enhanced.
+Send PALLOG.TXT and PET4K31.map. No source files to remove.
+
+Final host verification: clean test-all passed (198 PASS lines);
+planar target and native wrapper passed ASan/UBSan. Evidence in
+handoff/evidence/v0159-*.log. Actual Watcom and VM tests pending.

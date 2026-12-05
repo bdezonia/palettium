@@ -158,6 +158,23 @@ int rg_brush_realize_pattern_physical(RG_PixelFormat format,
     return 1;
 }
 
+int rg_brush_capture_pattern(RG_Device *d,unsigned phase_x,
+                             unsigned phase_y,RG_Brush *out)
+{
+    RG_Brush candidate;
+    rg_pixel v;
+    unsigned x,y;
+    if(!d || !out || d->surface.width!=8u || d->surface.height!=8u ||
+       !d->surface.pixel_ops) return 0;
+    rg_pattern_init(&candidate,d->surface.pixel_ops->bits_per_pixel,phase_x,phase_y);
+    for(y=0;y<8u;++y) for(x=0;x<8u;++x) {
+        if(!rg_get_pixel(d,x,y,&v) || v>d->surface.pixel_ops->mask) return 0;
+        candidate.tile[y*8u+x]=(RG_PhysicalColor)v;
+    }
+    *out=candidate;
+    return 1;
+}
+
 int rg_brush_realize_pattern(unsigned depth, const rg_u8 *tile,
                              unsigned phase_x, unsigned phase_y, RG_Brush *out)
 {

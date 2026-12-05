@@ -1,0 +1,244 @@
+
+===== pal156-planar.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+PASS: planar objects, 256 gray dither intensities, owned tiles, 27648 ROP3 pixels, clipped geometry and atomic refusal
+PASS: staged target routing, 13824 ROP3 pixels, raw DDB/mono selector crossings, clipping, alias and refusal guards
+PASS: same DDI adapter on INDEX8, 41472 raw/pattern ROP3 comparisons, 512 native-policy parity cases, huge packed and geometry
+PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards
+
+===== pal156-text.log =====
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -DPAL_WIN31_BOOTTRACE -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-trace-test
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_planar_bitmap.c
+
+===== pal157-planar.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+PASS: planar objects, 256 gray dither intensities, owned tiles, 27648 ROP3 pixels, clipped geometry and atomic refusal
+PASS: staged target routing, 13824 ROP3 pixels, raw DDB/mono selector crossings, clipping, alias and refusal guards
+PASS: same DDI adapter on INDEX8, 41472 raw/pattern ROP3 comparisons, 512 native-policy parity cases, huge packed and geometry
+PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards
+
+===== pal157-text.log =====
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -DPAL_WIN31_BOOTTRACE -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-trace-test
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_planar_bitmap.c
+
+===== pal158-planar.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+PASS: planar objects, 256 gray dither intensities, owned tiles, 27648 ROP3 pixels, clipped geometry and atomic refusal
+PASS: staged target routing, 13824 ROP3 pixels, raw DDB/mono selector crossings, clipping, alias and refusal guards
+PASS: same DDI adapter on INDEX8, 41472 raw/pattern ROP3 comparisons, 512 native-policy parity cases, huge packed and geometry
+PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards
+
+===== pal158-text2.log =====
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -DPAL_WIN31_BOOTTRACE -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-trace-test
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_planar_bitmap.c
+
+===== pal159-planar2.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_gdi_output.c common/rg_objects.c common/rg_palette.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_ddi_target.c windows/win31/pal_ddi_objects.c windows/win31/pal_objects.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+PASS: common profile color contract INDEX4, 256 text pairs, DIB tables and forward/reverse ColorInfo
+PASS: shared Output span preflight, pre-draw exclusion, exact bounds and long polyline extent
+PASS: planar objects, 256 gray dither intensities, owned tiles, 27648 ROP3 pixels, clipped geometry and atomic refusal
+PASS: staged target routing, 13824 ROP3 pixels, raw DDB/mono selector crossings, clipping, alias and refusal guards
+PASS: common profile color contract INDEX8, 65536 text pairs, DIB tables and forward/reverse ColorInfo
+PASS: shared Output span preflight, pre-draw exclusion, exact bounds and long polyline extent
+PASS: same DDI adapter on INDEX8, 41472 raw/pattern ROP3 comparisons, 512 native-policy parity cases, huge packed and geometry
+PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards
+
+===== pal159-text.log =====
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-test
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -DPAL_WIN31_BOOTTRACE -ffunction-sections -fdata-sections -Itests/win16_stubs -Ihardware/tseng/et4000ax common/rgfx.c common/rg_palette.c common/rg_gdi_text.c common/rg_gdi_blit.c common/rg_gdi_rop.c common/rg_objects.c common/rg_gdi_output.c windows/win31/pal_objects.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c windows/win31/pal_planar_bitmap.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c common/rg_cursor.c windows/win31/pal_cursor16.c windows/win31/pal_font16.c tests/test_win31_text_entry.c -Wl,--gc-sections -o tests/exes/win31-text-entry-trace-test
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_planar_bitmap.c

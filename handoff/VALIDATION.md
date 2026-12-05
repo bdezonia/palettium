@@ -669,3 +669,16 @@ Clean host test-all exit 0, 194 PASS messages. Common dispatch
 preserves hardware blit/fill overrides, ignores unused tile and refuses
 required invalid tile. Native-shaped and staged ROP matrices pass.
 Targeted ASan/UBSan passes. Native Watcom link and smoke pending.
+
+## v0156–v0159 batch
+
+User requested fewer native test cycles. Targeted host tests passed
+at each checkpoint. Final batch includes v0155 BitBlt with Output,
+shared object resolution, format/ColorInfo/text color policy, bitmap
+brush capture and DIB table mapping. Both profiles tested, including
+65,792 text color pairs, DIB table parity, forward/reverse ColorInfo,
+Output preflight and cursor exclusion. Native v0154 remains fallback;
+no v0155–v0159 native evidence yet.
+
+Final v0159 host results: clean test-all passed (198 PASS lines);
+planar target and native wrapper passed ASan/UBSan. See evidence.

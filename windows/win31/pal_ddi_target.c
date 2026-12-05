@@ -1,4 +1,5 @@
 #include "pal_ddi_target.h"
+#include "pal_ddi_output.h"
 #include "rg_gdi_rop.h"
 #include "rg_gdi_blit.h"
 
@@ -112,15 +113,10 @@ int pal_ddi_target_tile(PAL_DDISession *h,const PAL_DDIMemory *io,
     const PAL_DDITarget *src,unsigned ox,unsigned oy,RG_Brush *out)
 {
     TargetBinding b;
-    rg_pixel tile[64];
-    unsigned x,y;
     if(!out || !src || !src->bitmap ||
        src->bitmap->bmWidth!=8 || src->bitmap->bmHeight!=8 ||
        !resolve(h,io,src,&b)) return 0;
-    for(y=0;y<8u;++y) for(x=0;x<8u;++x)
-        if(!rg_get_pixel(b.device,x,y,&tile[8u*y+x])) return 0;
-    return rg_brush_realize_pattern_physical(b.device->surface.format,
-                     tile,(8u-ox)&7u,(8u-oy)&7u,out);
+    return rg_brush_capture_pattern(b.device,(8u-ox)&7u,(8u-oy)&7u,out);
 }
 
 int pal_ddi_target_output(PAL_DDISession *h,const PAL_DDIMemory *io,
@@ -131,9 +127,8 @@ int pal_ddi_target_output(PAL_DDISession *h,const PAL_DDIMemory *io,
     TargetBinding b;
     RG_Pen p;
     RG_Brush br;
-    RG_Rect c,r;
+    RG_Rect c;
     const RG_Rect *cp=0;
-    unsigned i;
     if(!pt || n<2u || n>16384u ||
        (style!=4u && style!=6u && style!=18u) ||
        (style==6u && n!=2u) || !pal_ddi_draw_geometry(mode) ||
@@ -149,20 +144,6 @@ int pal_ddi_target_output(PAL_DDISession *h,const PAL_DDIMemory *io,
     if(style!=18u && brush &&
        !pal_ddi_brush_resolve(&h->policy,b.device->surface.format,
                                  brush,mode,&br)) return 0;
-    if(style==4u) {
-        for(i=1;i<n;++i) if(pt[i].x>pt[i].y) return 0;
-        for(i=1;i<n;++i)
-            if(!rg_gdi_output_scanline(b.device,pt[0].y,pt[i].x,pt[i].y,cp,
-                 pen?&p:0,brush?&br:0,mode->rop2,mode->background_mode)) return 0;
-        return 1;
-    }
-    if(style==18u) {
-        for(i=1;i<n;++i)
-            if(!rg_gdi_output_segment(b.device,pt[i-1].x,pt[i-1].y,
-                 pt[i].x,pt[i].y,cp,pen?&p:0,mode->rop2)) return 0;
-        return 1;
-    }
-    r.left=pt[0].x; r.top=pt[0].y; r.right=pt[1].x; r.bottom=pt[1].y;
-    return rg_gdi_output_rectangle(b.device,r,cp,pen?&p:0,brush?&br:0,
-                                   mode->rop2,mode->background_mode);
+    return pal_ddi_output_resolved(b.device,style,n,pt,cp,pen?&p:0,
+        style!=18u && brush?&br:0,mode->rop2,mode->background_mode,0);
 }
