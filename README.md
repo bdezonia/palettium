@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0144.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0145.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
+**Current next step (v0145):** [staged planar target integration](docs/v0145-planar-targets.md) connects mode-12 screen and candidate planar/mono DDBs. Next v0146: physical objects, DRAWMODE and tile realization. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
+
+**Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
 **Previous step (v0137):** [VGA planar storage and DOS probe](docs/v0137-planar4.md) maps native four-plane memory to the shared packed INDEX4 interface. BIOS mode 12h DOS validation passed; Windows remains INDEX8.
 
@@ -196,3 +198,11 @@ mode-12 backend to a private 4bpp PDEVICE and fixed16 color model,
 transactional publication, Pixel/ScanLR and exact token guards. Host-only;
 the live INDEX8 validator explicitly remains unchanged. No native mode
 advertisement. Next: shared screen/DDB/mono blits and physical objects.
+
+### v0145 — staged screen/DDB/mono target routing
+
+[Target resolver](docs/v0145-planar-targets.md) connects mode-12 screen,
+4-plane small/huge memory DDBs and mono DDBs via the shared Pixel,
+ScanLR and raw/mask/solid ROP3 paths. Correct overlap normalization and
+checked selector layout; no new native activation. Next: physical
+objects, DRAWMODE and tile realization.

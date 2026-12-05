@@ -494,3 +494,20 @@ wrong negotiated format and failed commit rollback, token guards,
 test-all exit 0, 175 PASS messages. Native driver unchanged except
 marker, no rebuild/retest required. See docs/v0144-planar-screen.md,
 HANDOFF-v0144.md, evidence/v0144-host-test-all.log.
+
+## v0145 staged planar screen/DDB/mono target integration
+
+Original v0144 ZIP integrity and PACKAGE-SHA256 verified. v0145
+connects actual staged mode-12 screen, candidate planar memory DDB
+and mono memory providers through private validated target resolver.
+13824 independent ROP3 destination pixel comparisons, full raw
+small-buffer comparison, huge planar and mono selector crossings,
+clipping, overlap, refusal and token guards. Clean host full suite
+exit 0, 176 PASS messages; after adding final negative tests, full
+test-all rerun (existing objects reused) also exit 0, 176 PASS.
+Targeted ASan/UBSan run initially failed at LeakSanitizer exit
+because this environment runs under ptrace; rerun with leak detection
+disabled and halt-on-error UBSan passed both integration and lifecycle
+tests. No native Watcom build or VM test, and no new native linkage
+except the same-width marker. Native fallback v0136 unchanged.
+See docs/v0145-planar-targets.md and evidence/v0145-* logs.

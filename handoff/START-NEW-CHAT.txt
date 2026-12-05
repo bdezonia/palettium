@@ -1,4 +1,4 @@
-Continue Palettium development from v0144. Read handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0145. Read handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -8,8 +8,9 @@ chipset backends with optional per-op hardware acceleration. Avoid VESA.
 Native Win3.1 Enhanced ET4000AX v0136 640x480x256 default / opt-in
 800x600x256 stable; v0142 DOS planar fixed16 palette passed. v0143
 mode-12 RG_Hardware backend and v0144 planar PDEVICE/screen publication,
-Pixel/ScanLR are host-only staged, not native enablement. Start v0145
-with staged screen/DDB/mono target and raw/mask transfer integration;
+Pixel/ScanLR and v0145 screen/DDB/mono raw/mask/solid transfers are
+host-only staged, not native enablement. Start v0146 with physical
+objects, DRAWMODE and tile realization;
 preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

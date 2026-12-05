@@ -1,0 +1,7 @@
+mkdir -p tests/exes
+cc -std=c89 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -Iinclude -Iwindows/win31 -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c common/rg_gdi_rop.c common/rg_gdi_blit.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c windows/win31/pal_planar_screen.c windows/win31/pal_planar_target.c windows/win31/pal_planar_bitmap.c windows/win31/pal_bitmap.c windows/win31/pal_bitmap_device.c tests/test_win31_planar_target.c tests/test_planar_dos_mock.c tests/test_win31_planar_screen.c -o tests/exes/planarscreen-test
+./tests/exes/planarscreen-test
+==260==LeakSanitizer has encountered a fatal error.
+==260==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==260==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+make: *** [makefiles/Makefile.planarscreen:7: test] Error 1

@@ -1,0 +1,11 @@
+Palettium v0145 (incremental over v0144)
+
+- Staged planar target resolution for screen, four-plane and mono DDBs.
+- Shared Pixel/ScanLR, raw and mask BitBlt, solid-pattern ROP3.
+- Normalize identical backing views for overlap; reject conflicting
+  headers/aliases, bad tokens and invalid/missing used color operands.
+- 13824 ROP3 pixel comparisons; huge planar/mono selector boundaries,
+  clipping and full raw backing-byte checks.
+- Clean full host suite and final test-all rerun: 176 PASS messages.
+  Targeted ASan/UBSan passed with leak detection disabled.
+- Updated documentation, handoff, marker; no new native linkage.
