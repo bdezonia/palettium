@@ -394,6 +394,12 @@ int test_planar_targets(PAL_DDISession *h,PAL_U32 token)
     colors.background=12; colors.text=16;
     CHECK(!pal_ddi_target_blit(h,&io,&t[1],0,0,&t[2],0,0,4,4,0xcc0000UL,0,&colors));
     colors.text=3;
+    /* Same logical INDEX4 width/stride but different physical plane
+     * pitch must not be mistaken for the identical backing view. */
+    conflict=small; conflict.bmWidthBytes+=2;
+    conflict.bmWidthPlanes=(PAL_U32)conflict.bmWidthBytes*conflict.bmHeight;
+    alias.bitmap=&conflict;
+    CHECK(!pal_ddi_target_blit(h,&io,&t[1],0,0,&alias,0,0,4,4,0xcc0000UL,0,0));
     conflict=small; conflict.bmBits+=2; alias.bitmap=&conflict;
     CHECK(!pal_ddi_target_blit(h,&io,&t[1],0,0,&alias,0,0,4,4,0xcc0000UL,0,0));
     conflict.bmBits+=1024; alias.token=t[1].token;

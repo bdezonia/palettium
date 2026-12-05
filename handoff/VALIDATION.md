@@ -642,3 +642,17 @@ No native runtime tests at v0151/v0152; v0150 remains fallback.
 Clean host test-all exit 0, 189 PASS messages. Additional syntax
 check with huge/small replaced by reserved tokens passes, as do both
 trace/no-trace callback selection tests. Actual Watcom retest pending.
+
+## v0153 native follow-up
+
+User reported good testing; supplied v0153 PALLOG.TXT confirms correct
+Enhanced 800x600x256 mode, zero point/cursor failures, successful hook
+lifecycle, balanced repaint and orderly BIOS restoration. No map
+supplied. Evidence v0153-PALLOG.TXT and native observation.
+
+## v0154 shared aliases
+
+Clean host test-all exit 0, 193 PASS messages. Native wrapper tests
+verify identical small/huge views, conflicting overlaps, adjacent
+spans and staged planar physical-pitch conflict. Targeted ASan/UBSan
+passes (leak detection disabled). Native Watcom map/NE and smoke pending.

@@ -2346,23 +2346,9 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
                    ? TRUE : FALSE;
     if (!pal_win16_device(dest,&dmem,&dbits,&d) ||
         !pal_win16_device(src,&smem,&sbits,&s)) return FALSE;
-    if (dt == st) s=d; /* preserve overlap direction for in-place blits */
-    else if (d != &pal_active_host->device &&
-             s != &pal_active_host->device &&
-             d->surface.format!=RG_FMT_INDEX4 &&
-             s->surface.format!=RG_FMT_INDEX4 &&
-             dbits.packed.map.address == sbits.packed.map.address) {
-        /* Two distinct BITMAP headers may alias the same backing memory.
-         * Treat truly identical surfaces as one device for overlap-safe
-         * copies; refuse conflicting views of the same bytes. */
-        if (d->surface.width != s->surface.width ||
-            d->surface.height != s->surface.height ||
-            d->surface.stride != s->surface.stride ||
-            d->surface.format != s->surface.format ||
-            dbits.packed.map.segment_bytes != sbits.packed.map.segment_bytes ||
-            dbits.packed.map.increment != sbits.packed.map.increment) return FALSE;
-        s=d;
-    }
+    s=pal_ddi_alias_source(d,d==&pal_active_host->device?0:&dbits,
+        s,s==&pal_active_host->device?0:&sbits,dt==st);
+    if (!s) return FALSE;
     if (d->surface.format != s->surface.format &&
         !pal_win16_mode_colors(drawmode,&text,&background)) return FALSE;
     if (needs_pattern && !pal_win16_pattern(brush,d,drawmode,&resolved,&pattern)) return FALSE;

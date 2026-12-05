@@ -1044,6 +1044,49 @@ int main(void)
                   0x00CC0020UL,0,0));
     assert(huge_segments[1][0]==17u && huge_segments[1][320]==31u);
     {
+        PAL_BITMAP16 saved_src=source_header, saved_dst=dest_header;
+        unsigned char before[32];
+        /* Different headers, same huge storage: must copy backwards
+         * across the selector boundary, just like a same-token copy. */
+        source_header=dest_header;
+        huge_segments[0][64960]=19u; huge_segments[1][0]=37u;
+        assert(BitBlt(&dest_header,0,204,&source_header,0,203,1,2,
+                     0x00CC0020UL,0,0));
+        assert(huge_segments[1][0]==19u && huge_segments[1][320]==37u);
+        source_header.bmWidth=319;
+        assert(!BitBlt(&dest_header,0,204,&source_header,0,203,1,2,
+                     0x00CC0020UL,0,0));
+        assert(huge_segments[1][0]==19u && huge_segments[1][320]==37u);
+        /* A different base selector inside a huge allocation is not
+         * independent RAM. Refuse before copying either operand. */
+        source_header.bmWidth=8; source_header.bmHeight=2;
+        source_header.bmWidthBytes=8; source_header.bmWidthPlanes=16;
+        source_header.bmBits=0x00580000UL; source_header.bmSegmentIndex=0;
+        assert(!BitBlt(&dest_header,0,204,&source_header,0,0,8,2,
+                     0x00CC0020UL,0,0));
+        assert(huge_segments[1][0]==19u && huge_segments[1][320]==37u);
+        /* Identical small views normalize; conflicting partial spans
+         * refuse; adjacent spans in the same selector remain valid. */
+        dest_header=source_header; dest_header.bmBits=0x00400000UL;
+        source_header=dest_header;
+        for(i=0;i<32u;++i) bitmap_dest[i]=(unsigned char)i;
+        assert(BitBlt(&dest_header,1,0,&source_header,0,0,7,1,
+                     0x00CC0020UL,0,0));
+        for(i=1;i<8u;++i) assert(bitmap_dest[i]==i-1u);
+        memcpy(before,bitmap_dest,sizeof(before));
+        source_header.bmBits+=2;
+        assert(!BitBlt(&dest_header,0,0,&source_header,0,0,8,2,
+                     0x00CC0020UL,0,0));
+        assert(!memcmp(before,bitmap_dest,sizeof(before)));
+        source_header.bmBits=0x00400010UL;
+        assert(BitBlt(&dest_header,0,0,&source_header,0,0,8,2,
+                     0x00CC0020UL,0,0));
+        assert(!memcmp(bitmap_dest,before+16,16));
+        assert(!memcmp(bitmap_dest+16,before+16,16));
+        source_header=saved_src; dest_header=saved_dst;
+        puts("PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans");
+    }
+    {
         unsigned char band[640], out[640];
         make_dib(320,240,8);
         for(i=0;i<256u;++i) dib_word(40+2*i,i);

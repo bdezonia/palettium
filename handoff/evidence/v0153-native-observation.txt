@@ -1,0 +1,9 @@
+User reported "things tested well" and supplied PALLOG.TXT.
+Correct build v0153 confirms native Watcom compilation worked.
+Enhanced mode 0002, BIOS mode 0030, 800x600x256, 512 KiB.
+Hook install, chain probe and removal succeeded. Repaint disable/
+enable counts matched 0047 each. Point failures, cursor rejects
+and mask mismatches zero. BitBlt 1278, text 539, scanline Output
+637, ScanLR 800. Orderly BIOS restore to mode 0003.
+No v0153 map or NE binary supplied; exact v0153 segment sizes
+not independently audited. v0150 map evidence remains available.

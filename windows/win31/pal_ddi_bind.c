@@ -55,3 +55,64 @@ RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
     }
     return memory;
 }
+
+/* Describe the actual storage rather than the logical renderer stride:
+ * the planar provider presents a packed INDEX4 stream over plane rows. */
+typedef struct PAL_DDIStorageView {
+    PAL_U32 base, bytes, row_bytes, segment_bytes;
+    PAL_U16 increment;
+} PAL_DDIStorageView;
+
+static void storage_view(PAL_DDIStorageView *v,const RG_Device *d,
+                         const PAL_DDIBitmapStorage *b)
+{
+    if(d->surface.format==RG_FMT_INDEX4) {
+        v->base=b->planar.base;
+        v->bytes=4UL*b->planar.plane_bytes;
+        v->row_bytes=4UL*b->planar.pitch;
+        v->segment_bytes=v->row_bytes*b->planar.scans;
+        v->increment=b->planar.increment;
+    } else {
+        v->base=b->packed.map.address;
+        v->bytes=b->packed.map.capacity;
+        v->row_bytes=d->surface.stride;
+        v->segment_bytes=b->packed.map.segment_bytes;
+        v->increment=b->packed.map.increment;
+    }
+}
+
+static PAL_U32 last_selector(const PAL_DDIStorageView *v)
+{
+    PAL_U32 sel=v->base>>16;
+    if(v->segment_bytes)
+        sel+=((v->bytes-1UL)/v->segment_bytes)*v->increment;
+    return sel;
+}
+
+RG_Device *pal_ddi_alias_source(RG_Device *dest,
+    const PAL_DDIBitmapStorage *dst, RG_Device *source,
+    const PAL_DDIBitmapStorage *src, int same_token)
+{
+    PAL_DDIStorageView a,b;
+    PAL_U32 ao,bo;
+    if(!dest || !source) return 0;
+    if(dest==source) return dest;
+    if(!dst || !src) return same_token?0:source;
+    storage_view(&a,dest,dst);
+    storage_view(&b,source,src);
+    if(a.base==b.base && a.bytes==b.bytes &&
+       a.row_bytes==b.row_bytes && a.segment_bytes==b.segment_bytes &&
+       a.increment==b.increment &&
+       dest->surface.format==source->surface.format &&
+       dest->surface.width==source->surface.width &&
+       dest->surface.height==source->surface.height) return dest;
+    if(same_token) return 0;
+    /* Huge selector ranges are deliberately conservative. Small spans
+     * in one selector can be independent if their byte ranges are disjoint. */
+    if(last_selector(&a)<(b.base>>16) ||
+       last_selector(&b)<(a.base>>16)) return source;
+    if(a.increment || b.increment) return 0;
+    ao=a.base&65535UL; bo=b.base&65535UL;
+    if(ao<bo+b.bytes && bo<ao+a.bytes) return 0;
+    return source;
+}

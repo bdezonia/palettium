@@ -1,0 +1,11 @@
+Palettium v0154 (incremental over v0153)
+
+v0153 native successful smoke log archived.
+Shared alias normalization for both native and staged DDI BitBlt.
+Identify equivalent backing views for overlap-safe copies; refuse
+conflicting overlaps, allow disjoint small spans in one selector.
+Preserve native fast paths and shared renderer. No new modes.
+Build marker v0154. Usual complete build and Enhanced smoke;
+send PALLOG.TXT and PET4K31.map. No files to remove.
+
+Clean host suite: 193 PASS messages; targeted ASan/UBSan passes.

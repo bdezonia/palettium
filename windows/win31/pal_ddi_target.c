@@ -20,39 +20,6 @@ static int resolve(PAL_DDISession *h,const PAL_DDIMemory *io,
     return b->device!=0;
 }
 
-/* Compare only storage-relevant validated fields, not reserved metadata.
- * Small-layout ignored huge fields do not distinguish identical views. */
-static int same_view(const PAL_BITMAP16 *a,const PAL_BITMAP16 *b)
-{
-    return a->bmBits==b->bmBits && a->bmWidth==b->bmWidth &&
-           a->bmHeight==b->bmHeight && a->bmWidthBytes==b->bmWidthBytes &&
-           a->bmPlanes==b->bmPlanes && a->bmBitsPixel==b->bmBitsPixel &&
-           a->bmSegmentIndex==b->bmSegmentIndex &&
-           (!a->bmSegmentIndex || a->bmScanSegment==b->bmScanSegment);
-}
-
-static unsigned long last_selector(const PAL_BITMAP16 *b)
-{
-    unsigned long sel=b->bmBits>>16;
-    if(b->bmSegmentIndex)
-        sel+=((unsigned long)(unsigned)b->bmHeight-1UL)/
-            (PAL_U16)b->bmScanSegment*(PAL_U16)b->bmSegmentIndex;
-    return sel;
-}
-
-/* Refuse conflicting views before any I/O. For huge bitmaps the
- * selector range is conservative (may include unused selectors).
- * Distinct small spans within one selector are safe when disjoint. */
-static int possible_overlap(const PAL_BITMAP16 *a,const PAL_BITMAP16 *b)
-{
-    unsigned long as=a->bmBits>>16,bs=b->bmBits>>16,ao,bo;
-    if(last_selector(a)<bs || last_selector(b)<as) return 0;
-    if(a->bmSegmentIndex || b->bmSegmentIndex) return 1;
-    ao=a->bmBits&65535UL; bo=b->bmBits&65535UL;
-    return ao<bo+(unsigned long)b->bmWidthPlanes*b->bmPlanes &&
-           bo<ao+(unsigned long)a->bmWidthPlanes*a->bmPlanes;
-}
-
 int pal_ddi_target_pixel(PAL_DDISession *h,const PAL_DDIMemory *io,
     const PAL_DDITarget *t,int x,int y,PAL_U32 color,unsigned rop2,
     PAL_U32 *result)
@@ -104,12 +71,9 @@ static int target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
     }
     if(uses_source) {
         if(!resolve(h,io,src,&sb)) return 0;
-        s=sb.device;
-        if(dst->bitmap && src->bitmap) {
-            if(same_view(dst->bitmap,src->bitmap)) s=d;
-            else if(dst->token==src->token ||
-                    possible_overlap(dst->bitmap,src->bitmap)) return 0;
-        }
+        s=pal_ddi_alias_source(d,dst->bitmap?&db.storage:0,
+            sb.device,src->bitmap?&sb.storage:0,dst->token==src->token);
+        if(!s) return 0;
         if(d->surface.format!=s->surface.format) {
             rg_pixel limit=rg_pixel_ops_for_format(h->policy.format)->mask;
             if(objects) {

@@ -36,4 +36,11 @@ RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
     PAL_U32 token, const PAL_BITMAP16 *bitmap, RG_Device *memory,
     PAL_DDIBitmapStorage *storage, const PAL_DDIMemory *io,
     const PAL_DDIPackedOps *fast);
+/* Normalize source identity after successful target binding. A NULL
+ * storage argument denotes the screen. Identical memory views return
+ * destination for overlap-safe rendering; conflicting views return NULL.
+ * Both bindings must belong to the same selector address space. */
+RG_Device *pal_ddi_alias_source(RG_Device *dest,
+    const PAL_DDIBitmapStorage *dst, RG_Device *source,
+    const PAL_DDIBitmapStorage *src, int same_token);
 #endif
