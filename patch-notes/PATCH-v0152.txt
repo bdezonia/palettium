@@ -1,0 +1,10 @@
+Palettium v0152 (incremental over v0151)
+
+Watcom E1016 at pal_ddi_bind.c:43: replace structure-valued
+conditional expression with ordinary if/else assignments.
+Identical small/huge callback choice, same shared binder.
+No changes to rendering, mode settings or driver names.
+Build marker v0152; repeat complete build and native smoke.
+No files to remove.
+
+Clean host test-all: 189 PASS messages, actual Watcom retest pending.

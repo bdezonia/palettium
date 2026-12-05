@@ -618,3 +618,15 @@ and block operations intact. Clean test-all exit 0, 189 PASS messages;
 trace/no-trace native wrapper and staged INDEX4/INDEX8 tests pass.
 Targeted sanitizer evidence included. Native Watcom link/NE audits and
 Enhanced smoke pending. See docs/v0151-target-binding.md.
+
+## v0151 native build follow-up
+
+User reported Watcom E1016 at pal_ddi_bind.c:43. The structure-valued
+conditional expression is replaced by if/else in v0152. No v0151
+native runtime test occurred. v0150 remains the native fallback.
+
+## v0152 host validation
+
+Clean host test-all exit 0, 189 PASS messages. Both small and huge
+callback selections covered by the native-wrapper tests; Watcom
+compile and Enhanced runtime pending.
