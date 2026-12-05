@@ -69,7 +69,7 @@ static int publish(void *ctx,const PAL_PDEVICE *image)
     Fixture *f=(Fixture *)ctx;
     ++f->calls;
     if(!pal_planar_pd_valid(image) || image->state!=PAL_PD_ACTIVE ||
-       pal_pd_valid(image) || bios_mode()!=0x12 ||
+       !pal_pd_valid(image) || bios_mode()!=0x12 ||
        pal_planar_screen_device(f->screen,TOKEN) ||
        pal_planar_screen_start(f->screen,f->hw,TOKEN,publish,f)) ++f->bad;
     if(f->refuse) return 0;
@@ -125,7 +125,7 @@ int main(void)
 
     CHECK(pal_planar_pd_prepare(&pd,640,480,320));
     CHECK(sizeof(pd)==20 && pd.bpp==4 && pd.state==PAL_PD_READY);
-    CHECK(pal_planar_pd_valid(&pd) && !pal_pd_valid(&pd));
+    CHECK(pal_planar_pd_valid(&pd) && pal_pd_valid(&pd));
     CHECK(!pal_planar_pd_prepare(&pd,640,480,80)); /* physical pitch != logical */
     CHECK(pal_planar_pd_valid(&pd));
     CHECK(pal_pd_prepare(&pd,640,480,640) && !pal_planar_pd_valid(&pd));
@@ -162,6 +162,7 @@ int main(void)
 
     f.refuse=0;
     CHECK(pal_planar_screen_start(&screen,&hw,TOKEN,publish,&f));
+    CHECK(card.startup_stage==PAL_VGA_PLANAR_OK);
     CHECK(screen.running && card.active && f.calls==2 && f.attempts==3 &&
           f.restores==2 && !f.bad);
     CHECK(pal_planar_screen_snapshot(&screen,TOKEN,&snapshot));

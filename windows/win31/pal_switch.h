@@ -9,9 +9,9 @@
 static int pal_switch_resume(volatile unsigned *last, unsigned foreground,
                              ET4K_State *card, PAL_Cursor16 *cursor)
 {
-    if (*last==foreground || !card->active || !cursor->screen ||
+    if (*last==foreground || (card && !card->active) || !cursor->screen ||
         cursor->composing || cursor->draw_depth!=1u) return 0;
-    card->bank_valid=0;
+    if (card) card->bank_valid=0;
     cursor->image.visible=0;
     cursor->image.device=0;
     /* A foreground epoch invalidates any interrupted scan series too. */

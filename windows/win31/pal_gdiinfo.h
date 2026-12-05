@@ -56,4 +56,5 @@ int pal_win31_make_candidate(PAL_GDIINFO *info,
                              unsigned pdevice_bytes);
 /* Fails unless the compiler's structure layout matches documented offsets. */
 int pal_win31_layout_ok(void);
+int pal_win31_make_depth_candidate(PAL_GDIINFO *,unsigned,unsigned,unsigned,unsigned);
 #endif

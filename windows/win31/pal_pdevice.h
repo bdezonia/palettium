@@ -24,7 +24,7 @@ typedef struct PAL_PDEVICE {
     PAL_U16 state;         /* OFF/READY/ACTIVE */
     PAL_U16 width;
     PAL_U16 height;
-    PAL_U16 pitch;         /* byte stride, 8-bit indexed only */
+    PAL_U16 pitch;         /* logical packed byte stride */
     PAL_U16 bpp;
     PAL_U16 reserved;
     PAL_U32 magic;     /* exact 32-bit value across host and Win16 */
@@ -36,6 +36,7 @@ typedef struct PAL_PDEVICE {
 int pal_pd_layout_ok(void);
 int pal_pd_prepare(PAL_PDEVICE *pd, unsigned width, unsigned height,
                    unsigned pitch);
+int pal_pd_prepare_depth(PAL_PDEVICE *,unsigned,unsigned,unsigned,unsigned);
 int pal_pd_activate(PAL_PDEVICE *pd);
 int pal_pd_stop(PAL_PDEVICE *pd);
 int pal_pd_valid(const PAL_PDEVICE *pd);

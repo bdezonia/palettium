@@ -17,20 +17,8 @@ int pal_display_candidate(PAL_GDIINFO *out,PAL_DisplayProfile profile,
                           unsigned width,unsigned height,unsigned bytes)
 {
     const PAL_DisplayFormat *format=pal_display_format(profile);
-    if (!format || !pal_win31_make_candidate(out,width,height,bytes)) return 0;
-    if (!format->system_palette) {
-        out->dpBitsPixel=(PAL_S16)format->ddi_bits_pixel;
-        out->dpPlanes=(PAL_S16)format->ddi_planes;
-        out->dpNumColors=(PAL_S16)format->color_count;
-        out->dpNumPens=out->dpNumBrushes=out->dpNumColors;
-        /* Do not inherit palette management or unimplemented planar
-         * huge DDB/DIB routes. Geometry and basic raster fields are
-         * candidate values only, not proof of live DDI support. */
-        out->dpRaster &= (PAL_U16)~(PAL_RC_PALETTE | PAL_RC_BITMAP64 |
-                                  PAL_RC_DI_BITMAP);
-        out->dpPalColors=out->dpPalReserved=out->dpPalResolution=0;
-    }
-    return 1;
+    return format && pal_win31_make_depth_candidate(out,width,height,bytes,
+                                  format->ddi_bits_pixel*format->ddi_planes);
 }
 
 int pal_fixed16_model(RG_ColorModel *model,const RG_ColorTable *table)

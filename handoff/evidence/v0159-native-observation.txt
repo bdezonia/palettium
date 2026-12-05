@@ -1,0 +1,11 @@
+User reported successful v0159 native testing. Supplied log confirms
+v0159, Enhanced runtime 0002, 800x600x256, 512 KiB VRAM.
+BitBlt 6584, text 3049, Pixel 618, scanline Output 3751.
+Zero point failures, cursor rejects or cursor/shape mask mismatches.
+Repaint disables/enables both 00C0 and normal BIOS mode 0003 restore.
+Actual Open Watcom map: 47844 and 33581 bytes of code in two physical
+segments; 17692 and 31955 bytes free, DGROUP 24748 bytes.
+Segment audit passes 8192-byte minimum. NE binary not supplied.
+User prefers no routine map uploads; existing build checks suffice.
+Request a map only for build/audit failure, low reserves, major layout
+change, or other concrete diagnostic reason.

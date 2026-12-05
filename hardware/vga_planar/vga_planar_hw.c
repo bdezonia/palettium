@@ -63,17 +63,24 @@ static int set_mode(void *ctx,RG_Mode *m)
        m->format!=RG_FMT_INDEX4) return 0;
     /* Mark BEFORE the platform attempt: failure may have changed mode. */
     s->attempted=1;
-    if(!s->io.set_mode12(s->io.ports.cookie) || !organization(s)) return 0;
+    s->startup_stage=PAL_VGA_PLANAR_BIOS;
+    if(!s->io.set_mode12(s->io.ports.cookie)) return 0;
+    s->startup_stage=PAL_VGA_PLANAR_LAYOUT;
+    if(!organization(s)) return 0;
+    s->startup_stage=PAL_VGA_PLANAR_REGISTERS;
     reg_write(s,0x3ceu,1,0);
     reg_write(s,0x3ceu,3,0);
     reg_write(s,0x3ceu,8,255);
     if(reg_read(s,0x3ceu,1)!=0 || reg_read(s,0x3ceu,3)!=0 ||
        reg_read(s,0x3ceu,8)!=255) return 0;
+    s->startup_stage=PAL_VGA_PLANAR_PALETTE;
     if(pal_vga_palette_program(&s->io.ports,rg_fixed16_reference_table(),
                               &s->palette)!=1) return 0;
+    s->startup_stage=PAL_VGA_PLANAR_STORAGE;
     if(!pal_planar4_prepare(&s->storage,640,480,s,plane_read,plane_write))
         return 0;
     m->stride=320UL; m->capacity=s->storage.logical_bytes;
+    s->startup_stage=PAL_VGA_PLANAR_OK;
     s->active=1;
     return 1;
 }

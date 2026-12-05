@@ -7,6 +7,7 @@
  */
 #include "et4k.h"
 #include "pal_et4k_session.h"
+#include "vga_planar_hw.h"
 
 typedef struct PAL_Win16ET4K {
     unsigned aperture_selector;
@@ -23,6 +24,7 @@ int pal_win16_et4k_port(PAL_Win16ET4K *context, ET4K_Port *out);
 /* Read ONLY the user's explicit Palettium VRAMKiB setting and the
  * configured [386Enh] VDD. Does not read hardware or authorize Enable.
  * If no valid explicit capacity is set, returns zero (fail closed). */
+void pal_win16_planar_port(const ET4K_Port *,PAL_VgaPlanarPort *);
 int pal_win16_et4k_profile_plan(PAL_ET4KPlan *plan);
 /* Lookup only: no far call to returned API and no assisted-save request. */
 unsigned pal_win16_vdd_selector(void);

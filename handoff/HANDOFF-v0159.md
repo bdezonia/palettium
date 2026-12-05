@@ -4,7 +4,7 @@ Read docs/v0159-ddi-unification.md, HANDOFF-v0155.md,
 HANDOFF-v0154.md and HANDOFF-v0149.md. User requested batching
 code iterations between native tests. v0155 through v0159 are
 one cumulative patch applicable over v0154 or v0155; no intermediate
-native tests required. v0154 was last successfully native-tested.
+native tests required. v0159 is now native-validated; v0154 is a prior fallback.
 
 Native and staged now share target binding/alias normalization,
 resolved BitBlt and Output geometry, object realization/resolution,
@@ -20,13 +20,14 @@ from DOS, retaining v0154 fallback and existing SYSTEM.INI.
 Enhanced only. Exercise drawing (filled/outlined shapes, scanlines,
 polylines), Paintbrush select/drag/place, clipboard, spray, text,
 mono/color patterns, BMP load/save, cursor and shutdown. Send
-PALLOG.TXT with v0159 marker and PET4K31.map. Actual segment and
-NE audits still pending. Last actual supplied map was v0150.
+PALLOG.TXT with v0159 marker. The v0159 supplied map passed.
+User prefers no routine map uploads: rely on mandatory build audits;
+request a map only for a concrete diagnostic reason.
 
-Next: once the cumulative native refactor passes, integrate live
+Next: the cumulative native refactor passed; integrate live
 planar mode-12 activation as a separate step. Preserve single
 renderer, fixed16 vs dynamic palette policies and native fast paths.
 
 Final host verification: clean test-all passed (198 PASS lines);
 planar target and native wrapper passed ASan/UBSan. Evidence in
-handoff/evidence/v0159-*.log. Actual Watcom and VM tests pending.
+handoff/evidence/v0159-*.log. Actual Watcom and VM tests subsequently passed; see native observation.

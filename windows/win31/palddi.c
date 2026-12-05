@@ -60,6 +60,7 @@
 #include "pal_et4k_win16.h"
 #include "pal_vdd.h"
 #include "pal_objects.h"
+#include "pal_ddi_objects.h"
 #include "pal_ddi_bind.h"
 #include "pal_ddi_output.h"
 #include "rg_gdi_blit.h"
@@ -201,6 +202,9 @@ static int pal_ddi_trace_enter(const char *name)
 /* Persistent storage: GDI owns only the published 20-byte PDEVICE. */
 static PAL_ET4KSession pal_native_session;
 static PAL_Win16ET4K pal_native_adapter;
+#ifdef PAL_WIN31_UNIFIED
+static PAL_VgaPlanarHardware pal_native_planar;
+#endif
 /* Driver-owned, persistent: never allocate a 4 KiB saved-under block
  * on the small Win16 stack. Used only after GDI publishes a screen host. */
 static PAL_Cursor16 pal_win16_cursor;
@@ -222,7 +226,9 @@ static void pal_hook_sync(void)
     if (!pal_cursor16_try_hold_idle(&pal_win16_cursor)) return;
     if (pal_hook_read(PAL_HOOK_FOCUS)==2u)
         (void)pal_switch_resume(&pal_hook_recovered_fg,
-            pal_hook_read(PAL_HOOK_FG), &pal_native_session.card,
+            pal_hook_read(PAL_HOOK_FG),
+            pal_active_host && pal_active_host->device.surface.format==RG_FMT_INDEX4 ?
+                0 : &pal_native_session.card,
             &pal_win16_cursor);
     --pal_win16_cursor.draw_depth;
 }
@@ -683,6 +689,31 @@ static int pal_native_port(ET4K_Port *p,const PAL_ET4KPlan *plan)
 static int pal_native_start(ET4K_Port *port,
     const PAL_ET4KPlan *plan, PAL_U32 token, PAL_Win16Commit *commit)
 {
+#ifdef PAL_WIN31_UNIFIED
+    if (plan->mode.format==RG_FMT_INDEX4) {
+        PAL_VgaPlanarPort planar_io;
+        PAL_ScreenHost *host=&pal_native_session.host;
+        if (!PAL_ENH_ACTIVE || PAL_ENH_RUNTIME!=2u ||
+            plan->status!=PAL_ET4K_PLAN_OK ||
+            plan->bios_mode!=0x12u || plan->configured_bytes!=524288UL ||
+            plan->mode.width!=640u || plan->mode.height!=480u ||
+            plan->framebuffer_bytes!=153600UL || host->running) return 0;
+        pal_win16_planar_port(port,&planar_io);
+        pal_vga_planar_setup(&pal_native_planar,planar_io,plan->configured_bytes);
+        pal_vga_planar_make_hardware(&pal_native_planar,&pal_native_session.hardware);
+        if (!pal_screen_host_start_mode(host,&pal_native_session.hardware,
+                                       640u,480u,RG_FMT_INDEX4,token,0,0)) {
+            pal_boottrace_hex("PLANAR STARTUP STAGE",pal_native_planar.startup_stage);
+            return 0;
+        }
+        pal_boottrace_hex("PLANAR STARTUP STAGE",pal_native_planar.startup_stage);
+        if (!pal_win16_publish_host(host,commit->gdi_far_destination)) {
+            pal_screen_host_stop(host);
+            return 0;
+        }
+        return 1;
+    }
+#endif
     return pal_et4k_session_start_published(&pal_native_session,*port,plan,
         token,pal_win16_publish_transaction,commit,
         PAL_ENH_ACTIVE ? (plan->bios_mode==ET4K_BIOS_800X600X8 ?
@@ -736,9 +767,9 @@ static int pal_win16_activate(LPVOID destination)
         pal_boottrace("ACT PRECHECK FAIL");
         return 0;
     }
-    if ((plan.bios_mode==ET4K_BIOS_800X600X8 ||
-         pal_advertised_bios==ET4K_BIOS_800X600X8) &&
-        plan.bios_mode!=pal_advertised_bios) {
+    if (plan.bios_mode!=pal_advertised_bios &&
+        (plan.bios_mode==ET4K_BIOS_800X600X8 || pal_advertised_bios==ET4K_BIOS_800X600X8 ||
+         plan.bios_mode==0x12u || pal_advertised_bios==0x12u)) {
         pal_boottrace("ACT ADVERTISED MODE MISMATCH");
         return 0;
     }
@@ -766,7 +797,8 @@ static int pal_win16_activate(LPVOID destination)
     commit.gdi_far_destination=destination;
     {
         int succeeded=pal_native_start(&port,&plan,token,&commit);
-        if (succeeded && plan.bios_mode==ET4K_BIOS_800X600X8) {
+        if (succeeded && (plan.bios_mode==ET4K_BIOS_800X600X8 || plan.bios_mode==0x12u)) {
+            pal_boottrace_hex("PDEVICE BPP",pal_native_session.host.pdevice.bpp);
             pal_boottrace_hex("PDEVICE WIDTH",pal_native_session.host.pdevice.width);
             pal_boottrace_hex("PDEVICE HEIGHT",pal_native_session.host.pdevice.height);
             pal_boottrace_hex("PDEVICE PITCH",pal_native_session.host.pdevice.pitch);
@@ -1457,8 +1489,9 @@ static void pal_mask_sample(const char *label,unsigned serial,
     pal_mask_words(label,v,12u);
 }
 /* Log object operands only on a selected monochrome draw. These are
- * the private INDEX8 object colors before conversion. FFFF means absent
+ * the private indexed object colors before conversion. FFFF means absent
  * or invalid. Read DRAWMODE only when the caller supplies a fitting range. */
+static int pal_win16_policy(PAL_ObjectPolicy *policy);
 static void pal_mask_objects(unsigned serial,LPVOID pen,LPVOID brush,
                              LPVOID mode)
 {
@@ -1467,25 +1500,25 @@ static void pal_mask_objects(unsigned serial,LPVOID pen,LPVOID brush,
     const unsigned char FAR *src;
     unsigned char *dst;
     unsigned i,v[10],bit;
+    PAL_ObjectPolicy policy;
+    int valid=pal_win16_policy(&policy);
     v[0]=serial;
     for (i=1u;i<10u;++i) v[i]=0xffffu;
     if (PAL_FAR_FITS(pen,sizeof(p))) {
         src=(const unsigned char FAR *)pen; dst=(unsigned char *)&p;
         for (i=0;i<sizeof(p);++i) dst[i]=src[i];
-        if (rg_pen_valid_for_format(&p,RG_FMT_INDEX8)) {
+        if (valid && rg_pen_valid_for_format(&p,policy.format)) {
             v[1]=p.color;
-            if (pal_active_host && pal_object_mono_color(
-                &pal_active_host->palette,p.color,&bit)) v[2]=bit;
+            if (policy.mono(policy.context,p.color,&bit)) v[2]=bit;
             v[3]=p.style;
         }
     }
     if (PAL_FAR_FITS(brush,sizeof(b))) {
         src=(const unsigned char FAR *)brush; dst=(unsigned char *)&b;
         for (i=0;i<sizeof(b);++i) dst[i]=src[i];
-        if (rg_brush_valid(&b) && b.foreground<256UL && b.background<256UL) {
+        if (valid && rg_brush_valid_for_format(&b,policy.format)) {
             v[4]=b.foreground;
-            if (pal_active_host && pal_object_mono_color(
-                &pal_active_host->palette,b.foreground,&bit)) v[5]=bit;
+            if (policy.mono(policy.context,b.foreground,&bit)) v[5]=bit;
             v[6]=b.style;
         }
     }
@@ -1555,9 +1588,12 @@ static unsigned pal_dib_trace_budget=128u;
 /* A live session supplies its display-color policy at the DDI boundary. */
 static int pal_win16_policy(PAL_ObjectPolicy *policy)
 {
-    return pal_active_host && pal_active_host->running &&
-        pal_active_host->device.surface.format==RG_FMT_INDEX8 &&
-        pal_ddi_policy_index8(policy,&pal_active_host->palette);
+    if (!pal_active_host || !pal_active_host->running) return 0;
+    switch (pal_active_host->device.surface.format) {
+    case RG_FMT_INDEX4: return pal_ddi_policy_fixed16(policy,&pal_active_host->colors);
+    case RG_FMT_INDEX8: return pal_ddi_policy_index8(policy,&pal_active_host->palette);
+    default: return 0;
+    }
 }
 
 static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
@@ -3208,6 +3244,8 @@ WORD FAR PASCAL Enable(LPVOID destination, WORD style,
     pal_boottrace_hex("GDIINFO RASTER", candidate.dpRaster);
     pal_boottrace_hex("GDIINFO POLYGONALS", candidate.dpPolygonals);
     pal_boottrace_hex("GDIINFO TEXT", candidate.dpText);
+    pal_boottrace_hex("GDIINFO PLANES", candidate.dpPlanes);
+    pal_boottrace_hex("GDIINFO BITS", candidate.dpBitsPixel);
     pal_boottrace_hex("GDIINFO WIDTH", candidate.dpHorzRes);
     pal_boottrace_hex("GDIINFO HEIGHT", candidate.dpVertRes);
     pal_advertised_bios=plan.bios_mode;
@@ -3391,7 +3429,7 @@ void FAR PASCAL SetPalette(short start, short count, LPVOID palette)
     PAL_ScreenHost *host = pal_active_host;
     RG_Color current;
     unsigned i, idx, off;
-    if (!host || !host->running || !src || start < 0 || count < 0 ||
+    if (!host || !host->running || host->device.surface.format!=RG_FMT_INDEX8 || !src || start < 0 || count < 0 ||
         (unsigned)start > 256u ||
         (unsigned)count > 256u-(unsigned)start ||
         !PAL_FAR_FITS(palette, 4UL*(unsigned)count)) return;
@@ -3436,7 +3474,8 @@ void FAR PASCAL GetPalette(short start, short count, LPVOID palette)
 #if defined(PAL_WIN31_BOOTTRACE)
     unsigned nonblack=0, sv[6];
 #endif
-    if (!pal_active_host || !pal_active_host->running || !dst ||
+    if (!pal_active_host || !pal_active_host->running ||
+        pal_active_host->device.surface.format!=RG_FMT_INDEX8 || !dst ||
         start < 0 || count < 0 || (unsigned)start > 256u ||
         (unsigned)count > 256u-(unsigned)start ||
         !PAL_FAR_FITS(palette, 4UL*(unsigned)count)) return;
@@ -3481,7 +3520,8 @@ void FAR PASCAL SetPalTrans(LPVOID translation)
     const WORD FAR *src = (const WORD FAR *)translation;
     unsigned short table[256];
     unsigned i;
-    if (!pal_active_host || !pal_active_host->running) return;
+    if (!pal_active_host || !pal_active_host->running ||
+        pal_active_host->device.surface.format!=RG_FMT_INDEX8) return;
     if (src && !PAL_FAR_FITS(translation, 512UL)) return;
     if (src) for (i=0; i<256u; ++i) table[i] = src[i];
     (void)rg_palette_set_translation(&pal_active_host->palette,
@@ -3504,7 +3544,8 @@ void FAR PASCAL GetPalTrans(LPVOID translation)
 {
     WORD FAR *dst = (WORD FAR *)translation;
     unsigned i, physical;
-    if (!pal_active_host || !pal_active_host->running || !dst) return;
+    if (!pal_active_host || !pal_active_host->running || !dst ||
+        pal_active_host->device.surface.format!=RG_FMT_INDEX8) return;
     if (!PAL_FAR_FITS(translation, 512UL)) return;
     /* Validate the entire table before publishing any entry. */
     for (i=0; i<256u; ++i)
@@ -3540,7 +3581,8 @@ void FAR PASCAL UpdateColors(WORD x, WORD y, WORD width, WORD height,
     const WORD FAR *src = (const WORD FAR *)translation;
     unsigned short table[256];
     unsigned i;
-    if (!pal_active_host || !pal_active_host->running || !src) return;
+    if (!pal_active_host || !pal_active_host->running || !src ||
+        pal_active_host->device.surface.format!=RG_FMT_INDEX8) return;
     if (!PAL_FAR_FITS(translation, 512UL)) return;
     for (i=0; i<256u; ++i) table[i] = src[i];
     pal_cursor_draw_begin();

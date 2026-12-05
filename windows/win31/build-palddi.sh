@@ -12,6 +12,8 @@ mkdir -p tests/exes
 SOURCES='common/rgfx.c
 common/rg_hardware.c
 common/rg_palette.c
+common/rg_color.c
+common/rg_fixed16.c
 common/rg_objects.c
 common/rg_gdi_output.c
 common/rg_gdi_text.c
@@ -20,9 +22,14 @@ common/rg_gdi_rop.c
 common/rg_gdi_blit.c
 common/rg_win31_screen.c
 hardware/tseng/et4000ax/et4k.c
+hardware/vga_planar/planar4.c
+hardware/vga_planar/vga_palette.c
+hardware/vga_planar/vga_planar_hw.c
 windows/win31/pal_gdiinfo.c
+windows/win31/pal_display_format.c
 windows/win31/pal_pdevice.c
 windows/win31/pal_objects.c
+windows/win31/pal_ddi_objects.c
 windows/win31/pal_font16.c
 windows/win31/pal_cursor16.c
 windows/win31/pal_trial_gate.c
@@ -113,7 +120,7 @@ for source in $SOURCES; do
     # the ABI; the linker packs per-module code into physical segments.
     # Do not compile individual sources with a different memory model.
     wcc -bt=windows -ml -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION -i=include -i=windows/win31 \
-        -i=hardware/tseng/et4000ax \
+        -i=hardware/tseng/et4000ax -i=hardware/vga_planar \
         -fo="$obj" "$source"
     test -s "$obj"
     printf 'file %s\n' "$obj" >> "$LINKFILE"

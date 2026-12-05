@@ -1,25 +1,15 @@
 #ifndef PAL_PLANAR_SCREEN_H
 #define PAL_PLANAR_SCREEN_H
+#include "pal_screen_host.h"
 #include "pal_display_format.h"
-#include "rg_hardware.h"
 
-/* Staged planar host. Deliberately separate from the live INDEX8 host
- * and its validator, so old native DDI cannot admit a 4bpp PDEVICE.
- * Caller zero-initializes before first use, owns it throughout session.
- * No far pointers or port access. Do NOT link/advertise natively yet. */
-typedef struct PAL_PlanarScreen {
-    PAL_PDEVICE pdevice;
-    RG_Device device;
-    RG_HwBinding binding;
-    RG_ColorModel colors;
-    PAL_U32 token;
-    unsigned running;
-} PAL_PlanarScreen;
+/* Staged facade exercises the same host as the native INDEX8 route. */
+typedef PAL_ScreenHost PAL_PlanarScreen;
 typedef int (*PAL_PlanarPublish)(void *,const PAL_PDEVICE *);
 
 /* Profile-specific candidate; exact 640x480 logical 320 pitch only.
  * Reuse existing private 20-byte ABI; bpp=4, not 1 (GDI plane count
- * belongs to GDIINFO). Live pal_pd_valid continues refusing this. */
+ * belongs to GDIINFO). The common validator now admits both depths. */
 int pal_planar_pd_prepare(PAL_PDEVICE *,unsigned,unsigned,unsigned);
 int pal_planar_pd_valid(const PAL_PDEVICE *);
 int pal_planar_screen_candidate(PAL_GDIINFO *);

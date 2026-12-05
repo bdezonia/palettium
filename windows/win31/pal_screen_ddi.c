@@ -7,6 +7,7 @@ int pal_screen_ddi_attach(PAL_ScreenDDI *bridge, PAL_PDEVICE *pd,
 {
     if (!bridge || !pd || !device || !far_token ||
         !pal_pd_valid(pd) || pd->state != PAL_PD_ACTIVE ||
+        rg_pixel_bits(device->surface.format)!=pd->bpp ||
         !rg_win31_screen_bind(&bridge->screen, device,
                               pd->width, pd->height, pd->pitch)) return 0;
     bridge->pdevice = pd;
@@ -24,75 +25,50 @@ void pal_screen_ddi_detach(PAL_ScreenDDI *bridge)
     bridge->pdevice = 0;
 }
 
+/* One token/format/geometry check for all screen operations. */
+RG_Device *pal_screen_ddi_device(PAL_ScreenDDI *bridge,PAL_U32 token)
+{
+    RG_Device *d;
+    PAL_PDEVICE *pd;
+    if (!bridge || !bridge->installed || !token ||
+        token!=bridge->screen_token || !bridge->screen.active ||
+        !bridge->screen.device || !pal_pd_valid(bridge->pdevice)) return 0;
+    pd=bridge->pdevice; d=bridge->screen.device;
+    if (pd->state!=PAL_PD_ACTIVE ||
+        pd->width!=bridge->screen.width || pd->height!=bridge->screen.height ||
+        pd->pitch!=bridge->screen.pitch ||
+        pd->width!=d->surface.width || pd->height!=d->surface.height ||
+        pd->pitch!=d->surface.stride ||
+        rg_pixel_bits(d->surface.format)!=pd->bpp ||
+        !d->surface.pixel_ops ||
+        d->surface.pixel_ops!=rg_pixel_ops_for_format(d->surface.format) ||
+        (pd->bpp==4u && d->surface.capacity!=153600UL)) return 0;
+    return d;
+}
+
 int pal_screen_ddi_bitblt(PAL_ScreenDDI *bridge,
                           PAL_U32 dst_token, int dx, int dy,
                           PAL_U32 src_token, int sx, int sy,
                           int width, int height, unsigned long rop)
 {
-    if (!bridge || !bridge->installed || !bridge->pdevice ||
-        !bridge->screen_token || dst_token != bridge->screen_token ||
-        src_token != bridge->screen_token ||
-        !pal_pd_valid(bridge->pdevice) ||
-        bridge->pdevice->state != PAL_PD_ACTIVE ||
-        bridge->pdevice->width != bridge->screen.width ||
-        bridge->pdevice->height != bridge->screen.height ||
-        bridge->pdevice->pitch != bridge->screen.pitch) return 0;
-    return rg_win31_screen_bitblt(&bridge->screen, &bridge->screen,
-                                 dx, dy, sx, sy, width, height, rop);
+    if (src_token!=dst_token || !pal_screen_ddi_device(bridge,dst_token))
+        return 0;
+    return rg_win31_screen_bitblt(&bridge->screen,&bridge->screen,
+                                 dx,dy,sx,sy,width,height,rop);
 }
 
-/* ROP2 values map directly to the 16 Boolean truth tables by subtracting 1.
- * Truth table input bit index is (source_bit << 1) | dest_bit, matching
- * the shared raster engine's raw-pixel ROP convention. */
-int pal_screen_ddi_pixel(PAL_ScreenDDI *bridge, PAL_U32 device_token,
-                         int x, int y, PAL_U32 physical_color,
-                         unsigned rop2, PAL_U32 *result)
+int pal_screen_ddi_pixel(PAL_ScreenDDI *bridge, PAL_U32 token,
+                         int x,int y,PAL_U32 color,unsigned rop2,PAL_U32 *result)
 {
-    RG_Device *device;
+    RG_Device *d=pal_screen_ddi_device(bridge,token);
     rg_pixel value;
-    if (!result || !bridge || !bridge->installed || !bridge->pdevice ||
-        !bridge->screen_token || device_token != bridge->screen_token ||
-        !pal_pd_valid(bridge->pdevice) ||
-        bridge->pdevice->state != PAL_PD_ACTIVE ||
-        !bridge->screen.active || !bridge->screen.device ||
-        bridge->pdevice->width != bridge->screen.width ||
-        bridge->pdevice->height != bridge->screen.height ||
-        bridge->pdevice->pitch != bridge->screen.pitch)
-        return 0;
-    device = bridge->screen.device;
-    if (device->surface.format != RG_FMT_INDEX8 ||
-        device->surface.width != bridge->screen.width ||
-        device->surface.height != bridge->screen.height ||
-        device->surface.stride != bridge->screen.pitch ||
-        x < 0 || y < 0 || (unsigned)x >= bridge->screen.width ||
-        (unsigned)y >= bridge->screen.height || rop2 > 16u)
-        return 0;
-    if (!rg_gdi_pixel(device,x,y,(rg_pixel)physical_color,rop2,&value))
-        return 0;
+    if (!d || !result || !rg_gdi_pixel(d,x,y,(rg_pixel)color,rop2,&value)) return 0;
     *result=(PAL_U32)value;
     return 1;
 }
-
-int pal_screen_ddi_scanlr(PAL_ScreenDDI *bridge, PAL_U32 token,
-                          int x, int y, PAL_U32 physical_color,
-                          unsigned style, int *found)
+int pal_screen_ddi_scanlr(PAL_ScreenDDI *bridge,PAL_U32 token,
+                         int x,int y,PAL_U32 color,unsigned style,int *found)
 {
-    RG_Device *dev;
-    if (!bridge || !bridge->installed || !bridge->pdevice ||
-        !bridge->screen.active || !bridge->screen.device ||
-        !bridge->screen_token || token != bridge->screen_token ||
-        !pal_pd_valid(bridge->pdevice) ||
-        bridge->pdevice->state != PAL_PD_ACTIVE ||
-        bridge->pdevice->width != bridge->screen.width ||
-        bridge->pdevice->height != bridge->screen.height ||
-        bridge->pdevice->pitch != bridge->screen.pitch ||
-        !found || physical_color > 255UL || style > 3u ||
-        x < 0 || y < 0 || (unsigned)x >= bridge->screen.width ||
-        (unsigned)y >= bridge->screen.height) return 0;
-    dev = bridge->screen.device;
-    if (dev->surface.format != RG_FMT_INDEX8 ||
-        dev->surface.width != bridge->screen.width ||
-        dev->surface.height != bridge->screen.height ||
-        dev->surface.stride != bridge->screen.pitch) return 0;
-    return rg_gdi_scanlr(dev,x,y,(rg_pixel)physical_color,style,found);
+    RG_Device *d=pal_screen_ddi_device(bridge,token);
+    return d && rg_gdi_scanlr(d,x,y,(rg_pixel)color,style,found);
 }

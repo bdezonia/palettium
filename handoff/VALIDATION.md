@@ -682,3 +682,24 @@ no v0155–v0159 native evidence yet.
 
 Final v0159 host results: clean test-all passed (198 PASS lines);
 planar target and native wrapper passed ASan/UBSan. See evidence.
+
+## v0159 native follow-up
+
+User reports good testing. Supplied v0159 log and actual Watcom map
+confirm Enhanced 800x600x256 rendering, zero point/cursor errors,
+balanced repaint and orderly shutdown. Physical code reserves 17692
+and 31955 bytes, DGROUP 24748. Segment audit passes. No binary supplied
+for independent NE audit. User requests no routine map uploads; the
+mandatory local build checks remain enabled. Request a map only for
+a concrete diagnostic reason. See v0159 native evidence.
+
+## v0160–v0162 batch
+
+Final clean test-all exit 0 (204 PASS messages). Planar host and native
+entry wrappers pass ASan/UBSan (leak detection disabled). Explicit
+mode-12 planning and actual Enable/Disable route host tests pass,
+including opt-in mismatch and failed activation. Actual Win16
+entry sources test INDEX4 physical color, all 16 indices through
+planar DDB, screen ROP3, DIB roundtrip, realized geometry, text and
+cursor. Actual Watcom link and protected-mode VM startup pending.
+No native claim yet. See v0162 evidence and docs for first test.

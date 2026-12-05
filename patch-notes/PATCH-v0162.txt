@@ -1,0 +1,12 @@
+Palettium v0162 (cumulative v0160–v0162 over v0159)
+- Shared PDEVICE, GDIINFO, screen token and hardware lifecycle.
+- Native explicit 640x480x16 mode through VGA planar backend.
+- Fixed16 policy, unchanged packed rendering/default and existing gates.
+- Native-shaped INDEX4 wrapper tests, planar startup stage diagnostics.
+Build usual complete Watcom build; configuration instructions in
+docs/v0162-native-planar.md. New opt-in Experimental16=1 requires
+Experimental800=0 and existing 512KiB Enhanced OEM configuration.
+No routine map or Standard-mode test. No files to delete.
+
+Final validation: clean test-all PASS (204 PASS reports); both planar
+host and native wrappers pass ASan/UBSan. Evidence under handoff/evidence.

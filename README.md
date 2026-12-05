@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0159.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0162.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0159):** [Batched DDI unification](docs/v0159-ddi-unification.md) shares BitBlt, Output, object resolution, ColorInfo, text and DIB color policy, and bitmap-brush capture. Validate the cumulative native 256-color refactor, then integrate staged planar mode-12 lifecycle/activation. v0154 is the native fallback. Second chipset candidate: S3 Trio64.
+**Current next step (v0162):** [Experimental native 640x480x16](docs/v0162-native-planar.md) using one common host/PDEVICE and DDI pipeline, fixed16 palette and the generic VGA planar backend. v0159 native 800x600x256 validated. Test explicit mode-12 opt-in; second chipset candidate S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -281,3 +281,11 @@ v0154 native log validated; v0155 native smoke pending.
 geometry; object resolution and color policy; tile capture and DIB
 color interpretation. No new native mode advertisement. One cumulative
 native build/test requested rather than individual iterations.
+
+### v0160–v0162 — native planar mode experiment
+
+[One live screen host](docs/v0162-native-planar.md) for INDEX8 and
+INDEX4; mode-12 platform callbacks reuse the same BIOS and aperture
+services. Experimental16 is explicit and mutually exclusive with
+Experimental800, retaining all existing Enhanced authorization gates.
+Native Watcom/VM validation pending. No duplicate rendering implementation.

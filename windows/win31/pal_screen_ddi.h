@@ -18,8 +18,9 @@ typedef struct PAL_ScreenDDI {
 int pal_screen_ddi_attach(PAL_ScreenDDI *bridge, PAL_PDEVICE *pd,
                           RG_Device *device, PAL_U32 far_token);
 void pal_screen_ddi_detach(PAL_ScreenDDI *bridge);
+RG_Device *pal_screen_ddi_device(PAL_ScreenDDI *,PAL_U32);
 
-/* Physical INDEX8 Pixel DDI. A read (rop2=0) returns the physical index;
+/* Physical indexed Pixel DDI. A read (rop2=0) returns the physical index;
  * a write uses GDI ROP2 1..16 and returns 1 on success. The caller must
  * validate its DRAWMODE pointer before passing the first Rop2 WORD here.
  * No unrelated PDEVICE or memory BITMAP can access screen VRAM.

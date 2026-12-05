@@ -93,3 +93,18 @@ int pal_win31_make_candidate(PAL_GDIINFO *info,
      * remains a separate experimental step: no direct DIB-to-screen/large-font claims. */
     return 1;
 }
+
+int pal_win31_make_depth_candidate(PAL_GDIINFO *out,unsigned width,
+                                    unsigned height,unsigned bytes,unsigned bpp)
+{
+    if ((bpp!=8u && bpp!=4u) ||
+        !pal_win31_make_candidate(out,width,height,bytes)) return 0;
+    if (bpp==4u) {
+        out->dpBitsPixel=1;
+        out->dpPlanes=4;
+        out->dpNumColors=out->dpNumPens=out->dpNumBrushes=16;
+        out->dpRaster &= (PAL_U16)~(PAL_RC_PALETTE | PAL_RC_BITMAP64 | PAL_RC_DI_BITMAP);
+        out->dpPalColors=out->dpPalReserved=out->dpPalResolution=0;
+    }
+    return 1;
+}

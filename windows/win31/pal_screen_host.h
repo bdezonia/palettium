@@ -6,6 +6,7 @@
 #include "pal_screen_ddi.h"
 #include "rg_hardware.h"
 #include "rg_palette.h"
+#include "rg_color.h"
 #include "rg_gdi_output.h"
 
 typedef struct PAL_ScreenHost {
@@ -14,6 +15,7 @@ typedef struct PAL_ScreenHost {
     RG_HwBinding binding;
     PAL_ScreenDDI ddi;
     RG_Palette palette;
+    RG_ColorModel colors;
     unsigned running;
 } PAL_ScreenHost;
 
@@ -22,6 +24,9 @@ typedef struct PAL_ScreenHost {
 int pal_screen_host_start(PAL_ScreenHost *host, RG_Hardware *hardware,
                           unsigned width, unsigned height,
                           PAL_U32 pdevice_token);
+typedef int (*PAL_ScreenPublish)(void *,const PAL_PDEVICE *);
+int pal_screen_host_start_mode(PAL_ScreenHost *,RG_Hardware *,unsigned,unsigned,
+                                RG_PixelFormat,PAL_U32,PAL_ScreenPublish,void *);
 void pal_screen_host_stop(PAL_ScreenHost *host);
 /* Serialize the initialized private PDEVICE for the storage GDI allocated.
  * The Win16 adapter supplies the exact far-pointer token for that storage;

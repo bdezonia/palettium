@@ -1,4 +1,4 @@
-Continue Palettium development from v0159. Read handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0162. Read handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -32,9 +32,12 @@ shares DDB alias normalization; v0154 native log passed. v0155 shares
 resolved BitBlt operation dispatch. User requested multiple code
 iterations per native test: v0156 common Output, v0157 shared cached
 object resolution, v0158 header format/ColorInfo/text policy, v0159
-shared tile capture and DIB table coloring. Cumulative native smoke
-is pending; then integrate staged mode-12 lifecycle/activation.
-Preserve INDEX8 and avoid unsupported mode advertisement.
+shared tile capture and DIB table coloring. Cumulative v0159 native smoke and map passed; next integrate staged
+mode-12 lifecycle/activation. v0160 unified the screen host, v0161
+connected the generic VGA backend to the native explicit Experimental16
+profile, v0162 completed wrapper tests and startup diagnostics. Actual
+Watcom and mode-12 VM test pending. See docs/v0162-native-planar.md.
+Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
 a dashed drag outline), slow planar scalar performance, portable block
@@ -48,6 +51,8 @@ Use sequential fixed-width patches, batching several host-tested
 iterations between native smoke tests when appropriate. README/docs and build markers,
 SHA checksums, freshly created ZIP/tar.gz and host tests. I build native
 with Open Watcom and test 86Box Enhanced mode; no routine Standard repeat.
-Verify native map and NE capacity (8 KiB reserve per code segment),
-keep large-code ABI uniform, fixed/preload segments and KERNEL-only imports. If log seems stale,
+Keep automated native map and NE capacity checks (8 KiB reserve per code
+segment); user prefers no routine map uploads. Request a map only for
+a specific diagnostic reason, e.g. failed audit or near-limit reserve.
+Keep large-code ABI uniform, fixed/preload segments and KERNEL-only imports. If log seems stale,
 ask me first about correct file copied. Keep project context manageable.

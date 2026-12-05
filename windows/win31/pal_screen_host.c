@@ -1,31 +1,37 @@
 #include <string.h>
 #include "pal_screen_host.h"
 #include "pal_boottrace.h"
+#include "pal_display_format.h"
 
-int pal_screen_host_start(PAL_ScreenHost *host, RG_Hardware *hardware,
-                          unsigned width, unsigned height,
-                          PAL_U32 pdevice_token)
+int pal_screen_host_start_mode(PAL_ScreenHost *host, RG_Hardware *hardware,
+                          unsigned width, unsigned height, RG_PixelFormat format,
+                          PAL_U32 pdevice_token,PAL_ScreenPublish publish,void *cookie)
 {
     RG_Mode mode;
     unsigned i;
     RG_Color color;
     pal_boottrace("HOST ENTER");
-    if (!host || !hardware || host->running || !pdevice_token ||
+    if (!host || !hardware || host->running || host->binding.active || !pdevice_token ||
         !width || !height || width > 32767u || height > 32767u)
         return 0;
-    /* Win3.x INDEX8 screen requires a writable DAC. The core hardware
-     * interface stays optional so other OS adapters need not use palettes. */
-    if (!hardware->set_palette) return 0;
+    /* Dynamic palette displays require a DAC setter. Fixed-palette mode
+     * setup owns its palette; a rollback callback is mandatory. */
+    if (!hardware->shutdown ||
+        !((format==RG_FMT_INDEX8 && hardware->set_palette) ||
+          (format==RG_FMT_INDEX4 && !hardware->set_palette &&
+           width==640u && height==480u))) return 0;
+    if (format==RG_FMT_INDEX4 &&
+        !pal_fixed16_model(&host->colors,pal_vga_reference_table())) return 0;
     /* Caller zero-initializes host before first use. Avoid overwriting a
      * live binding on failed/repeated starts. */
     memset(&host->pdevice, 0, sizeof(host->pdevice));
     memset(&host->device, 0, sizeof(host->device));
     memset(&host->ddi, 0, sizeof(host->ddi));
     memset(&host->binding, 0, sizeof(host->binding));
-    rg_palette_init(&host->palette);
+    if (format==RG_FMT_INDEX8) rg_palette_init(&host->palette);
     mode.width = width;
     mode.height = height;
-    mode.format = RG_FMT_INDEX8;
+    mode.format = format;
     mode.stride = 0;
     mode.capacity = 0;
     pal_boottrace("HOST HW OPEN ENTER");
@@ -35,8 +41,11 @@ int pal_screen_host_start(PAL_ScreenHost *host, RG_Hardware *hardware,
     }
     pal_boottrace("HOST HW OPEN OK");
     {
-        int prepared=pal_pd_prepare(&host->pdevice, mode.width, mode.height,
-                                     mode.stride);
+        int prepared=mode.format==format && mode.width==width &&
+            mode.height==height && mode.stride<=65535UL &&
+            (format!=RG_FMT_INDEX4 || mode.capacity==153600UL) &&
+            pal_pd_prepare_depth(&host->pdevice, mode.width, mode.height,
+                                 (unsigned)mode.stride,rg_pixel_bits(format));
         int activated=0, attached=0;
         pal_boottrace(prepared ? "HOST PD PREP OK" : "HOST PD PREP FAIL");
         if (prepared) {
@@ -49,30 +58,43 @@ int pal_screen_host_start(PAL_ScreenHost *host, RG_Hardware *hardware,
             pal_boottrace(attached ? "HOST ATTACH OK" : "HOST ATTACH FAIL");
         }
         if (!attached) {
-        rg_hw_close(&host->binding);
-        memset(&host->ddi, 0, sizeof(host->ddi));
-        memset(&host->pdevice, 0, sizeof(host->pdevice));
-        return 0;
-        }
-    }
-    pal_boottrace("HOST PALETTE ENTER");
-    /* Initialize exactly the 20 static Windows colors after the mode set.
-     * GDI owns the remaining 236 dynamic entries. */
-    for (i=0; i<256u; ++i) {
-        if (!rg_palette_is_static(i)) continue;
-        rg_palette_get_entry(&host->palette, i, &color);
-        if (!rg_hw_palette(&host->binding, i,
-                           color.red, color.green, color.blue)) {
-            pal_boottrace_hex("HOST PALETTE FAIL INDEX",i);
-            pal_screen_ddi_detach(&host->ddi);
-            pal_pd_stop(&host->pdevice);
             rg_hw_close(&host->binding);
+            memset(&host->ddi,0,sizeof(host->ddi));
+            memset(&host->pdevice,0,sizeof(host->pdevice));
             return 0;
         }
     }
-    pal_boottrace("HOST PALETTE OK");
+    if (format==RG_FMT_INDEX8) {
+        pal_boottrace("HOST PALETTE ENTER");
+        /* Initialize the 20 static entries. GDI owns the other 236. */
+        for (i=0; i<256u; ++i) {
+            if (!rg_palette_is_static(i)) continue;
+            rg_palette_get_entry(&host->palette,i,&color);
+            if (!rg_hw_palette(&host->binding,i,color.red,color.green,color.blue)) {
+                pal_boottrace_hex("HOST PALETTE FAIL INDEX",i);
+                pal_screen_ddi_detach(&host->ddi);
+                pal_pd_stop(&host->pdevice);
+                rg_hw_close(&host->binding);
+                return 0;
+            }
+        }
+        pal_boottrace("HOST PALETTE OK");
+    }
+    if (publish && !publish(cookie,&host->pdevice)) {
+        pal_screen_ddi_detach(&host->ddi);
+        pal_pd_stop(&host->pdevice);
+        rg_hw_close(&host->binding);
+        return 0;
+    }
     host->running = 1;
     return 1;
+}
+
+int pal_screen_host_start(PAL_ScreenHost *host, RG_Hardware *hardware,
+                          unsigned width, unsigned height,PAL_U32 token)
+{
+    return pal_screen_host_start_mode(host,hardware,width,height,
+                                      RG_FMT_INDEX8,token,0,0);
 }
 
 void pal_screen_host_stop(PAL_ScreenHost *host)
@@ -130,8 +152,10 @@ int pal_screen_host_colorinfo(PAL_ScreenHost *host, PAL_U32 token,
                                PAL_U32 *logical, PAL_U32 *physical)
 {
     rg_pixel result, index=0;
-    if (!host || !host->running || token != host->ddi.screen_token ||
-        !logical) return 0;
+    if (!pal_screen_host_output_ready(host,token) ||
+        !logical || (forward && !physical)) return 0;
+    if (host->device.surface.format==RG_FMT_INDEX4)
+        return pal_fixed16_ddi_color_info(&host->colors,input,forward?physical:0,logical);
     if (!rg_palette_color_info(&host->palette, (rg_pixel)input,
                                forward, &result, &index)) return 0;
     *logical = (PAL_U32)result;
@@ -144,9 +168,8 @@ int pal_screen_host_update_colors(PAL_ScreenHost *host,
                                   unsigned width, unsigned height,
                                   const unsigned short *table)
 {
-    if (!host || !host->running || !host->ddi.installed ||
-        host->pdevice.state != PAL_PD_ACTIVE ||
-        host->ddi.screen.device != &host->device) return 0;
+    if (!host || host->device.surface.format!=RG_FMT_INDEX8 ||
+        !pal_screen_host_output_ready(host,host->ddi.screen_token)) return 0;
     return rg_palette_remap_rect(&host->device, x, y, width, height, table);
 }
 
@@ -171,17 +194,8 @@ int pal_screen_host_rectangle(PAL_ScreenHost *host, PAL_U32 token,
 
 int pal_screen_host_output_ready(PAL_ScreenHost *host, PAL_U32 token)
 {
-    if (!host || !host->running || !token || !host->ddi.installed ||
-        token != host->ddi.screen_token ||
-        !pal_pd_valid(&host->pdevice) ||
-        host->pdevice.state != PAL_PD_ACTIVE ||
-        host->ddi.pdevice != &host->pdevice ||
-        !host->ddi.screen.active ||
-        host->ddi.screen.device != &host->device ||
-        host->pdevice.width != host->device.surface.width ||
-        host->pdevice.height != host->device.surface.height ||
-        host->pdevice.pitch != host->device.surface.stride) return 0;
-    return 1;
+    return host && host->running && host->ddi.pdevice==&host->pdevice &&
+           pal_screen_ddi_device(&host->ddi,token)==&host->device;
 }
 
 int pal_screen_host_scanline(PAL_ScreenHost *host, PAL_U32 token,

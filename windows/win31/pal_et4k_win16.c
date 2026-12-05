@@ -12,6 +12,7 @@
 #include "pal_et4k_win16.h"
 #include "pal_boottrace.h"
 #include "pal_trial_gate.h"
+#include "vga_planar_hw.h"
 
 static rg_u8 win16_in(void *ctx, unsigned port)
 {
@@ -136,19 +137,10 @@ static int win16_query_mode(void *ctx,unsigned bios)
     return bios==ET4K_BIOS_640X400X8 || bios==ET4K_BIOS_640X480X8 ||
            (w && w->allow_800 && bios==ET4K_BIOS_800X600X8);
 }
-static int win16_set_mode(void *ctx, unsigned width, unsigned height)
+static int win16_set_checked_mode(PAL_Win16ET4K *w,unsigned wanted)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
-    unsigned wanted,actual;
-    pal_boottrace("BIOS MODE ENTER");
-    if (!w || !w->aperture_selector ||
-        !((width==640u && (height==400u || height==480u)) ||
-          (w->allow_800 && width==800u && height==600u))) {
-        pal_boottrace("BIOS PRECHECK FAIL");
-        return 0;
-    }
-    wanted=width==800u ? ET4K_BIOS_800X600X8 :
-           height==400u ? ET4K_BIOS_640X400X8 : ET4K_BIOS_640X480X8;
+    unsigned actual;
+    if (!w || !w->aperture_selector) return 0;
     /* Save the previous BIOS video mode BEFORE any attempt. Neither RAM
      * size nor ROM support is inferred from a returned BIOS mode number. */
     if (!w->previous_valid) {
@@ -169,6 +161,25 @@ static int win16_set_mode(void *ctx, unsigned width, unsigned height)
     pal_boottrace_hex("BIOS ACTUAL",actual);
     pal_boottrace(actual==wanted ? "BIOS VERIFY OK" : "BIOS VERIFY FAIL");
     return actual == wanted;
+}
+static int win16_set_mode(void *ctx, unsigned width, unsigned height)
+{
+    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    unsigned wanted;
+    pal_boottrace("BIOS MODE ENTER");
+    if (!w || !w->aperture_selector ||
+        !((width==640u && (height==400u || height==480u)) ||
+          (w->allow_800 && width==800u && height==600u))) {
+        pal_boottrace("BIOS PRECHECK FAIL");
+        return 0;
+    }
+    wanted=width==800u ? ET4K_BIOS_800X600X8 :
+           height==400u ? ET4K_BIOS_640X400X8 : ET4K_BIOS_640X480X8;
+    return win16_set_checked_mode(w,wanted);
+}
+static int win16_set_mode12(void *ctx)
+{
+    return win16_set_checked_mode((PAL_Win16ET4K *)ctx,0x12u);
 }
 static void win16_restore(void *ctx)
 {
@@ -216,6 +227,19 @@ int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
 }
 
 
+/* Both backends use the same KERNEL selector, BIOS save/restore and
+ * raw port callbacks. The VGA backend owns all plane/register policy. */
+void pal_win16_planar_port(const ET4K_Port *base,PAL_VgaPlanarPort *out)
+{
+    out->ports.cookie=base->cookie;
+    out->ports.in_port=base->in_port;
+    out->ports.out_port=base->out_port;
+    out->mem_read=base->mem_read;
+    out->mem_write=base->mem_write;
+    out->set_mode12=win16_set_mode12;
+    out->restore=base->restore;
+}
+
 int pal_win16_et4k_crtc37_advisory(const ET4K_Port *io,
                                     ET4K_Crtc37 *result,
                                     int ports_authorized)
@@ -252,23 +276,34 @@ int pal_win16_et4k_profile_plan(PAL_ET4KPlan *plan)
     {
         unsigned request=(unsigned)GetPrivateProfileInt("Palettium",
                                       "Experimental800",0,"SYSTEM.INI");
-        if (request) {
+        unsigned planar=(unsigned)GetPrivateProfileInt("Palettium",
+                                      "Experimental16",0,"SYSTEM.INI");
+        if (request || planar) {
             char grabber[32];
             unsigned n,key;
             n=(unsigned)GetPrivateProfileString("boot","386grabber","",
                                       grabber,sizeof(grabber),"SYSTEM.INI");
             key=(unsigned)GetPrivateProfileInt("Palettium",
                                       "EnhancedStartup",0,"SYSTEM.INI");
-            if (request!=1u || n>=sizeof(grabber)-1u ||
+            if (request>1u || planar>1u || (request && planar) ||
+                n>=sizeof(grabber)-1u ||
                 !pal_win31_enh_startup_permitted(flags,kib,key,display,grabber) ||
                 GetPrivateProfileInt("Palettium","EnhancedHook",0,"SYSTEM.INI")!=4403 ||
                 GetPrivateProfileInt("Palettium","EnhancedRepaint",0,"SYSTEM.INI")!=4404 ||
                 GetPrivateProfileInt("Palettium","EnhancedRuntime",2,"SYSTEM.INI")!=2)
                 return 0;
-            plan->mode.width=800u;
-            plan->mode.height=600u;
-            plan->bios_mode=ET4K_BIOS_800X600X8;
-            plan->framebuffer_bytes=480000UL;
+            if (planar) {
+                plan->mode.width=640u;
+                plan->mode.height=480u;
+                plan->mode.format=RG_FMT_INDEX4;
+                plan->bios_mode=0x12u;
+                plan->framebuffer_bytes=153600UL;
+            } else {
+                plan->mode.width=800u;
+                plan->mode.height=600u;
+                plan->bios_mode=ET4K_BIOS_800X600X8;
+                plan->framebuffer_bytes=480000UL;
+            }
         }
     }
 #endif

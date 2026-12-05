@@ -3,7 +3,7 @@
 #include "pal_pdevice.h"
 #include "rg_color.h"
 
-/* Staged OS adapter policy (not hardware detection or activation).
+/* OS adapter policy (not hardware detection or activation).
  * DDI wire depth/planes are independent of the renderer's logical format.
  * In particular 4 VGA planes are exposed internally as packed INDEX4. */
 typedef enum PAL_DisplayProfile {
@@ -19,8 +19,7 @@ typedef struct PAL_DisplayFormat {
 } PAL_DisplayFormat;
 
 const PAL_DisplayFormat *pal_display_format(PAL_DisplayProfile);
-/* Candidate ONLY; never used by live Enable until DDB/object/color and
- * hardware lifecycle are implemented. Unknown profile leaves out unchanged. */
+/* Shared GDIINFO candidate. Unknown profile leaves out unchanged. */
 int pal_display_candidate(PAL_GDIINFO *out, PAL_DisplayProfile profile,
                           unsigned width,unsigned height,unsigned pdevice_bytes);
 

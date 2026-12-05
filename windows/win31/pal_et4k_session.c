@@ -2,6 +2,7 @@
 #include "pal_boottrace.h"
 #include "pal_enable.h"
 #include "pal_vdd.h"
+#include "pal_pdevice.h"
 #include <string.h>
 
 int pal_et4k_candidate(PAL_GDIINFO *info, ET4K_Port io,
@@ -120,10 +121,11 @@ int pal_et4k_plan(PAL_ET4KPlan *out, unsigned long configured_bytes,
 
 int pal_et4k_plan_capability(PAL_GDIINFO *info, const PAL_ET4KPlan *plan)
 {
-    if (!plan || !info ||
+    if (!plan || !info || !pal_pd_layout_ok() ||
         (plan->status != PAL_ET4K_PLAN_OK &&
          plan->status != PAL_ET4K_PLAN_STOCK_VDD_LIMIT)) return 0;
-    return pal_enable_capability(info,plan->mode.width,plan->mode.height);
+    return pal_win31_make_depth_candidate(info,plan->mode.width,plan->mode.height,
+                         sizeof(PAL_PDEVICE),rg_pixel_bits(plan->mode.format));
 }
 
 /* Hardware and GDI publication are one transaction. Do not expose a

@@ -10,11 +10,11 @@ test: all
 	./tests/exes/win31-trial-test
 	$(CC) -std=c89 -fsyntax-only -Werror -DPAL_WIN31_TRIAL_MODE \
 		-Itests/win16_stubs -Iinclude -Iwindows/win31 \
-		-Ihardware/tseng/et4000ax \
+		-Ihardware/tseng/et4000ax -Ihardware/vga_planar \
 		-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
 
 	$(CC) -std=c89 -fsyntax-only -Wall -Wextra -Werror -DPAL_WIN31_TRIAL_MODE \
 		-DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_BOOTTRACE \
 		-Itests/win16_stubs -Iinclude -Iwindows/win31 \
-		-Ihardware/tseng/et4000ax \
+		-Ihardware/tseng/et4000ax -Ihardware/vga_planar \
 		-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c

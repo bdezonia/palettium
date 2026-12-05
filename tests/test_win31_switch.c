@@ -27,6 +27,10 @@ int main(void)
     assert(!pal_switch_resume(&last,1,&card,&cursor)&&card.bank_valid);
     last=65535u;
     assert(pal_switch_resume(&last,0,&card,&cursor)&&last==0&&!card.bank_valid);
+    cursor.image.visible=1; cursor.image.device=&device;
+    cursor.scan_active=cursor.scan_hidden=1;
+    assert(pal_switch_resume(&last,1,0,&cursor) && last==1 &&
+           !cursor.image.visible && !cursor.image.device && !cursor.scan_active);
     puts("PASS: guarded foreground epoch, bank invalidation, cursor discard, repeat and wrap");
     return 0;
 }

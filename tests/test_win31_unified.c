@@ -51,7 +51,7 @@ void pal_boottrace_hex(const char *event,unsigned value) { (void)event; (void)va
 /* Route-level stubs: observe calls, not hardware or ABI correctness. */
 static unsigned queries,installs,removes,resolves,ports,starts,stops,last_auth;
 static int plan_assessment;
-static unsigned profile800;
+static unsigned profile800,profile16,planar_starts,planar_fail;
 static unsigned selector=0x3b;
 static unsigned hook_status=1;
 static unsigned fg;
@@ -69,13 +69,17 @@ unsigned PAL_HOOK_CALL pal_hook_read(unsigned index)
 int pal_win16_et4k_profile_plan(PAL_ET4KPlan *p)
 { memset(p,0,sizeof(*p)); p->vdd_assessment=plan_assessment;
   p->configured_bytes=(unsigned long)vram*1024UL;
+  p->status=PAL_ET4K_PLAN_OK;
+  p->mode.format=profile16?RG_FMT_INDEX4:RG_FMT_INDEX8;
+  p->framebuffer_bytes=profile16?153600UL:profile800?480000UL:307200UL;
   p->mode.width=profile800?800:640;
   p->mode.height=profile800?600:vram==256?400:480;
-  p->bios_mode=profile800?0x30:vram==256?0x2f:0x2e;
+  p->bios_mode=profile16?0x12:profile800?0x30:vram==256?0x2f:0x2e;
   return 1; }
 int pal_et4k_plan_capability(PAL_GDIINFO *i,const PAL_ET4KPlan *p)
 { memset(i,0,sizeof(*i)); i->dpHorzRes=(PAL_S16)p->mode.width;
-  i->dpVertRes=(PAL_S16)p->mode.height; return 1; }
+  i->dpVertRes=(PAL_S16)p->mode.height; i->dpBitsPixel=profile16?1:8;
+  i->dpPlanes=profile16?4:1; return 1; }
 int pal_win16_et4k_port(PAL_Win16ET4K *a,ET4K_Port *p)
 { (void)a; memset(p,0,sizeof(*p)); ++ports; return 1; }
 PAL_U32 pal_ddi_far_token(PAL_U16 seg,PAL_U16 off)
@@ -92,7 +96,23 @@ int pal_et4k_session_start_published(PAL_ET4KSession *s,ET4K_Port p,
     void *ctx,int auth)
 { (void)p; (void)plan; ++starts; last_auth=auth;
   s->host.ddi.screen_token=token; return publish(ctx,&s->host.pdevice); }
-void pal_et4k_session_stop(PAL_ET4KSession *s) { (void)s; ++stops; }
+void pal_et4k_session_stop(PAL_ET4KSession *s)
+{ s->host.running=0; ++stops; }
+void pal_win16_planar_port(const ET4K_Port *base,PAL_VgaPlanarPort *p)
+{ (void)base; memset(p,0,sizeof(*p)); }
+void pal_vga_planar_setup(PAL_VgaPlanarHardware *card,PAL_VgaPlanarPort p,unsigned long bytes)
+{ (void)card; (void)p; (void)bytes; }
+void pal_vga_planar_make_hardware(PAL_VgaPlanarHardware *card,RG_Hardware *hw)
+{ (void)card; (void)hw; }
+int pal_screen_host_start_mode(PAL_ScreenHost *h,RG_Hardware *hw,unsigned w,unsigned ht,
+    RG_PixelFormat fmt,PAL_U32 token,PAL_ScreenPublish fn,void *ctx)
+{
+    (void)hw; (void)fn; (void)ctx; ++planar_starts;
+    if(planar_fail || w!=640u || ht!=480u || fmt!=RG_FMT_INDEX4) return 0;
+    h->device.surface.format=fmt; h->running=1; h->ddi.screen_token=token;
+    return 1;
+}
+void pal_screen_host_stop(PAL_ScreenHost *h) { h->running=0; ++stops; }
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 int main(void)
 {
@@ -253,6 +273,22 @@ int main(void)
               !pal_native_adapter.allow_800);
         Disable(&dest);
         puts("PASS: actual unified GDIINFO/activation mode consistency, separate permit and reset to default");
+    }
+    {
+        PAL_GDIINFO info;
+        unsigned old_ports=ports,old_installs=installs;
+        profile16=1; CHECK(!pal_win16_activate(&dest) && ports==old_ports);
+        CHECK(Enable(&info,1,0,0,0)==sizeof(info));
+        CHECK(info.dpBitsPixel==1 && info.dpPlanes==4);
+        profile16=0; CHECK(!pal_win16_activate(&dest) && ports==old_ports);
+        profile16=1; planar_fail=1;
+        CHECK(!pal_win16_activate(&dest) && planar_starts==1 && !pal_active_host &&
+              installs==old_installs);
+        planar_fail=0;
+        CHECK(pal_win16_activate(&dest) && planar_starts==2 && pal_active_host &&
+              pal_active_host->device.surface.format==RG_FMT_INDEX4);
+        Disable(&dest); CHECK(!pal_active_host && !pal_native_session.host.running);
+        puts("PASS: actual opt-in 16-color Enable/Disable route, advertised mismatch and rollback");
     }
     puts("PASS: actual unified activate/Disable dispatch with mocked platform services");
     return 0;

@@ -1597,6 +1597,85 @@ int main(void)
         puts("PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch");
     }
 #endif
+    /* Same native entry points, fixed sixteen colors and planar DDBs.
+     * A packed buffer models logical screen storage; planar aperture
+     * and register mock is exercised by test_win31_planar_screen. */
+    {
+        DWORD physical;
+        rg_pixel pixel;
+        PAL_LogicalPen lp;
+        PAL_LogicalBrush lb;
+        RG_Pen pen;
+        RG_Brush brush;
+        unsigned k;
+        pal_cursor16_unbind(&pal_win16_cursor);
+        assert(rg_init(&host.device,pixels,32,24,16,384UL,RG_FMT_INDEX4));
+        assert(pal_fixed16_model(&host.colors,pal_vga_reference_table()));
+        memset(pixels,0,sizeof(pixels));
+        memset(mode,0,sizeof(mode)); mode[0]=13; mode[1]=1;
+        mode[2]=2; mode[4]=9;
+        assert(ColorInfo(&host.pdevice,0x000000ffUL,&physical)==0x000000ffUL &&
+               physical==9u);
+        assert(ColorInfo(&host.pdevice,9,0)==0x000000ffUL);
+        assert(Pixel(&host.pdevice,3,0,9u,mode)==1u);
+        assert(Pixel(&host.pdevice,3,0,0,0)==9u);
+        assert(Pixel(&host.pdevice,3,0,16u,mode)==0x80000000UL);
+        assert(ScanLR(&host.pdevice,0,0,9,1)==3u);
+        memset(&dest_header,0,sizeof(dest_header));
+        dest_header.bmWidth=8; dest_header.bmHeight=2;
+        dest_header.bmWidthBytes=2; dest_header.bmWidthPlanes=4;
+        dest_header.bmPlanes=4; dest_header.bmBitsPixel=1;
+        dest_header.bmBits=0x0040000cUL;
+        memset(bitmap_dest,0,sizeof(bitmap_dest));
+        for(k=0;k<16;++k) {
+            assert(Pixel(&dest_header,k%8,k/8,k,mode)==1u);
+            assert(Pixel(&dest_header,k%8,k/8,0,0)==k);
+        }
+        assert(bitmap_dest[12]==0x55u && bitmap_dest[14]==0x33u &&
+               bitmap_dest[16]==0x0fu && bitmap_dest[18]==0u);
+        assert(BitBlt(&host.pdevice,0,0,&dest_header,0,0,8,2,0xcc0020UL,0,0));
+        for(k=0;k<16;++k) assert(Pixel(&host.pdevice,k%8,k/8,0,0)==k);
+        assert(BitBlt(&dest_header,0,0,&host.pdevice,0,0,8,2,0x330008UL,0,0));
+        for(k=0;k<16;++k) assert(Pixel(&dest_header,k%8,k/8,0,0)==15u-k);
+        make_dib(8,2,4);
+        for(k=0;k<16;++k) dib_word(40+2*k,k);
+        memset(dib_data,0,8); dib_data[0]=0x12; dib_data[4]=0x9f;
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
+        assert(Pixel(&dest_header,0,0,0,0)==9u &&
+               Pixel(&dest_header,1,0,0,0)==15u);
+        memset(dib_out,0xa5,8);
+        assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
+        assert(!memcmp(dib_data,dib_out,8));
+        assert(ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,2,font_area,
+                          mode,0,0,0,0)==0x00080010UL);
+        assert(rg_get_pixel(&host.device,3,0,&pixel) && pixel==9u);
+        memset(&lp,0,sizeof(lp)); lp.style=RG_PEN_SOLID;
+        lp.color=0x0000ff00UL; lp.width.x=1;
+        memset(&lb,0,sizeof(lb)); lb.style=RG_BRUSH_SOLID; lb.color=0x000000ffUL;
+        assert(RealizeObject(&host.pdevice,1,&lp,&pen,0)==sizeof(pen));
+        assert(RealizeObject(&host.pdevice,2,&lb,&brush,0)==sizeof(brush));
+        assert(pen.color==10u && brush.foreground==9u);
+        pts[0].x=1; pts[0].y=12; pts[1].x=10; pts[1].y=20;
+        assert(Output(&host.pdevice,6,2,pts,&pen,&brush,mode,clip)==1u);
+        assert(Pixel(&host.pdevice,1,12,0,0)==10u);
+        assert(Pixel(&host.pdevice,5,15,0,0)==9u);
+        pal_cursor16_bind(&pal_win16_cursor,&host.device);
+        MoveCursor(1,12); CheckCursor();
+        memset(cursor_shape,0,sizeof(cursor_shape));
+        cursor_shape[4]=8;cursor_shape[6]=8;cursor_shape[8]=4;
+        cursor_shape[10]=1;cursor_shape[11]=1;
+        for(k=0;k<32u;++k) cursor_shape[12+k]=0xff;
+        cursor_shape[12]=0x7f;
+        SetCursor(cursor_shape);
+        assert(rg_get_pixel(&host.device,1,12,&pixel) && pixel==0u);
+        SetCursor(0);
+        assert(rg_get_pixel(&host.device,1,12,&pixel) && pixel==10u);
+        pal_cursor16_unbind(&pal_win16_cursor);
+        for(k=0;k<256;++k) palette_table[k]=0xffffu;
+        GetPalTrans(palette_table);
+        for(k=0;k<256;++k) assert(palette_table[k]==0xffffu);
+        puts("PASS: actual Win16 INDEX4 ColorInfo, Pixel, ScanLR, planar DDB, ROP3, DIB, text, Output and cursor");
+    }
     /* No destination/session: fail closed, never touch memory. */
     pal_active_host=0;
     ext=ExtTextOut((LPVOID)&host.pdevice,0,0,clip,(LPSTR)str,2,

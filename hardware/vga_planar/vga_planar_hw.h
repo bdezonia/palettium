@@ -17,12 +17,20 @@ typedef struct PAL_VgaPlanarPort {
     void (*restore)(void *);
 } PAL_VgaPlanarPort;
 
+/* Last startup checkpoint, retained through rollback for platform logs. */
+#define PAL_VGA_PLANAR_IDLE 0u
+#define PAL_VGA_PLANAR_BIOS 1u
+#define PAL_VGA_PLANAR_LAYOUT 2u
+#define PAL_VGA_PLANAR_REGISTERS 3u
+#define PAL_VGA_PLANAR_PALETTE 4u
+#define PAL_VGA_PLANAR_STORAGE 5u
+#define PAL_VGA_PLANAR_OK 6u
 typedef struct PAL_VgaPlanarHardware {
     PAL_VgaPlanarPort io;
     unsigned long installed_bytes;
     PAL_Planar4 storage;
     PAL_VgaPaletteState palette;
-    unsigned attempted,active;
+    unsigned attempted,active,startup_stage;
 } PAL_VgaPlanarHardware;
 
 /* Initialize caller-owned state before first use. Never reinitialize

@@ -15,6 +15,14 @@ def check_win16_recipe():
     assert source_match, "missing Win16 SOURCES list"
     sources = source_match.group(1).split()
     assert "hardware/tseng/et4000ax/et4k.c" in sources, "ET4000 backend not linked"
+    for source in ("hardware/vga_planar/planar4.c",
+                   "hardware/vga_planar/vga_palette.c",
+                   "hardware/vga_planar/vga_planar_hw.c",
+                   "windows/win31/pal_ddi_objects.c",
+                   "windows/win31/pal_display_format.c",
+                   "common/rg_color.c", "common/rg_fixed16.c"):
+        assert source in sources, "native fixed16 dependency missing: " + source
+    assert "windows/win31/pal_planar_screen.c" not in sources, "duplicate staged screen host linked"
     assert "windows/win31/pal_et4k_session.c" in sources, "session missing"
     assert "windows/win31/pal_et4k_win16.c" in sources, "Win16 adapter missing"
     assert "option modname=DISPLAY" in script
