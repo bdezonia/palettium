@@ -1,0 +1,63 @@
+
+===== pal164-vga.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c tests/test_planar_dos_mock.c tests/test_vga_planar_hw.c -o tests/exes/vgaplanarhw-test
+./tests/exes/vgaplanarhw-test ok
+PASS: planar block conversion and clipped plane-major fills, bounded I/O traffic
+PASS: VGA planar RG_Hardware open/draw/close/reopen, fixed palette, bounds, raw plane oracle
+PAL_REFUSE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_LAYOUT=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+./tests/exes/vgaplanarhw-test gc
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ACMODE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ATTR=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_DAC=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_MASK=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+
+===== pal165-vga.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Itests/dos_stubs common/rgfx.c common/rg_hardware.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c tests/test_planar_dos_mock.c tests/test_vga_planar_hw.c -o tests/exes/vgaplanarhw-test
+./tests/exes/vgaplanarhw-test ok
+PASS: planar block conversion and clipped plane-major fills, bounded I/O traffic
+PASS: VGA planar RG_Hardware open/draw/close/reopen, fixed palette, bounds, raw plane oracle
+PAL_REFUSE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_LAYOUT=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+./tests/exes/vgaplanarhw-test gc
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ACMODE=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_ATTR=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_DAC=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+PAL_BAD_MASK=1 ./tests/exes/vgaplanarhw-test fail
+PASS: VGA planar hardware rollback before framebuffer access
+
+===== pal165-ddb.log =====
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31 common/rgfx.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windows/win31/pal_gdiinfo.c windows/win31/pal_planar_bitmap.c tests/test_win31_planar_bitmap.c -o tests/exes/planarddb-test
+./tests/exes/planarddb-test
+PASS: planar DDB 19x3 pitch 4 scans 0: 48 raw addresses, pixels and untouched padding
+PASS: planar DDB 32x13 pitch 8 scans 0: 416 raw addresses, pixels and untouched padding
+PASS: planar DDB 641x480 pitch 82 scans 199: 157440 raw addresses, pixels and untouched padding
+PASS: planar DDB 640x480 pitch 80 scans 204: 153600 raw addresses, pixels and untouched padding
+PASS: planar DDB 512x400 pitch 64 scans 256: 102400 raw addresses, pixels and untouched padding
+PASS: planar DDB malformed headers and selector boundary checks
+
+===== pal165-blit.log =====
+PASS: 72 padded INDEX8 row cases, flat/callback combinations, overlap, exact I/O counts
+PASS: 6720 byte-row cases (legacy), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 6720 byte-row cases (block), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 32256 packed row cases, all ROPs/alignments, clipping, overlap, block/scalar and padding
+PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB
+PASS: 80000-byte block row, reverse and forward overlapping copy across 64KiB
+PASS: 300x300 COPY uses 900 read and 900 write blocks, zero scalar calls; incomplete provider falls back
+PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=608284

@@ -1,0 +1,12 @@
+Palettium v0165, cumulative v0163–v0165 over v0162.
+- Fixed16 supports GDI RC_BITMAP64; likely Paintbrush color fallback fix.
+- Planar huge DDB acceptance logs and actual native wrapper regression.
+- VGA solid plane fills and block callbacks; common packed/byte row
+  ROP kernel; grouped planar DDB block provider; bounded block fills.
+- No palette/DIB capability changes to packed mode.
+Build/install PET4K31.DRV; retain existing Experimental16=1,
+Experimental800=0. Test color Paintbrush and responsiveness.
+Send PALLOG.TXT only; no routine map. No files to delete.
+
+Host validation: full test-all passed (210 PASS reports); planar,
+native-wrapper and blit ASan/UBSan pass. See handoff/evidence.

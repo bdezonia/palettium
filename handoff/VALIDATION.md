@@ -703,3 +703,20 @@ entry sources test INDEX4 physical color, all 16 indices through
 planar DDB, screen ROP3, DIB roundtrip, realized geometry, text and
 cursor. Actual Watcom link and protected-mode VM startup pending.
 No native claim yet. See v0162 evidence and docs for first test.
+
+## v0162 native follow-up
+
+Native 640x480x16 Enhanced desktop and clean exit confirmed; very
+slow and Paintbrush monochrome after memory warning. RASTER=0011,
+no huge bitmap capability, no DIB calls or bitmap rejects. Preserve
+log and screenshot. No map requested. v0165 targets this.
+
+## v0163–v0165 batch
+
+Full test-all passed (210 PASS reports) after a clean full run and
+expanded packed-row oracle. 32256 independent packed ROP/alignments/
+overlap/clip/storage tests, native-shaped 150 KiB planar DDB across
+three selectors, plane-major fill and block traffic, full raw planar
+DDB oracle including odd-width and selector padding. Planar host,
+native wrapper and shared blit ASan/UBSan pass (leaks disabled).
+Native build/86Box retest pending.

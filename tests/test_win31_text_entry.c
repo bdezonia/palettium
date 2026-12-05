@@ -1674,6 +1674,30 @@ int main(void)
         for(k=0;k<256;++k) palette_table[k]=0xffffu;
         GetPalTrans(palette_table);
         for(k=0;k<256;++k) assert(palette_table[k]==0xffffu);
+        /* A 150 KiB color DDB crosses two selectors, preserving padding.
+         * This is the native adapter route GDI can now request. */
+        dest_header.bmWidth=640; dest_header.bmHeight=480;
+        dest_header.bmWidthBytes=80; dest_header.bmWidthPlanes=38400UL;
+        dest_header.bmBits=0x00700000UL;
+        dest_header.bmSegmentIndex=8; dest_header.bmScanSegment=204;
+        dest_header.bmFillBytes=256;
+        memset(raw_segments,0,sizeof(raw_segments));
+        assert(Pixel(&dest_header,639,203,13u,mode)==1u);
+        assert(Pixel(&dest_header,0,204,10u,mode)==1u);
+        assert(Pixel(&dest_header,639,407,7u,mode)==1u);
+        assert(Pixel(&dest_header,0,408,5u,mode)==1u);
+        assert(Pixel(&dest_header,639,479,15u,mode)==1u);
+        assert(Pixel(&dest_header,639,203,0,0)==13u &&
+               Pixel(&dest_header,0,204,0,0)==10u &&
+               Pixel(&dest_header,639,407,0,0)==7u &&
+               Pixel(&dest_header,0,408,0,0)==5u &&
+               Pixel(&dest_header,639,479,0,0)==15u);
+        assert(raw_segments[0][65279]==1u && raw_segments[1][80]==128u &&
+               raw_segments[2][0]==128u);
+        assert(BitBlt(&host.pdevice,0,0,&dest_header,0,408,8,2,0xcc0020UL,0,0));
+        assert(Pixel(&host.pdevice,0,0,0,0)==5u);
+        for(k=65280u;k<65536u;++k) assert(!raw_segments[0][k] && !raw_segments[1][k]);
+        puts("PASS: actual Win16 150 KiB planar DDB across selectors and screen BitBlt");
         puts("PASS: actual Win16 INDEX4 ColorInfo, Pixel, ScanLR, planar DDB, ROP3, DIB, text, Output and cursor");
     }
     /* No destination/session: fail closed, never touch memory. */

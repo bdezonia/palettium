@@ -5,7 +5,7 @@ SRC = common/rgfx.c windows/win31/pal_bitmap.c windows/win31/pal_pdevice.c windo
 .PHONY: test clean
 test: tests/exes/planarddb-test
 	./tests/exes/planarddb-test
-tests/exes/planarddb-test: $(SRC) windows/win31/pal_planar_bitmap.h
+tests/exes/planarddb-test: $(SRC) windows/win31/pal_planar_bitmap.h include/rg_planar4_codec.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

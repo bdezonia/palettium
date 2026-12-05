@@ -5,7 +5,7 @@ SRC = common/rgfx.c common/rg_hardware.c common/rg_color.c common/rg_fixed16.c c
 .PHONY: test clean
 test: tests/exes/planarscreen-test
 	./tests/exes/planarscreen-test
-tests/exes/planarscreen-test: $(SRC) windows/win31/pal_planar_screen.h windows/win31/pal_ddi_bind.h windows/win31/pal_ddi_output.h windows/win31/pal_objects.h windows/win31/pal_ddi_target.h windows/win31/pal_ddi_objects.h windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h hardware/vga_planar/vga_planar_hw.h
+tests/exes/planarscreen-test: $(SRC) windows/win31/pal_planar_screen.h windows/win31/pal_ddi_bind.h windows/win31/pal_ddi_output.h windows/win31/pal_objects.h windows/win31/pal_ddi_target.h windows/win31/pal_ddi_objects.h windows/win31/pal_planar_bitmap.h windows/win31/pal_display_format.h hardware/vga_planar/vga_planar_hw.h include/rg_planar4_codec.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

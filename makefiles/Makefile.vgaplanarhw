@@ -12,7 +12,7 @@ test: tests/exes/vgaplanarhw-test
 	PAL_BAD_ATTR=1 ./tests/exes/vgaplanarhw-test fail
 	PAL_BAD_DAC=1 ./tests/exes/vgaplanarhw-test fail
 	PAL_BAD_MASK=1 ./tests/exes/vgaplanarhw-test fail
-tests/exes/vgaplanarhw-test: $(SRC) hardware/vga_planar/vga_planar_hw.h hardware/vga_planar/planar4.h hardware/vga_planar/vga_palette.h include/rg_fixed16.h
+tests/exes/vgaplanarhw-test: $(SRC) hardware/vga_planar/vga_planar_hw.h hardware/vga_planar/planar4.h hardware/vga_planar/vga_palette.h include/rg_fixed16.h include/rg_planar4_codec.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

@@ -61,11 +61,13 @@ static void fill8_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
 static void fill_packed_row(RG_Device *,rg_offset,unsigned,unsigned,rg_pixel);
 static void blit_bytes_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
                       unsigned,unsigned,unsigned,int,unsigned);
+static void blit_packed_row(RG_Device *,RG_Device *,rg_offset,rg_offset,
+                      unsigned,unsigned,unsigned,int,unsigned);
 /* Formats with identical storage may share a table. Semantic format identity
  * remains in RG_Surface.format (INDEX16 is not RGB565, for example). */
-static const RG_PixelOps ops1 = {1,1UL,get1,put1,fill_packed_row,0};
-static const RG_PixelOps ops2 = {2,3UL,get2,put2,fill_packed_row,0};
-static const RG_PixelOps ops4 = {4,15UL,get4,put4,fill_packed_row,0};
+static const RG_PixelOps ops1 = {1,1UL,get1,put1,fill_packed_row,blit_packed_row};
+static const RG_PixelOps ops2 = {2,3UL,get2,put2,fill_packed_row,blit_packed_row};
+static const RG_PixelOps ops4 = {4,15UL,get4,put4,fill_packed_row,blit_packed_row};
 static const RG_PixelOps ops8 = {8,255UL,get8,put8,fill8_row,blit_bytes_row};
 static const RG_PixelOps ops16 = {16,0xffffUL,get16,put16,0,blit_bytes_row};
 static const RG_PixelOps ops24 = {24,0xffffffUL,get24,put24,0,blit_bytes_row};
@@ -219,7 +221,16 @@ static void fill8_row(RG_Device *d,rg_offset row,unsigned x,unsigned n,rg_pixel 
     unsigned i;
     if (off >= d->surface.capacity || n > d->surface.capacity - off) return;
     if (d->surface.pixels) memset(d->surface.pixels+off,(rg_u8)p,n);
-    else if (d->vram.write_byte)
+    else if (d->write_block && n>=32u) {
+        rg_u8 chunk[128];
+        unsigned take;
+        memset(chunk,(rg_u8)p,sizeof(chunk));
+        while(n) {
+            take=n>sizeof(chunk)?(unsigned)sizeof(chunk):n;
+            d->write_block(d->vram_context,off,chunk,take);
+            off+=take; n-=take;
+        }
+    } else if (d->vram.write_byte)
         for (i=0; i<n; ++i) d->vram.write_byte(d->vram_context,off+i,(rg_u8)p);
 }
 /* Fill complete packed bytes without read/modify/write for each pixel.
@@ -311,14 +322,11 @@ static void blit_blocks(RG_Device *dst, RG_Device *src, rg_offset d,
  * Work on clipped rows, not individual pixel coordinates.
  * Offset callbacks preserve segmented/banked access;
  * no near pointer is manufactured for a callback-backed surface. */
-static void blit_bytes_row(RG_Device *dst, RG_Device *src,
-                      rg_offset drow, rg_offset srow, unsigned dx,
-                      unsigned sx, unsigned n, int reverse, unsigned rop)
+static void blit_raw_bytes(RG_Device *dst,RG_Device *src,
+                           rg_offset d,rg_offset s,rg_offset count,
+                           int reverse,unsigned rop)
 {
-    unsigned bytes = dst->surface.pixel_ops->bits_per_pixel / 8u;
-    rg_offset d = drow + (rg_offset)dx * bytes;
-    rg_offset s = srow + (rg_offset)sx * bytes;
-    rg_offset count = (rg_offset)n * bytes, i;
+    rg_offset i;
     rg_u8 sv, dv;
     int uses_source = (rop & 3u) != (rop >> 2);
     int uses_dest = (rop & 5u) != ((rop >> 1) & 5u);
@@ -371,6 +379,60 @@ static void blit_bytes_row(RG_Device *dst, RG_Device *src,
         if (dst->surface.pixels) dst->surface.pixels[d+k] = dv;
         else dst->vram.write_byte(dst->vram_context,d+k,dv);
     }
+}
+static void blit_bytes_row(RG_Device *dst,RG_Device *src,
+                      rg_offset drow,rg_offset srow,unsigned dx,
+                      unsigned sx,unsigned n,int reverse,unsigned rop)
+{
+    unsigned bytes=dst->surface.pixel_ops->bits_per_pixel/8u;
+    blit_raw_bytes(dst,src,drow+(rg_offset)dx*bytes,
+                   srow+(rg_offset)sx*bytes,(rg_offset)n*bytes,reverse,rop);
+}
+
+/* Scalar edge/misaligned fallback for every sub-byte indexed format. */
+static void blit_packed_pixels(RG_Device *dst,RG_Device *src,
+                        rg_offset drow,rg_offset srow,unsigned dx,unsigned sx,
+                        unsigned n,int reverse,unsigned rop)
+{
+    const RG_PixelOps *ops=dst->surface.pixel_ops;
+    unsigned i,k;
+    rg_pixel sv,dv;
+    int uses_source=(rop&3u)!=(rop>>2);
+    int uses_dest=(rop&5u)!=((rop>>1)&5u);
+    for(i=0;i<n;++i) {
+        k=reverse?n-1u-i:i;
+        sv=uses_source?ops->get(src,srow,sx+k):0;
+        dv=uses_dest?ops->get(dst,drow,dx+k):0;
+        ops->put(dst,drow,dx+k,rop_apply(sv,dv,rop,ops->mask));
+    }
+}
+/* Equal bit alignment admits complete-byte ROPs in the interior.
+ * Handle edge pixels in memmove order, including shared backing storage
+ * and odd widths; never overwrite unused bits. Sub-byte and byte-aligned
+ * surfaces now use exactly the same raw byte/block kernel. */
+static void blit_packed_row(RG_Device *dst,RG_Device *src,
+                      rg_offset drow,rg_offset srow,unsigned dx,
+                      unsigned sx,unsigned n,int reverse,unsigned rop)
+{
+    unsigned per=8u/dst->surface.pixel_ops->bits_per_pixel;
+    unsigned head,body,tail;
+    if(rop==10u || !n) return;
+    if(dx%per!=sx%per) {
+        blit_packed_pixels(dst,src,drow,srow,dx,sx,n,reverse,rop);
+        return;
+    }
+    head=(per-dx%per)%per;
+    if(head>n) head=n;
+    body=(n-head)/per*per;
+    tail=n-head-body;
+    if(reverse) blit_packed_pixels(dst,src,drow,srow,dx+head+body,
+                         sx+head+body,tail,1,rop);
+    else blit_packed_pixels(dst,src,drow,srow,dx,sx,head,0,rop);
+    if(body) blit_raw_bytes(dst,src,drow+(dx+head)/per,
+                            srow+(sx+head)/per,body/per,reverse,rop);
+    if(reverse) blit_packed_pixels(dst,src,drow,srow,dx,sx,head,1,rop);
+    else blit_packed_pixels(dst,src,drow,srow,dx+head+body,
+                            sx+head+body,tail,0,rop);
 }
 void rg_software_blit(RG_Device *dst, RG_Device *src, int dx, int dy,
                       int sx, int sy, int w, int h, unsigned rop)

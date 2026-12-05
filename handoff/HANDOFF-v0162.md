@@ -17,3 +17,7 @@ native GDI negotiation/behavior, planar performance, second chipset.
 
 Final validation: clean test-all PASS (204 PASS reports); both planar
 host and native wrappers pass ASan/UBSan. Evidence under handoff/evidence.
+
+Native follow-up: desktop/exit passed, monochrome Paintbrush after
+out-of-memory warning and very slow performance. Log/screenshot in
+evidence. See HANDOFF-v0165.md for next batch.

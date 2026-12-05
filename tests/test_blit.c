@@ -199,6 +199,68 @@ static int byte_rows(int blocks)
     printf("PASS: %u byte-row cases (%s), seven formats, all ROPs, clipping, overlap and storage routes\n",count,blocks?"block":"legacy");
     return 1;
 }
+/* Bitwise snapshot oracle for all packed alignment combinations.
+ * Exercise same-device overlap both directions and distinct buffers,
+ * also at clipped, odd-width boundaries. Full padding compared. */
+static int packed_rows(void)
+{
+    RG_Device d,s;
+    RG_VramOps io;
+    PAL_BankSim db,sb;
+    rg_u8 a[BC],b[BC],before[BC],want[BC];
+    unsigned f,bits,per,mask,stride,cap,mode,rop,i,j,k,case_no,count=0;
+    int dx,sx,dy,sy,x,y,w,h,tx,ty,ux,uy,same;
+    io.read_byte=test_scalar_read; io.write_byte=test_scalar_write;
+    block_reads=block_writes=scalar_reads=scalar_writes=0;
+    for(f=RG_FMT_INDEX1;f<=RG_FMT_INDEX4;++f) {
+        bits=rg_pixel_bits((RG_PixelFormat)f);
+        per=8u/bits; mask=(1u<<bits)-1u;
+        stride=(BW+per-1u)/per+5u; cap=stride*BH;
+        for(mode=0;mode<6;++mode) for(rop=0;rop<16u;++rop)
+        for(case_no=0;case_no<4u;++case_no)
+        for(j=0;j<per;++j) for(k=0;k<per;++k) {
+            same=mode>=4u;
+            for(i=0;i<cap;++i) { a[i]=(rg_u8)(i*39u+7u); b[i]=(rg_u8)(i*17u+11u); }
+            memcpy(before,a,cap); memcpy(want,a,cap);
+            pal_bank_init(&db,a,cap); pal_bank_init(&sb,b,cap);
+            if(mode&1u) {
+                if(!rg_init_vram(&d,BW,BH,stride,cap,(RG_PixelFormat)f,io,&db)) return 0;
+                d.read_block=test_read_block; d.write_block=test_write_block;
+            } else if(!rg_init(&d,a,BW,BH,stride,cap,(RG_PixelFormat)f)) return 0;
+            if(mode&2u) {
+                if(!rg_init_vram(&s,BW,BH,stride,cap,(RG_PixelFormat)f,io,&sb)) return 0;
+                s.read_block=test_read_block; s.write_block=test_write_block;
+            } else if(!rg_init(&s,b,BW,BH,stride,cap,(RG_PixelFormat)f)) return 0;
+            dx=(int)j; sx=(int)k; dy=sy=1; w=BW; h=5;
+            if(case_no==1u) { dx+=(int)per; sx-=(int)per; }
+            if(case_no==2u) { dx-=(int)per; sy=3; }
+            if(case_no==3u) { dy=4; sx+=(int)per; }
+            for(y=0;y<h;++y) for(x=0;x<w;++x) {
+                unsigned dest,source,ds,ss,v;
+                tx=dx+x; ty=dy+y; ux=sx+x; uy=sy+y;
+                if(tx<0 || tx>=BW || ty<0 || ty>=BH ||
+                   ux<0 || ux>=BW || uy<0 || uy>=BH) continue;
+                dest=(unsigned)ty*stride+(unsigned)tx/per;
+                source=(unsigned)uy*stride+(unsigned)ux/per;
+                ds=(per-1u-(unsigned)tx%per)*bits;
+                ss=(per-1u-(unsigned)ux%per)*bits;
+                v=reference_rop((rg_u8)(((same?before:b)[source]>>ss)&mask),
+                                (rg_u8)((before[dest]>>ds)&mask),rop)&mask;
+                want[dest]=(rg_u8)((want[dest]&~(mask<<ds))|(v<<ds));
+            }
+            rg_software_blit(&d,same?&d:&s,dx,dy,sx,sy,w,h,rop);
+            if(memcmp(a,want,cap)) {
+                fprintf(stderr,"FAIL packed format=%u mode=%u rop=%u case=%u align=%u/%u\n",f,mode,rop,case_no,j,k);
+                return 0;
+            }
+            ++count;
+        }
+    }
+    if(!block_reads || !block_writes || !scalar_reads || !scalar_writes) return 0;
+    printf("PASS: %u packed row cases, all ROPs/alignments, clipping, overlap, block/scalar and padding\n",count);
+    return 1;
+}
+
 /* A legal Win16 coordinate width can require more than 64KiB of
  * storage in one 32bpp row. Never truncate the byte count to WORD. */
 static int wide_row(int blocks)
@@ -280,7 +342,7 @@ int main(void)
         if (!run_case(&dst,separate ? &src : &dst,dx,dy,sx,sy,w,h,k%16,separate)) return 8;
     }
     if (bank.switch_count == 0) return 9;
-    if (!row_tests() || !byte_rows(0) || !byte_rows(1) || !wide_row(0) || !wide_row(1) || !drag_block()) return 10;
+    if (!row_tests() || !byte_rows(0) || !byte_rows(1) || !packed_rows() || !wide_row(0) || !wide_row(1) || !drag_block()) return 10;
     printf("PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=%lu\n",bank.switch_count);
     return 0;
 }

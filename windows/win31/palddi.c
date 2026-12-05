@@ -1215,7 +1215,16 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
         return 0;
     }
 #if defined(PAL_WIN31_BOOTTRACE)
-    if (bitmap.bmPlanes==1u && bits->segment_bytes && pal_huge_bitmap_budget) {
+    if (bound->surface.format==RG_FMT_INDEX4 &&
+        binding->planar.increment && pal_huge_bitmap_budget) {
+        --pal_huge_bitmap_budget;
+        pal_boottrace_hex("PLANAR HUGE WIDTH",(unsigned)bitmap.bmWidth);
+        pal_boottrace_hex("PLANAR HUGE HEIGHT",(unsigned)bitmap.bmHeight);
+        pal_boottrace_hex("PLANAR HUGE PITCH",(unsigned)bitmap.bmWidthBytes);
+        pal_boottrace_hex("PLANAR HUGE SEL STEP",binding->planar.increment);
+        pal_boottrace_hex("PLANAR HUGE SCANS",binding->planar.scans);
+        pal_boottrace_hex("PLANAR HUGE FILL",(unsigned)bitmap.bmFillBytes);
+    } else if (bitmap.bmPlanes==1u && bits->segment_bytes && pal_huge_bitmap_budget) {
         --pal_huge_bitmap_budget;
         pal_boottrace_hex("HUGE BITMAP WIDTH",(unsigned)bitmap.bmWidth);
         pal_boottrace_hex("HUGE BITMAP HEIGHT",(unsigned)bitmap.bmHeight);

@@ -132,7 +132,8 @@ int main(void)
     CHECK(pal_planar_screen_candidate(&info));
     CHECK(info.dpDEVICEsize==20 && info.dpBitsPixel==1 && info.dpPlanes==4 &&
           info.dpHorzRes==640 && info.dpVertRes==480 && info.dpNumColors==16 &&
-          !(info.dpRaster&(PAL_RC_PALETTE|PAL_RC_BITMAP64|PAL_RC_DI_BITMAP)));
+          (info.dpRaster&PAL_RC_BITMAP64) &&
+          !(info.dpRaster&(PAL_RC_PALETTE|PAL_RC_DI_BITMAP)));
 
     io.ports.cookie=&f; io.ports.in_port=io_in; io.ports.out_port=io_out;
     io.mem_read=mem_read; io.mem_write=mem_write;

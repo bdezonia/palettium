@@ -113,6 +113,48 @@ static int run(unsigned width, unsigned height, unsigned pitch,
         CHECK(rg_get_pixel(&d,(int)x-1,(int)y-1,&actual));
         CHECK(actual==((x-1u+3u*(y-1u)+((x-1u)>>3))&15u));
     }
+    /* Independent packed stream oracle across row and selector
+     * boundaries. Rewrite the same stream over poisoned raw VRAM,
+     * checking all physical plane, tail and padding bytes. */
+    {
+        rg_u8 buf[127],want[127];
+        rg_offset at=0;
+        unsigned take,k,px,py,hi,lo;
+        CHECK(d.read_block && d.write_block);
+        while(at<d.surface.capacity) {
+            take=d.surface.capacity-at>sizeof(buf)?sizeof(buf):(unsigned)(d.surface.capacity-at);
+            for(k=0;k<take;++k) {
+                py=(unsigned)((at+k)/d.surface.stride);
+                px=2u*(unsigned)((at+k)%d.surface.stride);
+                hi=(px+3u*py+(px>>3))&15u;
+                ++px;
+                lo=px<width?(px+3u*py+(px>>3))&15u:0u;
+                want[k]=(rg_u8)((hi<<4)|lo);
+            }
+            d.read_block(d.vram_context,at,buf,take);
+            CHECK(!memcmp(buf,want,take));
+            at+=take;
+        }
+        memset(mem,0xa5,sizeof(mem));
+        for(at=0;at<d.surface.capacity;at+=take) {
+            take=d.surface.capacity-at>sizeof(want)?sizeof(want):(unsigned)(d.surface.capacity-at);
+            for(k=0;k<take;++k) {
+                py=(unsigned)((at+k)/d.surface.stride);
+                px=2u*(unsigned)((at+k)%d.surface.stride);
+                hi=(px+3u*py+(px>>3))&15u;
+                ++px;
+                lo=px<width?(px+3u*py+(px>>3))&15u:0u;
+                want[k]=(rg_u8)((hi<<4)|lo);
+            }
+            d.write_block(d.vram_context,at,want,take);
+        }
+        CHECK(!memcmp(mem,expected,sizeof(mem)));
+        memset(buf,0x5a,sizeof(buf));
+        d.read_block(d.vram_context,d.surface.capacity-1UL,buf,2u);
+        CHECK(buf[0]==0x5a && buf[1]==0x5a);
+        d.write_block(d.vram_context,d.surface.capacity-1UL,buf,2u);
+        CHECK(!memcmp(mem,expected,sizeof(mem)));
+    }
     CHECK(!sim.faults);
     if(width&1u) {
         CHECK((rg_read_byte(&d,d.surface.stride-1UL)&15u)==0);

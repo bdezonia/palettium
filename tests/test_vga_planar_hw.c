@@ -125,7 +125,8 @@ int main(int argc,char **argv)
           f.restores==0 && bios_mode()==0x12);
     CHECK(m.stride==320UL && m.capacity==153600UL &&
           dev.surface.format==RG_FMT_INDEX4 && dev.surface.pixel_ops);
-    CHECK(!hw.set_palette && !hw.install_accel &&
+    CHECK(!hw.set_palette && hw.install_accel && dev.read_block && dev.write_block &&
+          dev.ops.fill!=rg_software_fill &&
           !rg_hw_palette(&b,0,255,255,255));
     ports=f.port_reads+f.port_writes;
     CHECK(!rg_hw_open(&b,&dev,&hw,&m));
@@ -154,6 +155,52 @@ int main(int argc,char **argv)
             }
         }
         CHECK(*(rg_u8 *)mock_dos_fp(0xa000,38399u)==((11u&(1u<<p))?1u:0u));
+    }
+    /* Fully aligned block writes/readbacks use four plane selects and
+     * no destination reads. Verify bytes against independent pixels. */
+    {
+        rg_u8 in[128],out[128];
+        unsigned k,reads,writes;
+        for(k=0;k<128u;++k) in[k]=(rg_u8)(k*37u+13u);
+        ports=f.port_writes; reads=f.reads; writes=f.writes;
+        dev.write_block(dev.vram_context,320UL*4UL,in,128);
+        CHECK(f.port_writes-ports==8u && f.reads==reads && f.writes-writes==128u);
+        ports=f.port_writes; reads=f.reads;
+        dev.read_block(dev.vram_context,320UL*4UL,out,128);
+        CHECK(f.port_writes-ports==8u && f.reads-reads==128u && !memcmp(in,out,128));
+        for(k=0;k<256u;++k) {
+            CHECK(rg_get_pixel(&dev,(int)k,4,&px));
+            CHECK(px==((in[k/2u]>>((k&1u)?0:4))&15u));
+        }
+        /* Unaligned head/tail preserve the other logical bytes. */
+        dev.write_block(dev.vram_context,1281UL,in,125u);
+        dev.read_block(dev.vram_context,1280UL,out,128u);
+        CHECK(out[0]==in[0] && out[126]==in[126] && out[127]==in[127] &&
+              !memcmp(out+1,in,125u));
+        ports=f.port_writes; reads=f.reads; writes=f.writes;
+        dev.write_block(dev.vram_context,153599UL,in,2);
+        dev.read_block(dev.vram_context,153599UL,out,2);
+        CHECK(f.port_writes==ports && f.reads==reads && f.writes==writes);
+        /* Plane-major aligned fill: 16 port writes per rectangle, no
+         * aperture reads for complete bytes. */
+        ports=f.port_writes; reads=f.reads; writes=f.writes;
+        dev.ops.fill(&dev,0,10,640,40,6);
+        CHECK(f.port_writes-ports==16u && f.reads==reads && f.writes-writes==12800u);
+        for(y=9;y<51;++y) for(x=0;x<640;x+=7) {
+            CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px));
+            CHECK(px==(y>=10u && y<50u?6u:0u));
+        }
+        /* Clip and preserve both partial-byte neighbors. */
+        dev.ops.fill(&dev,3,10,14,2,9);
+        for(y=10;y<12;++y) for(x=0;x<24;++x) {
+            CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px));
+            CHECK(px==(x>=3u && x<17u?9u:6u));
+        }
+        dev.ops.fill(&dev,-7,479,10,20,12);
+        CHECK(rg_get_pixel(&dev,2,479,&px) && px==12u);
+        CHECK(rg_get_pixel(&dev,3,479,&px) && px==0u);
+        CHECK(rg_get_pixel(&dev,639,479,&px) && px==11u);
+        puts("PASS: planar block conversion and clipped plane-major fills, bounded I/O traffic");
     }
     ports=f.port_reads+f.port_writes; mem=f.reads+f.writes;
     CHECK(hw.read_byte(hw.context,153600UL)==0);

@@ -1,4 +1,4 @@
-Continue Palettium development from v0162. Read handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0165. Read handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -36,7 +36,11 @@ shared tile capture and DIB table coloring. Cumulative v0159 native smoke and ma
 mode-12 lifecycle/activation. v0160 unified the screen host, v0161
 connected the generic VGA backend to the native explicit Experimental16
 profile, v0162 completed wrapper tests and startup diagnostics. Actual
-Watcom and mode-12 VM test pending. See docs/v0162-native-planar.md.
+Watcom and mode-12 VM test passed desktop/exit; Paintbrush monochrome
+following memory warning and extremely slow. v0163–v0165 retains
+RC_BITMAP64, adds VGA plane fills/block and DDB block callbacks,
+shares raw byte kernel across packed/byte-aligned rows. Native v0165
+retest pending. See docs/v0165-planar-bitmap-performance.md.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

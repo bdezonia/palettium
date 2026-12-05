@@ -1,0 +1,13 @@
+User reports Windows mode-12 generally working, extremely slowly.
+Screenshot shows colored desktop and frame, monochrome Paintbrush
+interior and dithered grayscale palette. Paintbrush complained of
+out of memory before successfully launching. Log v0162 confirms
+GDIINFO 4 planes x 1 bit, 640x480, RASTER=0011 (no RC_BITMAP64).
+BIOS mode 12h, layout/palette verified, PLANAR STARTUP STAGE=6,
+published 4bpp PDEVICE logical pitch 320, successful Enhanced hook.
+Zero cursor rejects/mask mismatches/point failures; 1739 BitBlt,
+810 text calls and 1279 scanline Output, normal BIOS mode 03 restore.
+No DIB or Pixel calls. No bitmap reject records. No map requested.
+Hypothesis: GDI/application fallback because 150KiB compatible
+color bitmap requires RC_BITMAP64; native huge DDB layout not yet
+observed. Do not claim color bitmap problem is fixed until native test.

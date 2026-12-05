@@ -1,5 +1,6 @@
 #include "vga_planar_hw.h"
 #include "rg_fixed16.h"
+#include "rg_planar4_codec.h"
 #include <string.h>
 
 static rg_u8 in_port(PAL_VgaPlanarHardware *s,unsigned port)
@@ -94,6 +95,107 @@ static void write_byte(void *ctx,rg_offset off,rg_u8 v)
     PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
     if(s->active) pal_planar4_write_byte(&s->storage,off,v);
 }
+/* Aligned groups of four logical bytes represent one aperture byte in
+ * each plane. Select a plane once for the whole interior, not per pixel.
+ * The scalar bridge handles partial groups; full groups overwrite every
+ * bit and require no destination reads. No register cache crosses calls. */
+static void read_block(void *ctx,rg_offset off,rg_u8 *out,unsigned n)
+{
+    PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
+    unsigned plane,groups,g,addr,raw;
+    if(!s->active || !out || off>s->storage.logical_bytes ||
+       (rg_offset)n>s->storage.logical_bytes-off) return;
+    while(n && (off&3UL)) {
+        *out++=read_byte(s,off++); --n;
+    }
+    groups=n/4u;
+    addr=(unsigned)(off>>2);
+    if(groups) {
+        memset(out,0,groups*4u);
+        for(plane=0;plane<4u;++plane) {
+            reg_write(s,0x3ceu,4,(rg_u8)plane);
+            for(g=0;g<groups;++g) {
+                raw=s->io.mem_read(s->io.ports.cookie,addr+g);
+                rg_planar4_merge(out+4u*g,plane,raw);
+            }
+        }
+        off+=(rg_offset)groups*4UL; out+=groups*4u; n-=groups*4u;
+    }
+    while(n) { *out++=read_byte(s,off++); --n; }
+}
+
+static void write_block(void *ctx,rg_offset off,const rg_u8 *in,unsigned n)
+{
+    PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
+    unsigned plane,groups,g,addr;
+    if(!s->active || !in || off>s->storage.logical_bytes ||
+       (rg_offset)n>s->storage.logical_bytes-off) return;
+    while(n && (off&3UL)) {
+        write_byte(s,off++,*in++); --n;
+    }
+    groups=n/4u;
+    addr=(unsigned)(off>>2);
+    if(groups) {
+        for(plane=0;plane<4u;++plane) {
+            reg_write(s,0x3c4u,2,(rg_u8)(1u<<plane));
+            for(g=0;g<groups;++g) {
+                s->io.mem_write(s->io.ports.cookie,addr+g,
+                                rg_planar4_extract(in+4u*g,plane));
+            }
+        }
+        off+=(rg_offset)groups*4UL; in+=groups*4u; n-=groups*4u;
+    }
+    while(n) { write_byte(s,off++,*in++); --n; }
+}
+
+/* Solid color COPY, already the shared renderer's fill override. The
+ * VGA mode-0 register setup is unchanged: software masks the two edge
+ * bytes, and full aperture bytes need no latch read. Preserve every
+ * neighbor pixel and avoid changing VGA write mode or set/reset state. */
+static void fill(RG_Device *d,int x,int y,int w,int h,rg_pixel color)
+{
+    PAL_VgaPlanarHardware *s;
+    long l=x,t=y,r=l+(long)w,b=t+(long)h;
+    unsigned first,last,edge_l,edge_r,plane,row,addr,k,mask,old,v;
+    if(!d || !d->card_data || d->surface.format!=RG_FMT_INDEX4 ||
+       w<=0 || h<=0 || color>15UL) return;
+    s=(PAL_VgaPlanarHardware *)d->card_data;
+    if(!s->active) return;
+    if(l<0) l=0;
+    if(t<0) t=0;
+    if(r>(long)d->surface.width) r=d->surface.width;
+    if(b>(long)d->surface.height) b=d->surface.height;
+    if(l>=r || t>=b) return;
+    first=(unsigned)l/8u; last=(unsigned)(r-1)/8u;
+    edge_l=255u>>((unsigned)l&7u);
+    edge_r=255u<<(7u-((unsigned)(r-1)&7u));
+    for(plane=0;plane<4u;++plane) {
+        v=(color&(1UL<<plane))?255u:0u;
+        reg_write(s,0x3ceu,4,(rg_u8)plane);
+        reg_write(s,0x3c4u,2,(rg_u8)(1u<<plane));
+        for(row=(unsigned)t;row<(unsigned)b;++row) {
+            addr=row*80u;
+            for(k=first;k<=last;++k) {
+                mask=255u;
+                if(k==first) mask&=edge_l;
+                if(k==last) mask&=edge_r;
+                if(mask==255u) s->io.mem_write(s->io.ports.cookie,addr+k,(rg_u8)v);
+                else {
+                    old=s->io.mem_read(s->io.ports.cookie,addr+k);
+                    s->io.mem_write(s->io.ports.cookie,addr+k,(rg_u8)((old&~mask)|(v&mask)));
+                }
+            }
+        }
+    }
+}
+static void install_accel(void *ctx,RG_Device *d)
+{
+    (void)ctx;
+    d->read_block=read_block;
+    d->write_block=write_block;
+    d->ops.fill=fill;
+}
+
 static void shutdown(void *ctx)
 {
     PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
@@ -120,5 +222,5 @@ void pal_vga_planar_make_hardware(PAL_VgaPlanarHardware *s,RG_Hardware *hw)
     hw->write_byte=write_byte;
     /* Fixed palette deliberately cannot be modified through rg_hw_palette. */
     hw->set_palette=0;
-    hw->install_accel=0;
+    hw->install_accel=install_accel;
 }

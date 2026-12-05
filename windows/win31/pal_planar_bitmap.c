@@ -1,4 +1,6 @@
 #include "pal_planar_bitmap.h"
+#include "rg_planar4_codec.h"
+#include <string.h>
 
 int pal_planar_ddb_prepare(PAL_PlanarBitmap *p, const PAL_BITMAP16 *b)
 {
@@ -104,6 +106,57 @@ static void ddb_write(void *ctx, rg_offset pos, rg_u8 value)
     }
 }
 
+/* Complete groups share the same codec as VGA VRAM. Process at most
+ * one logical row at a time, so neither plane padding nor a selector
+ * boundary can be crossed by the inner loop. Scalar edges preserve
+ * unused tail bits, including odd-width padding. */
+static unsigned block_groups(const PAL_PlanarBitmap *p,unsigned x,unsigned n)
+{
+    unsigned end=p->width/8u*4u;
+    if((x&3u) || x>=end) return 0;
+    if(n>end-x) n=end-x;
+    return n/4u;
+}
+static void ddb_read_block(void *ctx,rg_offset pos,rg_u8 *out,unsigned n)
+{
+    PAL_PlanarBitmap *p=(PAL_PlanarBitmap *)ctx;
+    unsigned stride=(p->width+1u)/2u,y,x,g,groups,plane;
+    PAL_U16 sel,off;
+    rg_offset cap=(rg_offset)stride*p->height;
+    if(!out || pos>cap || (rg_offset)n>cap-pos) return;
+    while(n) {
+        y=(unsigned)(pos/stride); x=(unsigned)(pos%stride);
+        groups=block_groups(p,x,n);
+        if(!groups) { *out++=ddb_read(p,pos++); --n; continue; }
+        memset(out,0,groups*4u);
+        for(plane=0;plane<4u;++plane) {
+            if(!pal_planar_ddb_address(p,plane,y,x/4u,&sel,&off)) return;
+            for(g=0;g<groups;++g)
+                rg_planar4_merge(out+4u*g,plane,p->read(p->cookie,sel,(PAL_U16)(off+g)));
+        }
+        pos+=(rg_offset)groups*4UL; out+=groups*4u; n-=groups*4u;
+    }
+}
+static void ddb_write_block(void *ctx,rg_offset pos,const rg_u8 *in,unsigned n)
+{
+    PAL_PlanarBitmap *p=(PAL_PlanarBitmap *)ctx;
+    unsigned stride=(p->width+1u)/2u,y,x,g,groups,plane;
+    PAL_U16 sel,off;
+    rg_offset cap=(rg_offset)stride*p->height;
+    if(!in || pos>cap || (rg_offset)n>cap-pos) return;
+    while(n) {
+        y=(unsigned)(pos/stride); x=(unsigned)(pos%stride);
+        groups=block_groups(p,x,n);
+        if(!groups) { ddb_write(p,pos++,*in++); --n; continue; }
+        for(plane=0;plane<4u;++plane) {
+            if(!pal_planar_ddb_address(p,plane,y,x/4u,&sel,&off)) return;
+            for(g=0;g<groups;++g)
+                p->write(p->cookie,sel,(PAL_U16)(off+g),rg_planar4_extract(in+4u*g,plane));
+        }
+        pos+=(rg_offset)groups*4UL; in+=groups*4u; n-=groups*4u;
+    }
+}
+
 int pal_planar_ddb_bind(PAL_PlanarBitmap *p, RG_Device *d,
                        const PAL_BITMAP16 *b, void *cookie,
                        PAL_DDBRead read, PAL_DDBWrite write)
@@ -118,5 +171,6 @@ int pal_planar_ddb_bind(PAL_PlanarBitmap *p, RG_Device *d,
     if (!rg_init_vram(d,t.width,t.height,stride,stride*t.height,
                       RG_FMT_INDEX4,ops,p)) return 0;
     *p=t;
+    d->read_block=ddb_read_block; d->write_block=ddb_write_block;
     return 1;
 }
