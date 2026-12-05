@@ -5,12 +5,15 @@
 #include "dos.h"
 #include "conio.h"
 #include "pal_planar_screen.h"
-#include "pal_planar_target.h"
+#include "pal_ddi_target.h"
 #include "vga_planar_hw.h"
 
 #define CHECK(c) do {if(!(c)) {fprintf(stderr,"FAIL %d %s\n",__LINE__,#c); return 1;}} while(0)
 #define TOKEN 0x12340042UL
-int test_planar_targets(PAL_PlanarScreen *,PAL_U32);
+int test_planar_targets(PAL_DDISession *,PAL_U32);
+int test_index8_targets(void);
+static RG_Device *screen_lookup(void *ctx,PAL_U32 token)
+{ return pal_planar_screen_device((PAL_PlanarScreen *)ctx,token); }
 void mock_planar_direction(unsigned);
 typedef struct Fixture {
     PAL_PlanarScreen *screen;
@@ -114,7 +117,8 @@ int main(void)
     PAL_U32 physical,logical,value;
     unsigned n,rop,src,dst,accesses;
     int found;
-    PAL_PlanarTarget stopped;
+    PAL_DDITarget stopped;
+    PAL_DDISession session;
     memset(&screen,0,sizeof screen); memset(&f,0,sizeof f);
     memset(&f.published,0xa5,sizeof f.published);
     before=f.published; f.screen=&screen; f.hw=&hw;
@@ -195,16 +199,19 @@ int main(void)
     screen.device.surface.format=RG_FMT_INDEX4;
     CHECK(pal_planar_screen_device(&screen,TOKEN)==&screen.device);
 
-    CHECK(!test_planar_targets(&screen,TOKEN));
+    session.screen=screen_lookup;session.screen_context=&screen;session.token=TOKEN;
+    CHECK(pal_ddi_policy_fixed16(&session.policy,&screen.colors));
+    CHECK(!test_planar_targets(&session,TOKEN));
     pal_planar_screen_stop(&screen);
     CHECK(!screen.running && !screen.binding.active && !card.active &&
           f.restores==3 && bios_mode()==3 && !f.bad);
     CHECK(!pal_planar_screen_pixel(&screen,TOKEN,0,0,0,0,&value));
     stopped.token=TOKEN; stopped.bitmap=0;
-    CHECK(!pal_planar_target_pixel(&screen,0,&stopped,0,0,0,0,&value));
-    CHECK(!pal_planar_target_blit(&screen,0,&stopped,0,0,0,0,0,1,1,0x550000UL,0,0));
+    CHECK(!pal_ddi_target_pixel(&session,0,&stopped,0,0,0,0,&value));
+    CHECK(!pal_ddi_target_blit(&session,0,&stopped,0,0,0,0,0,1,1,0x550000UL,0,0));
     pal_planar_screen_stop(&screen);
     CHECK(f.restores==3);
+    CHECK(!test_index8_targets());
     puts("PASS: staged planar PDEVICE/capability, publication/rollback, 16 colors, 4096 ROP2 cases, ScanLR and token guards");
     return 0;
 }

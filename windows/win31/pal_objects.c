@@ -52,7 +52,7 @@ int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
  * Intermediate RGB colors are not pens: they need spatial coverage, not
  * the nearest black/white bit. Preserve raw/indexed solids' prior policy.
  * Only the Win16 adapter interprets the unused solid tile word. */
-int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush)
+int pal_object_rgb_dither(RG_Brush *brush)
 {
     static const unsigned char threshold[64]={
          0,32, 8,40, 2,34,10,42,
@@ -65,14 +65,10 @@ int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush)
         63,31,55,23,61,29,53,21
     };
     rg_pixel rgb;
-    unsigned count, sum, i, bit;
+    unsigned count, sum, i;
     if (!brush || brush->style!=RG_BRUSH_SOLID) return 0;
     rgb=brush->tile[0];
-    if ((rgb&0xff000000UL)!=PAL_SOLID_RGB_TAG) {
-        if (!pal_object_mono_color(palette,brush->foreground,&bit)) return 0;
-        brush->foreground=bit;
-        return 1;
-    }
+    if ((rgb&0xff000000UL)!=PAL_SOLID_RGB_TAG) return 0;
     sum=(unsigned)(rgb&255UL)+(unsigned)((rgb>>8)&255UL)+
         (unsigned)((rgb>>16)&255UL);
     /* Equal-channel intensity matches existing mono ColorInfo policy.
@@ -88,4 +84,58 @@ int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush)
     brush->phase_y=(8u-brush->phase_y)&7u;
     for (i=0;i<64u;++i) brush->tile[i]=(threshold[i]<count);
     return 1;
+}
+
+int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush)
+{
+    unsigned bit;
+    if (!brush || brush->style!=RG_BRUSH_SOLID) return 0;
+    if ((brush->tile[0]&0xff000000UL)==PAL_SOLID_RGB_TAG)
+        return pal_object_rgb_dither(brush);
+    if (!pal_object_mono_color(palette,brush->foreground,&bit)) return 0;
+    brush->foreground=bit;
+    return 1;
+}
+
+/* The one Win16 tile resolver. Caller owns the mutable near copy;
+ * a failure discards the private copy. A single traversal validates
+ * and transforms; no second pass over native hot tile paths. */
+int pal_object_resolve_tile(RG_Brush *b, RG_PixelFormat display,
+    RG_PixelFormat dst, rg_pixel fg, rg_pixel bg,
+    PAL_ObjectMonoFn mono, const void *ctx)
+{
+    const RG_PixelOps *ops=rg_pixel_ops_for_format(display);
+    unsigned i,bit;
+    if (!ops || !b || b->style!=RG_BRUSH_PATTERN ||
+        (dst!=display && dst!=RG_FMT_INDEX1) ||
+        (b->pattern_depth!=1u && b->pattern_depth!=ops->bits_per_pixel) ||
+        !rg_brush_valid(b))
+        return 0;
+    if (b->pattern_depth==1u) {
+        if (dst==RG_FMT_INDEX1) {
+            if (fg==ops->mask) fg=1;
+            if (bg==ops->mask) bg=1;
+            if (fg>1UL || bg>1UL) return 0;
+        } else if (fg>ops->mask || bg>ops->mask) return 0;
+        for(i=0;i<64u;++i) {
+            if(b->tile[i]>1UL) return 0;
+            b->tile[i]=(RG_PhysicalColor)(b->tile[i]?bg:fg);
+        }
+    } else {
+        for(i=0;i<64u;++i) {
+            if(b->tile[i]>ops->mask) return 0;
+            if(dst==RG_FMT_INDEX1) {
+                if(!mono || !mono(ctx,b->tile[i],&bit) || bit>1u) return 0;
+                b->tile[i]=(RG_PhysicalColor)bit;
+            }
+        }
+    }
+    b->pattern_depth=(dst==RG_FMT_INDEX1?1u:ops->bits_per_pixel);
+    return 1;
+}
+
+int pal_object_palette_mono(const void *ctx,rg_pixel color,unsigned *bit)
+{
+    if(color>255UL) return 0;
+    return pal_object_mono_color((const RG_Palette *)ctx,(unsigned)color,bit);
 }

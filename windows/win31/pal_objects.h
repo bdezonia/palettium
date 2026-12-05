@@ -38,4 +38,13 @@ int pal_object_mono_color(const RG_Palette *palette, unsigned physical,
  * The private object remains pointer-free and the wire size is unchanged. */
 #define PAL_SOLID_RGB_TAG 0x01000000UL
 int pal_object_mono_brush(const RG_Palette *palette, RG_Brush *brush);
+/* Shared ordered RGB solid dither (used by all indexed profiles).
+ * Caller passes a private mutable copy. False for an untagged solid. */
+int pal_object_rgb_dither(RG_Brush *brush);
+typedef int (*PAL_ObjectMonoFn)(const void *,rg_pixel,unsigned *);
+int pal_object_palette_mono(const void *,rg_pixel,unsigned *);
+/* Transform a private near copy of a cached DDB tile, not a cached
+ * object. If a color policy fails, discard the mutable copy. */
+int pal_object_resolve_tile(RG_Brush *,RG_PixelFormat,RG_PixelFormat,
+    rg_pixel,rg_pixel,PAL_ObjectMonoFn,const void *);
 #endif

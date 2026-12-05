@@ -1,6 +1,7 @@
 #ifndef PAL_PLANAR_BITMAP_H
 #define PAL_PLANAR_BITMAP_H
 #include "pal_bitmap.h"
+#include "pal_bitmap_device.h"
 #include "rgfx.h"
 
 /* Staged Win16 1-bit x 4-plane DDB adapter. No far dereferences here.
@@ -8,8 +9,6 @@
  * negotiation remains separate. Address layout follows the DDK huge RAM
  * diagram and v0140 public small DDB evidence, not the VGA aperture.
  * Native private layout remains a candidate. */
-typedef rg_u8 (*PAL_DDBRead)(void *, PAL_U16, PAL_U16);
-typedef void (*PAL_DDBWrite)(void *, PAL_U16, PAL_U16, rg_u8);
 typedef struct PAL_PlanarBitmap {
     PAL_U32 base, plane_bytes;
     PAL_U16 width, height, pitch, scans, increment;

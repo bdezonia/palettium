@@ -527,3 +527,21 @@ Targeted ASan/UBSan passed with leak detection disabled (ptrace
 limitation established in v0145). No native linkage, mode or
 capability change beyond same-width build marker, no native retest.
 See docs/v0146-planar-objects.md and evidence/v0146-* logs.
+
+## v0147 DDI consolidation
+
+User requests elegance rather than parallel depth-specific drivers.
+Staged planar object/target pair renamed and replaced by a single
+profile-aware DDI adapter (old four files removed, see removal list).
+Native INDEX8 tile and dither mechanisms now shared with both profiles.
+Existing native-shaped BitBlt/Output/brush/E2 tests pass. Previous
+planar regressions retained; same adapter additionally exercises
+INDEX8 41472 independent ROP3 comparisons (raw and two tile depths),
+512 palette/mono realization parity cases, packed huge overlap,
+geometry and refusal. Corrected small DDB per-case raw bank comparisons
+to actual selectors. Clean full host suite exit 0, 178 PASS messages.
+Targeted ASan/UBSan pass with leak detection disabled (ptrace).
+Native build source changed; no Watcom available here. Native map,
+KERNEL-only import and Enhanced runtime smoke test pending; v0136
+fallback. Do not resume separate planar features before migrating
+native dispatch. See docs/v0147-ddi-consolidation.md.

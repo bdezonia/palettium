@@ -1,50 +1,58 @@
-#include "pal_planar_target.h"
-#include "pal_bitmap_device.h"
+#include "pal_ddi_target.h"
+#include "pal_planar_bitmap.h"
 #include "rg_gdi_rop.h"
 #include "rg_gdi_blit.h"
 
 typedef struct TargetBinding {
     RG_Device memory;
     RG_Device *device;
-    PAL_PlanarBitmap planar;
-    PAL_BitmapAddress mono;
-    const PAL_PlanarMemory *io;
+    union {
+        PAL_PlanarBitmap planar;
+        PAL_BitmapAddress packed;
+    } storage;
+    const PAL_DDIMemory *io;
 } TargetBinding;
 
-static rg_u8 mono_read(void *ctx,rg_offset pos)
+static rg_u8 packed_read(void *ctx,rg_offset pos)
 {
     TargetBinding *b=(TargetBinding *)ctx;
     PAL_U16 sel,off;
-    if(!pal_ddi_bitmap_address(&b->mono,pos,&sel,&off)) return 0;
+    if(!pal_ddi_bitmap_address(&b->storage.packed,pos,&sel,&off)) return 0;
     return b->io->read(b->io->cookie,sel,off);
 }
 
-static void mono_write(void *ctx,rg_offset pos,rg_u8 value)
+static void packed_write(void *ctx,rg_offset pos,rg_u8 value)
 {
     TargetBinding *b=(TargetBinding *)ctx;
     PAL_U16 sel,off;
-    if(pal_ddi_bitmap_address(&b->mono,pos,&sel,&off))
+    if(pal_ddi_bitmap_address(&b->storage.packed,pos,&sel,&off))
         b->io->write(b->io->cookie,sel,off,value);
 }
 
-static int resolve(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-                   const PAL_PlanarTarget *t,TargetBinding *b)
+static int resolve(PAL_DDISession *h,const PAL_DDIMemory *io,
+                   const PAL_DDITarget *t,TargetBinding *b)
 {
     RG_VramOps ops;
-    if(!h || !pal_planar_screen_device(h,h->token) || !t || !t->token)
-        return 0;
+    RG_Device *screen;
+    if(!h || !h->screen || !h->token || !pal_ddi_policy_valid(&h->policy) ||
+       !t || !t->token) return 0;
+    screen=h->screen(h->screen_context,h->token);
+    if(!screen || screen->surface.format!=h->policy.format) return 0;
     if(!t->bitmap) {
-        b->device=pal_planar_screen_device(h,t->token);
-        return b->device!=0;
+        if(t->token!=h->token) return 0;
+        b->device=screen;return 1;
     }
     if(t->token==h->token || !io || !io->read || !io->write) return 0;
     b->device=&b->memory;
-    if(t->bitmap->bmPlanes==4)
-        return pal_planar_ddb_bind(&b->planar,b->device,t->bitmap,
+    if(t->bitmap->bmPlanes==4) {
+        if(h->policy.format!=RG_FMT_INDEX4) return 0;
+        return pal_planar_ddb_bind(&b->storage.planar,b->device,t->bitmap,
                                   io->cookie,io->read,io->write);
-    if(t->bitmap->bmBitsPixel!=1 ||
-       !pal_ddi_bitmap_address_init(&b->mono,t->bitmap)) return 0;
-    b->io=io; ops.read_byte=mono_read; ops.write_byte=mono_write;
+    }
+    if((t->bitmap->bmBitsPixel!=1 &&
+        (h->policy.format!=RG_FMT_INDEX8 || t->bitmap->bmBitsPixel!=8)) ||
+       !pal_ddi_bitmap_address_init(&b->storage.packed,t->bitmap)) return 0;
+    b->io=io; ops.read_byte=packed_read; ops.write_byte=packed_write;
     return pal_ddi_bitmap_device(b->device,t->bitmap,ops,b);
 }
 
@@ -81,8 +89,8 @@ static int possible_overlap(const PAL_BITMAP16 *a,const PAL_BITMAP16 *b)
            bo<ao+(unsigned long)a->bmWidthPlanes*a->bmPlanes;
 }
 
-int pal_planar_target_pixel(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *t,int x,int y,PAL_U32 color,unsigned rop2,
+int pal_ddi_target_pixel(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *t,int x,int y,PAL_U32 color,unsigned rop2,
     PAL_U32 *result)
 {
     TargetBinding binding;
@@ -93,26 +101,26 @@ int pal_planar_target_pixel(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
     *result=(PAL_U32)value; return 1;
 }
 
-int pal_planar_target_scanlr(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *t,int x,int y,PAL_U32 color,unsigned style,int *found)
+int pal_ddi_target_scanlr(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *t,int x,int y,PAL_U32 color,unsigned style,int *found)
 {
     TargetBinding binding;
     return resolve(h,io,t,&binding) &&
         rg_gdi_scanlr(binding.device,x,y,(rg_pixel)color,style,found);
 }
 
-static int target_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *dst,int dx,int dy,
-    const PAL_PlanarTarget *src,int sx,int sy,int w,int height,
-    unsigned long rop,const PAL_U32 *pattern,const PAL_PlanarMaskColors *colors,
-    const RG_Brush *brush,const PAL_PlanarDrawMode *mode,int objects)
+static int target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *dst,int dx,int dy,
+    const PAL_DDITarget *src,int sx,int sy,int w,int height,
+    unsigned long rop,const PAL_U32 *pattern,const PAL_DDIMaskColors *colors,
+    const RG_Brush *brush,const PAL_DDIDrawMode *mode,int objects)
 {
     TargetBinding db,sb;
     RG_Device *d,*s=0;
     rg_pixel p=0,text=0,bg=0;
     RG_Brush resolved;
     int tiled=0;
-    PAL_PlanarMaskColors mc;
+    PAL_DDIMaskColors mc;
     unsigned code=rg_gdi_rop3_code(rop);
     int uses_pattern=rg_gdi_rop3_to_rop2(code)<0;
     int uses_source=(code&0x33u)!=((code>>2)&0x33u);
@@ -120,7 +128,7 @@ static int target_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
     d=db.device;
     if(uses_pattern) {
         if(objects) {
-            if(!pal_planar_brush_resolve(&h->colors,d->surface.format,
+            if(!pal_ddi_brush_resolve(&h->policy,d->surface.format,
                                          brush,mode,&resolved)) return 0;
             if(resolved.style==RG_BRUSH_PATTERN) tiled=1;
             else if(resolved.style==RG_BRUSH_SOLID) p=resolved.foreground;
@@ -139,15 +147,16 @@ static int target_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
                     possible_overlap(dst->bitmap,src->bitmap)) return 0;
         }
         if(d->surface.format!=s->surface.format) {
+            rg_pixel limit=rg_pixel_ops_for_format(h->policy.format)->mask;
             if(objects) {
-                if(!mode || !pal_planar_draw_layout_ok()) return 0;
+                if(!mode || !pal_ddi_draw_layout_ok()) return 0;
                 mc.text=mode->text; mc.background=mode->background;
                 colors=&mc;
             }
-            if(!colors || colors->background>15UL ||
-               (d->surface.format==RG_FMT_INDEX4 && colors->text>15UL))
+            if(!colors || colors->background>limit ||
+               (d->surface.format!=RG_FMT_INDEX1 && colors->text>limit))
                 return 0;
-            if(d->surface.format==RG_FMT_INDEX4) text=(rg_pixel)colors->text;
+            if(d->surface.format!=RG_FMT_INDEX1) text=(rg_pixel)colors->text;
             bg=(rg_pixel)colors->background;
         }
     }
@@ -156,25 +165,25 @@ static int target_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
     return rg_gdi_blit_pattern(d,s,dx,dy,sx,sy,w,height,rop,p,text,bg);
 }
 
-int pal_planar_target_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *dst,int dx,int dy,
-    const PAL_PlanarTarget *src,int sx,int sy,int w,int height,
-    unsigned long rop,const PAL_U32 *pattern,const PAL_PlanarMaskColors *colors)
+int pal_ddi_target_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *dst,int dx,int dy,
+    const PAL_DDITarget *src,int sx,int sy,int w,int height,
+    unsigned long rop,const PAL_U32 *pattern,const PAL_DDIMaskColors *colors)
 {
     return target_blit(h,io,dst,dx,dy,src,sx,sy,w,height,rop,pattern,
                        colors,0,0,0);
 }
 
-int pal_planar_target_object_blit(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *dst,int dx,int dy,
-    const PAL_PlanarTarget *src,int sx,int sy,int w,int height,
-    unsigned long rop,const RG_Brush *brush,const PAL_PlanarDrawMode *mode)
+int pal_ddi_target_object_blit(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *dst,int dx,int dy,
+    const PAL_DDITarget *src,int sx,int sy,int w,int height,
+    unsigned long rop,const RG_Brush *brush,const PAL_DDIDrawMode *mode)
 {
     return target_blit(h,io,dst,dx,dy,src,sx,sy,w,height,rop,0,0,brush,mode,1);
 }
 
-int pal_planar_target_tile(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *src,unsigned ox,unsigned oy,RG_Brush *out)
+int pal_ddi_target_tile(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *src,unsigned ox,unsigned oy,RG_Brush *out)
 {
     TargetBinding b;
     rg_pixel tile[64];
@@ -188,10 +197,10 @@ int pal_planar_target_tile(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
                      tile,(8u-ox)&7u,(8u-oy)&7u,out);
 }
 
-int pal_planar_target_output(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
-    const PAL_PlanarTarget *dst,unsigned style,unsigned n,const PAL_POINT16 *pt,
+int pal_ddi_target_output(PAL_DDISession *h,const PAL_DDIMemory *io,
+    const PAL_DDITarget *dst,unsigned style,unsigned n,const PAL_POINT16 *pt,
     const PAL_Rect16 *clip,const RG_Pen *pen,const RG_Brush *brush,
-    const PAL_PlanarDrawMode *mode)
+    const PAL_DDIDrawMode *mode)
 {
     TargetBinding b;
     RG_Pen p;
@@ -201,7 +210,7 @@ int pal_planar_target_output(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
     unsigned i;
     if(!pt || n<2u || n>16384u ||
        (style!=4u && style!=6u && style!=18u) ||
-       (style==6u && n!=2u) || !pal_planar_draw_geometry(mode) ||
+       (style==6u && n!=2u) || !pal_ddi_draw_geometry(mode) ||
        !resolve(h,io,dst,&b)) return 0;
     if(clip) {
         c.left=clip->left; c.top=clip->top;
@@ -209,10 +218,10 @@ int pal_planar_target_output(PAL_PlanarScreen *h,const PAL_PlanarMemory *io,
         if(c.left>c.right || c.top>c.bottom) return 0;
         cp=&c;
     }
-    if(pen && !pal_planar_pen_resolve(&h->colors,b.device->surface.format,
+    if(pen && !pal_ddi_pen_resolve(&h->policy,b.device->surface.format,
                                       pen,&p)) return 0;
     if(style!=18u && brush &&
-       !pal_planar_brush_resolve(&h->colors,b.device->surface.format,
+       !pal_ddi_brush_resolve(&h->policy,b.device->surface.format,
                                  brush,mode,&br)) return 0;
     if(style==4u) {
         for(i=1;i<n;++i) if(pt[i].x>pt[i].y) return 0;

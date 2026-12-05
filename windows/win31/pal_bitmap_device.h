@@ -7,6 +7,10 @@
 #include "pal_bitmap.h"
 #include "rgfx.h"
 
+/* Selector byte callbacks shared by packed and planar DDB providers. */
+typedef rg_u8 (*PAL_DDBRead)(void *, PAL_U16, PAL_U16);
+typedef void (*PAL_DDBWrite)(void *, PAL_U16, PAL_U16, rg_u8);
+
 int pal_ddi_bitmap_device(RG_Device *device, const PAL_BITMAP16 *bitmap,
                           RG_VramOps bytes, void *context);
 

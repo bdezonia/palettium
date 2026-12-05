@@ -1,4 +1,4 @@
-Continue Palettium development from v0146. Read handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0147. Read handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -10,8 +10,12 @@ Native Win3.1 Enhanced ET4000AX v0136 640x480x256 default / opt-in
 mode-12 RG_Hardware backend and v0144 planar PDEVICE/screen publication,
 Pixel/ScanLR and v0145 screen/DDB/mono raw/mask/solid transfers are
 host-only staged, as are v0146 physical objects, DRAWMODE, patterned
-transfers and geometry. Start v0147 with staged text, then cursor/DIB;
-preserve INDEX8 and avoid unsupported mode advertisement.
+transfers and geometry. v0147 replaces staged planar object/target code
+with one generic INDEX4/INDEX8 adapter; native shares dither and tile
+mechanisms. User requires elegance, not parallel depth-specific drivers.
+After native link/map and Enhanced smoke, consolidate actual native
+object/target dispatch before one shared text/cursor/DIB path.
+Preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
 a dashed drag outline), slow planar scalar performance, portable block

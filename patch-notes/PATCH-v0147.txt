@@ -1,0 +1,20 @@
+Palettium v0147 (incremental over v0146)
+
+Architecture consolidation requested by user. Replace staged planar
+target/object adapters with shared format-aware DDI target/object
+mechanisms; same implementation exercised on INDEX4 and INDEX8.
+Native INDEX8 also uses unified mono dither and tile resolver.
+No new format advertisement or native activation.
+
+IMPORTANT: four old staged-only files were renamed. ZIP extraction
+cannot remove obsolete entries. After unzip, remove the old files:
+  git rm windows/win31/pal_planar_objects.c windows/win31/pal_planar_objects.h
+  git rm windows/win31/pal_planar_target.c windows/win31/pal_planar_target.h
+New files: pal_ddi_objects.[ch], pal_ddi_target.[ch].
+Neither pair is intended to coexist in the final tree.
+
+Host full suite: 178 PASS messages; 41472 INDEX8 ROP3 comparisons,
+512 INDEX8 native-policy parity cases, previous planar cases preserved.
+Native-shaped export wrapper tests passed. Native Watcom link/map
+and Enhanced smoke test needed (live native source changed).
+Next: actual native dispatch migration, not separate planar text.

@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0146.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0147.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0146):** [staged planar objects and geometry](docs/v0146-planar-objects.md) connects fixed16 pens/brushes, mono dither, owned tiles, DRAWMODE, object blits and Output to the staged resolver. Next v0147: text, then cursor and DIB integration. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
+**Current next step (v0147):** [DDI consolidation](docs/v0147-ddi-consolidation.md) replaces separate staged planar object/target code with one profile-aware adapter, and unifies native/staged mono dither and tile resolution. Native link and Enhanced smoke test, then actual native adapter migration before text/cursor/DIB. Native Windows 16-color support is not yet enabled. Second accelerated chipset candidate: S3 Trio64; distinguish emulator and bare-metal timing.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -213,3 +213,10 @@ objects, DRAWMODE and tile realization.
 pens/brushes, RGB-preserving mono dithering, cached planar/mono tile capture,
 DRAWMODE resolution and patterned blits, rectangles, scanlines and polylines.
 Host-only; native INDEX8 unchanged except marker.
+
+### v0147 — DDI consolidation
+
+[Architecture consolidation](docs/v0147-ddi-consolidation.md): one generic
+DDI target adapter tested with both INDEX4 and INDEX8, one object pipeline
+with explicit color policies; native and staged share dither and tile
+resolution. Native link/map and Enhanced smoke test required.

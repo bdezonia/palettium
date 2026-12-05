@@ -1,0 +1,4 @@
+windows/win31/pal_planar_objects.c
+windows/win31/pal_planar_objects.h
+windows/win31/pal_planar_target.c
+windows/win31/pal_planar_target.h

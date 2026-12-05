@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0146.md). |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0147.md). |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -280,3 +280,9 @@ Host only, no native mode advertisement or changes to live INDEX8.
 [Physical objects](../../docs/v0146-planar-objects.md) and DRAWMODE extend
 the staged target adapter to geometry and patterned transfers. Native
 RealizeObject/Output and mode advertisement remain unchanged.
+
+### v0147 DDI consolidation
+
+[Generic DDI objects/targets](../../docs/v0147-ddi-consolidation.md) replace
+the staged planar-only drawing pipeline. Native tile and dither share
+the same mechanisms; native full dispatch migration remains next.

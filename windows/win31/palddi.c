@@ -2417,29 +2417,11 @@ static void PAL_DIAG_FAR pal_trace_bitmap_region(RG_Device *d, PAL_Win16Bits *bi
  * DRAWMODE colors, not the logical brush's pointer fields. */
 static int pal_win16_resolve_tile(RG_Brush *b,RG_Device *d,LPVOID mode)
 {
-    unsigned i, fg=0, bg=0, value;
-    int mono=d->surface.format==RG_FMT_INDEX1;
-    if (b->pattern_depth!=1u && b->pattern_depth!=8u) return 0;
-    if (b->pattern_depth==1u) {
-        if (!pal_win16_mode_colors(mode,&fg,&bg)) return 0;
-        if (mono) {
-            if (fg==255u) fg=1u;
-            if (bg==255u) bg=1u;
-            if (fg>1u || bg>1u) return 0;
-        }
-    }
-    for(i=0;i<64u;++i) {
-        if (b->tile[i]>255UL) return 0;
-        value=(unsigned)b->tile[i];
-        if(b->pattern_depth==1u) {
-            if(value>1u) return 0;
-            value=value?bg:fg;
-        } else if(mono && !pal_object_mono_color(&pal_active_host->palette,
-                                                value,&value)) return 0;
-        b->tile[i]=(RG_PhysicalColor)value;
-    }
-    b->pattern_depth=mono?1u:8u;
-    return 1;
+    unsigned fg=0,bg=0;
+    if (b->pattern_depth==1u && !pal_win16_mode_colors(mode,&fg,&bg))
+        return 0;
+    return pal_object_resolve_tile(b,RG_FMT_INDEX8,d->surface.format,fg,bg,
+                         pal_object_palette_mono,&pal_active_host->palette);
 }
 
 /* Preserve solid-pattern fast paths, otherwise resolve the owned tile. */
