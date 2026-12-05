@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0149.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0150.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0149):** [Scalable Win16 code segments](docs/v0149-win16-scalable-code.md) replaces the compact-model limit with large-model compiler/linker packing and an automatic 8 KiB minimum reserve across all code segments. Includes v0148 native shared realization. Native link/map/Enhanced smoke, then shared target dispatch before text/cursor/DIB. Native Windows 16-color support remains staged. Second accelerated chipset candidate: S3 Trio64.
+**Current next step (v0150):** [Canonical driver names](docs/v0150-driver-names.md) renames the combined ET4000AX Win16 driver to PET4K31.DRV and the diagnostic log to PALLOG.TXT. v0149 runtime reported good; v0150 naming smoke, then shared native target dispatch before text/cursor/DIB and planar activation. Native Windows 16-color support remains staged. Second accelerated chipset candidate: S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -145,7 +145,10 @@ For a complete Win16 build and donor-resource audit in one command:
 sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
 ```
 
-Copy `tests/exes/PALWIN31.DRV` into the VM only after all checks pass.
+Copy `tests/exes/PET4K31.DRV` into the VM only after all checks pass.
+Set `display.drv=PET4K31.DRV` in SYSTEM.INI from DOS; keep the existing
+working mode and VDD settings. The new diagnostic log is `C:\PALLOG.TXT`.
+See [driver naming and installation](docs/v0150-driver-names.md).
 
 Win16 build maintenance: [v0123 diagnostic code segmentation](docs/v0123-code-segments.md) addresses the v0122 64 KiB `_TEXT` linker overflow while retaining the compact model.
 
@@ -234,3 +237,9 @@ and Enhanced smoke pending.
 code, unchanged far data, automatic per-module packing, mandatory map
 and NE code reserve, no hand-written compact-model far gateways.
 Native validation pending; shared renderer unchanged.
+
+### v0150 — canonical driver and log filenames
+
+[8.3 naming convention](docs/v0150-driver-names.md), current combined
+ET4000AX Windows 3.1 target PET4K31.DRV, and common PALLOG.TXT.
+Existing internal DISPLAY identity and driver behavior unchanged.

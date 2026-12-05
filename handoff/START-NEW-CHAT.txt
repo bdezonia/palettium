@@ -1,4 +1,4 @@
-Continue Palettium development from v0149. Read handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0150. Read handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -19,8 +19,10 @@ v0148 migrates actual native RealizeObject into shared policy-based
 realization. v0149 proactively switches the Win16 build from compact
 to large code (same far data), 48 KiB linker packs, 8 KiB reserve on
 all physical code segments. No manual compact-model gateways.
-Native v0149 link/map/Enhanced smoke pending. After validation, consolidate
-remaining native target dispatch before shared text/cursor/DIB.
+Native v0149 testing reported good; exact map/log not supplied. v0150
+renames combined native driver PET4K31.DRV and log C:\PALLOG.TXT.
+After naming smoke and map/boot evidence, consolidate remaining
+native target dispatch before shared text/cursor/DIB.
 Preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

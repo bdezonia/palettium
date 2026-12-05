@@ -133,6 +133,40 @@ def check_win16_recipe():
         examine((ROOT / source).resolve())
 
 
+def check_driver_names():
+    script = ROOT / "tools/driver-name.sh"
+    expected = {
+        "ET4K": ("PET4K31", "PET4K3W", "PET4K95", "PET4K98"),
+        "S3T64": ("PS3T6431", "PS3T643W", "PS3T6495", "PS3T6498"),
+    }
+    names = set()
+    for hardware, outputs in expected.items():
+        for os_id, target in zip(("31", "3W", "95", "98"), outputs):
+            name = subprocess.check_output(["sh", str(script), hardware, os_id],
+                                           text=True).strip()
+            assert name == target and len(name) <= 8 and name not in names
+            names.add(name)
+    for args in [(), ("ET4K",), ("ET4K","31","extra"), ("","31"),
+                 ("S3TRIO","31"), ("et4k","31"), ("ET/4K","31"),
+                 ("ET.4K","31"), ("ET4K","311"), ("ET4K","NT")]:
+        p = subprocess.run(["sh", str(script), *args], capture_output=True)
+        assert p.returncode != 0 and not p.stdout
+    build = (ROOT / "windows/win31/build-palddi.sh").read_text()
+    complete = (ROOT / "tools/build-palwin31-complete.sh").read_text()
+    for text in (build, complete):
+        assert "NAME=$(sh tools/driver-name.sh ET4K 31)" in text
+        assert 'OUTPUT="tests/exes/$NAME.DRV"' in text
+        assert "PALWIN31.DRV" not in text and "NAME=PALWIN31" not in text
+    assert "option modname=DISPLAY" in build
+    assert "HAS_HOOK=1" in build and "HAS_REPAINT=1" in build
+    assert 'if [ "$HAS_HOOK" = 1 ]; then' in build
+    assert 'if [ "$HAS_REPAINT" = 1 ]; then' in build
+    assert 'wrc -q -bt=windows tests/exes/PALBOOT.res "$OUTPUT"' in complete
+    assert 'check_win31_imports.py "$OUTPUT"' in complete
+    assert 'check_win31_resident.py "$OUTPUT"' in complete
+    print("PASS: 8.3 target names, all eight platform combinations, invalid IDs and single build/resource identity")
+
+
 def check_full_clean():
     with tempfile.TemporaryDirectory(prefix="pal-clean-") as temp:
         base = pathlib.Path(temp)
@@ -141,6 +175,8 @@ def check_full_clean():
         generated = [
             "tests/exes/raster-test", "tests/exes/win31-native-test",
             "tests/exes/PALSTAGE.DRV", "tests/exes/PALSTAGE.generated.lnk",
+            "tests/exes/PET4K31.DRV", "tests/exes/PET4K31.map",
+            "tests/exes/PET4K31.generated.lnk", "tests/exes/PET4K31.exports.txt",
             "tests/exes/PALDIAG.EXE", "tests/exes/paldiag-host-test",
             "tests/exes/PALLOAD.EXE", "tests/exes/palload-host-test",
             "tests/exes/et4k-test", "tests/exes/raster-demo.ppm",
@@ -174,5 +210,6 @@ def check_full_clean():
 
 if __name__ == "__main__":
     check_win16_recipe()
+    check_driver_names()
     check_full_clean()
     print("PASS: Win16 ET4000 includes/link list; global clean clears all outputs and preserves sources")

@@ -586,3 +586,18 @@ oversized packs, exact reserve boundary and NE file/allocation sizes.
 Clean host test-all exit 0, 184 PASS messages. Native link/map/import/
 runtime pending; v0147 is validated fallback.
 See docs/v0149-win16-scalable-code.md and v0149 host evidence.
+
+
+## v0149 native follow-up
+
+User reported "testing looks good". Qualitative native smoke pass;
+actual runtime log, map sizes and detailed operations not supplied.
+Record as user confirmation, not independently audited segment sizes.
+
+## v0150 canonical names
+
+Combined Win16 display driver PET4K31.DRV (formerly PALWIN31.DRV),
+same internal DISPLAY identity. PALLOG.TXT common driver diagnostic.
+No rendering or activation change. Clean host suite exit 0, 185 PASS
+messages, including naming and log tests. Native naming smoke pending.
+See docs/v0150-driver-names.md and v0150 evidence.

@@ -20,6 +20,6 @@ BOOL FAR PASCAL LibMain(HINSTANCE instance, WORD data_segment,
     (void)heap_size;
     (void)command_line;
     pal_boottrace("LIBMAIN OK");
-    pal_boottrace("PALETTIUM BUILD v0149");
+    pal_boottrace("PALETTIUM BUILD v0150");
     return TRUE;
 }

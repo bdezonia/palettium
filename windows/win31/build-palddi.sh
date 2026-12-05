@@ -39,18 +39,26 @@ windows/win31/palddi.c
 windows/win31/pal_driver_entry.c
 windows/win31/pal_boottrace.c'
 
+# The target filename is independent of optional observer/repaint features.
+HAS_HOOK=0
+HAS_REPAINT=0
 if [ "${PAL_UNIFIED_BUILD:-0}" = 1 ]; then
-    NAME=PALWIN31
+    NAME=$(sh tools/driver-name.sh ET4K 31)
+    HAS_HOOK=1
+    HAS_REPAINT=1
     TRIAL_OPTION='-dPAL_WIN31_TRIAL_MODE -dPAL_WIN31_ENH_STARTUP -dPAL_WIN31_ENH_HOOK -dPAL_WIN31_NATIVE_REPAINT -dPAL_WIN31_UNIFIED'
     TRACE_OPTION=-dPAL_WIN31_BOOTTRACE
     command -v wasm >/dev/null
 elif [ "${PAL_ENH_REPAINT_BUILD:-0}" = 1 ]; then
     NAME=PALXRPT
+    HAS_HOOK=1
+    HAS_REPAINT=1
     TRIAL_OPTION='-dPAL_WIN31_TRIAL_MODE -dPAL_WIN31_ENH_STARTUP -dPAL_WIN31_ENH_HOOK -dPAL_WIN31_NATIVE_REPAINT'
     TRACE_OPTION=-dPAL_WIN31_BOOTTRACE
     command -v wasm >/dev/null
 elif [ "${PAL_ENH_HOOK_BUILD:-0}" = 1 ]; then
     NAME=PALXHOOK
+    HAS_HOOK=1
     TRIAL_OPTION='-dPAL_WIN31_TRIAL_MODE -dPAL_WIN31_ENH_STARTUP -dPAL_WIN31_ENH_HOOK'
     TRACE_OPTION=-dPAL_WIN31_BOOTTRACE
     command -v wasm >/dev/null
@@ -108,9 +116,9 @@ for source in $SOURCES; do
     printf 'file %s\n' "$obj" >> "$LINKFILE"
 done
 
-if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
+if [ "$HAS_HOOK" = 1 ]; then
     ASM_OPTION=
-    if [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then ASM_OPTION=-dPAL_NATIVE_REPAINT; fi
+    if [ "$HAS_REPAINT" = 1 ]; then ASM_OPTION=-dPAL_NATIVE_REPAINT; fi
     wasm -q $ASM_OPTION -fo=tests/exes/pal_hook.obj windows/win31/pal_hook.asm
     test -s tests/exes/pal_hook.obj
     printf '%s\n' 'file tests/exes/pal_hook.obj' >> "$LINKFILE"
@@ -150,7 +158,7 @@ export UserRepaintDisable.500
 EOF_EXPORTS
 
 # Private diagnostic, only on the observer; not part of the Win16 DDI.
-if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
+if [ "$HAS_HOOK" = 1 ]; then
     printf '%s\n' 'export PALHOOKSTATUS.501' >> "$LINKFILE"
 fi
 
@@ -167,7 +175,7 @@ test -s "$OUTPUT"
 # individual module, unexpected layout or compiler-option regression.
 MIN_CODE_FREE=8192
 SEGMENT_OPTIONS="--large-model --min-free $MIN_CODE_FREE"
-if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
+if [ "$HAS_HOOK" = 1 ]; then
     SEGMENT_OPTIONS="$SEGMENT_OPTIONS --require-hook"
 fi
 python3 tools/check_win31_segments.py "tests/exes/$NAME.map" $SEGMENT_OPTIONS
@@ -178,7 +186,7 @@ python3 tools/check_win31_modname.py "$OUTPUT"
 python3 tools/check_win31_imports.py "$OUTPUT"
 python3 tools/check_win31_exports.py "tests/exes/$NAME.exports.txt"
 python3 tools/check_win31_resident.py "$OUTPUT" --min-code-free "$MIN_CODE_FREE"
-if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
+if [ "$HAS_HOOK" = 1 ]; then
     python3 tools/check_win31_hook_export.py "tests/exes/$NAME.exports.txt"
     printf '%s\n' "PASS: linked $NAME.DRV (experimental resident driver)." \
         'WARNING: snapshot only; follow the milestone-specific test procedure.'

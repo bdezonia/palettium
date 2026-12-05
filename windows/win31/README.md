@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0149.md). |
+| PET4K31.DRV | Combined Standard/Enhanced activation build (formerly PALWIN31.DRV) | v0149 Enhanced runtime reported good; new filename smoke pending. See [current handoff](../../handoff/HANDOFF-v0150.md). |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -32,21 +32,21 @@ sh windows/win31/build-palx386.sh
 sh windows/win31/build-palxhook.sh
 sh windows/win31/build-palwatch.sh # optional live diagnostics
 sh windows/win31/build-palxrpt.sh # validated Enhanced baseline
-sh windows/win31/build-palwin31.sh # combined experiment
+sh windows/win31/build-palwin31.sh # combined PET4K31.DRV
 ```
 
 Build only the variant needed for a given experiment. Products go in
 `tests/exes/`. The older activation builds default to tracing; PALTRIAL alone supports
 `PAL_TRIAL_TRACE=0` for an untraced build.
-PALWIN31 defaults to quiet rendering (`RenderTrace=0`) while retaining
+PET4K31 defaults to quiet rendering (`RenderTrace=0`) while retaining
 startup, shutdown, notification changes and bounded failures. Set
 `RenderTrace=1` for verbose drawing diagnostics. See
 [performance isolation](../../docs/v0087-calc-trace.md) and
 [shutdown drawing/cursor counts](../../docs/v0088-cursor-profile.md).
 For the resolved Enhanced window-control hang, see [v0097 baseline](../../docs/v0097-baseline.md).
 Enable detailed tracing only when needed; it can change timing. Native driver link audits
-check expected exports, module name and KERNEL-only imports. PALXHOOK,
-PALXRPT and PALWIN31 also require the resident-segment audit.
+check expected exports, module name, KERNEL-only imports, resident
+segments and the code reserve for every build.
 
 ## Bind local startup resources
 
@@ -61,8 +61,8 @@ python3 tools/check_win31_imports.py tests/exes/PALXHOOK.DRV
 python3 tools/check_win31_resident.py tests/exes/PALXHOOK.DRV
 ```
 
-For PALTRIAL/PALX386 use the corresponding filename and omit the observer's
-resident-segment audit. Do not install if a required audit fails.
+For PALTRIAL/PALX386 use the corresponding filename.
+Do not install if a required audit fails.
 Proprietary resources and OEM VDD/grabber binaries are not distributed here.
 
 ## Standard-mode trial
@@ -114,9 +114,10 @@ not isolated. See [repaint and shutdown experiment](../../docs/v0082-repaint-shu
 For the validated PALXRPT native repaint configuration, follow
 [the v0083 instructions](../../docs/v0083-native-repaint.md); no PALWATCH
 process is needed. Retain PALXRPT and PALTRIAL as the validated single-mode
-baselines. For PALWIN31, see [combined build](../../docs/v0085-unified-win31.md).
+baselines. For PET4K31, see [current naming and install instructions](../../docs/v0150-driver-names.md)
+and [historical combined build](../../docs/v0085-unified-win31.md).
 On a hang or hook-removal conflict, recover the logs before restoring the VM
-snapshot. Never attempt live unloading of the observer. Save `C:\PALBOOT.TXT`
+snapshot. Never attempt live unloading of the observer. Save `C:\PALLOG.TXT`
 and `C:\PALWATCH.TXT` before the next launch overwrites them; also save
 BOOTLOG.TXT if relevant.
 
@@ -303,3 +304,9 @@ compact-model manual code relocation. All display-driver objects use
 has less than 8 KiB reserve in the map or NE binary. Shared source,
 wire layouts, DDI ABI and fixed/preload residency preserved. Native
 Watcom link and Enhanced smoke pending.
+
+### v0150 canonical driver/log filenames
+
+[Current naming and installation](../../docs/v0150-driver-names.md):
+PET4K31.DRV, PET4K31.map and C:\PALLOG.TXT. Existing complete-build
+script still works; edit display.drv only and retain working fallback.

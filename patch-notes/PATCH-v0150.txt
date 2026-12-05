@@ -1,0 +1,17 @@
+Palettium v0150 (incremental over v0149)
+
+Naming-only checkpoint requested by user after successful v0149 test.
+Combined Win16 ET4000AX build: PET4K31.DRV, PET4K31.map.
+Log: C:\PALLOG.TXT. PALBOOT.res remains splash resource.
+Canonical basename P + hardware ID (1-5 characters) + OS
+(31/3W/95/98). Shared naming helper; feature flags independent
+of target name. No rendering or platform capability changes.
+Clean host test-all: 185 PASS messages; native naming smoke pending.
+
+Use normal complete build:
+  sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+Copy NEW PET4K31.DRV to C:\WINDOWS\SYSTEM; keep old PALWIN31.DRV
+for rollback. In DOS change only [boot] display.drv=PET4K31.DRV.
+Preserve OEM VDD/grabber and Palettium mode/permit settings.
+Verify v0150 in PALLOG.TXT; send that log and PET4K31.map.
+No source files to remove. Historical logs/docs left intact.

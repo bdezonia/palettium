@@ -9,14 +9,14 @@ static unsigned length,opens,closes,writes;
 static int active;
 HFILE _lcreat(const char *filename,int attrs)
 {
-    assert(!strcmp(filename,"C:\\PALBOOT.TXT") && attrs==0);
+    assert(!strcmp(filename,"C:\\PALLOG.TXT") && attrs==0);
     assert(!active);
     ++opens; length=0; output[0]=0; active=1;
     return 7;
 }
 HFILE _lopen(const char *filename,int flags)
 {
-    assert(!strcmp(filename,"C:\\PALBOOT.TXT") && flags==OF_WRITE);
+    assert(!strcmp(filename,"C:\\PALLOG.TXT") && flags==OF_WRITE);
     assert(!active);
     ++opens; active=1;
     return 7;
@@ -59,6 +59,6 @@ int main(void)
     pal_boottrace("RESUMED");
     assert(opens==5 && closes==5 && writes==10 && !pal_boottrace_busy);
 #endif
-    puts("PASS: Win16 trial-only KERNEL boottrace create/append/close markers");
+    puts("PASS: Win16 KERNEL PALLOG.TXT create/append/close markers");
     return 0;
 }
