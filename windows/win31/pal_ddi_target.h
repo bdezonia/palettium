@@ -1,6 +1,6 @@
 #ifndef PAL_DDI_TARGET_H
 #define PAL_DDI_TARGET_H
-#include "pal_bitmap_device.h"
+#include "pal_ddi_bind.h"
 #include "pal_ddi_objects.h"
 #include "rg_gdi_output.h"
 
@@ -22,11 +22,6 @@ typedef struct PAL_DDITarget {
     PAL_U32 token;
     const PAL_BITMAP16 *bitmap;
 } PAL_DDITarget;
-typedef struct PAL_DDIMemory {
-    void *cookie;
-    PAL_DDBRead read;
-    PAL_DDBWrite write;
-} PAL_DDIMemory;
 typedef struct PAL_DDIMaskColors {
     PAL_U32 text, background; /* physical display pixels when mixed */
 } PAL_DDIMaskColors;

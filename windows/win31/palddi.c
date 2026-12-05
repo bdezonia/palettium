@@ -60,7 +60,7 @@
 #include "pal_et4k_win16.h"
 #include "pal_vdd.h"
 #include "pal_objects.h"
-#include "pal_bitmap_device.h"
+#include "pal_ddi_bind.h"
 #include "rg_gdi_blit.h"
 #include "rg_gdi_rop.h"
 #include "rg_gdi_text.h"
@@ -1088,6 +1088,27 @@ static void pal_win16_bits_read_block(void *ctx, rg_offset off, rg_u8 *p, unsign
 static void pal_win16_bits_write_block(void *ctx, rg_offset off, const rg_u8 *p, unsigned n)
 { pal_win16_bits_block(ctx,off,0,p,n); }
 
+/* Selector access is shared with the planar storage provider. For
+ * packed DDBs select the existing direct small/huge and block callbacks. */
+static rg_u8 pal_win16_selector_read(void *ctx,PAL_U16 sel,PAL_U16 off)
+{
+    (void)ctx;
+    return *(const rg_u8 FAR *)MK_FP(sel,off);
+}
+static void pal_win16_selector_write(void *ctx,PAL_U16 sel,PAL_U16 off,rg_u8 v)
+{
+    (void)ctx;
+    *(rg_u8 FAR *)MK_FP(sel,off)=v;
+}
+static const PAL_DDIMemory pal_native_ddb_io={
+    0,pal_win16_selector_read,pal_win16_selector_write
+};
+static const PAL_DDIPackedOps pal_native_packed_ops={
+    {pal_win16_bits_read,pal_win16_bits_write},
+    {pal_win16_huge_read,pal_win16_huge_write},
+    pal_win16_bits_read_block,pal_win16_bits_write_block
+};
+
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned pal_bitmap_fail_budget=8u;
 static unsigned pal_huge_bitmap_budget=4u;
@@ -1106,13 +1127,16 @@ static DWORD pal_text_fail(unsigned reason)
 #endif
 
 static int pal_win16_device(LPVOID operand, RG_Device *storage,
-                             PAL_Win16Bits *bits, RG_Device **result)
+                             PAL_DDIBitmapStorage *binding, RG_Device **result)
 {
     PAL_U32 token;
     PAL_BITMAP16 bitmap;
     const unsigned char FAR *from;
     unsigned char *to;
-    RG_VramOps io;
+    RG_Device *bound;
+#if defined(PAL_WIN31_BOOTTRACE)
+    PAL_Win16Bits *bits=&binding->packed.map;
+#endif
     unsigned i;
     if (!pal_active_host || !pal_active_host->running || !operand ||
         !pal_screen_host_output_ready(pal_active_host,
@@ -1120,7 +1144,10 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
     token=pal_ddi_far_token((PAL_U16)FP_SEG(operand),
                             (PAL_U16)FP_OFF(operand));
     if (token == pal_active_host->ddi.screen_token) {
-        *result=&pal_active_host->device;
+        bound=pal_ddi_bind_target(&pal_active_host->device,
+            pal_active_host->ddi.screen_token,token,0,0,0,0,0);
+        if (!bound) return 0;
+        *result=bound;
         return 1;
     }
     if ((PAL_U32)(PAL_U16)FP_OFF(operand) +
@@ -1129,7 +1156,10 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
     from=(const unsigned char FAR *)operand;
     to=(unsigned char *)&bitmap;
     for (i=0; i<sizeof(bitmap); ++i) to[i]=from[i];
-    if (!pal_ddi_bitmap_address_init(bits,&bitmap)) {
+    bound=pal_ddi_bind_target(&pal_active_host->device,
+        pal_active_host->ddi.screen_token,token,&bitmap,storage,binding,
+        &pal_native_ddb_io,&pal_native_packed_ops);
+    if (!bound) {
 #if defined(PAL_WIN31_BOOTTRACE)
         if (pal_bitmap_fail_budget) {
             --pal_bitmap_fail_budget;
@@ -1151,18 +1181,8 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
 #endif
         return 0;
     }
-    if (bits->segment_bytes) {
-        io.read_byte=pal_win16_huge_read;
-        io.write_byte=pal_win16_huge_write;
-    } else {
-        io.read_byte=pal_win16_bits_read;
-        io.write_byte=pal_win16_bits_write;
-    }
-    if (!pal_ddi_bitmap_device(storage,&bitmap,io,bits)) return 0;
-    storage->read_block=pal_win16_bits_read_block;
-    storage->write_block=pal_win16_bits_write_block;
 #if defined(PAL_WIN31_BOOTTRACE)
-    if (bits->segment_bytes && pal_huge_bitmap_budget) {
+    if (bitmap.bmPlanes==1u && bits->segment_bytes && pal_huge_bitmap_budget) {
         --pal_huge_bitmap_budget;
         pal_boottrace_hex("HUGE BITMAP WIDTH",(unsigned)bitmap.bmWidth);
         pal_boottrace_hex("HUGE BITMAP HEIGHT",(unsigned)bitmap.bmHeight);
@@ -1173,7 +1193,7 @@ static int pal_win16_device(LPVOID operand, RG_Device *storage,
         pal_boottrace_hex("HUGE BITMAP FILL",(unsigned)bitmap.bmFillBytes);
     }
 #endif
-    *result=storage;
+    *result=bound;
     return 1;
 }
 
@@ -1539,7 +1559,7 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     unsigned char FAR *buffer=(unsigned char FAR *)data;
     const unsigned char FAR *table=(const unsigned char FAR *)translate;
     RG_Device mem,*d;
-    PAL_Win16Bits bits;
+    PAL_DDIBitmapStorage bits;
     PAL_U32 width,height,stride,bytes,used,off;
     unsigned bpp,colors,n,x,y,i,v,shift,mask,physical,dbpp;
     unsigned char map[256];
@@ -1580,16 +1600,16 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         return 0xffffu;
     }
     dbpp=rg_pixel_bits(d->surface.format);
+    if (dbpp!=1u && dbpp!=8u) return 0xffffu;
 #if defined(PAL_WIN31_BOOTTRACE)
     if (save_op) {
         sv[0]=save_op; sv[1]=dbpp; sv[2]=(unsigned)width;
         sv[3]=(unsigned)height; sv[4]=(unsigned)stride;
-        sv[5]=bits.increment; sv[6]=(unsigned)bits.segment_bytes;
-        sv[7]=(unsigned)(bits.segment_bytes>>16);
+        sv[5]=bits.packed.map.increment; sv[6]=(unsigned)bits.packed.map.segment_bytes;
+        sv[7]=(unsigned)(bits.packed.map.segment_bytes>>16);
         pal_mask_words("SAVE SOURCE",sv,8u);
     }
 #endif
-    if (dbpp!=1u && dbpp!=8u) return 0xffffu;
     colors=1u<<bpp;
     used=pal_dib_dword(h+32);
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -1903,7 +1923,7 @@ static DWORD pal_win16_text(LPVOID dest, short x, short y,
                             LPVOID opaque_rect, WORD options)
 {
     RG_Device mem, *target;
-    PAL_Win16Bits bits;
+    PAL_DDIBitmapStorage bits;
     PAL_Win16FontBytes fb;
     PAL_Font16 font;
     RG_Glyph glyph;
@@ -2286,7 +2306,7 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
                        LPVOID brush, LPVOID drawmode)
 {
     PAL_U32 dt, st;
-    PAL_Win16Bits dbits, sbits;
+    PAL_DDIBitmapStorage dbits, sbits;
     RG_Device dmem, smem, *d, *s;
     unsigned text=0, background=0, pattern=0;
     RG_Brush resolved;
@@ -2329,7 +2349,9 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     if (dt == st) s=d; /* preserve overlap direction for in-place blits */
     else if (d != &pal_active_host->device &&
              s != &pal_active_host->device &&
-             dbits.address == sbits.address) {
+             d->surface.format!=RG_FMT_INDEX4 &&
+             s->surface.format!=RG_FMT_INDEX4 &&
+             dbits.packed.map.address == sbits.packed.map.address) {
         /* Two distinct BITMAP headers may alias the same backing memory.
          * Treat truly identical surfaces as one device for overlap-safe
          * copies; refuse conflicting views of the same bytes. */
@@ -2337,8 +2359,8 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
             d->surface.height != s->surface.height ||
             d->surface.stride != s->surface.stride ||
             d->surface.format != s->surface.format ||
-            dbits.segment_bytes != sbits.segment_bytes ||
-            dbits.increment != sbits.increment) return FALSE;
+            dbits.packed.map.segment_bytes != sbits.packed.map.segment_bytes ||
+            dbits.packed.map.increment != sbits.packed.map.increment) return FALSE;
         s=d;
     }
     if (d->surface.format != s->surface.format &&
@@ -2362,7 +2384,8 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
     }
 #if defined(PAL_WIN31_BOOTTRACE)
     if (pal_render_trace && pal_bitmap_trace_budget && d!=&pal_active_host->device &&
-        s!=&pal_active_host->device) {
+        s!=&pal_active_host->device &&
+        d->surface.format!=RG_FMT_INDEX4 && s->surface.format!=RG_FMT_INDEX4) {
         --pal_bitmap_trace_budget;
         trace_bitmap=1;
         pal_boottrace("BMP TRANSFER BEFORE");
@@ -2372,14 +2395,14 @@ static BOOL pal_win16_bitblt_impl(LPVOID dest, short dx, short dy,
         pal_boottrace_hex("BMP TEXT",text);
         pal_boottrace_hex("BMP BACKGROUND",background);
         pal_boottrace("BMP SOURCE");
-        pal_trace_bitmap_region(s,s==d?&dbits:&sbits,sx,sy,width,height);
+        pal_trace_bitmap_region(s,s==d?&dbits.packed.map:&sbits.packed.map,sx,sy,width,height);
     }
     result=rg_gdi_blit_color(d,s,dx,dy,sx,sy,width,height,
                             (unsigned long)rop,text,background)?TRUE:FALSE;
     if (trace_bitmap) {
         pal_boottrace_hex("BMP RESULT",(unsigned)result);
         pal_boottrace("BMP DEST AFTER");
-        pal_trace_bitmap_region(d,&dbits,dx,dy,width,height);
+        pal_trace_bitmap_region(d,&dbits.packed.map,dx,dy,width,height);
     }
     return result;
 #else
@@ -2544,13 +2567,14 @@ static DWORD pal_win16_pixel_impl(LPVOID dest, short x, short y,
                        DWORD physical_color, LPVOID drawmode)
 {
     RG_Device mem,*target=0;
-    PAL_Win16Bits bits;
+    PAL_DDIBitmapStorage bits;
     rg_pixel result=0x80000000UL;
     unsigned rop2=0, huge_bits=0;
     int ok=0,screen=0;
     if (pal_win16_device(dest,&mem,&bits,&target)) {
         screen=target==&pal_active_host->device;
-        if (!screen) huge_bits=bits.segment_bytes!=0;
+        if (!screen) huge_bits=target->surface.format==RG_FMT_INDEX4?
+            bits.planar.increment!=0:bits.packed.map.segment_bytes!=0;
         if (drawmode) {
             if (!PAL_FAR_FITS(drawmode,2UL)) rop2=0xffffu;
             else {
@@ -2804,7 +2828,7 @@ static WORD pal_win16_output_impl(LPVOID dest, WORD style, WORD count,
     RG_Pen near_pen;
     RG_Brush near_brush;
     RG_Rect bounds, clipped;
-    PAL_Win16Bits mbits;
+    PAL_DDIBitmapStorage mbits;
     RG_Device mdevice, *target;
     const RG_Rect *cptr=0;
     unsigned i, rop2, bgmode;
@@ -3423,7 +3447,7 @@ WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
                        DWORD physical, WORD style)
 {
     RG_Device mem,*target=0;
-    PAL_Win16Bits bits;
+    PAL_DDIBitmapStorage bits;
     int found=0,ok=0,screen=0;
     unsigned huge_bits=0;
     WORD result;
@@ -3432,7 +3456,8 @@ WORD FAR PASCAL ScanLR(LPVOID device, short x, short y,
 #endif
     if (pal_win16_device(device,&mem,&bits,&target)) {
         screen=target==&pal_active_host->device;
-        if (!screen) huge_bits=bits.segment_bytes!=0;
+        if (!screen) huge_bits=target->surface.format==RG_FMT_INDEX4?
+            bits.planar.increment!=0:bits.packed.map.segment_bytes!=0;
         if (screen) {
             pal_cursor_draw_hold();
             ok=rg_gdi_scanlr_cursor(target,x,y,(rg_pixel)physical,style,

@@ -1,0 +1,3 @@
+Win16 code segment 0001: 43581 bytes, 21955 free
+Win16 code segment 0002: 32901 bytes, 32635 free
+PASS: Win16 code-segment map layout

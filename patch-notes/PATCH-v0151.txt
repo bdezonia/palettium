@@ -1,0 +1,16 @@
+Palettium v0151 (incremental over v0150)
+
+v0150 actual native log and map archived; both physical code segments
+pass reserve audit (21955 / 32635 bytes free).
+One shared DDI target binder for staged INDEX4/INDEX8 and native
+Windows target selection. Retain native fast byte/block callbacks.
+No new native video mode or DDI capability. Clean host test-all:
+189 PASS messages. Targeted sanitizer logs included.
+
+Build as before:
+  sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+Copy new tests/exes/PET4K31.DRV into C:\WINDOWS\SYSTEM from DOS.
+Keep same existing SYSTEM.INI (display.drv=PET4K31.DRV).
+Save v0150 fallback. Repeat normal Enhanced smoke, especially
+Paintbrush memory bitmaps, lasso, text and cursor. Send new
+PALLOG.TXT and PET4K31.map. No source files to remove.

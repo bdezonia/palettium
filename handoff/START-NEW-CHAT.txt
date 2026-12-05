@@ -1,4 +1,4 @@
-Continue Palettium development from v0150. Read handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0151. Read handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -21,8 +21,11 @@ to large code (same far data), 48 KiB linker packs, 8 KiB reserve on
 all physical code segments. No manual compact-model gateways.
 Native v0149 testing reported good; exact map/log not supplied. v0150
 renames combined native driver PET4K31.DRV and log C:\PALLOG.TXT.
-After naming smoke and map/boot evidence, consolidate remaining
-native target dispatch before shared text/cursor/DIB.
+Actual v0150 naming/runtime log and map pass: code segment reserves
+21955 and 32635 bytes, KERNEL-only imports. v0151 shares the live
+native and staged target binder, retaining native optimized packed
+callbacks. After v0151 native smoke, unify aliases and BitBlt/Output
+dispatch before shared text/cursor/DIB.
 Preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

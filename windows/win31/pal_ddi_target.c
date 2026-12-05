@@ -1,59 +1,23 @@
 #include "pal_ddi_target.h"
-#include "pal_planar_bitmap.h"
 #include "rg_gdi_rop.h"
 #include "rg_gdi_blit.h"
 
 typedef struct TargetBinding {
     RG_Device memory;
     RG_Device *device;
-    union {
-        PAL_PlanarBitmap planar;
-        PAL_BitmapAddress packed;
-    } storage;
-    const PAL_DDIMemory *io;
+    PAL_DDIBitmapStorage storage;
 } TargetBinding;
-
-static rg_u8 packed_read(void *ctx,rg_offset pos)
-{
-    TargetBinding *b=(TargetBinding *)ctx;
-    PAL_U16 sel,off;
-    if(!pal_ddi_bitmap_address(&b->storage.packed,pos,&sel,&off)) return 0;
-    return b->io->read(b->io->cookie,sel,off);
-}
-
-static void packed_write(void *ctx,rg_offset pos,rg_u8 value)
-{
-    TargetBinding *b=(TargetBinding *)ctx;
-    PAL_U16 sel,off;
-    if(pal_ddi_bitmap_address(&b->storage.packed,pos,&sel,&off))
-        b->io->write(b->io->cookie,sel,off,value);
-}
 
 static int resolve(PAL_DDISession *h,const PAL_DDIMemory *io,
                    const PAL_DDITarget *t,TargetBinding *b)
 {
-    RG_VramOps ops;
     RG_Device *screen;
-    if(!h || !h->screen || !h->token || !pal_ddi_policy_valid(&h->policy) ||
-       !t || !t->token) return 0;
+    if(!h || !h->screen || !h->token || !pal_ddi_policy_valid(&h->policy) || !t || !t->token) return 0;
     screen=h->screen(h->screen_context,h->token);
     if(!screen || screen->surface.format!=h->policy.format) return 0;
-    if(!t->bitmap) {
-        if(t->token!=h->token) return 0;
-        b->device=screen;return 1;
-    }
-    if(t->token==h->token || !io || !io->read || !io->write) return 0;
-    b->device=&b->memory;
-    if(t->bitmap->bmPlanes==4) {
-        if(h->policy.format!=RG_FMT_INDEX4) return 0;
-        return pal_planar_ddb_bind(&b->storage.planar,b->device,t->bitmap,
-                                  io->cookie,io->read,io->write);
-    }
-    if((t->bitmap->bmBitsPixel!=1 &&
-        (h->policy.format!=RG_FMT_INDEX8 || t->bitmap->bmBitsPixel!=8)) ||
-       !pal_ddi_bitmap_address_init(&b->storage.packed,t->bitmap)) return 0;
-    b->io=io; ops.read_byte=packed_read; ops.write_byte=packed_write;
-    return pal_ddi_bitmap_device(b->device,t->bitmap,ops,b);
+    b->device=pal_ddi_bind_target(screen,h->token,t->token,t->bitmap,
+                                 &b->memory,&b->storage,io,0);
+    return b->device!=0;
 }
 
 /* Compare only storage-relevant validated fields, not reserved metadata.

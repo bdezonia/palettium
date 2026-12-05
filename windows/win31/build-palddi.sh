@@ -28,6 +28,8 @@ windows/win31/pal_cursor16.c
 windows/win31/pal_trial_gate.c
 windows/win31/pal_bitmap.c
 windows/win31/pal_bitmap_device.c
+windows/win31/pal_planar_bitmap.c
+windows/win31/pal_ddi_bind.c
 windows/win31/pal_enable.c
 windows/win31/pal_et4k_session.c
 windows/win31/pal_vdd.c

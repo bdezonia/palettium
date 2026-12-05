@@ -601,3 +601,20 @@ same internal DISPLAY identity. PALLOG.TXT common driver diagnostic.
 No rendering or activation change. Clean host suite exit 0, 185 PASS
 messages, including naming and log tests. Native naming smoke pending.
 See docs/v0150-driver-names.md and v0150 evidence.
+
+## v0150 native follow-up
+
+User-supplied PALLOG.TXT and PET4K31.map confirm v0150 Enhanced mode
+0030, 800x600x256 / 512 KiB, correct hook lifecycle, balanced repaint
+counts, zero point failures and cursor rejects/mismatches, normal BIOS
+restore. No DOS switch occurred. Actual code segments 43581 and 32901
+bytes, reserves 21955 and 32635; DGROUP 24712. Map KERNEL-only imports.
+See v0150 native evidence. No NE binary supplied for independent audit.
+
+## v0151 shared target binding
+
+Native and staged DDI targets share binding with native optimized byte
+and block operations intact. Clean test-all exit 0, 189 PASS messages;
+trace/no-trace native wrapper and staged INDEX4/INDEX8 tests pass.
+Targeted sanitizer evidence included. Native Watcom link/NE audits and
+Enhanced smoke pending. See docs/v0151-target-binding.md.

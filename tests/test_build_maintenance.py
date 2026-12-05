@@ -27,6 +27,8 @@ def check_win16_recipe():
     assert "#if defined(__WATCOMC__) && !defined(__386__)" in bridge
     assert "windows/win31/pal_vdd.c" in sources, "Win3.x VDD policy not linked"
     assert "windows/win31/pal_font16.c" in sources
+    assert "windows/win31/pal_ddi_bind.c" in sources
+    assert "windows/win31/pal_planar_bitmap.c" in sources
     assert "common/rg_gdi_text.c" in sources
     assert "common/rg_cursor.c" in sources
     assert "windows/win31/pal_cursor16.c" in sources

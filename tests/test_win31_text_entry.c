@@ -61,7 +61,7 @@ void *paldiag_test_mk_fp(unsigned selector,unsigned offset)
 PAL_U32 pal_ddi_far_token(PAL_U16 seg, PAL_U16 off)
 { return ((PAL_U32)seg<<16)|off; }
 int pal_screen_host_output_ready(PAL_ScreenHost *host,PAL_U32 token)
-{ return host && host->running && token==host->ddi.screen_token; }
+{ return host && host->running && token && token==host->ddi.screen_token; }
 int pal_screen_host_bitblt(PAL_ScreenHost *h,PAL_U32 dt,int dx,int dy,
     PAL_U32 st,int sx,int sy,int width,int height,unsigned long rop)
 {
@@ -92,7 +92,7 @@ static unsigned test_fp_off(const void *p)
 #undef FP_OFF
 #define FP_OFF(pointer) test_fp_off(pointer)
 #undef FP_SEG
-#define FP_SEG(pointer) ((const void *)(pointer)==raw_segments[0]+raw_offset?raw_selector: (const void *)(pointer)==&source_header?0x10u:(const void *)(pointer)==&dest_header?0x20u:0u)
+#define FP_SEG(pointer) ((const void *)(pointer)==raw_segments[0]+raw_offset?raw_selector: (const void *)(pointer)==&source_header?0x10u:(const void *)(pointer)==&dest_header?0x20u:0x08u)
 
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned trace_pixels, trace_nonzero, trace_hash;
@@ -272,7 +272,7 @@ int main(void)
     memset(&host,0,sizeof(host));
     assert(rg_init(&host.device,pixels,32,24,32,32UL*24UL,RG_FMT_INDEX8));
     host.running=1;
-    host.ddi.screen_token=0UL;
+    host.ddi.screen_token=pal_ddi_far_token(0x08u,0u);
     pal_active_host=&host;
     rg_palette_init(&host.palette);
     for (i=0;i<256u;++i) palette_table[i]=0xffffu;
@@ -999,11 +999,14 @@ int main(void)
     assert(huge_segments[0][65280]==0xa5u);
     {
         RG_Device blockdev,*bound;
-        PAL_Win16Bits bits;
+        PAL_DDIBitmapStorage bits;
         rg_u8 a[128],b[128];
         unsigned k;
         assert(pal_win16_device(&dest_header,&blockdev,&bits,&bound));
         assert(bound==&blockdev && bound->read_block && bound->write_block);
+        assert(bound->vram.read_byte==pal_win16_huge_read &&
+               bound->vram.write_byte==pal_win16_huge_write &&
+               bound->vram_context==&bits.packed.map);
         for(k=0;k<128u;++k) a[k]=(rg_u8)(k*3u);
         bound->write_block(bound->vram_context,65240UL,a,128u);
         bound->read_block(bound->vram_context,65240UL,b,128u);
@@ -1012,6 +1015,28 @@ int main(void)
         assert(!memcmp(huge_segments[1],a+40u,88u));
         for(k=65280u;k<65536UL;++k) assert(huge_segments[0][k]==0xa5u);
         puts("PASS: actual Win16 DDB block split across selector padding");
+        {
+            PAL_BITMAP16 saved=dest_header;
+            dest_header.bmWidth=8; dest_header.bmHeight=8;
+            dest_header.bmWidthBytes=8; dest_header.bmWidthPlanes=64;
+            dest_header.bmPlanes=1; dest_header.bmBitsPixel=8;
+            dest_header.bmBits=0x00400000UL;
+            dest_header.bmSegmentIndex=0;
+            assert(pal_win16_device(&dest_header,&blockdev,&bits,&bound));
+            assert(bound==&blockdev && bound->vram.read_byte==pal_win16_bits_read &&
+                   bound->vram.write_byte==pal_win16_bits_write &&
+                   bound->vram_context==&bits.packed.map &&
+                   bound->read_block==pal_win16_bits_read_block &&
+                   bound->write_block==pal_win16_bits_write_block);
+            assert(pal_win16_device(&host.pdevice,&blockdev,&bits,&bound));
+            assert(bound==&host.device);
+            /* A 4-plane DDB cannot be used in this INDEX8 session. */
+            dest_header.bmPlanes=4; dest_header.bmBitsPixel=1;
+            assert(!pal_win16_device(&dest_header,&blockdev,&bits,&bound));
+            assert(bound==&host.device);
+            dest_header=saved;
+            puts("PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal");
+        }
     }
     huge_segments[0][64960]=17u;
     huge_segments[1][0]=31u;

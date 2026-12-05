@@ -1,0 +1,12 @@
+User supplied PALLOG.TXT and PET4K31.map after the naming checkpoint.
+Log marker PALETTIUM BUILD v0150, Enhanced runtime 2, BIOS mode 0030,
+800x600x256 / 512 KiB, successful hook install/chain probe/removal.
+Balanced repaint disable/enable 0061 each; no DOS-switch calls.
+All point failure counters, cursor rejects and mask mismatches zero.
+BitBlt 1776, text 1038, scanline Output 2270, ScanLR 997.
+Orderly BIOS restore to saved mode 0003.
+Map target tests/exes/PET4K31.DRV, clibl.lib, KERNEL-only imports.
+Actual physical code segments: 43581 (21955 free) and 32901
+(32635 free). Both exceed mandatory 8192-byte reserve. DGROUP 24712.
+This is log/map-confirmed Enhanced smoke evidence, not a new
+visual or DOS-switch validation; no native binary was supplied.

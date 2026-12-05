@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0150.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0151.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0150):** [Canonical driver names](docs/v0150-driver-names.md) renames the combined ET4000AX Win16 driver to PET4K31.DRV and the diagnostic log to PALLOG.TXT. v0149 runtime reported good; v0150 naming smoke, then shared native target dispatch before text/cursor/DIB and planar activation. Native Windows 16-color support remains staged. Second accelerated chipset candidate: S3 Trio64.
+**Current next step (v0151):** [Shared target binding](docs/v0151-target-binding.md) is live in native Win16 and staged INDEX4/INDEX8. Actual v0150 code reserve confirmed (21955 / 32635 bytes free). Next validate v0151 natively, then consolidate alias/BitBlt/Output dispatch and shared text/cursor/DIB before planar activation. Second chipset candidate: S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -243,3 +243,10 @@ Native validation pending; shared renderer unchanged.
 [8.3 naming convention](docs/v0150-driver-names.md), current combined
 ET4000AX Windows 3.1 target PET4K31.DRV, and common PALLOG.TXT.
 Existing internal DISPLAY identity and driver behavior unchanged.
+
+### v0151 — shared live DDI target binding
+
+[Common target binder](docs/v0151-target-binding.md) for screen and
+memory DDBs, retaining native optimized packed byte/block callbacks.
+v0150 native log/map validated; v0151 native smoke pending. No new
+native mode or capabilities.

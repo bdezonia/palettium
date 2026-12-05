@@ -1,0 +1,39 @@
+#ifndef PAL_DDI_BIND_H
+#define PAL_DDI_BIND_H
+#include "pal_planar_bitmap.h"
+
+/* Shared target binding. OS validates the live screen and copies a DDB
+ * header before calling; the original operand token is never dereferenced
+ * here. The caller owns all storage and selector I/O for the operation. */
+typedef struct PAL_DDIMemory {
+    void *cookie;
+    PAL_DDBRead read;
+    PAL_DDBWrite write;
+} PAL_DDIMemory;
+
+typedef union PAL_DDIBitmapStorage {
+    struct {
+        PAL_BitmapAddress map;
+        const PAL_DDIMemory *io;
+    } packed;
+    PAL_PlanarBitmap planar;
+} PAL_DDIBitmapStorage;
+
+/* Optional platform acceleration of the packed logical byte stream.
+ * Context is the validated PAL_BitmapAddress. These optional callbacks
+ * are not used for planar buffers, which use the selector-byte provider. */
+typedef struct PAL_DDIPackedOps {
+    RG_VramOps small, huge;
+    RG_ReadBlockFn read_block;
+    RG_WriteBlockFn write_block;
+} PAL_DDIPackedOps;
+
+/* NULL bitmap means screen. A memory target needs a distinct nonzero
+ * token, storage and I/O. Returns NULL without accessing pixels on
+ * failure. For packed surfaces fast may be NULL (selector-byte default).
+ * Screen lookup/liveness, FAR copies and cursor policy belong to caller. */
+RG_Device *pal_ddi_bind_target(RG_Device *screen, PAL_U32 screen_token,
+    PAL_U32 token, const PAL_BITMAP16 *bitmap, RG_Device *memory,
+    PAL_DDIBitmapStorage *storage, const PAL_DDIMemory *io,
+    const PAL_DDIPackedOps *fast);
+#endif
