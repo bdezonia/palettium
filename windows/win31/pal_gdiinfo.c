@@ -104,9 +104,9 @@ int pal_win31_make_depth_candidate(PAL_GDIINFO *out,unsigned width,
         out->dpPlanes=4;
         out->dpNumColors=out->dpNumPens=out->dpNumBrushes=16;
         /* The shared segmented four-plane DDB adapter supports >64 KiB.
-         * Retain RC_BITMAP64 so GDI need not fall back to monochrome.
-         * DIB negotiation remains independent and unadvertised. */
-        out->dpRaster &= (PAL_U16)~(PAL_RC_PALETTE | PAL_RC_DI_BITMAP);
+         * Retain RC_BITMAP64 and indexed DIB conversion. Only dynamic
+         * palette services are excluded for the fixed-color profile. */
+        out->dpRaster &= (PAL_U16)~PAL_RC_PALETTE;
         out->dpPalColors=out->dpPalReserved=out->dpPalResolution=0;
     }
     return 1;

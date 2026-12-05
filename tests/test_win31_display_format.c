@@ -61,8 +61,8 @@ int main(void)
           info.dpBitsPixel==1 && info.dpPlanes==4 && info.dpNumColors==16 &&
           info.dpNumPens==16 && info.dpNumBrushes==16);
     CHECK(info.dpPalColors==0 && info.dpPalReserved==0 && info.dpPalResolution==0);
-    CHECK(!(info.dpRaster&(PAL_RC_PALETTE|PAL_RC_DI_BITMAP)));
-    CHECK(info.dpRaster==(PAL_RC_BITBLT|PAL_RC_BITMAP64|PAL_RC_GDI20_OUTPUT));
+    CHECK(!(info.dpRaster&PAL_RC_PALETTE) && (info.dpRaster&PAL_RC_DI_BITMAP));
+    CHECK(info.dpRaster==(PAL_RC_BITBLT|PAL_RC_BITMAP64|PAL_RC_GDI20_OUTPUT|PAL_RC_DI_BITMAP));
     old=info;
     CHECK(!pal_display_candidate(&info,(PAL_DisplayProfile)0,640,480,20));
     CHECK(!memcmp(&info,&old,sizeof(info)));

@@ -1,0 +1,13 @@
+Palettium v0167, cumulative v0166–v0167 over v0165.
+- Native v0165 large DDB/memory fallback fix validated.
+- Fixed-color indexed DIB RGBQUAD upload/download, preserve palette
+  WORD wire contract, advertise RC_DI_BITMAP on fixed16 (RASTER=0099).
+- Shared shifted source block blit kernel for packed formats; overlap,
+  clipping and padding regression tests.
+Build/install PET4K31.DRV, retain Experimental16=1, Experimental800=0.
+Test Paintbrush toolbar and colors, Program Manager icons, fresh
+warning dialog, drag and normal exit. PALLOG.TXT and observations;
+no routine map. No files to delete. Native v0167 test pending.
+
+Host validation: clean test-all 215 PASS reports; ASan/UBSan blit
+and native-wrapper passed (LSan unavailable).

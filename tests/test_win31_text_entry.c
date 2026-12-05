@@ -206,11 +206,18 @@ static void count_cursor_pixel(RG_Device *d,int x,int y,rg_pixel v)
     rg_software_pixel(d,x,y,v);
 }
 static unsigned char pixels[32u*24u];
-static unsigned char dib_header[552], dib_data[256], dib_out[256];
+static unsigned char dib_header[1064], dib_data[256], dib_out[256];
 static void dib_word(unsigned at,unsigned value)
 {
     dib_header[at]=(unsigned char)value;
     dib_header[at+1]=(unsigned char)(value>>8);
+}
+static void dib_quad(unsigned i, unsigned long rgb)
+{
+    dib_header[40+4*i]=(unsigned char)(rgb>>16);
+    dib_header[41+4*i]=(unsigned char)(rgb>>8);
+    dib_header[42+4*i]=(unsigned char)rgb;
+    dib_header[43+4*i]=0;
 }
 static void make_dib(unsigned width,unsigned height,unsigned bpp)
 {
@@ -1638,7 +1645,10 @@ int main(void)
         assert(BitBlt(&dest_header,0,0,&host.pdevice,0,0,8,2,0x330008UL,0,0));
         for(k=0;k<16;++k) assert(Pixel(&dest_header,k%8,k/8,0,0)==15u-k);
         make_dib(8,2,4);
-        for(k=0;k<16;++k) dib_word(40+2*k,k);
+        for(k=0;k<16;++k) {
+            assert(pal_fixed16_from_pixel(&host.colors,k,&pixel));
+            dib_quad(k,pixel);
+        }
         memset(dib_data,0,8); dib_data[0]=0x12; dib_data[4]=0x9f;
         assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
         assert(Pixel(&dest_header,0,0,0,0)==9u &&
@@ -1646,6 +1656,58 @@ int main(void)
         memset(dib_out,0xa5,8);
         assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
         assert(!memcmp(dib_data,dib_out,8));
+        assert(pal_dib_dword(dib_header+32)==16UL);
+        /* Nonidentity RGBQUAD table: red and blue must survive the
+         * actual DDI upload followed by a screen copy (icon path). */
+        make_dib(8,2,4);
+        dib_word(32,4);
+        dib_quad(0,0xffffffUL); dib_quad(1,0x0000ffUL);
+        dib_quad(2,0xff0000UL); dib_quad(3,0x00ff00UL);
+        memset(dib_data,0x12,8);
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
+        assert(BitBlt(&host.pdevice,0,0,&dest_header,0,0,8,2,0xcc0020UL,0,0));
+        assert(Pixel(&host.pdevice,0,0,0,0)==9u &&
+               Pixel(&host.pdevice,1,0,0,0)==12u);
+        dib_data[7]=0x42;
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==0u);
+        assert(Pixel(&dest_header,7,0,0,0)==12u);
+        make_dib(8,2,8);
+        memset(dib_out,0xa5,16);
+        assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
+        assert(pal_dib_dword(dib_header+32)==16UL);
+        assert(dib_out[0]==9u && dib_out[1]==12u);
+        assert(pal_dib_rgb(dib_header+40+9*4)==0xffUL);
+        assert(pal_dib_rgb(dib_header+40+12*4)==0xff0000UL);
+        make_dib(8,2,1);
+        dib_quad(0,0xffffffUL); dib_quad(1,0);
+        memset(dib_data,0,8); dib_data[4]=0x80;
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
+        assert(Pixel(&dest_header,0,0,0,0)==0u &&
+               Pixel(&dest_header,1,0,0,0)==15u);
+        assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
+        assert(dib_out[4]==0x7fu && dib_out[0]==0xffu &&
+               pal_dib_dword(dib_header+32)==2UL);
+        assert(pal_dib_rgb(dib_header+40)==0 &&
+               pal_dib_rgb(dib_header+44)==0xffffffUL);
+        make_dib(8,2,8);
+        dib_quad(177,0x00ff00UL); dib_quad(255,0xff0000UL);
+        memset(dib_data,177,16); dib_data[15]=255;
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
+        assert(Pixel(&dest_header,0,0,0,0)==10u &&
+               Pixel(&dest_header,7,0,0,0)==12u);
+        /* The same fixed-color table logic also handles mono DDBs. */
+        dest_header.bmPlanes=1; dest_header.bmWidthPlanes=4;
+        make_dib(8,2,4); dib_quad(1,0xffffffUL);
+        dib_quad(2,0x000080UL); memset(dib_data,0x12,8);
+        assert(DeviceBitmapBits(&dest_header,0,0,2,dib_data,dib_header,0,0)==2u);
+        assert(Pixel(&dest_header,0,0,0,0)==1u &&
+               Pixel(&dest_header,1,0,0,0)==0u);
+        make_dib(8,2,4);
+        assert(DeviceBitmapBits(&dest_header,1,0,2,dib_out,dib_header,0,0)==2u);
+        assert(dib_out[0]==0x10u && pal_dib_dword(dib_header+32)==2UL);
+        assert(pal_dib_rgb(dib_header+44)==0xffffffUL);
+        dest_header.bmPlanes=4;
+        puts("PASS: fixed-color RGBQUAD DIB resource upload, 4/8/1bpp export, mono DDB and truncated table rejection");
         assert(ExtTextOut(&host.pdevice,0,0,clip,(LPSTR)str,2,font_area,
                           mode,0,0,0,0)==0x00080010UL);
         assert(rg_get_pixel(&host.device,3,0,&pixel) && pixel==9u);

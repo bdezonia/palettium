@@ -1,4 +1,4 @@
-Continue Palettium development from v0165. Read handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0167. Read handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -40,7 +40,10 @@ Watcom and mode-12 VM test passed desktop/exit; Paintbrush monochrome
 following memory warning and extremely slow. v0163–v0165 retains
 RC_BITMAP64, adds VGA plane fills/block and DDB block callbacks,
 shares raw byte kernel across packed/byte-aligned rows. Native v0165
-retest pending. See docs/v0165-planar-bitmap-performance.md.
+large color DDBs passed, faster but monochrome icons, no DIB calls.
+v0166 fixed-color RGBQUAD DIB conversion and RC_DI_BITMAP; v0167
+shifted source block transfers. Native v0167 test pending. See
+docs/v0167-fixed-dib-shifted-blit.md.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

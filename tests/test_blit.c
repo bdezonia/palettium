@@ -261,6 +261,41 @@ static int packed_rows(void)
     return 1;
 }
 
+/* Wide, misaligned 4bpp overlapping copies span multiple chunks.
+ * Verify source snapshot order, both directions, every ROP, and that
+ * interior access is block-based even at nonmatching bit alignment. */
+static int shifted_wide(void)
+{
+    RG_Device d;
+    RG_VramOps io;
+    PAL_BankSim bank;
+    unsigned i,x,dx,sx,rop,dir,ds,ss,v;
+    const unsigned width=639u, stride=324u;
+    io.read_byte=test_scalar_read; io.write_byte=test_scalar_write;
+    pal_bank_init(&bank,actual,stride);
+    if(!rg_init_vram(&d,width,1,stride,stride,RG_FMT_INDEX4,io,&bank)) return 0;
+    d.read_block=test_read_block; d.write_block=test_write_block;
+    for(dir=0;dir<2u;++dir) for(rop=0;rop<16u;++rop) {
+        dx=dir?1u:0u; sx=dir?0u:1u;
+        for(i=0;i<stride;++i) actual[i]=(rg_u8)(i*39u+17u);
+        memcpy(snapshot,actual,stride); memcpy(expected,actual,stride);
+        for(x=0;x<638u;++x) {
+            ds=4u*(1u-((dx+x)&1u)); ss=4u*(1u-((sx+x)&1u));
+            v=reference_rop((rg_u8)((snapshot[(sx+x)/2u]>>ss)&15u),
+                    (rg_u8)((snapshot[(dx+x)/2u]>>ds)&15u),rop)&15u;
+            expected[(dx+x)/2u]=(rg_u8)((expected[(dx+x)/2u]&~(15u<<ds))|(v<<ds));
+        }
+        block_reads=block_writes=scalar_reads=scalar_writes=0;
+        rg_software_blit(&d,&d,(int)dx,0,(int)sx,0,638,1,rop);
+        if(memcmp(expected,actual,stride)) return 0;
+        if(rop==RG_ROP_COPY &&
+           (block_reads!=3u || block_writes!=3u ||
+            scalar_reads>4u || scalar_writes>2u)) return 0;
+    }
+    puts("PASS: 32 multi-chunk shifted planar-width overlap ROPs, 3 block reads/writes per COPY");
+    return 1;
+}
+
 /* A legal Win16 coordinate width can require more than 64KiB of
  * storage in one 32bpp row. Never truncate the byte count to WORD. */
 static int wide_row(int blocks)
@@ -342,7 +377,7 @@ int main(void)
         if (!run_case(&dst,separate ? &src : &dst,dx,dy,sx,sy,w,h,k%16,separate)) return 8;
     }
     if (bank.switch_count == 0) return 9;
-    if (!row_tests() || !byte_rows(0) || !byte_rows(1) || !packed_rows() || !wide_row(0) || !wide_row(1) || !drag_block()) return 10;
+    if (!row_tests() || !byte_rows(0) || !byte_rows(1) || !packed_rows() || !shifted_wide() || !wide_row(0) || !wide_row(1) || !drag_block()) return 10;
     printf("PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=%lu\n",bank.switch_count);
     return 0;
 }

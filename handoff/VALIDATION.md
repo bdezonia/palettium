@@ -720,3 +720,19 @@ three selectors, plane-major fill and block traffic, full raw planar
 DDB oracle including odd-width and selector padding. Planar host,
 native wrapper and shared blit ASan/UBSan pass (leaks disabled).
 Native build/86Box retest pending.
+
+## v0165 native regression
+PASS native Enhanced large color DDBs: Paintbrush no longer warns
+about memory, palette and canvas in color. Better but insufficient
+speed. Program Manager icons, Paintbrush tools and warning icons
+monochrome. PALLOG shows RASTER=0019, four accepted 600x400 huge
+planar DDBs, PERF DIB=0. Screenshot and log in handoff/evidence.
+
+## v0166–v0167 batch
+Full clean host test-all passed (215 PASS reports). Fixed-color DIB
+RGBQUAD upload/download, mono DDB, truncated table refusal, actual
+DDB-to-screen color resources; palette path unchanged. Shifted packed
+row block kernel oracle including 32 multi-chunk 4bpp overlap cases.
+ASan/UBSan blit and native-wrapper suites passed (leak checking
+disabled because execution environment does not support LSan).
+Native Watcom/86Box test pending; no routine map requested.

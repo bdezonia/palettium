@@ -1551,6 +1551,7 @@ static void pal_mask_result(unsigned serial,unsigned result)
  * destinations Win3.1 GDI emits WORD 0000/FFFF black/white masks.
  * A partial scan buffer starts
  * at its first supplied scan, not at the beginning of the whole DIB.
+ * Non-palette devices use RGBQUAD tables in both directions, not WORDs.
  * Use the shared pixel API for DDB access. Unsupported formats return -1
  * (GDI simulation); malformed requests return 0. No GDI imports needed.
  * Uncompressed indexed 1/4/8bpp. DIB bytes are contiguous across
@@ -1593,6 +1594,7 @@ static PAL_U32 pal_dib_dword(const unsigned char FAR *p)
 }
 #if defined(PAL_WIN31_BOOTTRACE)
 static unsigned pal_dib_trace_budget=128u;
+static unsigned pal_fixed_dib_budget=12u;
 #endif
 /* A live session supplies its display-color policy at the DDI boundary. */
 static int pal_win16_policy(PAL_ObjectPolicy *policy)
@@ -1605,6 +1607,51 @@ static int pal_win16_policy(PAL_ObjectPolicy *policy)
     }
 }
 
+/* Fixed-color DIBs carry actual RGBQUADs. Palette devices use
+ * GDI's logical WORD table instead. Choose the wire contract once,
+ * leaving the shared scan traversal and DDB binding independent. */
+static rg_pixel pal_dib_rgb(const unsigned char FAR *q)
+{
+    return (rg_pixel)q[2] | ((rg_pixel)q[1]<<8) | ((rg_pixel)q[0]<<16);
+}
+
+static void pal_dib_quad(unsigned char FAR *q,rg_pixel rgb)
+{
+    q[0]=(unsigned char)(rgb>>16);
+    q[1]=(unsigned char)(rgb>>8);
+    q[2]=(unsigned char)rgb;
+    q[3]=0;
+}
+
+static int pal_dib_fixed_get_table(const PAL_ObjectPolicy *policy,
+    RG_PixelFormat fmt,unsigned bpp,unsigned used,
+    unsigned char FAR *h,unsigned char *map)
+{
+    unsigned i,n,source_count;
+    rg_pixel logical,physical;
+    RG_PixelFormat table_format=fmt;
+    source_count=1u<<rg_pixel_bits(fmt);
+    if(bpp==1u) table_format=RG_FMT_INDEX1;
+    n=1u<<rg_pixel_bits(table_format);
+    if ((used && used<n) || !PAL_FAR_FITS(h,40UL+4UL*n)) return 0;
+    for(i=0;i<source_count;++i) {
+        if(!pal_ddi_color_info(policy,fmt,i,0,&logical,0)) return 0;
+        if(table_format==fmt) map[i]=(unsigned char)i;
+        else {
+            if(!pal_ddi_color_info(policy,table_format,logical,1,
+                                  &logical,&physical)) return 0;
+            map[i]=(unsigned char)physical;
+        }
+    }
+    for(i=0;i<n;++i) {
+        if(!pal_ddi_color_info(policy,table_format,i,0,&logical,0)) return 0;
+        pal_dib_quad(h+40u+4u*i,logical);
+    }
+    /* An 8bpp DIB can use just the 16 display colors (or two mono
+     * colors). Set biClrUsed so the rest of the table is not needed. */
+    h[32]=(unsigned char)n; h[33]=h[34]=h[35]=0;
+    return 1;
+}
 static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
                                LPVOID data, LPVOID info, LPVOID translate,
                                int traced, unsigned save_op)
@@ -1619,8 +1666,8 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     unsigned bpp,colors,n,x,y,i,v,shift,mask,dbpp;
     unsigned char map[256];
     unsigned char FAR *cell;
-    int is_huge;
-    rg_pixel pixel;
+    int is_huge,fixed;
+    rg_pixel pixel,logical;
 #if defined(PAL_WIN31_BOOTTRACE)
     unsigned seen_src[16],seen_out[16],sv[9];
     if (save_op) {
@@ -1673,6 +1720,7 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
         pal_mask_words("SAVE SOURCE",sv,8u);
     }
 #endif
+    fixed=policy.format!=RG_FMT_INDEX8;
     colors=1u<<bpp;
     used=pal_dib_dword(h+32);
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -1705,14 +1753,22 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
     if (is_huge && !pal_dib_huge_ok(data,bytes,get)) return 0xffffu;
     mask=colors-1u;
     if (!get) {
-        if (!PAL_FAR_FITS(info,40UL+2UL*n)) return 0;
+        if (!PAL_FAR_FITS(info,40UL+(fixed?4UL:2UL)*n)) return 0;
 #if defined(PAL_WIN31_BOOTTRACE)
         if (traced) {
+            pal_boottrace_hex("DIB TABLE ENTRY BYTES",fixed?4u:2u);
             pal_boottrace_hex("DIB TABLE FIRST",pal_dib_word(h+40u));
-            if (n>1u) pal_boottrace_hex("DIB TABLE SECOND",pal_dib_word(h+42u));
+            if (n>1u) pal_boottrace_hex("DIB TABLE SECOND",
+                                        pal_dib_word(h+(fixed?44u:42u)));
         }
 #endif
         for (i=0;i<n;++i) {
+            if (fixed) {
+                if(!pal_ddi_color_info(&policy,d->surface.format,
+                    pal_dib_rgb(h+40u+4u*i),1,&logical,&pixel)) return 0;
+                map[i]=(unsigned char)pixel;
+                continue;
+            }
             v=pal_dib_word(h+40u+2u*i);
             if (!pal_ddi_dib_color(&policy,d->surface.format,(PAL_U16)v,&pixel)) {
 #if defined(PAL_WIN31_BOOTTRACE)
@@ -1743,6 +1799,9 @@ static WORD pal_win16_dib_impl(LPVOID dest, WORD get, WORD start, WORD scans,
             if (n>1u) pal_boottrace_hex("DIB MAP SECOND",map[1]);
         }
 #endif
+    } else if (fixed) {
+        if(!pal_dib_fixed_get_table(&policy,d->surface.format,bpp,
+                                    (unsigned)used,h,map)) return 0;
     } else {
         n=1u<<dbpp;
         if (dbpp!=1u && dbpp==bpp) {
@@ -1867,6 +1926,15 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
 #endif
     result=pal_win16_dib_impl(dest,get,start,scans,data,info,translate,traced,save_op);
 #if defined(PAL_WIN31_BOOTTRACE)
+    if(pal_fixed_dib_budget && pal_active_host &&
+       pal_active_host->device.surface.format==RG_FMT_INDEX4) {
+        --pal_fixed_dib_budget;
+        pal_boottrace_hex("FIXED DIB GET",get);
+        if(PAL_FAR_FITS(info,40UL))
+            pal_boottrace_hex("FIXED DIB BPP",pal_dib_word((const unsigned char FAR *)info+14u));
+        pal_boottrace_hex("FIXED DIB SCANS",scans);
+        pal_boottrace_hex("FIXED DIB RETURN",result);
+    }
     if (save_op) {
         sv[0]=save_op; sv[1]=result;
         pal_mask_words("SAVE RESULT",sv,2u);

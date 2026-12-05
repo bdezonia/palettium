@@ -1,0 +1,9 @@
+PASS: 72 padded INDEX8 row cases, flat/callback combinations, overlap, exact I/O counts
+PASS: 6720 byte-row cases (legacy), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 6720 byte-row cases (block), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 32256 packed row cases, all ROPs/alignments, clipping, overlap, block/scalar and padding
+PASS: 32 multi-chunk shifted planar-width overlap ROPs, 3 block reads/writes per COPY
+PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB
+PASS: 80000-byte block row, reverse and forward overlapping copy across 64KiB
+PASS: 300x300 COPY uses 900 read and 900 write blocks, zero scalar calls; incomplete provider falls back
+PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=608284

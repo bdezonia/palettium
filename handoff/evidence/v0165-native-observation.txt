@@ -1,0 +1,8 @@
+User native v0165 Enhanced report: faster, not awesome; Paintbrush no
+longer warns about memory. Paintbrush canvas and palette color, left
+tools monochrome. Program Manager Accessories icons monochrome;
+warning/error exclamation icon black instead of blue. Screenshot and
+PALLOG retained. Log confirms build v0165, RASTER=0019, mode 12h,
+startup stage 6 and accepted PLANAR HUGE 600x400, pitch 76,
+selector step 8, scans 215, padding 176. PERF DIB=0000. No native
+bitmap reject or cursor reject; normal shutdown. No map requested.
