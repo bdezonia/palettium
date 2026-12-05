@@ -571,3 +571,18 @@ native pattern capture, mono dithering, Output and BitBlt tests
 retained. Targeted ASan/UBSan result recorded in v0148 evidence.
 Native Watcom link/map/import audit and Enhanced smoke pending.
 No new mode advertisement. See docs/v0148-native-object-realization.md.
+
+
+## v0149 proactive Win16 code capacity
+
+User explicitly asked for a structural fix before the 64 KiB code
+overflow. All native display C objects now use large model (-ml),
+automatic 48 KiB code packing and far-call optimization; same far
+data model, DDI exports, hook ABI and renderer. Compact-specific
+manual placement/gateways removed. Map audit and final NE binary
+audit enforce an 8 KiB minimum code reserve; synthetic tests cover
+large-model names, multiple physical code segments, overlap,
+oversized packs, exact reserve boundary and NE file/allocation sizes.
+Clean host test-all exit 0, 184 PASS messages. Native link/map/import/
+runtime pending; v0147 is validated fallback.
+See docs/v0149-win16-scalable-code.md and v0149 host evidence.

@@ -40,3 +40,47 @@ for bad in [BASE, BASE+"PALINIT_TEXT CODE AUTO 0001:fb92 00000010\n",
     else:
         raise AssertionError(bad)
 print('PASS: required cold lifecycle section outside primary with valid extents')
+
+# Large model is deliberately independent of physical placement of _TEXT.
+# The linker can pack several modules into each segment, or allocate more
+# segments when they grow. Require a reserve on EVERY physical code segment.
+LARGE = '''_TEXT CODE AUTO 0001:0000 00000100
+rgfx_TEXT CODE AUTO 0001:0100 00003000
+rg_gdi_blit_TEXT CODE AUTO 0001:3100 00007000
+palddi_TEXT CODE AUTO 0002:0000 00009000
+PALHOOK_CODE CODE AUTO 0002:9000 000001d7
+pal_objects_TEXT CODE AUTO 0003:0000 00002000
+_DATA DATA DGROUP 0004:0000 00006100
+'''
+assert inspect_map(LARGE, require_hook=True, large_model=True, min_free=8192) == (
+    None, {1:0xa100, 2:0x91d7, 3:0x2000})
+assert inspect_map(LARGE.replace('_TEXT CODE AUTO 0001:0000 00000100\n', ''),
+                   large_model=True)[0] is None
+for bad in [
+        BASE,
+        LARGE.replace('rgfx_TEXT', 'RG_OTHER_TEXT'),
+        LARGE.replace('palddi_TEXT', 'PAL_OTHER_TEXT'),
+        LARGE.replace('PALHOOK_CODE', 'OTHER_CODE'),
+        LARGE.replace('0002:0000 00009000', '0002:0000 00010001'),
+        LARGE.replace('0002:9000', '0002:8fff'),
+        LARGE.replace('0003:0000 00002000', '0003:0000 0000e001'),
+        LARGE.replace('0001:3100 00007000', '0001:3100 0000b000'),
+        LARGE.replace('0002:9000 000001d7', '0002:9000 00005001'),
+        'rgfx_TEXT CODE AUTO 0001:0000 00001000\npalddi_TEXT CODE AUTO 0001:1000 00001000\nPALHOOK_CODE CODE AUTO 0001:2000 00001000\n',
+        ]:
+    try:
+        inspect_map(bad, require_hook=True, large_model=True, min_free=8192)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)
+for invalid in [-1,65536]:
+    try:
+        inspect_map(LARGE, large_model=True, min_free=invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(invalid)
+assert inspect_map(LARGE.replace('0003:0000 00002000', '0003:0000 0000e000'),
+                   large_model=True, min_free=8192)[1][3] == 57344
+print('PASS: large-code model module packing and mandatory headroom on every physical segment')

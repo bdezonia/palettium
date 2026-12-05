@@ -48,8 +48,7 @@ def check_win16_recipe():
     assert 'wdump -x "$OUTPUT" > "tests/exes/$NAME.exports.txt"' in script
     assert 'NAME=PALSTAGE' in script and 'NAME=PALTRIAL' in script
     win16_entry = (ROOT / "windows/win31/palddi.c").read_text()
-    assert "pal_cold_profile(&plan)" in win16_entry and \
-           "return pal_win16_et4k_profile_plan(p);" in win16_entry, (
+    assert win16_entry.count("pal_win16_et4k_profile_plan(&plan)") >= 2, (
         "GDI style-1 must use configured VRAM/VDD plan")
     assert "style != 1u" in win16_entry, "stage-only Enable(style=0) gate lost"
     assert "DWORD FAR PASCAL ExtTextOut" in win16_entry
@@ -99,6 +98,16 @@ def check_win16_recipe():
     # Exactly the include switches that the actual wcc invocation receives.
     command = re.search(r"\bwcc -bt=windows .*?\n\s*test -s", script, re.S)
     assert command, "Win16 compiler invocation not found"
+    assert re.search(r"\s-ml\s", command.group()), "Win16 large-code model required"
+    assert not re.search(r"\s-m[cs]\s", command.group()), "near code model restored"
+    assert "option packcode=48k" in script
+    assert "option farcalls" in script
+    assert "MIN_CODE_FREE=8192" in script and "--large-model --min-free $MIN_CODE_FREE" in script
+    assert "segment type code fixed preload" in script
+    assert "segment type data fixed preload" in script
+    assert 'python3 tools/check_win31_resident.py "$OUTPUT" --min-code-free "$MIN_CODE_FREE"' in script
+    assert "#pragma code_seg" not in win16_entry
+    assert "PAL_COLD_FAR" not in win16_entry and "PAL_DIAG_FAR" not in win16_entry
     assert re.search(r"\bwcc\b[^\n]*\s-s\s", command.group()), (
         "Win16 display driver must not link the default __STK/USER "
         "MessageBox overflow runtime; see v0047 handoff")

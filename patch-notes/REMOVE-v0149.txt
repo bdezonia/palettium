@@ -1,0 +1,1 @@
+windows/win31/pal_segments.h

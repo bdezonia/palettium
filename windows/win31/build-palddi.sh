@@ -82,7 +82,9 @@ rm -f "$LINKFILE" "$OUTPUT" "tests/exes/$NAME.exports.txt"
 {
     printf '%s\n' 'option quiet' 'system windows_dll' \
         "name tests/exes/$NAME.DRV" 'option modname=DISPLAY' \
-        "option map=tests/exes/$NAME.map"
+        "option map=tests/exes/$NAME.map" \
+        'option packcode=48k' 'option farcalls' \
+        'segment type code fixed preload' 'segment type data fixed preload'
 } > "$LINKFILE"
 
 for source in $SOURCES; do
@@ -96,7 +98,10 @@ for source in $SOURCES; do
     # this runtime check ONLY in this early-boot Win16 display module.
     # This does not make unchecked stack growth safe; keep the binary NE
     # import audit below and test only in a disposable 86Box VM.
-    wcc -bt=windows -mc -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION -i=include -i=windows/win31 \
+    # Large code, same far-data model as compact. ALL objects share
+    # the ABI; the linker packs per-module code into physical segments.
+    # Do not compile individual sources with a different memory model.
+    wcc -bt=windows -ml -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION -i=include -i=windows/win31 \
         -i=hardware/tseng/et4000ax \
         -fo="$obj" "$source"
     test -s "$obj"
@@ -108,8 +113,7 @@ if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; th
     if [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then ASM_OPTION=-dPAL_NATIVE_REPAINT; fi
     wasm -q $ASM_OPTION -fo=tests/exes/pal_hook.obj windows/win31/pal_hook.asm
     test -s tests/exes/pal_hook.obj
-    printf '%s\n' 'file tests/exes/pal_hook.obj' \
-        'segment type code fixed preload' 'segment type data fixed preload' >> "$LINKFILE"
+    printf '%s\n' 'file tests/exes/pal_hook.obj' >> "$LINKFILE"
 fi
 
 # These ordinals follow the documented Win16 display DDI.
@@ -158,8 +162,11 @@ fi
 
 wlink @"$LINKFILE"
 test -s "$OUTPUT"
-SEGMENT_OPTIONS=
-if [ -n "$TRACE_OPTION" ]; then SEGMENT_OPTIONS="--require-diag --require-init"; fi
+# Reject a build before any code segment is within 8 KiB of 64 KiB.
+# PACKCODE normally leaves 16 KiB; the audit also catches an oversized
+# individual module, unexpected layout or compiler-option regression.
+MIN_CODE_FREE=8192
+SEGMENT_OPTIONS="--large-model --min-free $MIN_CODE_FREE"
 if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
     SEGMENT_OPTIONS="$SEGMENT_OPTIONS --require-hook"
 fi
@@ -170,8 +177,8 @@ wdump -x "$OUTPUT" > "tests/exes/$NAME.exports.txt"
 python3 tools/check_win31_modname.py "$OUTPUT"
 python3 tools/check_win31_imports.py "$OUTPUT"
 python3 tools/check_win31_exports.py "tests/exes/$NAME.exports.txt"
+python3 tools/check_win31_resident.py "$OUTPUT" --min-code-free "$MIN_CODE_FREE"
 if [ "$NAME" = PALXHOOK ] || [ "$NAME" = PALXRPT ] || [ "$NAME" = PALWIN31 ]; then
-    python3 tools/check_win31_resident.py "$OUTPUT"
     python3 tools/check_win31_hook_export.py "tests/exes/$NAME.exports.txt"
     printf '%s\n' "PASS: linked $NAME.DRV (experimental resident driver)." \
         'WARNING: snapshot only; follow the milestone-specific test procedure.'

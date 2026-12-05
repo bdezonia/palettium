@@ -262,6 +262,18 @@ def test_ne():
         except ValueError: pass
         else: raise AssertionError(flags)
     print('PASS: NE residency audit positive and negative fixtures')
+    # Audit actual NE physical code sizes independently of the map.
+    # Data allocation is not subject to the code budget.
+    struct.pack_into('<HHHH', b, 0x80, 1, 0xc000, 0x40, 0xe000)
+    struct.pack_into('<HHHH', b, 0x88, 2, 0xf000, 0x41, 0xf000)
+    assert module.check(b,8192) == 2
+    for length,allocation in [(0,0xe000),(0xe001,0xe000),
+                              (0xc000,0),(0xc000,0xe001)]:
+        struct.pack_into('<HHHH', b, 0x80, 1, length, 0x40, allocation)
+        try: module.check(b,8192)
+        except ValueError: pass
+        else: raise AssertionError((length,allocation))
+    print('PASS: NE code budget rejects oversized length and allocation independently of data')
 
 
 def test_export():

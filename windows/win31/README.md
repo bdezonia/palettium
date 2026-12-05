@@ -13,7 +13,7 @@ and host tests. Native drivers are experimental; use disposable 86Box VMs.
 | PALX386.DRV | Enhanced-mode startup only | Desktop validated |
 | PALXHOOK.DRV | Enhanced-mode INT 2Fh observer and experimental recovery | One full-screen DOS round trip and clean shutdown with PALWATCH /repaintonce validated |
 | PALXRPT.DRV | Driver-managed USER repaint | Native full-screen and repeated full-screen/windowed switching and clean shutdown validated |
-| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0148.md). |
+| PALWIN31.DRV | Combined Standard/Enhanced activation build | v0133 native Enhanced baseline; earlier Standard validation, not retested at v0133. See [current handoff](../../handoff/HANDOFF-v0149.md). |
 
 The tested full-screen/windowed transitions and repaint work on the OEM
 reference configuration. Arbitrary mid-draw switching, broader DOS programs,
@@ -294,3 +294,12 @@ now calls the same realization mechanism as the staged DDI adapter.
 Native FAR capture, cached object layout and mode advertisement remain
 unchanged. v0147 Enhanced native smoke passed; v0148 native link/map
 and smoke pending.
+
+### v0149 scalable Win16 code segments
+
+[Large-code model](../../docs/v0149-win16-scalable-code.md) replaces
+compact-model manual code relocation. All display-driver objects use
+-ml; WLINK PACKCODE=48k and FARCALLS. Build fails if any code segment
+has less than 8 KiB reserve in the map or NE binary. Shared source,
+wire layouts, DDI ABI and fixed/preload residency preserved. Native
+Watcom link and Enhanced smoke pending.

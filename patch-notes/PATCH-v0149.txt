@@ -1,0 +1,23 @@
+Palettium v0149 — proactive Win16 code segment capacity
+
+Apply over v0147 OR v0148. This archive includes the v0148 changes
+and evidence plus the v0149 native code-model migration. No need to
+build v0148 separately. All native C objects must be rebuilt.
+
+Remove obsolete file:
+  git rm --ignore-unmatch windows/win31/pal_segments.h
+
+Watcom large model (-ml) replaces compact (-mc) for the Win16 driver.
+Far data remains the same, compiler uses far code and module segments.
+WLINK PACKCODE=48k, FARCALLS, fixed/preload code/data. Both map and
+actual NE code allocation require at least 8192 bytes free per
+physical code segment. No near-model gateway patchwork remains.
+All native imports, DDI exports and resident audits retained.
+
+Clean host suite: 184 PASS messages, including new map/NE boundary
+fixtures; native link and runtime
+unverified. Build the normal PALWIN31 variant, retain a v0147 fallback,
+and test Enhanced mode only for the routine smoke. Send native map
+and boot log, or exact compiler/linker/audit failure. Check normal
+drawing, text, cursor, controls, DOS return and clean exit. See
+docs/v0149-win16-scalable-code.md.
