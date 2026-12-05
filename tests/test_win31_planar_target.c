@@ -478,7 +478,7 @@ int test_index8_targets(void)
     t[1].token=0x11220000UL;t[1].bitmap=&color;
     t[2].token=0x11220020UL;t[2].bitmap=&mono;
     ht.token=0x11220040UL;ht.bitmap=&huge;
-    /* Compare shared INDEX8 object policy with native legacy routines
+    /* Compare shared INDEX8 object policy with the previous realization primitives
      * over literal RGB and translated logical palette indices. */
     memset(&lp,0,sizeof(lp));memset(&lb,0,sizeof(lb));
     for(i=0;i<512;++i) {

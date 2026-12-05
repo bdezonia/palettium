@@ -1,4 +1,4 @@
-Continue Palettium development from v0147. Read handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0148. Read handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -13,8 +13,11 @@ host-only staged, as are v0146 physical objects, DRAWMODE, patterned
 transfers and geometry. v0147 replaces staged planar object/target code
 with one generic INDEX4/INDEX8 adapter; native shares dither and tile
 mechanisms. User requires elegance, not parallel depth-specific drivers.
-After native link/map and Enhanced smoke, consolidate actual native
-object/target dispatch before one shared text/cursor/DIB path.
+v0147 native Enhanced smoke and map passed (997 primary bytes free);
+lasso artifact confirmed standard Windows behavior, not a defect.
+v0148 migrates actual native RealizeObject into shared policy-based
+realization. After native link/map and Enhanced smoke, consolidate
+remaining native target dispatch before shared text/cursor/DIB.
 Preserve INDEX8 and avoid unsupported mode advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
@@ -28,6 +31,6 @@ speedup proof; bare metal measurements separate.
 Use small sequential fixed-width patches, README/docs and build markers,
 SHA checksums, freshly created ZIP/tar.gz and host tests. I build native
 with Open Watcom and test 86Box Enhanced mode; no routine Standard repeat.
-Verify native map capacity (v0136 only 1409 primary bytes free), keep
+Verify native map capacity (v0147 only 997 primary bytes free), keep
 Win16 segmentation local and KERNEL-only imports. If log seems stale,
 ask me first about correct file copied. Keep project context manageable.

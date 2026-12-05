@@ -1,21 +1,7 @@
 #include <stddef.h>
 #include "pal_ddi_objects.h"
 
-/* These small policy functions are the ONLY profile-dependent object
- * code. Realization and resolution below do not know INDEX4/INDEX8. */
-static int palette_fg(const void *ctx,PAL_U32 input,rg_pixel *out)
-{
-    rg_pixel rgb,physical;
-    if(!rg_palette_color_info((const RG_Palette *)ctx,input,1,&rgb,&physical))
-        return 0;
-    *out=physical;return 1;
-}
-static int palette_bg(const void *ctx,PAL_U32 input,rg_pixel *out)
-{
-    unsigned physical;
-    if(!pal_object_background((const RG_Palette *)ctx,input,&physical)) return 0;
-    *out=physical;return 1;
-}
+/* Fixed16 policy binding; no realization or tile duplication. */
 static int fixed_fg(const void *ctx,PAL_U32 input,rg_pixel *out)
 {
     rg_pixel rgb;
@@ -34,13 +20,6 @@ static int fixed_mono(const void *ctx,rg_pixel raw,unsigned *out)
     *out=((unsigned)c.red+c.green+c.blue>=383u);return 1;
 }
 
-int pal_ddi_policy_index8(PAL_ObjectPolicy *p,const RG_Palette *palette)
-{
-    if(!p || !palette || !palette->initialized) return 0;
-    p->format=RG_FMT_INDEX8;p->context=palette;
-    p->foreground=palette_fg;p->background=palette_bg;
-    p->mono=pal_object_palette_mono;return 1;
-}
 int pal_ddi_policy_fixed16(PAL_ObjectPolicy *p,const RG_ColorModel *model)
 {
     if(!p || !model || model->format!=RG_FMT_INDEX4 || model->mask!=15UL ||
@@ -48,12 +27,6 @@ int pal_ddi_policy_fixed16(PAL_ObjectPolicy *p,const RG_ColorModel *model)
     p->format=RG_FMT_INDEX4;p->context=model;
     p->foreground=fixed_fg;p->background=fixed_bg;p->mono=fixed_mono;return 1;
 }
-int pal_ddi_policy_valid(const PAL_ObjectPolicy *p)
-{
-    return p && p->context && p->foreground && p->background && p->mono &&
-        p->format!=RG_FMT_INDEX1 && rg_pixel_ops_for_format(p->format)!=0;
-}
-
 int pal_ddi_draw_layout_ok(void)
 {
     return sizeof(PAL_DDIDrawMode)==12u &&
@@ -66,33 +39,6 @@ int pal_ddi_draw_geometry(const PAL_DDIDrawMode *m)
     return m && pal_ddi_draw_layout_ok() &&
         m->rop2>=1u && m->rop2<=16u &&
         m->background_mode>=1u && m->background_mode<=2u;
-}
-
-int pal_ddi_pen_realize(const PAL_ObjectPolicy *m,const PAL_LogicalPen *p,RG_Pen *out)
-{
-    rg_pixel color=0;
-    if(!pal_ddi_policy_valid(m) || !p || !out || !pal_object_layout_ok()) return 0;
-    if(p->style!=RG_PEN_NULL && !m->foreground(m->context,p->color,&color))
-        return 0;
-    return rg_pen_realize_physical(m->format,p->style,p->width.x,color,out);
-}
-
-int pal_ddi_brush_realize(const PAL_ObjectPolicy *m,const PAL_LogicalBrush *b,
-                             unsigned ox,unsigned oy,RG_Brush *out)
-{
-    RG_Brush t;
-    rg_pixel color=0,bg=0;
-    if(!pal_ddi_policy_valid(m) || !b || !out || !pal_object_layout_ok() ||
-       b->style>RG_BRUSH_HATCHED) return 0;
-    if(b->style!=RG_BRUSH_HOLLOW && !m->foreground(m->context,b->color,&color))
-        return 0;
-    if(b->style==RG_BRUSH_HATCHED && !m->background(m->context,b->background,&bg))
-        return 0;
-    if(!rg_brush_realize_physical(m->format,b->style,color,bg,
-                                  b->hatch,ox,oy,&t)) return 0;
-    if(t.style==RG_BRUSH_SOLID && !(b->color&0xff000000UL))
-        t.tile[0]=b->color|PAL_SOLID_RGB_TAG;
-    *out=t;return 1;
 }
 
 static int mono_color(const PAL_ObjectPolicy *m,RG_PhysicalColor *p)

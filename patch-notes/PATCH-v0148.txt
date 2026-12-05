@@ -1,0 +1,20 @@
+Palettium v0148 (incremental over v0147)
+
+Native RealizeObject uses the same logical pen/brush realization as
+the shared INDEX4/INDEX8 DDI adapter. One color-policy contract, one physical
+constructor and one RGB-intent tag path. FAR capture and target checks
+remain native. No new color depth or mode advertisement.
+No obsolete files to remove.
+
+Native v0147 paint/boot/map evidence included. The suspected lasso
+bug is confirmed by the user as standard Windows behavior.
+Clean host test-all: 182 PASS messages; 2048 exact pen/brush
+comparisons per native wrapper configuration. Existing staged
+geometry/ROP/dither/pattern and native wrapper tests preserved.
+Targeted sanitizer result in handoff/evidence.
+
+Build PALWIN31.DRV with normal Watcom scripts and audit map/imports;
+v0147 had only 997 primary bytes free. Native v0148 execution pending.
+Enhanced smoke: Paintbrush solid, hollow and hatched brushes, colored
+pens, spray, selection, bitmap patterns and normal shutdown. No
+routine Standard repeat. Keep known working driver for fallback.

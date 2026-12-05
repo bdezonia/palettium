@@ -2822,6 +2822,7 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
     const PAL_LogicalBrush FAR *in_brush;
     RG_Pen phys_pen;
     RG_Brush phys_brush;
+    PAL_ObjectPolicy policy;
     const unsigned char *source;
     unsigned char FAR *target;
     unsigned i, size;
@@ -2830,25 +2831,23 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
     if (!input) return 0;
     source = 0;
     size = 0;
+    if (!pal_ddi_policy_index8(&policy,&pal_active_host->palette)) return 0;
     if (style == 1) { /* OBJ_PEN */
+        PAL_LogicalPen logical;
         if (!PAL_FAR_FITS(input, sizeof(*in_pen))) return 0;
         in_pen = (const PAL_LogicalPen FAR *)input;
-        if (!rg_pen_realize(&pal_active_host->palette, in_pen->style,
-                            in_pen->width.x, (rg_pixel)in_pen->color,
-                            &phys_pen)) return 0;
+        logical=*in_pen;
+        if (!pal_ddi_pen_realize(&policy,&logical,&phys_pen)) return 0;
         source = (const unsigned char *)&phys_pen;
         size = sizeof(phys_pen);
     } else if (style == 2) { /* OBJ_BRUSH */
-        unsigned x_phase=0, y_phase=0, background=0;
+        unsigned x_phase=0, y_phase=0;
         if (!PAL_FAR_FITS(input, sizeof(*in_brush))) return 0;
         in_brush = (const PAL_LogicalBrush FAR *)input;
         /* OBJ_BRUSH carries a POINT by value, not a far pointer.
          * Low word is x, high word is y; never load a selector here. */
         x_phase = (unsigned)(text_xform & 7UL);
         y_phase = (unsigned)((text_xform >> 16) & 7UL);
-        if (in_brush->style == RG_BRUSH_HATCHED &&
-            !pal_object_background(&pal_active_host->palette,
-                                    in_brush->background, &background)) return 0;
         if (in_brush->style==RG_BRUSH_PATTERN) {
             const PAL_BITMAP16 FAR *pb;
             const unsigned char FAR *raw;
@@ -2885,15 +2884,12 @@ DWORD FAR PASCAL RealizeObject(LPVOID dest, short style, LPVOID input,
                      ((raw[y*stride]>>(7u-x))&1u) : raw[y*stride+x]);
             if (!rg_brush_realize_pattern(depth,tile,(8u-x_phase)&7u,
                                           (8u-y_phase)&7u,&phys_brush)) return 0;
-        } else if (!rg_brush_realize(&pal_active_host->palette, in_brush->style,
-                              (rg_pixel)in_brush->color, background,
-                              in_brush->hatch, x_phase, y_phase,
-                              &phys_brush)) return 0;
-        /* Keep RGB intent before nearest INDEX8 mapping loses shades.
-         * A cached solid can subsequently be used on either target. */
-        if (phys_brush.style==RG_BRUSH_SOLID &&
-            !(in_brush->color&0xff000000UL))
-            phys_brush.tile[0]=in_brush->color|PAL_SOLID_RGB_TAG;
+        } else {
+            PAL_LogicalBrush logical;
+            logical=*in_brush;
+            if (!pal_ddi_brush_realize(&policy,&logical,x_phase,y_phase,
+                                       &phys_brush)) return 0;
+        }
         source = (const unsigned char *)&phys_brush;
         size = sizeof(phys_brush);
     } else return 0; /* no fonts, device bitmaps or unknown styles */

@@ -545,3 +545,29 @@ Native build source changed; no Watcom available here. Native map,
 KERNEL-only import and Enhanced runtime smoke test pending; v0136
 fallback. Do not resume separate planar features before migrating
 native dispatch. See docs/v0147-ddi-consolidation.md.
+
+
+## v0147 native follow-up
+
+User tested v0147 in Enhanced mode 30h, 800x600x256 on 512 KiB
+ET4000AX. Correct marker, normal restore, zero point failures,
+zero cursor rejects/mismatches, balanced repaint counts. User further
+tested the apparent Paintbrush lasso artifact and confirmed it is
+standard Windows behavior; no driver defect or workaround.
+Actual map: 64539 bytes primary (997 free), 9093 secondary,
+24604 DGROUP; KERNEL-only imports. Evidence v0147-PALBOOT-*,
+v0147-PALWIN31-*, v0147-paint-lasso.png, v0147-native-map-audit.log
+and v0147-native-observation.txt.
+
+## v0148 native shared object realization
+
+Actual native RealizeObject now uses the same policy-based
+logical-to-physical realization as INDEX4/INDEX8 staged adapter.
+Clean host suite exit 0, 182 PASS messages. New exact cache-byte
+comparisons: 2048 cases per native wrapper configuration (512 pens,
+1536 brushes), including size queries, RGB and GDI logical colors,
+hatch backgrounds/phase, null/hollow and atomic refusal. Prior
+native pattern capture, mono dithering, Output and BitBlt tests
+retained. Targeted ASan/UBSan result recorded in v0148 evidence.
+Native Watcom link/map/import audit and Enhanced smoke pending.
+No new mode advertisement. See docs/v0148-native-object-realization.md.

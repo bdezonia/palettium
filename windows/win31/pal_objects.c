@@ -139,3 +139,60 @@ int pal_object_palette_mono(const void *ctx,rg_pixel color,unsigned *bit)
     if(color>255UL) return 0;
     return pal_object_mono_color((const RG_Palette *)ctx,(unsigned)color,bit);
 }
+
+/* Shared Win16 logical-to-physical object realization. Profile policies
+ * translate colors; cached object format and RGB intent are common. */
+static int palette_fg(const void *ctx,PAL_U32 input,rg_pixel *out)
+{
+    rg_pixel rgb,physical;
+    if(!rg_palette_color_info((const RG_Palette *)ctx,input,1,&rgb,&physical))
+        return 0;
+    *out=physical;return 1;
+}
+static int palette_bg(const void *ctx,PAL_U32 input,rg_pixel *out)
+{
+    unsigned physical;
+    if(!pal_object_background((const RG_Palette *)ctx,input,&physical)) return 0;
+    *out=physical;return 1;
+}
+
+int pal_ddi_policy_index8(PAL_ObjectPolicy *p,const RG_Palette *palette)
+{
+    if(!p || !palette || !palette->initialized) return 0;
+    p->format=RG_FMT_INDEX8;p->context=palette;
+    p->foreground=palette_fg;p->background=palette_bg;
+    p->mono=pal_object_palette_mono;return 1;
+}
+int pal_ddi_policy_valid(const PAL_ObjectPolicy *p)
+{
+    return p && p->context && p->foreground && p->background && p->mono &&
+        p->format!=RG_FMT_INDEX1 && rg_pixel_ops_for_format(p->format)!=0;
+}
+
+int pal_ddi_pen_realize(const PAL_ObjectPolicy *m,const PAL_LogicalPen *p,RG_Pen *out)
+{
+    rg_pixel color=0;
+    if(!pal_ddi_policy_valid(m) || !p || !out || !pal_object_layout_ok() ||
+       p->style>RG_PEN_INSIDEFRAME) return 0;
+    if(p->style!=RG_PEN_NULL && !m->foreground(m->context,p->color,&color))
+        return 0;
+    return rg_pen_realize_physical(m->format,p->style,p->width.x,color,out);
+}
+
+int pal_ddi_brush_realize(const PAL_ObjectPolicy *m,const PAL_LogicalBrush *b,
+                             unsigned ox,unsigned oy,RG_Brush *out)
+{
+    rg_pixel color=0,bg=0;
+    if(!pal_ddi_policy_valid(m) || !b || !out || !pal_object_layout_ok() ||
+       b->style>RG_BRUSH_HATCHED) return 0;
+    if(b->style!=RG_BRUSH_HOLLOW && !m->foreground(m->context,b->color,&color))
+        return 0;
+    if(b->style==RG_BRUSH_HATCHED && !m->background(m->context,b->background,&bg))
+        return 0;
+    if(!rg_brush_realize_physical(m->format,b->style,color,bg,
+                                  b->hatch,ox,oy,out)) return 0;
+    if(out->style==RG_BRUSH_SOLID && !(b->color&0xff000000UL))
+        out->tile[0]=b->color|PAL_SOLID_RGB_TAG;
+    return 1;
+}
+

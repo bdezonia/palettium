@@ -1,0 +1,14 @@
+User reports most things good. Lasso move of lower-left and upper-right
+corners of red-filled, yellow-bordered rectangle on black canvas:
+yellow cut-shaped patches left at source, red portions moved right.
+Screenshot current background yellow, foreground red. Paintbrush
+transparent selection excludes current background and fills the cut
+area with that background. User tested and confirmed: "I tested and
+I agree the weird "bug" is standard windows behavior."
+Resolved as expected application behavior, not a Palettium defect.
+No raster or lasso-specific workaround.
+
+Native 800x600 mode 30h, build v0147, Enhanced runtime 2, 512KiB,
+primary 64539 bytes (997 free), secondary 9093, DGROUP 24604,
+KERNEL-only imports listed in map. Point failures zero, cursor rejects
+and mask mismatches zero, balanced repaint counters, normal restore.

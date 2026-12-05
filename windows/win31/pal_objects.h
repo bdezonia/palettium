@@ -47,4 +47,20 @@ int pal_object_palette_mono(const void *,rg_pixel,unsigned *);
  * object. If a color policy fails, discard the mutable copy. */
 int pal_object_resolve_tile(RG_Brush *,RG_PixelFormat,RG_PixelFormat,
     rg_pixel,rg_pixel,PAL_ObjectMonoFn,const void *);
+/* Policy is the only dependency on a display's color interpretation.
+ * Borrowed context and callbacks must remain valid throughout use.
+ * All geometry, cached objects, tiles and dithering use one mechanism. */
+typedef int (*PAL_ObjectMapFn)(const void *,PAL_U32,rg_pixel *);
+typedef struct PAL_ObjectPolicy {
+    RG_PixelFormat format;
+    const void *context;
+    PAL_ObjectMapFn foreground, background;
+    PAL_ObjectMonoFn mono;
+} PAL_ObjectPolicy;
+int pal_ddi_policy_index8(PAL_ObjectPolicy *,const RG_Palette *);
+int pal_ddi_policy_valid(const PAL_ObjectPolicy *);
+
+int pal_ddi_pen_realize(const PAL_ObjectPolicy *,const PAL_LogicalPen *,RG_Pen *);
+int pal_ddi_brush_realize(const PAL_ObjectPolicy *,const PAL_LogicalBrush *,
+                             unsigned,unsigned,RG_Brush *);
 #endif

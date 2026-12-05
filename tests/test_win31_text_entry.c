@@ -1438,6 +1438,57 @@ int main(void)
         assert(!memcmp(saved_mask,bitmap_source+16,16));
         puts("PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay");
     }
+    /* Compare the actual native export against the prior realization
+     * contract for all grayscale RGB and logical palette indices. */
+    {
+        PAL_LogicalPen lp;
+        PAL_LogicalBrush lb;
+        RG_Pen pen,expected_pen;
+        RG_Brush brush,expected_brush;
+        LPVOID target;
+        unsigned i,bg,style;
+        memset(&lp,0,sizeof(lp)); memset(&lb,0,sizeof(lb));
+        for(i=0;i<512u;++i) {
+            target=i&1u?(LPVOID)&source_header:(LPVOID)&host.pdevice;
+            lp.style=(unsigned short)(i%7u); lp.width.x=7;
+            lp.color=i<256u?(PAL_U32)i*0x010101UL:0xff000000UL|(i-256u);
+            assert(rg_pen_realize(&host.palette,lp.style,lp.width.x,lp.color,&expected_pen));
+            assert(RealizeObject(target,1,&lp,0,0)==sizeof(pen));
+            assert(RealizeObject(target,1,&lp,&pen,0)==sizeof(pen));
+            assert(!memcmp(&pen,&expected_pen,sizeof(pen)));
+            for(style=0;style<=RG_BRUSH_HATCHED;++style) {
+                lb.style=(PAL_U16)style; lb.color=lp.color;
+                lb.hatch=(PAL_U16)(i%6u);
+                lb.background=0xff000000UL|(i&255u);
+                assert(pal_object_background(&host.palette,lb.background,&bg));
+                assert(rg_brush_realize(&host.palette,style,lb.color,bg,
+                                       lb.hatch,2,3,&expected_brush));
+                if(style==RG_BRUSH_SOLID && i<256u)
+                    expected_brush.tile[0]=lb.color|PAL_SOLID_RGB_TAG;
+                assert(RealizeObject(target,2,&lb,0,0x00030002UL)==sizeof(brush));
+                assert(RealizeObject(target,2,&lb,&brush,0x00030002UL)==sizeof(brush));
+                assert(!memcmp(&brush,&expected_brush,sizeof(brush)));
+            }
+        }
+        memset(&pen,0x5a,sizeof(pen)); expected_pen=pen;
+        memset(&brush,0x5a,sizeof(brush)); expected_brush=brush;
+        lp.style=7u; lb.style=RG_BRUSH_HATCHED; lb.background=256UL;
+        assert(!RealizeObject(&host.pdevice,1,&lp,0,0));
+        assert(!RealizeObject(&host.pdevice,1,&lp,&pen,0));
+        assert(!RealizeObject(&host.pdevice,2,&lb,0,0));
+        assert(!RealizeObject(&host.pdevice,2,&lb,&brush,0));
+        lb.background=0; lb.hatch=6u;
+        assert(!RealizeObject(&host.pdevice,2,&lb,&brush,0));
+        lp.style=RG_PEN_SOLID; lp.color=0xff000100UL;
+        assert(!RealizeObject(&host.pdevice,1,&lp,&pen,0));
+        lb.style=RG_BRUSH_SOLID; lb.color=lp.color;
+        assert(!RealizeObject(&host.pdevice,2,&lb,&brush,0));
+        assert(!memcmp(&pen,&expected_pen,sizeof(pen)));
+        assert(!memcmp(&brush,&expected_brush,sizeof(brush)));
+        assert(RealizeObject(&host.pdevice,-1,0,0,0)==1u);
+        assert(RealizeObject(&host.pdevice,-2,0,0,0)==1u);
+        puts("PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal");
+    }
 #if defined(PAL_WIN31_BOOTTRACE)
     /* Exact aggregation and zero/one geometry in real wrapper calls. */
     {
