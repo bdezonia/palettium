@@ -1,0 +1,15 @@
+CC ?= cc
+CFLAGS = -std=c89 -pedantic -O2 -Wall -Wextra -Werror
+INC = -Iinclude -Ihardware/s3/trio64
+SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c
+.PHONY: test clean
+test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o
+	./tests/exes/s3trio-test
+tests/exes/s3trio-test: $(SRC) tests/test_s3trio.c include/rgfx.h include/rg_hardware.h hardware/s3/trio64/s3trio.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) tests/test_s3trio.c -o $@
+tests/exes/s3trio-demo-host.o: dos/s3trio_demo.c hardware/s3/trio64/s3trio.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) -Itests/dos_stubs -c dos/s3trio_demo.c -o $@
+clean:
+	rm -f tests/exes/s3trio-test tests/exes/s3trio-demo-host.o

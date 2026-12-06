@@ -1,0 +1,4 @@
+Maintainer: drawing quickly works better, even with large brush.
+Dragging still not great but better. Accepted current performance
+as baseline, with outstanding goal of drag parity vs Microsoft VGA.
+Agreed to start the S3 Trio64 chipset effort. No log or map requested.

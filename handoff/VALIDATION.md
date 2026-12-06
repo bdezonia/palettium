@@ -773,3 +773,18 @@ clipping, untouched padding and bounded physical I/O. Actual VGA
 cursor test verifies half the writes for an aligned opaque cursor,
 clipped sparse cursor AND/XOR, saved colors and transparent neighbors.
 Native Watcom build, link audit and actual VM speed not yet tested.
+
+## v0173 native regression
+
+User reports fast drawing improved even with large brush; dragging
+improved but still lags. Accepted as baseline and agreed to move to
+S3 Trio64. Dragging parity remains a performance objective.
+
+## v0174–v0176 batch
+
+Full host test-all passed, 222 PASS reports. New independent mock
+verifies original Trio64 identity, memory decoding, index preservation,
+wrong-chip/mode refusal, BIOS/layout/bank failure recovery, aperture
+bounds, block crossing, shared fill/blit and palette, shutdown/reopen.
+DOS demo compiles against host stubs. S3 ASan/UBSan pass with LSan
+disabled. Actual Watcom build and DOS 86Box evidence pending.

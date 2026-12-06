@@ -1,0 +1,3 @@
+PASS: original Trio64 identity and capacity decode, mono/color index preservation
+PASS: wrong-chip/mode preflight refusal, BIOS/layout/bank rollback without aperture writes
+PASS: native bank selection, 64K-crossing blocks, shared raster, palette, bounds and reopen

@@ -1,0 +1,13 @@
+Palettium v0176, cumulative v0174–v0176 over v0173.
+- Record v0173 native functional/performance acceptance and residual
+  drag lag. Move to second chipset, original S3 Trio64.
+- Index-only identification; CR36 reported memory.
+- RG_Hardware S3 backend, candidate native BIOS 69h, validated packed
+  layout and CR6A banked aperture. Shared renderer, no VESA.
+- DOS S3TEST INFO/DRAW, bank isolation, shared visual demonstration.
+Build: sh dos/build-s3trio.sh
+Copy build/dos/S3TEST.EXE to a separate original Trio64 86Box DOS VM.
+Run S3TEST INFO, then S3TEST DRAW; Q restores text. Send PALS3.TXT.
+No Windows changes or files to delete. PET4K31.DRV remains v0173.
+Host test-all 222 PASS reports and S3 ASan/UBSan pass.
+Native Watcom and DOS tests pending.

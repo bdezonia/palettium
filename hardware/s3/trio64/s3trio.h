@@ -1,0 +1,49 @@
+#ifndef PAL_S3TRIO_H
+#define PAL_S3TRIO_H
+#include "rg_hardware.h"
+
+/* Initial target: original 86C764 Trio64 (ID 8811h), not Trio32,
+ * Trio64V+, ViRGE or a generic S3 probe. OEM BIOS mode candidate. */
+#define S3TRIO_BIOS_640X480X8 0x69u
+typedef struct S3TrioPort {
+    void *cookie;
+    rg_u8 (*in_port)(void *,unsigned);
+    void (*out_port)(void *,unsigned,rg_u8);
+    rg_u8 (*mem_read)(void *,unsigned);
+    void (*mem_write)(void *,unsigned,rg_u8);
+    int (*set_mode)(void *,unsigned); /* platform must confirm BIOS mode */
+    void (*restore)(void *);         /* required; called after any attempt */
+    void (*mem_read_block)(void *,unsigned,rg_u8 *,unsigned);
+    void (*mem_write_block)(void *,unsigned,const rg_u8 *,unsigned);
+} S3TrioPort;
+
+typedef struct S3TrioIdentity {
+    unsigned crtc;
+    rg_u8 chip, id_hi, id_lo, revision, config;
+    rg_offset reported_bytes;
+} S3TrioIdentity;
+
+/* Index-only snapshot: preserves CRTC index, never writes CRTC data,
+ * sets modes or touches VRAM. Refuses unknown IDs/capacity. */
+int s3trio_identify(const S3TrioPort *,S3TrioIdentity *);
+rg_offset s3trio_memory_size(rg_u8 config);
+
+/* Raw post-mode snapshot for native diagnostics. Physical banked packed
+ * storage is only published after layout, pitch and gate validation. */
+typedef struct S3TrioLayout {
+    rg_u8 cr01,cr07,cr12,cr13,cr31,cr35,cr3a,cr43,cr51,cr53,cr58,cr5e,cr67,cr6a;
+    rg_u8 seq4,gc5,gc6;
+    unsigned height, stride;
+} S3TrioLayout;
+
+typedef struct S3TrioState {
+    S3TrioPort io;
+    S3TrioIdentity id;
+    S3TrioLayout layout;
+    unsigned mode_attempted, active, bank_valid, bank;
+    unsigned stage; /* 1 identity, 2 BIOS, 3 layout, 4 banking, 5 ready */
+} S3TrioState;
+
+void s3trio_setup(S3TrioState *,S3TrioPort);
+void s3trio_make_hardware(S3TrioState *,RG_Hardware *);
+#endif

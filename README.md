@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0173.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0176.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0173):** [Direct plane rows and shared ROPs](docs/v0173-plane-row-rop.md). v0170 native functionality passed; cached monochrome group icons confirmed. Wide brushes and selection drag lag. v0171–v0173 accelerate plane ROPs, cursor and brush spans; native performance retest pending. v0159 validated packed fallback; second chipset candidate S3 Trio64.
+**Current next step (v0176):** [S3 Trio64 DOS bring-up](docs/v0176-s3trio-dos.md). v0173 native ET4000AX accepted: wider brush strokes and drag improved, with residual drag lag recorded. The second chipset uses the existing renderer with native banked storage, no VESA. DOS native test pending; Windows driver remains v0173.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -316,3 +316,11 @@ grouped cursor rows. Native performance retest pending.
 native bit-plane storage access, uses it for shifted and mixed ROPs,
 cursor composition and brush scanlines. Native v0170 functionality
 passed, wide strokes and drag still lag. Native v0173 retest pending.
+
+
+### v0174–v0176 — S3 Trio64 DOS bring-up
+
+[Batch](docs/v0176-s3trio-dos.md) adds original 86C764 identity,
+reported VRAM, checked native OEM mode and banked aperture backend,
+S3TEST INFO/DRAW. No changes to the ET4000AX Windows driver and no
+S3 acceleration or Windows activation until DOS evidence.
