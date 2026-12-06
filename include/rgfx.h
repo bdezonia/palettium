@@ -18,6 +18,10 @@ typedef enum RG_PixelFormat {
 struct RG_Device;
 typedef rg_u8 (*RG_ReadByteFn)(void *, rg_offset);
 typedef void (*RG_WriteByteFn)(void *, rg_offset, rg_u8);
+/* Optional atomic-in-the-renderer masked logical byte update. Bits
+ * outside mask are preserved by the storage provider. No readback
+ * is required from the caller; ordinary byte providers still work. */
+typedef void (*RG_WriteMaskedByteFn)(void *,rg_offset,rg_u8,rg_u8);
 /* Optional synchronous contiguous transfers, 1..65535 bytes. The caller
  * validates logical bounds. Providers split at bank/selector boundaries.
  * Buffer belongs to caller; no retention, no access outside count. */
@@ -83,6 +87,7 @@ typedef struct RG_Device {
     /* Opt in after initialization; byte-only providers remain compatible. */
     RG_ReadBlockFn read_block;
     RG_WriteBlockFn write_block;
+    RG_WriteMaskedByteFn write_masked_byte;
 } RG_Device;
 
 unsigned rg_pixel_bits(RG_PixelFormat format);
@@ -99,6 +104,7 @@ int rg_init_vram(RG_Device *, unsigned, unsigned, rg_offset,
                  rg_offset, RG_PixelFormat, RG_VramOps, void *);
 rg_u8 rg_read_byte(RG_Device *, rg_offset);
 void rg_write_byte(RG_Device *, rg_offset, rg_u8);
+void rg_write_masked_byte(RG_Device *,rg_offset,rg_u8 value,rg_u8 mask);
 /* Validate initialized storage and coordinates without reading a pixel. */
 int rg_pixel_valid(RG_Device *, int, int);
 int rg_get_pixel(RG_Device *, int, int, rg_pixel *);

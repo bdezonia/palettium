@@ -175,6 +175,81 @@ static void test_matrix(void)
     }
     puts("PASS: all ten cursor formats; 200 position cases, 40 moves and 40 shape replacements, independent byte oracle, flat/callback, clipping, padding, no-op I/O");
 }
+static unsigned row_reads,row_writes,masked_writes;
+static void block_read(void *ctx,rg_offset off,rg_u8 *out,unsigned n)
+{
+    assert(off<MCAP && n<=MCAP-off && n<=40u);
+    ++row_reads; memcpy(out,(rg_u8 *)ctx+off,n);
+}
+static void block_write(void *ctx,rg_offset off,const rg_u8 *in,unsigned n)
+{
+    assert(off<MCAP && n<=MCAP-off && n<=40u);
+    ++row_writes; memcpy((rg_u8 *)ctx+off,in,n);
+}
+static void masked_write(void *ctx,rg_offset off,rg_u8 value,rg_u8 mask)
+{
+    rg_u8 *p=(rg_u8 *)ctx+off;
+    assert(off<MCAP); ++masked_writes;
+    *p=(rg_u8)((*p&~mask)|(value&mask));
+}
+static void test_block_cursor(void)
+{
+    static RG_Cursor c;
+    RG_Device d;
+    RG_VramOps io;
+    rg_u8 a[128],b[128];
+    static const int points[][2]={{5,7},{6,7},{0,0},{39,35},{-50,-50}};
+    unsigned f,bits,p,seed,w,h;
+    rg_offset stride,cap,j;
+    int hx,hy;
+    io.read_byte=matrix_read; io.write_byte=matrix_write;
+    for(f=RG_FMT_INDEX1;f<=RG_FMT_INDEX8;++f) {
+        bits=rg_pixel_bits((RG_PixelFormat)f);
+        stride=2184UL; cap=stride*MH+7UL;
+        for(j=0;j<cap;++j) matrix_original[j]=(rg_u8)(j*17UL+(j>>8)+0x55);
+        memcpy(matrix_ram,matrix_original,cap);
+        assert(rg_init_vram(&d,MW,MH,stride,cap,(RG_PixelFormat)f,io,matrix_ram));
+        d.read_block=block_read; d.write_block=block_write; d.write_masked_byte=masked_write;
+        rg_cursor_init(&c);
+        for(seed=0;seed<2u;++seed) {
+            w=seed?32u:11u; h=seed?32u:5u; hx=seed?-2:3; hy=seed?4:2;
+            make_masks(a,b,w,h,seed);
+            assert(rg_cursor_shape(&c,a,b,w,h,hx,hy));
+            for(p=0;p<sizeof(points)/sizeof(points[0]);++p) {
+                row_reads=row_writes=masked_writes=reads=writes=0;
+                assert(rg_cursor_show(&c,&d,points[p][0],points[p][1]));
+                verify_visible(&c,stride,cap,bits,w,h,hx,hy,points[p][0],points[p][1],seed);
+                assert(row_reads<=h && !reads && !writes);
+                if(p==4u) assert(!row_reads && !row_writes && !masked_writes);
+                rg_cursor_hide(&c);
+                assert(!memcmp(matrix_ram,matrix_original,cap));
+            }
+            assert(rg_cursor_show(&c,&d,5,7));
+            assert(rg_cursor_move(&c,6,7));
+            verify_visible(&c,stride,cap,bits,w,h,hx,hy,6,7,seed);
+            rg_cursor_hide(&c); assert(!memcmp(matrix_ram,matrix_original,cap));
+        }
+        /* An unrelated update to a transparent pixel sharing a byte
+         * must survive hide (saved-under never covers this pixel). */
+        memset(a,0xff,sizeof(a)); memset(b,0,sizeof(b));
+        a[0]=0x7f;
+        assert(rg_cursor_shape(&c,a,b,2,1,0,0));
+        assert(rg_cursor_show(&c,&d,0,0));
+        assert(rg_put_pixel(&d,1,0,d.surface.pixel_ops->mask));
+        rg_cursor_hide(&c);
+        {
+            rg_pixel px;
+            assert(rg_get_pixel(&d,1,0,&px) && px==d.surface.pixel_ops->mask);
+        }
+        memcpy(matrix_ram,matrix_original,cap);
+        memset(a,0xff,sizeof(a)); memset(b,0,sizeof(b));
+        assert(rg_cursor_shape(&c,a,b,32,32,0,0));
+        row_reads=row_writes=masked_writes=reads=writes=0;
+        assert(rg_cursor_show(&c,&d,4,4)); rg_cursor_hide(&c);
+        assert(!row_reads && !row_writes && !masked_writes && !reads && !writes);
+    }
+    puts("PASS: grouped cursor rows, 40 clipped cases, overlap moves, preserved transparent neighbors and no scalar I/O");
+}
 int main(void)
 {
     static RG_Cursor c; /* avoid a 4K stack frame on Win16 */
@@ -226,5 +301,6 @@ int main(void)
         assert(video[102UL*640UL+(rg_offset)i]==0x55);
     puts("PASS: shared software cursor AND/XOR, save-under, move, clip, banked restore");
     test_matrix();
+    test_block_cursor();
     return 0;
 }

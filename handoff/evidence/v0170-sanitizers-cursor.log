@@ -1,0 +1,3 @@
+PASS: shared software cursor AND/XOR, save-under, move, clip, banked restore
+PASS: all ten cursor formats; 200 position cases, 40 moves and 40 shape replacements, independent byte oracle, flat/callback, clipping, padding, no-op I/O
+PASS: grouped cursor rows, 40 clipped cases, overlap moves, preserved transparent neighbors and no scalar I/O

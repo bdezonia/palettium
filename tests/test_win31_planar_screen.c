@@ -15,6 +15,8 @@ int test_index8_targets(void);
 static RG_Device *screen_lookup(void *ctx,PAL_U32 token)
 { return pal_planar_screen_device((PAL_PlanarScreen *)ctx,token); }
 void mock_planar_direction(unsigned);
+unsigned char mock_planar_read(unsigned);
+void mock_planar_write(unsigned,unsigned char);
 typedef struct Fixture {
     PAL_PlanarScreen *screen;
     RG_Hardware *hw;
@@ -55,14 +57,12 @@ static void io_out(void *ctx,unsigned port,rg_u8 v)
 static rg_u8 mem_read(void *ctx,unsigned addr)
 {
     ++((Fixture *)ctx)->accesses;
-    mock_planar_direction(1);
-    return *(rg_u8 *)mock_dos_fp(0xa000,addr);
+    return mock_planar_read(addr);
 }
 static void mem_write(void *ctx,unsigned addr,rg_u8 v)
 {
     ++((Fixture *)ctx)->accesses;
-    mock_planar_direction(0);
-    *(rg_u8 *)mock_dos_fp(0xa000,addr)=v;
+    mock_planar_write(addr,v);
 }
 static int publish(void *ctx,const PAL_PDEVICE *image)
 {

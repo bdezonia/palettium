@@ -38,7 +38,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0167.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0170.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +85,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0167):** [Fixed-color DIB and shifted blits](docs/v0167-fixed-dib-shifted-blit.md). v0165 native Paintbrush now opens in color without memory warning; icons remain monochrome, speed improved but inadequate. v0166 corrects fixed-color RGBQUAD DIB tables and enables RC_DI_BITMAP; v0167 batches misaligned packed blits. Native retest pending. v0159 validated packed fallback; second chipset candidate S3 Trio64.
+**Current next step (v0170):** [Masked pixels, VGA fills and cursor](docs/v0170-planar-pixel-cursor-speed.md). v0167 native Paintbrush and warning dialog colors passed; existing group icons monochrome (try fresh icon), paintbrush unacceptably slow. v0168–v0170 reduce masked storage, all-plane writes and cursor traffic; native retest pending. v0159 validated packed fallback; second chipset candidate S3 Trio64.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -301,4 +301,10 @@ packed/byte-aligned row ROP kernel. Native v0165 large color DDBs passed.
 
 [Batch](docs/v0167-fixed-dib-shifted-blit.md) addresses remaining native
 monochrome resource bitmaps, with fixed-color DIB table conversion and
-shared shifted block copies. Native v0167 validation pending.
+shared shifted block copies. Native v0167 Paintbrush and warning dialog colors passed; existing icons remain monochrome.
+
+### v0168–v0170 — masked storage and planar cursor speed
+
+[Batch](docs/v0170-planar-pixel-cursor-speed.md) adds one optional
+masked logical-byte provider, VGA all-plane solid updates and shared
+grouped cursor rows. Native performance retest pending.

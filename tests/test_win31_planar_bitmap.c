@@ -11,7 +11,7 @@ static rg_u8 mem[BANKS][65536];
 static rg_u8 expected[BANKS][65536];
 typedef struct Sim {
     unsigned base, inc, banks;
-    unsigned long faults;
+    unsigned long faults,reads,writes;
 } Sim;
 
 static rg_u8 read_byte(void *v, PAL_U16 sel, PAL_U16 off)
@@ -21,7 +21,7 @@ static rg_u8 read_byte(void *v, PAL_U16 sel, PAL_U16 off)
         (sel-s->base)/s->inc>=s->banks) {
         ++s->faults; return 0;
     }
-    return mem[(sel-s->base)/s->inc][off];
+    ++s->reads; return mem[(sel-s->base)/s->inc][off];
 }
 static void write_byte(void *v, PAL_U16 sel, PAL_U16 off, rg_u8 val)
 {
@@ -30,7 +30,7 @@ static void write_byte(void *v, PAL_U16 sel, PAL_U16 off, rg_u8 val)
         (sel-s->base)/s->inc>=s->banks) {
         ++s->faults; return;
     }
-    mem[(sel-s->base)/s->inc][off]=val;
+    ++s->writes; mem[(sel-s->base)/s->inc][off]=val;
 }
 
 static void header(PAL_BITMAP16 *b, unsigned w, unsigned h,
@@ -64,7 +64,7 @@ static int run(unsigned width, unsigned height, unsigned pitch,
     header(&b,width,height,pitch,0x1234u,offset,scans,inc);
     sim.base=0x1234; sim.inc=inc?inc:8;
     sim.banks=scans?(height+scans-1u)/scans:1;
-    sim.faults=0;
+    sim.faults=sim.reads=sim.writes=0;
     memset(mem,0xa5,sizeof(mem));
     memset(expected,0xa5,sizeof(expected));
     if (!scans) {
@@ -95,6 +95,7 @@ static int run(unsigned width, unsigned height, unsigned pitch,
     CHECK(!pal_planar_ddb_address(&p,4,0,0,&sel,&within));
     CHECK(!pal_planar_ddb_address(&p,0,height,0,&sel,&within));
     CHECK(!pal_planar_ddb_address(&p,0,0,pitch,&sel,&within));
+    sim.reads=sim.writes=0;
     for(y=0;y<height;++y) for(x=0;x<width;++x) {
         unsigned val=(x+3u*y+(x>>3))&15u;
         unsigned mask=128u>>(x%8u);
@@ -107,6 +108,7 @@ static int run(unsigned width, unsigned height, unsigned pitch,
         CHECK(rg_put_pixel(&d,(int)x,(int)y,val));
     }
     CHECK(memcmp(mem,expected,sizeof(mem))==0);
+    CHECK(sim.reads==4UL*width*height); /* one plane read, not two */
     /* Reverse traversal from independently constructed raw bytes. */
     memcpy(mem,expected,sizeof(mem));
     for(y=height;y>0;--y) for(x=width;x>0;--x) {

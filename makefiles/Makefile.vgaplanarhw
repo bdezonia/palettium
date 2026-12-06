@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 INC = -Iinclude -Ihardware/vga_planar -Itests/dos_stubs
-SRC = common/rgfx.c common/rg_hardware.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c tests/test_planar_dos_mock.c tests/test_vga_planar_hw.c
+SRC = common/rgfx.c common/rg_cursor.c common/rg_hardware.c common/rg_fixed16.c hardware/vga_planar/planar4.c hardware/vga_planar/vga_palette.c hardware/vga_planar/vga_planar_hw.c tests/test_planar_dos_mock.c tests/test_vga_planar_hw.c
 .PHONY: test clean
 test: tests/exes/vgaplanarhw-test
 	./tests/exes/vgaplanarhw-test ok
@@ -12,7 +12,7 @@ test: tests/exes/vgaplanarhw-test
 	PAL_BAD_ATTR=1 ./tests/exes/vgaplanarhw-test fail
 	PAL_BAD_DAC=1 ./tests/exes/vgaplanarhw-test fail
 	PAL_BAD_MASK=1 ./tests/exes/vgaplanarhw-test fail
-tests/exes/vgaplanarhw-test: $(SRC) hardware/vga_planar/vga_planar_hw.h hardware/vga_planar/planar4.h hardware/vga_planar/vga_palette.h include/rg_fixed16.h include/rg_planar4_codec.h
+tests/exes/vgaplanarhw-test: $(SRC) hardware/vga_planar/vga_planar_hw.h hardware/vga_planar/planar4.h hardware/vga_planar/vga_palette.h include/rg_fixed16.h include/rg_planar4_codec.h include/rg_cursor.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
 clean:

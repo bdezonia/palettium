@@ -6,9 +6,12 @@
 #include "dos.h"
 #include "conio.h"
 #include "vga_planar_hw.h"
+#include "rg_cursor.h"
 
 #define CHECK(c) do { if(!(c)) {fprintf(stderr,"FAIL %d %s\n",__LINE__,#c); return 1;} } while(0)
 extern void mock_planar_direction(unsigned);
+unsigned char mock_planar_read(unsigned);
+void mock_planar_write(unsigned,unsigned char);
 typedef struct Fixture {
     unsigned attempts,restores,reads,writes,port_reads,port_writes;
     PAL_VgaPlanarHardware *card;
@@ -55,15 +58,13 @@ static rg_u8 mem_read(void *ctx,unsigned addr)
 {
     Fixture *f=(Fixture *)ctx;
     ++f->reads;
-    mock_planar_direction(1);
-    return *(rg_u8 *)mock_dos_fp(0xa000,addr);
+    return mock_planar_read(addr);
 }
 static void mem_write(void *ctx,unsigned addr,rg_u8 val)
 {
     Fixture *f=(Fixture *)ctx;
     ++f->writes;
-    mock_planar_direction(0);
-    *(rg_u8 *)mock_dos_fp(0xa000,addr)=val;
+    mock_planar_write(addr,val);
 }
 int main(int argc,char **argv)
 {
@@ -181,15 +182,33 @@ int main(int argc,char **argv)
         dev.write_block(dev.vram_context,153599UL,in,2);
         dev.read_block(dev.vram_context,153599UL,out,2);
         CHECK(f.port_writes==ports && f.reads==reads && f.writes==writes);
-        /* Plane-major aligned fill: 16 port writes per rectangle, no
-         * aperture reads for complete bytes. */
+        /* All-plane aligned fill: one aperture write per eight pixels. */
         ports=f.port_writes; reads=f.reads; writes=f.writes;
         dev.ops.fill(&dev,0,10,640,40,6);
-        CHECK(f.port_writes-ports==16u && f.reads==reads && f.writes-writes==12800u);
+        CHECK(f.port_writes-ports==10u && f.reads==reads && f.writes-writes==3200u);
         for(y=9;y<51;++y) for(x=0;x<640;x+=7) {
             CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px));
             CHECK(px==(y>=10u && y<50u?6u:0u));
         }
+        /* Pixel writes avoid generic packed read/modify/write. */
+        ports=f.port_writes; reads=f.reads; writes=f.writes;
+        CHECK(rg_put_pixel(&dev,3,10,13));
+        CHECK(f.port_writes-ports==10u && f.reads-reads==1u && f.writes-writes==1u);
+        CHECK(rg_get_pixel(&dev,3,10,&px) && px==13u);
+        CHECK(rg_get_pixel(&dev,2,10,&px) && px==6u);
+        CHECK(rg_get_pixel(&dev,4,10,&px) && px==6u);
+        /* Every possible logical packed mask (including masks of
+         * individual color bits), preserving the untouched neighbor. */
+        for(k=0;k<256u;++k) {
+            unsigned v=(k*17u+3u)&255u;
+            rg_write_byte(&dev,3200UL,0x6bu);
+            rg_write_masked_byte(&dev,3200UL,(rg_u8)v,(rg_u8)k);
+            CHECK(rg_read_byte(&dev,3200UL)==((0x6bu&~k)|(v&k)));
+            CHECK(inp(0x3ce)==4);
+            outp(0x3ce,5); CHECK(inp(0x3cf)==0u);
+            outp(0x3ce,8); CHECK(inp(0x3cf)==255u);
+        }
+        rg_write_byte(&dev,3200UL,0x66u);
         /* Clip and preserve both partial-byte neighbors. */
         dev.ops.fill(&dev,3,10,14,2,9);
         for(y=10;y<12;++y) for(x=0;x<24;++x) {
@@ -200,7 +219,31 @@ int main(int argc,char **argv)
         CHECK(rg_get_pixel(&dev,2,479,&px) && px==12u);
         CHECK(rg_get_pixel(&dev,3,479,&px) && px==0u);
         CHECK(rg_get_pixel(&dev,639,479,&px) && px==11u);
-        puts("PASS: planar block conversion and clipped plane-major fills, bounded I/O traffic");
+        puts("PASS: planar block conversion, mode-2 masked pixel and all-plane fill, bounded I/O traffic");
+    }
+    /* Real backend + shared cursor row path. An aligned 32x32 solid
+     * cursor needs only four plane selections per saved row; raw
+     * plane bytes round-trip exactly after the grouped restore. */
+    {
+        static RG_Cursor cursor;
+        rg_u8 a[128],bmask[128];
+        unsigned rd,wr,port_count;
+        memset(a,0,sizeof(a)); memset(bmask,0xff,sizeof(bmask));
+        dev.ops.fill(&dev,0,100,32,32,6u);
+        rg_cursor_init(&cursor);
+        CHECK(rg_cursor_shape(&cursor,a,bmask,32,32,0,0));
+        rd=f.reads; wr=f.writes; port_count=f.port_writes;
+        CHECK(rg_cursor_show(&cursor,&dev,0,100));
+        CHECK(f.reads-rd==512u && f.writes-wr==512u &&
+              f.port_writes-port_count==512u);
+        CHECK(rg_get_pixel(&dev,7,111,&px) && px==15u);
+        rd=f.reads; wr=f.writes; port_count=f.port_writes;
+        rg_cursor_hide(&cursor);
+        CHECK(f.reads==rd && f.writes-wr==512u &&
+              f.port_writes-port_count==256u);
+        for(y=100;y<132;++y) for(x=0;x<32;++x)
+            CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px) && px==6u);
+        puts("PASS: actual VGA cursor block save/draw/restore, bounded aperture traffic");
     }
     ports=f.port_reads+f.port_writes; mem=f.reads+f.writes;
     CHECK(hw.read_byte(hw.context,153600UL)==0);

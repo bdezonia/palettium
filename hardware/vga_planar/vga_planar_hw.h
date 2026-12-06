@@ -31,6 +31,7 @@ typedef struct PAL_VgaPlanarHardware {
     PAL_Planar4 storage;
     PAL_VgaPaletteState palette;
     unsigned attempted,active,startup_stage;
+    rg_u8 mode0; /* verified GC5 baseline; restore after each transaction */
 } PAL_VgaPlanarHardware;
 
 /* Initialize caller-owned state before first use. Never reinitialize

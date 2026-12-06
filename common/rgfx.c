@@ -14,9 +14,7 @@ static void put_packed(RG_Device *d, rg_offset row, unsigned x, rg_pixel p,
     unsigned shift = (per_byte - 1U - x % per_byte) * bits;
     rg_offset off = row + x / per_byte;
     rg_u8 mask = (rg_u8)(((1U << bits)-1U) << shift);
-    rg_u8 old = rg_read_byte(d, off);
-    rg_write_byte(d, off, (rg_u8)((old & (rg_u8)~mask) |
-                                  ((rg_u8)(p << shift) & mask)));
+    rg_write_masked_byte(d,off,(rg_u8)(p<<shift),mask);
 }
 static rg_pixel get_bytes(RG_Device *d, rg_offset row, unsigned x,
                           unsigned count)
@@ -113,7 +111,7 @@ static int setup(RG_Device *d, unsigned w, unsigned h, rg_offset stride,
     d->surface.format = f;
     d->surface.pixel_ops = rg_pixel_ops_for_format(f);
     d->card_data = 0;
-    d->read_block = 0; d->write_block = 0;
+    d->read_block = 0; d->write_block = 0; d->write_masked_byte=0;
     d->ops.pixel = rg_software_pixel; d->ops.line = rg_software_line;
     d->ops.fill = rg_software_fill; d->ops.blit = rg_software_blit;
     return 1;
@@ -153,6 +151,15 @@ void rg_write_byte(RG_Device *d, rg_offset off, rg_u8 v)
     if (!d || off >= d->surface.capacity) return;
     if (d->surface.pixels) d->surface.pixels[off] = v;
     else if (d->vram.write_byte) d->vram.write_byte(d->vram_context, off, v);
+}
+
+void rg_write_masked_byte(RG_Device *d,rg_offset off,rg_u8 value,rg_u8 mask)
+{
+    if(!d || off>=d->surface.capacity || !mask) return;
+    if(mask==255u) rg_write_byte(d,off,value);
+    else if(d->write_masked_byte)
+        d->write_masked_byte(d->vram_context,off,value,mask);
+    else rg_write_byte(d,off,(rg_u8)((rg_read_byte(d,off)&~mask)|(value&mask)));
 }
 
 int rg_pixel_valid(RG_Device *d, int x, int y)
@@ -221,10 +228,11 @@ static void fill8_row(RG_Device *d,rg_offset row,unsigned x,unsigned n,rg_pixel 
     unsigned i;
     if (off >= d->surface.capacity || n > d->surface.capacity - off) return;
     if (d->surface.pixels) memset(d->surface.pixels+off,(rg_u8)p,n);
-    else if (d->write_block && n>=32u) {
+    else if (d->write_block && (n>=32u ||
+             (n>=4u && d->surface.pixel_ops->bits_per_pixel<8u))) {
         rg_u8 chunk[128];
         unsigned take;
-        memset(chunk,(rg_u8)p,sizeof(chunk));
+        memset(chunk,(rg_u8)p,n<sizeof(chunk)?n:sizeof(chunk));
         while(n) {
             take=n>sizeof(chunk)?(unsigned)sizeof(chunk):n;
             d->write_block(d->vram_context,off,chunk,take);
@@ -255,7 +263,7 @@ static void fill_packed_row(RG_Device *d,rg_offset row,unsigned x,
             take=per-first;
             if(take>n) take=n;
             mask=(255u>>(first*bits)) & (255u<<(8u-(first+take)*bits));
-            rg_write_byte(d,off,(rg_u8)((rg_read_byte(d,off)&~mask)|(pattern&mask)));
+            rg_write_masked_byte(d,off,(rg_u8)pattern,(rg_u8)mask);
             x+=take; n-=take; ++off;
         }
     }

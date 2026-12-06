@@ -24,6 +24,85 @@ static rg_pixel cursor_value(const RG_Cursor *c,unsigned x,unsigned y,
     return (old & (bit_at(c->and_bits,4u,x,y)?mask:0UL)) ^
                   (bit_at(c->xor_bits,4u,x,y)?mask:0UL);
 }
+/* The same packed row stream works for every <=8bpp format with
+ * grouped storage and masked updates. Keep scalar/custom pixel routes
+ * unchanged. No pointers to stack-local buffers cross timer callbacks. */
+static int cursor_blocks(const RG_Device *d)
+{
+    return d->ops.pixel==rg_software_pixel && d->read_block &&
+           d->write_block && d->write_masked_byte &&
+           d->surface.pixel_ops->bits_per_pixel<=8u;
+}
+#define CURSOR_SAVE 0u
+#define CURSOR_DRAW 1u
+#define CURSOR_HIDE 2u
+static void cursor_rows(RG_Cursor *c,unsigned operation)
+{
+    RG_Device *d=c->device;
+    unsigned bits=d->surface.pixel_ops->bits_per_pixel,per=8u/bits;
+    unsigned mask=(unsigned)d->surface.pixel_ops->mask;
+    unsigned xx,yy,first,last,base,end,n,k,shift,take,pos;
+    long ox=(long)c->x-c->hot_x,oy=(long)c->y-c->hot_y,l,r,sy;
+    rg_offset row;
+    rg_pixel old,value;
+    l=ox<0L?-ox:0L; r=(long)d->surface.width-ox;
+    if(r>(long)c->width) r=c->width;
+    if(l>=r || r<=0L) return;
+    first=(unsigned)l; last=(unsigned)r;
+    for(yy=0;yy<c->height;++yy) {
+        sy=oy+yy;
+        if(sy<0L || sy>=(long)d->surface.height) continue;
+        /* Trim transparent row edges and skip entirely transparent rows. */
+        for(xx=first;xx<last && cursor_transparent(c,xx,yy);++xx) {}
+        if(xx==last) continue;
+        pos=xx;
+        for(k=last;k>pos && cursor_transparent(c,k-1u,yy);--k) {}
+        base=(unsigned)(ox+pos)/per; end=((unsigned)(ox+k-1u))/per+1u;
+        row=(rg_offset)sy*d->surface.stride;
+        if(operation==CURSOR_SAVE) {
+            /* Align short block reads to a small byte group where possible,
+             * without reading beyond the last real pixel byte. */
+            base&=~3u;
+            end=(end+3u)&~3u;
+            n=(unsigned)((d->surface.width+per-1u)/per);
+            if(end>n) end=n;
+            d->read_block(d->vram_context,row+base,c->work,end-base);
+            for(xx=pos;xx<k;++xx) {
+                if(cursor_transparent(c,xx,yy)) continue;
+                n=(unsigned)(ox+xx);
+                shift=bits*(per-1u-n%per);
+                c->saved[yy*RG_CURSOR_MAX_WIDTH+xx]=
+                    (c->work[n/per-base]>>shift)&mask;
+            }
+            continue;
+        }
+        n=end-base;
+        memset(c->work,0,n); memset(c->work_mask,0,n);
+        for(xx=pos;xx<k;++xx) {
+            if(cursor_transparent(c,xx,yy)) continue;
+            old=c->saved[yy*RG_CURSOR_MAX_WIDTH+xx];
+            value=cursor_value(c,xx,yy,old,mask);
+            if(value==old) continue;
+            if(operation==CURSOR_HIDE) value=old;
+            take=(unsigned)(ox+xx);
+            shift=bits*(per-1u-take%per);
+            take=take/per-base;
+            c->work[take]|=(rg_u8)(value<<shift);
+            c->work_mask[take]|=(rg_u8)(mask<<shift);
+        }
+        for(k=0;k<n;) {
+            if(c->work_mask[k]==255u) {
+                for(take=1;k+take<n && c->work_mask[k+take]==255u;++take) {}
+                d->write_block(d->vram_context,row+base+k,c->work+k,take);
+                k+=take;
+            } else {
+                rg_write_masked_byte(d,row+base+k,c->work[k],c->work_mask[k]);
+                ++k;
+            }
+        }
+    }
+}
+
 /* Test actual mask coverage, not the padded 32x32 wire rectangle.
  * Every nontransparent pixel is excluded even if its current color
  * happens to equal the underlying framebuffer value. */
@@ -58,6 +137,11 @@ void rg_cursor_hide(RG_Cursor *c)
     if (!c || !c->visible || !c->device) return;
     d=c->device;
     mask=d->surface.pixel_ops->mask;
+    if(cursor_blocks(d)) {
+        cursor_rows(c,CURSOR_HIDE);
+        c->visible=0; c->device=0;
+        return;
+    }
     for (yy=0;yy<c->height;++yy) for (xx=0;xx<c->width;++xx) {
         if (cursor_transparent(c,xx,yy)) continue;
         old=c->saved[yy*RG_CURSOR_MAX_WIDTH+xx];
@@ -114,6 +198,12 @@ int rg_cursor_show(RG_Cursor *c,RG_Device *d,int x,int y)
     if (!c || !c->has_shape || !cursor_device_ok(d)) return 0;
     if (c->visible) rg_cursor_hide(c);
     c->device=d;c->x=x;c->y=y;
+    if(cursor_blocks(d)) {
+        cursor_rows(c,CURSOR_SAVE);
+        c->visible=1;
+        cursor_rows(c,CURSOR_DRAW);
+        return 1;
+    }
     mask=d->surface.pixel_ops->mask;
     /* Read saved pixels before drawing ANY cursor pixels, so subsequent
      * overlapping moves/hides cannot read altered background values. */

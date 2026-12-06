@@ -736,3 +736,21 @@ row block kernel oracle including 32 multi-chunk 4bpp overlap cases.
 ASan/UBSan blit and native-wrapper suites passed (leak checking
 disabled because execution environment does not support LSan).
 Native Watcom/86Box test pending; no routine map requested.
+
+## v0167 native regression
+PASS fixed-color DIB conversion in Paintbrush and dialog resources.
+Program Manager existing group icons still monochrome; suspect
+saved group icon masks (not confirmed). Native brush drawing too
+slow. PALLOG records 66 DIB calls, 2180 screen Pixel writes,
+1327 Output scanlines, 753 cursor shows, no point/cursor failures.
+
+## v0168–v0170 batch
+Clean full host regression passed and final expanded test-all
+217 PASS reports. Masked 4bpp DDB four plane reads per pixel;
+VGA mode 2 independent latch model, single pixel 1 read/1 write,
+640x40 fill 3200 writes, every logical mask, restored GC5/GC8.
+Shared grouped cursor four packed formats, 40 clipped position
+cases, overlap, transparent neighbor updates; actual VGA mock
+cursor save/draw/restore traffic. Three ASan/UBSan suites passed
+(cursor, VGA, native wrapper; LSan unavailable).
+Native performance and VGA mode-2 runtime retest pending.

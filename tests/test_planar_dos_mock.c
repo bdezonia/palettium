@@ -152,6 +152,31 @@ void *mock_dos_fp(unsigned segment,unsigned offset)
     assert(p<4u);
     return &vram[getenv("PAL_ALIAS")?0:p][offset];
 }
+/* Actual backend accessors model independent four-plane latches.
+ * The old DOS probe uses mock_dos_fp only in mode 0. */
+static unsigned char latches[4];
+static unsigned latch_address;
+static int latch_valid;
+unsigned char mock_planar_read(unsigned addr)
+{
+    unsigned p;
+    assert(mode==0x12u && addr<38400u && !(gc[5]&8u) && gc[4]<4u);
+    for(p=0;p<4u;++p) latches[p]=vram[p][addr];
+    latch_address=addr; latch_valid=1;
+    return latches[gc[4]];
+}
+void mock_planar_write(unsigned addr,unsigned char value)
+{
+    unsigned p,input,mask=gc[8];
+    assert(mode==0x12u && addr<38400u && gc[1]==0 && gc[3]==0);
+    assert((gc[5]&3u)==0u || (gc[5]&3u)==2u);
+    if(mask!=255u) assert(latch_valid && latch_address==addr);
+    for(p=0;p<4u;++p) if(seq[2]&(1u<<p)) {
+        input=(gc[5]&3u)==2u?((value&(1u<<p))?255u:0u):value;
+        vram[p][addr]=(unsigned char)((input&mask)|(latches[p]&~mask));
+    }
+    latch_valid=0;
+}
 int getch(void)
 {
     static const int sequence[]={27,32,0,'Q',13,'q'};

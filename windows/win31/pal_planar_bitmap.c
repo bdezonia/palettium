@@ -85,25 +85,32 @@ static rg_u8 ddb_read(void *ctx, rg_offset pos)
     return (rg_u8)value;
 }
 
-static void ddb_write(void *ctx, rg_offset pos, rg_u8 value)
+static void ddb_write_masked(void *ctx, rg_offset pos, rg_u8 value,rg_u8 logical_mask)
 {
     PAL_PlanarBitmap *p=(PAL_PlanarBitmap *)ctx;
     unsigned stride=(p->width+1u)/2u;
-    unsigned y, k, plane, shift, mask, keep;
+    unsigned y, k, plane, shift, mask, keep, pmask;
     PAL_U16 seg, off;
     if (pos >= (rg_offset)stride*p->height) return;
     y=(unsigned)(pos/stride); k=(unsigned)(pos%stride);
     shift=6u-2u*(k&3u);
     mask=(2u*k+1u==p->width)?2u:3u;
-    keep=~(mask<<shift);
     for (plane=0;plane<4u;++plane) {
         unsigned old, bits, updated;
+        pmask=(((logical_mask>>(plane+3u))&2u)|((logical_mask>>plane)&1u))&mask;
+        if(!pmask) continue;
+        keep=~(pmask<<shift);
         if (!pal_planar_ddb_address(p,plane,y,k/4u,&seg,&off)) return;
         old=p->read(p->cookie,seg,off);
         bits=((value>>(plane+3u))&2u)|((value>>plane)&1u);
-        updated=(old&keep)|((bits&mask)<<shift);
+        updated=(old&keep)|((bits&pmask)<<shift);
         if (old!=updated) p->write(p->cookie,seg,off,(rg_u8)updated);
     }
+}
+
+static void ddb_write(void *ctx,rg_offset pos,rg_u8 value)
+{
+    ddb_write_masked(ctx,pos,value,255u);
 }
 
 /* Complete groups share the same codec as VGA VRAM. Process at most
@@ -172,5 +179,6 @@ int pal_planar_ddb_bind(PAL_PlanarBitmap *p, RG_Device *d,
                       RG_FMT_INDEX4,ops,p)) return 0;
     *p=t;
     d->read_block=ddb_read_block; d->write_block=ddb_write_block;
+    d->write_masked_byte=ddb_write_masked;
     return 1;
 }

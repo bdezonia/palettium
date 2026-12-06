@@ -1,0 +1,24 @@
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: fixed-color RGBQUAD DIB resource upload, 4/8/1bpp export, mono DDB and truncated table rejection
+PASS: actual Win16 150 KiB planar DDB across selectors and screen BitBlt
+PASS: actual Win16 INDEX4 ColorInfo, Pixel, ScanLR, planar DDB, ROP3, DIB, text, Output and cursor
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion

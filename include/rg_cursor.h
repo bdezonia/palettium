@@ -21,6 +21,9 @@ typedef struct RG_Cursor {
     unsigned char and_bits[RG_CURSOR_MASK_BYTES];
     unsigned char xor_bits[RG_CURSOR_MASK_BYTES];
     rg_pixel saved[RG_CURSOR_MAX_WIDTH*RG_CURSOR_MAX_HEIGHT];
+    /* Persistent near storage: timer callbacks can run on foreign SS.
+     * 32 pixels at <=8bpp plus four-byte alignment head/tail. */
+    rg_u8 work[40], work_mask[40];
     unsigned width,height,has_shape,visible;
     int hot_x,hot_y,x,y;
 } RG_Cursor;

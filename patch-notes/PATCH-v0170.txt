@@ -1,0 +1,15 @@
+Palettium v0170, cumulative v0168–v0170 over v0167.
+- Generic masked packed-byte updates and direct planar DDB masked
+  storage, short block fills.
+- Standard VGA write mode 2 solid fill and masked pixel, mode/mask
+  restoration after each transaction, independent latch mock.
+- Grouped shared packed cursor rows with persistent scratch,
+  preserve transparent neighbors and hardware pixel overrides.
+Build/install PET4K31.DRV, unchanged Experimental16=1,
+Experimental800=0. Test paintbrush speed, cursor, text, selection.
+For Program Manager monochrome, try one fresh/reselected icon;
+do not remove .GRP files. Send observations and PALLOG only.
+No files to delete. Native v0170 test pending.
+
+Host validation: final full test-all 217 PASS reports; ASan/UBSan
+cursor, VGA and native-wrapper pass (LSan unavailable).

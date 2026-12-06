@@ -1,0 +1,7 @@
+User reports native v0167: Paintbrush looks and works fine but drawing
+speed is quite slow, paintbrush tool effectively unusable. Warning
+and error dialogs color again; only Program Manager group icons remain
+monochrome. Log confirms build v0167 RASTER=0099, all first 12 fixed
+DIB calls return their scan count, 66 DIB calls total; 2180 screen
+Pixel writes; 1327 scanline Output calls; 753 cursor shows. No point
+or cursor failures. Normal shutdown. No map requested.
