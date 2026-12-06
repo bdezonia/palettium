@@ -27,6 +27,11 @@ typedef void (*RG_WriteMaskedByteFn)(void *,rg_offset,rg_u8,rg_u8);
  * Buffer belongs to caller; no retention, no access outside count. */
 typedef void (*RG_ReadBlockFn)(void *, rg_offset, rg_u8 *, unsigned);
 typedef void (*RG_WriteBlockFn)(void *, rg_offset, const rg_u8 *, unsigned);
+/* Optional native bit-plane rows, MSB first, plane 0 = low color bit.
+ * Both callbacks must be installed together. Caller clips to real pixels
+ * and preserves unused bits in the final byte. No plane padding access. */
+typedef void (*RG_ReadPlaneFn)(void *,unsigned,unsigned,unsigned,rg_u8 *,unsigned);
+typedef void (*RG_WritePlaneFn)(void *,unsigned,unsigned,unsigned,const rg_u8 *,unsigned);
 typedef struct RG_VramOps {
     RG_ReadByteFn read_byte;
     RG_WriteByteFn write_byte;
@@ -88,6 +93,8 @@ typedef struct RG_Device {
     RG_ReadBlockFn read_block;
     RG_WriteBlockFn write_block;
     RG_WriteMaskedByteFn write_masked_byte;
+    RG_ReadPlaneFn read_plane;
+    RG_WritePlaneFn write_plane;
 } RG_Device;
 
 unsigned rg_pixel_bits(RG_PixelFormat format);

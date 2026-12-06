@@ -489,6 +489,72 @@ int test_planar_targets(PAL_DDISession *h,PAL_U32 token)
     CHECK(pal_ddi_target_scanlr(h,&io,&ht,622,398,3,1,&found) && found==623);
     CHECK(pal_ddi_target_scanlr(h,&io,&hm,621,798,0,1,&found) && found==622);
     CHECK(!memcmp(ram,expected,sizeof(ram)) && !faults);
+    /* Cross the 128-byte work chunk in both horizontal directions.
+     * Compare every backing byte (including odd tail and row padding)
+     * against a snapshot-based independent per-bit oracle. */
+    {
+        PAL_BITMAP16 wide;
+        PAL_DDITarget wt;
+        unsigned pass,dx,sx,dy,sy,code;
+        static const unsigned codes[]={0xccu,0x66u,0x88u,0xeeu,0xb8u};
+        header(&wide,4,1201,4,152,0x4004,4,0);
+        wt.token=0x11110080UL; wt.bitmap=&wide;
+        pattern=5;
+        for(pass=0;pass<20u;++pass) {
+            dx=(pass&1u)?3u:9u; sx=(pass&1u)?9u:3u;
+            dy=(pass&2u)?1u:0u; sy=0;
+            code=codes[pass/4u];
+            for(y=0;y<4u;++y) for(x=0;x<1201u;++x) {
+                want=(x*3u+x/7u+y*5u)&15u;
+                raw_set(ram,&wide,x,y,want);
+                raw_set(expected,&wide,x,y,want);
+            }
+            before=reads+writes;
+            CHECK(pal_ddi_target_blit(h,&io,&wt,dx,dy,&wt,sx,sy,1189,3,
+                                       (unsigned long)code<<16,&pattern,&colors));
+            /* A COPY needs roughly one source read + one write per
+             * plane byte, not one packed conversion per pixel. */
+            if(code==0xccu) CHECK(reads+writes-before<3700UL);
+            for(y=0;y<3u;++y) for(x=0;x<1189u;++x) {
+                sv=((sx+x)*3u+(sx+x)/7u+(sy+y)*5u)&15u;
+                dv=((dx+x)*3u+(dx+x)/7u+(dy+y)*5u)&15u;
+                raw_set(expected,&wide,dx+x,dy+y,oracle(code,5u,sv,dv,15u));
+            }
+            CHECK(!memcmp(ram,expected,sizeof(ram)));
+        }
+        {
+            RG_Brush brush;
+            rg_pixel tile[64];
+            PAL_DDIDrawMode mode;
+            PAL_POINT16 pts[2];
+            PAL_Rect16 clip;
+            for(y=0;y<8u;++y) for(x=0;x<8u;++x)
+                tile[y*8u+x]=tile_val(1,x,y);
+            CHECK(rg_brush_realize_pattern_physical(RG_FMT_INDEX4,tile,3,5,&brush));
+            pts[0].x=0; pts[0].y=2; pts[1].x=0; pts[1].y=1201;
+            clip.left=3;clip.right=1198;clip.top=0;clip.bottom=4;
+            mode.background_mode=2;mode.text=3;mode.background=12;
+            for(pass=1;pass<=16u;++pass) {
+                mode.rop2=(PAL_U16)pass;
+                code=((pass-1u)&3u)*5u|((pass-1u)&12u)*20u;
+                for(x=0;x<1201u;++x) {
+                    dv=(x*7u+x/9u)&15u;
+                    raw_set(ram,&wide,x,2,dv); raw_set(expected,&wide,x,2,dv);
+                }
+                before=reads+writes;
+                CHECK(pal_ddi_target_output(h,&io,&wt,4,2,pts,&clip,0,&brush,&mode));
+                CHECK(reads+writes-before<=1200UL);
+                for(x=3;x<1198u;++x) {
+                    dv=(x*7u+x/9u)&15u;
+                    want=oracle(code,tile_val(1,(x+3u)&7u,7u),0,dv,15u);
+                    raw_set(expected,&wide,x,2,want);
+                }
+                CHECK(!memcmp(ram,expected,sizeof(ram)));
+            }
+            puts("PASS: wide patterned brush scanline all ROP2, absolute phase, clipping and bounded traffic");
+        }
+        puts("PASS: multi-chunk shifted planar overlap, ROPs, raw padding and bounded copy traffic");
+    }
     /* Validate all operands before any memory traffic. */
     conflict=huge; conflict.bmWidth=639;
     alias.bitmap=&conflict;

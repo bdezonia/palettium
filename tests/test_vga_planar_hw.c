@@ -234,15 +234,32 @@ int main(int argc,char **argv)
         CHECK(rg_cursor_shape(&cursor,a,bmask,32,32,0,0));
         rd=f.reads; wr=f.writes; port_count=f.port_writes;
         CHECK(rg_cursor_show(&cursor,&dev,0,100));
-        CHECK(f.reads-rd==512u && f.writes-wr==512u &&
-              f.port_writes-port_count==512u);
+        CHECK(f.reads-rd==512u && f.writes-wr==256u &&
+              f.port_writes-port_count==384u);
         CHECK(rg_get_pixel(&dev,7,111,&px) && px==15u);
         rd=f.reads; wr=f.writes; port_count=f.port_writes;
         rg_cursor_hide(&cursor);
-        CHECK(f.reads==rd && f.writes-wr==512u &&
-              f.port_writes-port_count==256u);
+        CHECK(f.reads==rd && f.writes-wr==256u &&
+              f.port_writes-port_count==128u);
         for(y=100;y<132;++y) for(x=0;x<32;++x)
             CHECK(rg_get_pixel(&dev,(int)x,(int)y,&px) && px==6u);
+        /* Sparse, unaligned, clipped shape with all four AND/XOR
+         * states; preserve writes to transparent pixels during show. */
+        memset(a,0xff,sizeof(a)); memset(bmask,0,sizeof(bmask));
+        a[0]=0x5fu; bmask[0]=0x30u;
+        a[4]=0x5fu; bmask[4]=0x30u;
+        dev.ops.fill(&dev,0,150,16,2,6u);
+        CHECK(rg_cursor_shape(&cursor,a,bmask,32,2,0,0));
+        CHECK(rg_cursor_show(&cursor,&dev,-1,150));
+        CHECK(rg_get_pixel(&dev,0,150,&px) && px==6u);
+        CHECK(rg_get_pixel(&dev,1,150,&px) && px==15u);
+        CHECK(rg_get_pixel(&dev,2,150,&px) && px==9u);
+        CHECK(cursor.saved[2]==6u && cursor.saved[3]==6u);
+        CHECK(rg_put_pixel(&dev,0,150,12u));
+        rg_cursor_hide(&cursor);
+        CHECK(rg_get_pixel(&dev,0,150,&px) && px==12u);
+        CHECK(rg_get_pixel(&dev,1,150,&px) && px==6u);
+        CHECK(rg_get_pixel(&dev,2,150,&px) && px==6u);
         puts("PASS: actual VGA cursor block save/draw/restore, bounded aperture traffic");
     }
     ports=f.port_reads+f.port_writes; mem=f.reads+f.writes;

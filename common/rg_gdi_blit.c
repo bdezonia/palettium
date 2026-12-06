@@ -1,5 +1,8 @@
 #include "rg_gdi_blit.h"
 #include "rg_gdi_rop.h"
+static int blit_pixels(RG_Device *, RG_Device *, int,int,int,int,int,int,
+                       unsigned long,const RG_Brush *,rg_pixel,rg_pixel,
+                       rg_pixel,RG_SourceTranslateFn,const void *);
 
 int rg_gdi_blit_rop3(RG_Device *dst, RG_Device *src,
                      int dx, int dy, int sx, int sy,
@@ -19,6 +22,10 @@ int rg_gdi_blit_rop3(RG_Device *dst, RG_Device *src,
     if (rop2 < 0) return 0;
     /* Preserve card-specific hardware overrides when present. */
     if (!dst->ops.blit) return 0;
+    if(dst->ops.blit==rg_software_blit && dst->read_plane && src->read_plane &&
+       dst->ops.pixel==rg_software_pixel && src->ops.pixel==rg_software_pixel &&
+       (rop2&3)!=((rop2>>2)&3))
+        return blit_pixels(dst,src,dx,dy,sx,sy,width,height,win_rop,0,0,0,0,0,0);
     dst->ops.blit(dst, src, dx, dy, sx, sy, width, height, (unsigned)rop2);
     return 1;
 }
@@ -151,6 +158,10 @@ int rg_gdi_blit_color(RG_Device *dst, RG_Device *src,
     if (dst->ops.pixel==rg_software_pixel) {
         if (!rg_pixel_valid(dst,(int)(dx+l),(int)(dy+t)) ||
             !rg_pixel_valid(src,(int)(sx+l),(int)(sy+t))) return 0;
+        if(rg_gdi_plane_blit(dst,src,(unsigned)(dx+l),(unsigned)(dy+t),
+                      (unsigned)(sx+l),(unsigned)(sy+t),(unsigned)(r-l),
+                      (unsigned)(b-t),rg_gdi_rop3_code(win_rop),0,0,
+                      text_color,background_color)) return 1;
         mask_rows(dst,src,(unsigned)(dx+l),(unsigned)(dy+t),
                   (unsigned)(sx+l),(unsigned)(sy+t),
                   (unsigned)(r-l),(unsigned)(b-t),(unsigned)truth,
@@ -200,6 +211,8 @@ int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
     if (r>(long)dst->surface.width) r=dst->surface.width;
     if (b>(long)dst->surface.height) b=dst->surface.height;
     if (l>=r || t>=b) return 1;
+    if(rg_gdi_plane_blit(dst,0,(unsigned)l,(unsigned)t,0,0,
+                  (unsigned)(r-l),(unsigned)(b-t),code,0,pattern,0,0)) return 1;
     for (y=t;y<b;++y) for (x=l;x<r;++x) {
         if (!rg_get_pixel(dst,(int)x,(int)y,&old)) return 0;
         dst->ops.pixel(dst,(int)x,(int)y,(old & hi) | (~old & lo));
@@ -209,9 +222,7 @@ int rg_gdi_blit_solid(RG_Device *dst, int dx, int dy, int width, int height,
 
 /* One shared traversal for nonuniform solid patterns, tiles and explicit
  * translations. Keep the established binary and uniform-fill fast paths. */
-static int blit_pixels(RG_Device *, RG_Device *, int,int,int,int,int,int,
-                       unsigned long,const RG_Brush *,rg_pixel,rg_pixel,
-                       rg_pixel,RG_SourceTranslateFn,const void *);
+
 
 int rg_gdi_blit_resolved(RG_Device *dst, RG_Device *src,
                         int dx,int dy,int sx,int sy,int width,int height,
@@ -295,6 +306,10 @@ static int blit_pixels(RG_Device *dst, RG_Device *src,
     q=(long)dst->surface.width-dx; if(r>q) r=q;
     q=(long)dst->surface.height-dy; if(b>q) b=q;
     if(l>=r || t>=b) return 1;
+    if(!translate && rg_gdi_plane_blit(dst,uses_source?src:0,
+        (unsigned)(dx+l),(unsigned)(dy+t),(unsigned)(sx+l),(unsigned)(sy+t),
+        (unsigned)(r-l),(unsigned)(b-t),code,brush,solid,text_color,
+        background_color)) return 1;
     /* Validate every translated source before any destination write. The
      * callback must be deterministic and its context stable during the blit.
      * Same-device overlap uses the normal memmove traversal below. */

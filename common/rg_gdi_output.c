@@ -166,6 +166,23 @@ int rg_gdi_output_scanline(RG_Device *dev, int y, int left, int right,
             return 1;
         }
     }
+    /* ROP2 uses pen/brush as its source; as a source-independent ROP3
+     * it is the same pattern/destination truth table. Use the common
+     * row accelerator for solid or owned-tile spans; transparent hatches
+     * retain the normal per-pixel coverage rule. */
+    if (dev->read_plane && dev->write_plane) {
+        unsigned truth=rop2-1u;
+        unsigned code=((truth&3u)*5u)|((truth&12u)*20u);
+        const RG_Brush *tile=0;
+        if (brush && brush->style==RG_BRUSH_PATTERN) tile=brush;
+        else if (brush && brush->style==RG_BRUSH_HOLLOW) return 1;
+        if (!brush && (!pen || pen->style==RG_PEN_NULL)) return 1;
+        if (!brush || tile || brush->style==RG_BRUSH_SOLID) {
+            color=brush?brush->foreground:pen->color;
+            if (rg_gdi_plane_blit(dev,0,(unsigned)left,(unsigned)y,0,0,
+                    (unsigned)(right-left),1u,code,tile,color,0,0)) return 1;
+        }
+    }
     for (x=left; x<right; ++x) {
         if (brush) {
             if (brush->style == RG_BRUSH_HOLLOW) continue;

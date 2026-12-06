@@ -1,0 +1,7 @@
+Native v0170 Experimental16: all other tests fine; wide brush strokes
+fall behind as width increases; selection dragging falls behind.
+Previously monochrome Program Manager icons confirmed cached group
+icon bitmaps by maintainer, not driver defect. Colors now accepted.
+Log v0170, OP TRACE OFF: 3788 Output scanlines, 2471 BitBlt, 2078
+screen Pixel writes, 1879 cursor shows, 66 DIB calls; zero point
+failures and cursor mask mismatches. No native map requested.

@@ -1,4 +1,4 @@
-Continue Palettium development from v0170. Read handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0173. Read handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -45,8 +45,10 @@ v0166 fixed-color RGBQUAD DIB conversion and RC_DI_BITMAP; v0167
 shifted source block transfers. Native v0167 Paintbrush/alert colors
 passed; existing Program Manager icons monochrome, brush very slow.
 v0168 generic masked storage, v0169 VGA mode2, v0170 grouped cursor
-rows. Native v0170 pending; test fresh group icon before changing
-DDI again. See docs/v0170-planar-pixel-cursor-speed.md.
+rows. Native v0170 all functional tests pass; cached group icons
+confirmed. Thick brush strokes and dragging still slow. v0171–v0173
+direct plane row ROP, direct cursor AND/XOR and shared brush
+scanline ROP. Native retest pending, docs/v0173-plane-row-rop.md.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

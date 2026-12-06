@@ -34,6 +34,14 @@ unsigned rg_gdi_rop3_code(unsigned long win_rop);
  */
 int rg_gdi_rop3_to_rop2(unsigned rop3);
 
+/* Optional bit-plane row ROP accelerator. Caller validates geometry,
+ * operands and brush, clips both rectangles, and excludes the cursor.
+ * Returns 0 without writes if storage cannot perform this operation. */
+struct RG_Brush;
+int rg_gdi_plane_blit(RG_Device *,RG_Device *,unsigned,unsigned,
+                      unsigned,unsigned,unsigned,unsigned,unsigned,
+                      const struct RG_Brush *,rg_pixel,rg_pixel,rg_pixel);
+
 /* Physical single-pixel read (rop2=0) or write (1..16). A successful
  * write returns 1 in result; a read returns the raw pixel. On failure
  * result is unchanged. Colors must fit the storage mask except on reads.

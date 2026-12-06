@@ -1,0 +1,14 @@
+Palettium v0173, cumulative v0171–v0173 over v0170.
+- Optional physical plane rows, shared shift/mask/ROP3 kernel for
+  planar storage and mono conversions. Preserve packed fallbacks.
+- Direct mask cursor composition, persistent scratch, transparent
+  neighbor preservation, skip unchanged bit planes.
+- Brush span ROP2 uses the common plane ROP3 kernel; solid COPY fills
+  retained. Independent multi-chunk overlap and wide ROP2 oracles.
+Build/install PET4K31.DRV, unchanged Experimental16=1,
+Experimental800=0, OP TRACE OFF. Compare brush at largest widths
+and selection drag/place, cursor, scrolling. Quick INDEX8 smoke.
+No files to delete. No routine map. Native v0173 test pending.
+
+Host validation: 219 PASS reports, ASan/UBSan planar target and actual
+VGA backend mock passes. Native Watcom/86Box test pending.

@@ -10,7 +10,7 @@ static int cursor_device_ok(RG_Device *d)
 }
 static unsigned bit_at(const rg_u8 *bits,unsigned stride,unsigned x,unsigned y)
 {
-    return ((unsigned)bits[(rg_offset)y*stride+x/8u] >> (7u-(x&7u)))&1u;
+    return ((unsigned)bits[y*stride+x/8u] >> (7u-(x&7u)))&1u;
 }
 /* A transparent pixel needs neither saved-under storage nor video I/O.
  * For the other mask combinations, an unchanged output also needs no write. */
@@ -103,6 +103,103 @@ static void cursor_rows(RG_Cursor *c,unsigned operation)
     }
 }
 
+/* The optional plane-row storage interface can apply the same AND/XOR
+ * masks directly to eight pixels at a time. Keep saved[] in its public
+ * raw-color representation for ScanLR. Only persistent scratch passes
+ * across callbacks (Win16 timer may run on a foreign stack). */
+static int cursor_planes(const RG_Device *d)
+{
+    return d->ops.pixel==rg_software_pixel && d->read_plane && d->write_plane;
+}
+static void cursor_plane_rows(RG_Cursor *c,int hide)
+{
+    RG_Device *d=c->device;
+    long ox=(long)c->x-c->hot_x,oy=(long)c->y-c->hot_y,sy,l,r;
+    unsigned first,last,base,n,xx,yy,p,i,k,bit,a,b,changed,head,tail;
+    rg_pixel color;
+    /* At most five plane bytes for a clipped, unaligned 32px cursor.
+     * Four disjoint mask rows fit in the existing persistent workspace. */
+    rg_u8 *and_row=c->work_mask, *xor_row=c->work_mask+8;
+    rg_u8 *changed_row=c->work_mask+16, *restore_row=c->work_mask+24;
+    l=ox<0L?-ox:0L; r=(long)d->surface.width-ox;
+    if(r>(long)c->width) r=c->width;
+    if(l>=r || r<=0L) return;
+    last=(unsigned)r;
+    for(yy=0;yy<c->height;++yy) {
+        sy=oy+yy;
+        if(sy<0L || sy>=(long)d->surface.height) continue;
+        first=(unsigned)l;
+        for(xx=first;xx<last && cursor_transparent(c,xx,yy);++xx) {}
+        if(xx==last) continue;
+        first=xx;
+        for(k=last;k>first && cursor_transparent(c,k-1u,yy);--k) {}
+        base=(unsigned)(ox+first)/8u;
+        n=(unsigned)(ox+k-1u)/8u-base+1u;
+        memset(and_row,255,n); memset(xor_row,0,n);
+        for(xx=first;xx<k;++xx) {
+            if(cursor_transparent(c,xx,yy)) continue;
+            i=(unsigned)(ox+xx);
+            bit=128u>>(i&7u); i=i/8u-base;
+            if(!bit_at(c->and_bits,4u,xx,yy)) and_row[i]&=(rg_u8)~bit;
+            if(bit_at(c->xor_bits,4u,xx,yy)) xor_row[i]|=(rg_u8)bit;
+            if(!hide) c->saved[yy*RG_CURSOR_MAX_WIDTH+xx]=0;
+        }
+        for(p=0;p<d->surface.pixel_ops->bits_per_pixel;++p) {
+            color=1UL<<p;
+            if(!hide) {
+                d->read_plane(d->vram_context,p,(unsigned)sy,base,c->work,n);
+                for(xx=first;xx<k;++xx) {
+                    i=(unsigned)(ox+xx);
+                    bit=128u>>(i&7u); i=i/8u-base;
+                    if(((~and_row[i]|xor_row[i])&bit) &&
+                        (c->work[i]&bit))
+                        c->saved[yy*RG_CURSOR_MAX_WIDTH+xx]|=color;
+                }
+                changed=0;
+                for(i=0;i<n;++i) {
+                    a=c->work[i]; b=(a&and_row[i])^xor_row[i];
+                    if(a!=b) changed=1;
+                    c->work[i]=(rg_u8)b;
+                }
+                if(changed) d->write_plane(d->vram_context,p,(unsigned)sy,base,c->work,n);
+            } else {
+                /* Restore only bits the cursor actually changed. Adjacent
+                 * transparent pixels may have been drawn since show. */
+                memset(changed_row,0,n);
+                memset(restore_row,0,n);
+                for(xx=first;xx<k;++xx) {
+                    i=(unsigned)(ox+xx);
+                    bit=128u>>(i&7u); i=i/8u-base;
+                    if(!((~and_row[i]|xor_row[i])&bit)) continue;
+                    a=(c->saved[yy*RG_CURSOR_MAX_WIDTH+xx]&color)?1u:0u;
+                    b=(a && (and_row[i]&bit))!=!!(xor_row[i]&bit);
+                    if(a==b) continue;
+                    changed_row[i]|=(rg_u8)bit;
+                    if(a) restore_row[i]|=(rg_u8)bit;
+                }
+                /* One row transaction per plane; read only when the
+                 * changed span contains partial or untouched bytes. */
+                for(head=0;head<n && !changed_row[head];++head) {}
+                if(head==n) continue;
+                for(tail=n;tail>head && !changed_row[tail-1u];--tail) {}
+                for(i=head;i<tail && changed_row[i]==255u;++i) {}
+                if(i==tail) {
+                    d->write_plane(d->vram_context,p,(unsigned)sy,base+head,
+                                   restore_row+head,tail-head);
+                } else {
+                    d->read_plane(d->vram_context,p,(unsigned)sy,base+head,
+                                  c->work+head,tail-head);
+                    for(i=head;i<tail;++i)
+                        c->work[i]=(rg_u8)((c->work[i]&~changed_row[i])|
+                                          restore_row[i]);
+                    d->write_plane(d->vram_context,p,(unsigned)sy,base+head,
+                                   c->work+head,tail-head);
+                }
+            }
+        }
+    }
+}
+
 /* Test actual mask coverage, not the padded 32x32 wire rectangle.
  * Every nontransparent pixel is excluded even if its current color
  * happens to equal the underlying framebuffer value. */
@@ -137,6 +234,11 @@ void rg_cursor_hide(RG_Cursor *c)
     if (!c || !c->visible || !c->device) return;
     d=c->device;
     mask=d->surface.pixel_ops->mask;
+    if(cursor_planes(d)) {
+        cursor_plane_rows(c,1);
+        c->visible=0; c->device=0;
+        return;
+    }
     if(cursor_blocks(d)) {
         cursor_rows(c,CURSOR_HIDE);
         c->visible=0; c->device=0;
@@ -198,6 +300,11 @@ int rg_cursor_show(RG_Cursor *c,RG_Device *d,int x,int y)
     if (!c || !c->has_shape || !cursor_device_ok(d)) return 0;
     if (c->visible) rg_cursor_hide(c);
     c->device=d;c->x=x;c->y=y;
+    if(cursor_planes(d)) {
+        cursor_plane_rows(c,0);
+        c->visible=1;
+        return 1;
+    }
     if(cursor_blocks(d)) {
         cursor_rows(c,CURSOR_SAVE);
         c->visible=1;

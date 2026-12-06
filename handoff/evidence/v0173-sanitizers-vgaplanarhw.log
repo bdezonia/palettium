@@ -1,0 +1,3 @@
+PASS: planar block conversion, mode-2 masked pixel and all-plane fill, bounded I/O traffic
+PASS: actual VGA cursor block save/draw/restore, bounded aperture traffic
+PASS: VGA planar RG_Hardware open/draw/close/reopen, fixed palette, bounds, raw plane oracle

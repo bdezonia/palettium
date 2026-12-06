@@ -242,12 +242,31 @@ static void fill(RG_Device *d,int x,int y,int w,int h,rg_pixel color)
     }
     solid_end(s);
 }
+static void read_plane_row(void *ctx,unsigned plane,unsigned row,
+                           unsigned first,rg_u8 *out,unsigned n)
+{
+    PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
+    unsigned addr=row*80u+first;
+    if(!s->active || plane>=4u || row>=480u || first>=80u || n>80u-first) return;
+    reg_write(s,0x3ceu,4,(rg_u8)plane);
+    while(n--) *out++=s->io.mem_read(s->io.ports.cookie,addr++);
+}
+static void write_plane_row(void *ctx,unsigned plane,unsigned row,
+                            unsigned first,const rg_u8 *in,unsigned n)
+{
+    PAL_VgaPlanarHardware *s=(PAL_VgaPlanarHardware *)ctx;
+    unsigned addr=row*80u+first;
+    if(!s->active || plane>=4u || row>=480u || first>=80u || n>80u-first) return;
+    reg_write(s,0x3c4u,2,(rg_u8)(1u<<plane));
+    while(n--) s->io.mem_write(s->io.ports.cookie,addr++,*in++);
+}
 static void install_accel(void *ctx,RG_Device *d)
 {
     (void)ctx;
     d->read_block=read_block;
     d->write_block=write_block;
     d->write_masked_byte=write_masked;
+    d->read_plane=read_plane_row; d->write_plane=write_plane_row;
     d->ops.fill=fill;
 }
 

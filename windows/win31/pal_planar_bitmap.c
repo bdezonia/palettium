@@ -164,6 +164,27 @@ static void ddb_write_block(void *ctx,rg_offset pos,const rg_u8 *in,unsigned n)
     }
 }
 
+static void ddb_read_plane(void *ctx,unsigned plane,unsigned row,
+                           unsigned first,rg_u8 *out,unsigned n)
+{
+    PAL_PlanarBitmap *p=(PAL_PlanarBitmap *)ctx;
+    PAL_U16 sel,off;
+    unsigned limit=(p->width+7u)/8u;
+    if(first>=limit || n>limit-first ||
+       !pal_planar_ddb_address(p,plane,row,first,&sel,&off)) return;
+    while(n--) *out++=p->read(p->cookie,sel,off++);
+}
+static void ddb_write_plane(void *ctx,unsigned plane,unsigned row,
+                            unsigned first,const rg_u8 *in,unsigned n)
+{
+    PAL_PlanarBitmap *p=(PAL_PlanarBitmap *)ctx;
+    PAL_U16 sel,off;
+    unsigned limit=(p->width+7u)/8u;
+    if(first>=limit || n>limit-first ||
+       !pal_planar_ddb_address(p,plane,row,first,&sel,&off)) return;
+    while(n--) p->write(p->cookie,sel,off++,*in++);
+}
+
 int pal_planar_ddb_bind(PAL_PlanarBitmap *p, RG_Device *d,
                        const PAL_BITMAP16 *b, void *cookie,
                        PAL_DDBRead read, PAL_DDBWrite write)
@@ -180,5 +201,6 @@ int pal_planar_ddb_bind(PAL_PlanarBitmap *p, RG_Device *d,
     *p=t;
     d->read_block=ddb_read_block; d->write_block=ddb_write_block;
     d->write_masked_byte=ddb_write_masked;
+    d->read_plane=ddb_read_plane; d->write_plane=ddb_write_plane;
     return 1;
 }

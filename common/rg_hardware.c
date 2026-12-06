@@ -70,6 +70,8 @@ void rg_hw_close(RG_HwBinding *binding)
     binding->device->read_block = 0;
     binding->device->write_block = 0;
     binding->device->write_masked_byte = 0;
+    binding->device->read_plane = 0;
+    binding->device->write_plane = 0;
     binding->device->card_data = 0;
     binding->active = 0;
     binding->device = 0;

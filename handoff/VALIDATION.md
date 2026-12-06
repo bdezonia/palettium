@@ -754,3 +754,22 @@ cases, overlap, transparent neighbor updates; actual VGA mock
 cursor save/draw/restore traffic. Three ASan/UBSan suites passed
 (cursor, VGA, native wrapper; LSan unavailable).
 Native performance and VGA mode-2 runtime retest pending.
+
+## v0170 native regression
+
+Functional tests passed; cached monochrome group icons confirmed.
+Wide brushes and selection dragging fall behind. PALLOG v0170
+records 3788 scanlines, 2471 BitBlt, 2078 screen Pixel writes,
+1879 cursor shows and no point failures; OP TRACE OFF. No map.
+
+## v0171–v0173 batch
+
+Clean full host test-all passed; final run 219 PASS reports. Actual
+VGA mock and staged planar target sanitizer runs passed (ASan/UBSan,
+LSan disabled). Existing all-256 ROP3 target and tile oracles retained.
+New 20 shifted, multi-chunk overlap cases (five ROPs, four directions),
+all 16 patterned brush ROP2 spans across 1201 pixels, absolute phase,
+clipping, untouched padding and bounded physical I/O. Actual VGA
+cursor test verifies half the writes for an aligned opaque cursor,
+clipped sparse cursor AND/XOR, saved colors and transparent neighbors.
+Native Watcom build, link audit and actual VM speed not yet tested.

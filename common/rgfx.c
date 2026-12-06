@@ -112,6 +112,7 @@ static int setup(RG_Device *d, unsigned w, unsigned h, rg_offset stride,
     d->surface.pixel_ops = rg_pixel_ops_for_format(f);
     d->card_data = 0;
     d->read_block = 0; d->write_block = 0; d->write_masked_byte=0;
+    d->read_plane=0; d->write_plane=0;
     d->ops.pixel = rg_software_pixel; d->ops.line = rg_software_line;
     d->ops.fill = rg_software_fill; d->ops.blit = rg_software_blit;
     return 1;
