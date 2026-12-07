@@ -843,3 +843,21 @@ notification, workload count reset, shared accelerated rectangle/
 scanline/same-screen blit and clipped/cross-surface software
 fallback all pass. S3 source selection host link and syntax pass;
 native Watcom/Windows engine test pending.
+
+## v0185 native S3 Windows Standard engine
+
+Native PALLOG: stage 4, fault=0, submitted=0, status=0400h;
+15031 fills, 1 native same-screen blit, 113 override fallbacks.
+Engine init and reversible smoke OK, Enable1/0 OK, no cursor
+rejects/mismatch or point failures; BIOS restore returned.
+No performance or visual comparison supplied.
+
+## v0186–v0188 batch
+
+228 full host PASS reports and S3 ASan/UBSan pass (LSan disabled).
+Pure S3 profile gate checks both modes, refuses wrong flags, keys,
+VDD/grabber, Enhanced engine request and missing live VDD selector;
+failed candidates unchanged, no mode/aperture/engine traffic;
+valid simulated Enhanced startup uses existing software session,
+normal teardown. C89 syntax/source-selection host link pass.
+Native Watcom and Enhanced OEM startup pending. No switch claims.

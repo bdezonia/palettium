@@ -1,16 +1,27 @@
 #include "pal_s3_session.h"
 #include "pal_display_format.h"
 #include "pal_boottrace.h"
+#include "pal_trial_gate.h"
 #include "rg_gdi_blit.h"
 
-int pal_s3_trial_permitted(unsigned long flags,unsigned kib,unsigned key)
+PAL_S3Route pal_s3_profile_route(const PAL_S3Profile *p)
 {
-    return (flags&0x0031UL)==0x0011UL &&
-        kib==PAL_S3_TRIAL_KIB && key==PAL_S3_TRIAL_KEY;
+    if (!p || p->kib!=PAL_S3_TRIAL_KIB || p->key!=PAL_S3_TRIAL_KEY ||
+        p->accel>1u) return PAL_S3_BLOCKED;
+    if ((p->flags&0x0031UL)==0x0011UL) return PAL_S3_STANDARD;
+    /* These OEM filenames are candidates, NOT validated pairings or
+     * loaded-module identity. Require working vendor-installed config,
+     * explicit second key and a live VDD API address at activation. */
+    if ((p->flags&0x0031UL)==0x0021UL && p->enh_key==PAL_S3_ENH_KEY &&
+        !p->accel && pal_win31_same_ascii(p->vdd,"VDDS3764.386") &&
+        (pal_win31_same_ascii(p->grabber,"S3911GRB.3GR") ||
+         pal_win31_same_ascii(p->grabber,"S3VGA.3GR")))
+        return PAL_S3_ENH_STARTUP;
+    return PAL_S3_BLOCKED;
 }
-int pal_s3_candidate(PAL_GDIINFO *info,unsigned long flags,unsigned kib,unsigned key)
+int pal_s3_candidate(PAL_GDIINFO *info,const PAL_S3Profile *p)
 {
-    return pal_s3_trial_permitted(flags,kib,key) &&
+    return pal_s3_profile_route(p)!=PAL_S3_BLOCKED &&
         pal_display_candidate(info,PAL_DISPLAY_INDEX8,640u,480u,sizeof(PAL_PDEVICE));
 }
 /* Small reversible startup check through the actual GDI dispatch.
@@ -84,15 +95,17 @@ static int engine_smoke(PAL_S3Session *s,PAL_U32 token)
     return 1;
 }
 
-int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,unsigned long flags,
-                         unsigned kib,unsigned key,unsigned accel,PAL_U32 token)
+int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
+                         unsigned vdd_selector,PAL_U32 token)
 {
     S3TrioIdentity id;
+    PAL_S3Route route=pal_s3_profile_route(p);
     if (!s || !token || s->host.running || s->host.binding.active ||
-        !pal_s3_trial_permitted(flags,kib,key) || accel>1u ||
-        (accel && (!io.in_word || !io.out_word))) return 0;
+        route==PAL_S3_BLOCKED ||
+        (route==PAL_S3_ENH_STARTUP && !vdd_selector) ||
+        (p->accel && (!io.in_word || !io.out_word))) return 0;
     if (!s3trio_identify(&io,&id) ||
-        id.reported_bytes!=(rg_offset)kib*1024UL) {
+        id.reported_bytes!=(rg_offset)p->kib*1024UL) {
         pal_boottrace("S3 ID/CAPACITY FAIL");
         return 0;
     }
@@ -108,7 +121,7 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,unsigned long flags,
         return 0;
     }
     pal_boottrace_hex("S3 STARTUP STAGE",s->card.stage);
-    if (accel) {
+    if (p->accel) {
         pal_boottrace("S3 ENGINE INIT ENTER");
         if (!s3trio_enable_engine(&s->card,&s->host.device)) {
             pal_boottrace("S3 ENGINE INIT FAIL");

@@ -748,30 +748,48 @@ static void pal_gate_trace(unsigned long flags,unsigned vram,unsigned key)
 #endif
 
 #ifdef PAL_WIN31_S3
-static unsigned pal_s3_kib(void)
+static PAL_S3Route pal_s3_read_profile(PAL_S3Profile *p)
 {
-    return (unsigned)GetPrivateProfileInt("Palettium","VRAMKiB",0,"SYSTEM.INI");
-}
-static unsigned pal_s3_key(void)
-{
-    return (unsigned)GetPrivateProfileInt("Palettium","S3TrialEnable",0,"SYSTEM.INI");
-}
-static unsigned pal_s3_accel(void)
-{
-    return (unsigned)GetPrivateProfileInt("Palettium","S3Accel",0,"SYSTEM.INI");
+    unsigned n,m;
+    p->flags=(unsigned long)GetWinFlags();
+    p->kib=(unsigned)GetPrivateProfileInt("Palettium","VRAMKiB",0,"SYSTEM.INI");
+    p->key=(unsigned)GetPrivateProfileInt("Palettium","S3TrialEnable",0,"SYSTEM.INI");
+    p->accel=(unsigned)GetPrivateProfileInt("Palettium","S3Accel",0,"SYSTEM.INI");
+    p->enh_key=0;
+    p->vdd[0]=p->grabber[0]=0;
+    if ((p->flags&0x0031UL)==0x0021UL) {
+        p->enh_key=(unsigned)GetPrivateProfileInt("Palettium","S3EnhancedStartup",0,"SYSTEM.INI");
+        n=(unsigned)GetPrivateProfileString("386Enh","display","",p->vdd,sizeof(p->vdd),"SYSTEM.INI");
+        m=(unsigned)GetPrivateProfileString("boot","386grabber","",p->grabber,sizeof(p->grabber),"SYSTEM.INI");
+        if (n>=sizeof(p->vdd)-1u || m>=sizeof(p->grabber)-1u)
+            p->vdd[0]=p->grabber[0]=0;
+        p->vdd[sizeof(p->vdd)-1u]=p->grabber[sizeof(p->grabber)-1u]=0;
+    }
+    return pal_s3_profile_route(p);
 }
 static int pal_win16_activate(LPVOID destination)
 {
     S3TrioPort port;
+    PAL_S3Profile profile;
+    PAL_S3Route route=pal_s3_read_profile(&profile);
+    unsigned selector=0;
     PAL_ScreenHost *host=&pal_native_session.host;
-    unsigned long flags=(unsigned long)GetWinFlags();
-    unsigned kib=pal_s3_kib(),key=pal_s3_key(),accel=pal_s3_accel();
     if (pal_active_host || !PAL_FAR_FITS(destination,sizeof(PAL_PDEVICE)) ||
         pal_advertised_bios!=S3TRIO_BIOS_640X480X8 ||
-        !pal_s3_trial_permitted(flags,kib,key) || accel>1u ||
-        !pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
-    if (!pal_s3_session_start(&pal_native_session,port,flags,kib,key,accel,
+        route==PAL_S3_BLOCKED) return 0;
+    if (route==PAL_S3_ENH_STARTUP) {
+        selector=pal_win16_vdd_selector();
+        pal_boottrace_hex("S3 VDD SELECTOR",selector);
+        if (!selector) return 0;
+        pal_boottrace("S3 ENH STARTUP ONLY NO HOOK");
+    }
+    if (!pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
+    if (!pal_s3_session_start(&pal_native_session,port,&profile,selector,
                              pal_operand_token(destination))) return 0;
+    pal_win16_cursor.mailbox386=route==PAL_S3_ENH_STARTUP &&
+        GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI")!=0;
+    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
+                                              "CURSOR MAILBOX LEGACY");
     if (!pal_win16_publish_host(host,destination)) {
         pal_screen_host_stop(host);
         return 0;
@@ -999,15 +1017,16 @@ void FAR PASCAL UserRepaintDisable(WORD disable)
 static int pal_win16_install_ready(void)
 {
 #ifdef PAL_WIN31_S3
-    unsigned long flags=(unsigned long)GetWinFlags();
-    unsigned kib=pal_s3_kib(),key=pal_s3_key();
-    int allowed=!pal_active_host && pal_s3_trial_permitted(flags,kib,key) && pal_s3_accel()<=1u;
+    PAL_S3Profile profile;
+    PAL_S3Route route=pal_s3_read_profile(&profile);
+    int allowed=!pal_active_host && route!=PAL_S3_BLOCKED;
 #ifdef PAL_WIN31_BOOTTRACE
-    pal_gate_trace(flags,kib,key);
-    pal_boottrace_hex("S3 ACCEL REQUEST",pal_s3_accel());
+    pal_gate_trace(profile.flags,profile.kib,profile.key);
+    pal_boottrace_hex("S3 ACCEL REQUEST",profile.accel);
     pal_render_trace=0;
 #endif
-    pal_boottrace(allowed ? "S3 STANDARD GATE OK" : "S3 STANDARD GATE BLOCKED");
+    pal_boottrace(!allowed ? "S3 GATE BLOCKED" :
+        route==PAL_S3_STANDARD ? "S3 STANDARD GATE OK" : "S3 ENH PROFILE GATE OK");
     return allowed;
 #elif defined(PAL_WIN31_TRIAL_MODE)
     unsigned long flags=(unsigned long)GetWinFlags();
@@ -3333,8 +3352,13 @@ WORD FAR PASCAL SetAttribute(LPVOID device, WORD a, WORD b, WORD c)
 static int pal_native_candidate(PAL_GDIINFO *candidate,unsigned *bios)
 {
 #ifdef PAL_WIN31_S3
-    if (!pal_s3_candidate(candidate,(unsigned long)GetWinFlags(),
-                          pal_s3_kib(),pal_s3_key())) return 0;
+    PAL_S3Profile profile;
+    PAL_S3Route route=pal_s3_read_profile(&profile);
+    if (route==PAL_S3_BLOCKED) {
+        pal_boottrace("S3 CANDIDATE PROFILE BLOCKED");
+        return 0;
+    }
+    if (!pal_s3_candidate(candidate,&profile)) return 0;
     *bios=S3TRIO_BIOS_640X480X8;
 #else
     PAL_ET4KPlan plan;

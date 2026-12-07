@@ -1,0 +1,9 @@
+Palettium v0188 cumulative v0186–v0188 over v0185.
+- Native v0185 Standard accelerated log recorded.
+- One S3 profile policy and shared session for Standard and Enhanced.
+- Separately keyed OEM VDD startup-only gate, live API selector, 386 cursor mailbox.
+- Software only in Enhanced; no hook, switching or DOS boxes yet.
+- Test refusal, valid candidate, nonzero selector and teardown.
+Build: sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv S3T64
+Follow docs/v0188-s3-enhanced.md, establish working OEM reference first.
+No deletions; no ET4000 route changes; no routine map or Standard test.

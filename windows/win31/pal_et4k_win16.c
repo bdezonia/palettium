@@ -101,7 +101,7 @@ static unsigned pal_win16_bios_int10(unsigned ax)
 
 /* Native early-driver query: no int86 runtime or USER import. The VDD
  * selector is only a nonzero-address check, not identity verification. */
-#if defined(PAL_WIN31_ENH_STARTUP)
+#if defined(PAL_WIN31_ENH_STARTUP) || defined(PAL_WIN31_S3)
 #if defined(__WATCOMC__) && !defined(__386__)
 static unsigned pal_win16_vdd_selector_native(void);
 #pragma aux pal_win16_vdd_selector_native = \

@@ -367,12 +367,16 @@ int main(void)
         PAL_PDEVICE image;
         PAL_U32 token=0x12340020UL,result;
         unsigned trial;
+        PAL_S3Profile profile={0x21UL,4096,PAL_S3_TRIAL_KEY,0,0,"",""};
         memset(&info,0x5a,sizeof(info)); untouched=info;
-        CHECK(!pal_s3_candidate(&info,0x21,4096,PAL_S3_TRIAL_KEY));
+        CHECK(!pal_s3_candidate(&info,&profile));
         CHECK(!memcmp(&info,&untouched,sizeof(info)));
-        CHECK(!pal_s3_candidate(&info,0x11,2048,PAL_S3_TRIAL_KEY));
-        CHECK(!pal_s3_candidate(&info,0x11,4096,4401));
-        CHECK(pal_s3_candidate(&info,0x11,4096,PAL_S3_TRIAL_KEY));
+        profile.flags=0x11; profile.kib=2048;
+        CHECK(!pal_s3_candidate(&info,&profile));
+        profile.kib=4096; profile.key=4401;
+        CHECK(!pal_s3_candidate(&info,&profile));
+        profile.key=PAL_S3_TRIAL_KEY;
+        CHECK(pal_s3_candidate(&info,&profile));
         CHECK(info.dpHorzRes==640 && info.dpVertRes==480 &&
               info.dpBitsPixel==8 && info.dpPlanes==1 &&
               info.dpDEVICEsize==sizeof(PAL_PDEVICE));
@@ -381,29 +385,69 @@ int main(void)
             if(trial==3u) f.cr[0x2e]=0x10;
             if(trial==4u) f.cr[0x36]=0x82;
             if(trial==5u) f.bad_layout=1;
-            CHECK(!pal_s3_session_start(&session,s.io,
-                trial==0u?0x21UL:0x11UL,trial==1u?2048u:4096u,
-                trial==2u?4401u:PAL_S3_TRIAL_KEY,0,token));
+            profile.flags=trial==0u?0x21UL:0x11UL;
+            profile.kib=trial==1u?2048u:4096u;
+            profile.key=trial==2u?4401u:PAL_S3_TRIAL_KEY;
+            CHECK(!pal_s3_session_start(&session,s.io,&profile,0,token));
             CHECK(!session.host.running && !session.host.binding.active &&
                   !f.reads && !f.writes && !f.word_writes);
             CHECK(f.attempts==(trial==5u) && f.restores==(trial==5u));
         }
         setup(&s,&hw,&m); f.cr[0x36]=0x1e;
-        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,0,token));
+        CHECK(pal_s3_session_start(&session,s.io,&profile,0,token));
         CHECK(session.host.running && session.card.stage==5 &&
               !session.card.engine.enabled && !f.word_writes &&
               session.host.device.ops.blit==rg_software_blit);
         CHECK(pal_screen_host_gdi_snapshot(&session.host,token,&image));
         CHECK(image.width==640 && image.height==480 && image.bpp==8 && image.pitch==640);
         CHECK(!pal_screen_host_gdi_snapshot(&session.host,token+1,&image));
-        CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,0,token));
+        CHECK(!pal_s3_session_start(&session,s.io,&profile,0,token));
         CHECK(pal_screen_host_pixel(&session.host,token,0,103,0x9a,13,&result));
         CHECK(f.bytes[65920UL]==0x9a);
         CHECK(pal_screen_host_palette(&session.host,30,255,128,0));
         CHECK(f.dac_count==4 && f.dac[0]==30 && !f.errors);
         pal_screen_host_stop(&session.host);
         CHECK(!session.host.running && !session.host.binding.active && f.restores==1);
-        puts("PASS: S3 Standard-only capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback");
+        puts("PASS: S3 Standard capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback");
+    }
+    {
+        static PAL_S3Session session;
+        PAL_GDIINFO info,untouched;
+        PAL_S3Profile profile={0x0421UL,4096,PAL_S3_TRIAL_KEY,0,
+                               PAL_S3_ENH_KEY,"vdds3764.386","s3911grb.3gr"};
+        PAL_U32 token=0x12340020UL;
+        unsigned trial;
+        CHECK(pal_s3_profile_route(&profile)==PAL_S3_ENH_STARTUP);
+        CHECK(pal_s3_candidate(&info,&profile));
+        CHECK(info.dpBitsPixel==8 && info.dpHorzRes==640 && info.dpVertRes==480);
+        strcpy(profile.grabber,"S3VGA.3GR");
+        CHECK(pal_s3_profile_route(&profile)==PAL_S3_ENH_STARTUP);
+        untouched=info;
+        for(trial=0;trial<9u;++trial) {
+            PAL_S3Profile bad=profile;
+            setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+            if(trial==0u) bad.enh_key=0;
+            if(trial==1u) strcpy(bad.vdd,"*vddvga");
+            if(trial==2u) strcpy(bad.vdd,"VDDTLI4.386");
+            if(trial==3u) strcpy(bad.grabber,"V7VGA.3GR");
+            if(trial==4u) bad.accel=1;
+            if(trial==5u) bad.flags=0x31;
+            if(trial==6u) strcpy(bad.vdd,"VDDS3764.386.bak");
+            if(trial==7u) bad.grabber[0]=0;
+            if(trial!=8u) {
+                CHECK(!pal_s3_candidate(&info,&bad));
+                CHECK(!memcmp(&info,&untouched,sizeof(info)));
+            }
+            CHECK(!pal_s3_session_start(&session,s.io,&bad,trial==8u?0u:0x1234u,token));
+            CHECK(!f.attempts && !f.restores && !f.reads && !f.writes && !f.word_writes);
+            CHECK(!session.host.running && !session.host.binding.active);
+        }
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        CHECK(pal_s3_session_start(&session,s.io,&profile,0x1234u,token));
+        CHECK(session.host.running && !session.card.engine.enabled && !f.word_writes);
+        pal_screen_host_stop(&session.host);
+        CHECK(f.restores==1 && !session.host.running && !session.host.binding.active);
+        puts("PASS: S3 Enhanced startup-only profile, live selector required, no engine, shared rollback");
     }
     {
         static PAL_S3Session session;
@@ -414,6 +458,7 @@ int main(void)
         RG_Rect bounds;
         rg_u8 ram[16];
         unsigned x,y,reads,writes,trial;
+        PAL_S3Profile profile={0x11UL,4096,PAL_S3_TRIAL_KEY,1,0,"",""};
         unsigned long i;
         for(trial=0;trial<5u;++trial) {
             setup(&s,&hw,&m); f.cr[0x36]=0x1e;
@@ -422,8 +467,8 @@ int main(void)
             if(trial==3u) f.stall_after=1;
             if(trial==4u) f.wrong_engine=1;
             memset(f.bytes,0xa5,sizeof(f.bytes));
-            CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,
-                                        trial==0u?2u:1u,token));
+            profile.accel=trial==0u?2u:1u;
+            CHECK(!pal_s3_session_start(&session,s.io,&profile,0,token));
             CHECK(!session.host.running && !session.host.binding.active);
             CHECK(f.attempts==(trial>=2u) && f.restores==(trial>=2u));
             if(trial==2u || trial==3u) CHECK(f.fault_notices==1u);
@@ -438,7 +483,7 @@ int main(void)
             saved[y*8+x]=(rg_u8)(x+17*y+9);
             f.bytes[65534UL+640UL*y+x]=saved[y*8+x];
         }
-        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,1,token));
+        CHECK(pal_s3_session_start(&session,s.io,&profile,0,token));
         CHECK(session.card.engine.enabled && f.commands==3u &&
               !session.card.engine.fills && !session.card.engine.blits);
         for(y=0;y<2u;++y) for(x=0;x<8u;++x)

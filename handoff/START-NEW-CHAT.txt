@@ -1,4 +1,4 @@
-Continue Palettium development from v0185. Read handoff/HANDOFF-v0185.md, handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0188. Read handoff/HANDOFF-v0188.md, handoff/HANDOFF-v0185.md, handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -62,10 +62,16 @@ S3 Standard-only session and PS3T6431.DRV build. v0182 native startup,
 drawing and shutdown passed (log; visual details unspecified). v0183–v0185
 opt-in S3Accel=1 uses existing fill/BitBlt overrides, reversible GDI
 startup smoke test and fault/workload diagnostics. Host test-all
-227 PASS reports and S3 ASan/UBSan pass. Native Windows engine
-test pending: same 4 MiB Trio64 VM, WIN /S, PALLOG.TXT. See
-docs/v0185-s3-win31-engine.md. No Enhanced permission yet; next
-S3 OEM VDD/grabber contract. ET4000 v0173 remains validated baseline.
+227 PASS reports and S3 ASan/UBSan pass. Native v0185 Standard
+acceleration passed startup/drawing/shutdown, 15031 native fills,
+1 blit, 113 fallbacks, no engine or cursor/pixel failures.
+v0186–v0188 shared S3 profile policy, OEM Enhanced startup-only
+route requiring separate key and live VDD API selector. Software-only
+first Enhanced trial, no hooks, DOS boxes or switching. Establish
+working OEM 640x480x8 Enhanced reference first, preserve its INI
+VDD/grabber settings; see docs/v0188-s3-enhanced.md. If actual OEM
+names differ, obtain SYSTEM.INI before trying Palettium. ET4000
+v0173 remains validated baseline.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
