@@ -1,0 +1,10 @@
+Palettium v0193 over v0192.
+- Native screenshot/log: exact 128 KiB corruption boundary,
+  repeating 8-pixel groups; live mode is restored correctly.
+- Allocate ten resident Win16 RAM blocks before VDD registration.
+- Save entire visible software surface on 4001, redirect its existing
+  storage callbacks while background, replay on 4002.
+- Preserve background pixel/palette changes; validate layout before
+  physical access; duplicate events and cleanup safe.
+- No new renderer, VESA, acceleration, or INI changes.
+- Host suite and sanitizers pass; native DOS-return test pending.

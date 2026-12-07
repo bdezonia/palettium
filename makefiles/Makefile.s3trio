@@ -9,8 +9,8 @@ SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c hardware/s3
 .PHONY: test clean
 test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o tests/exes/s3-vdd-lifecycle-test
 	./tests/exes/s3trio-test
-	@set -e; for n in 0 1 2 3 4 5 6 7; do ./tests/exes/s3-vdd-lifecycle-test $$n; done
-	@echo "PASS: native S3 VDD C bridge, 8 lifecycle scenarios, callback reentrancy, hook and teardown"
+	@set -e; for n in 0 1 2 3 4 5 6 7 8 9; do ./tests/exes/s3-vdd-lifecycle-test $$n; done
+	@echo "PASS: native S3 VDD C bridge, 10 lifecycle scenarios, resident screen backing, callback reentrancy, hook and teardown"
 	$(CC) $(CFLAGS) -fsyntax-only -DPAL_WIN31_S3 -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE $(INC) -Ihardware/tseng/et4000ax -Ihardware/vga_planar -Itests/win16_stubs -Itests/dos_stubs -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c windows/win31/pal_et4k_win16.c windows/win31/pal_driver_entry.c
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_S3 -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE $(INC) -Ihardware/tseng/et4000ax -Ihardware/vga_planar -Itests/win16_stubs -Itests/dos_stubs -include tests/win16_stubs/driver_syntax.h tests/test_s3_win31_options.c windows/win31/pal_s3_session.c windows/win31/pal_trial_gate.c -o tests/exes/s3-win31-options-test
 	./tests/exes/s3-win31-options-test
@@ -19,9 +19,9 @@ test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o tests/exes/s3-vdd-lif
 tests/exes/s3trio-test: $(SRC) tests/test_s3trio.c include/rgfx.h include/rg_hardware.h hardware/s3/trio64/s3trio.h windows/win31/pal_s3_session.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) tests/test_s3trio.c -o $@
-tests/exes/s3-vdd-lifecycle-test: windows/win31/pal_s3_vdd.c windows/win31/pal_s3_vdd.h tests/test_s3_vdd_lifecycle.c
+tests/exes/s3-vdd-lifecycle-test: windows/win31/pal_s3_vdd.c windows/win31/pal_s3_vdd.h windows/win31/pal_screen_backing.c windows/win31/pal_screen_backing.h common/rgfx.c tests/test_s3_vdd_lifecycle.c
 	mkdir -p tests/exes
-	$(CC) $(CFLAGS) $(INC) -DPAL_S3_VDD_HOST_TEST -DPAL_WIN31_BOOTTRACE windows/win31/pal_s3_vdd.c tests/test_s3_vdd_lifecycle.c -o $@
+	$(CC) $(CFLAGS) $(INC) -DPAL_S3_VDD_HOST_TEST -DPAL_WIN31_BOOTTRACE windows/win31/pal_s3_vdd.c windows/win31/pal_screen_backing.c common/rgfx.c tests/test_s3_vdd_lifecycle.c -o $@
 tests/exes/s3trio-demo-host.o: dos/s3trio_demo.c hardware/s3/trio64/s3trio.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) -Itests/dos_stubs -c dos/s3trio_demo.c -o $@

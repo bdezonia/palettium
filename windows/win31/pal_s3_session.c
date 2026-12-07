@@ -183,10 +183,15 @@ void pal_s3_session_stop(PAL_S3Session *s)
 
 int pal_s3_session_resume(PAL_S3Session *s)
 {
+    return s && s->vdd && s->host.running && s3trio_resume(&s->card) &&
+           pal_s3_session_replay_palette(s);
+}
+
+int pal_s3_session_replay_palette(PAL_S3Session *s)
+{
     unsigned i;
     RG_Color c;
-    if (!s || !s->vdd || !s->host.running || !s3trio_resume(&s->card))
-        return 0;
+    if (!s || !s->host.running || !s->card.active) return 0;
     /* The actual GDI palette, not a second hard-coded palette. No GDI,
      * USER, DOS or trace calls from the resident callback. */
     for (i=0;i<256u;++i) {

@@ -944,3 +944,25 @@ temporary loan, foreground trace and index-only live register
 snapshot checks. S3 ASan/UBSan and eight VDD bridge scenarios pass.
 No real VM or Watcom assembly execution claimed. One native
 Enhanced DIR/EXIT round trip pending, using unchanged INI.
+
+## v0193 — S3 Enhanced framebuffer backing
+
+- Actual v0192 PALLOG and screenshot retained in `evidence/v0192-native-DOS-return-*`.
+  User reports improved but persistent striped corruption repaired by
+  moving windows. Stripe period 8 pixels; lower boundary near 128 KiB.
+  Initial and first returned mode-register snapshots match; one private
+  callback and recapture, zero recorded errors; normal teardown.
+- v0193 host `make -f makefiles/Makefile test-all` exit 0, 234 PASS
+  reports. Evidence: `evidence/v0193-host-test-all.log`.
+- S3 ASan/UBSan session and ten VDD lifecycle cases passed.
+  LeakSanitizer disabled due sandbox ptrace restriction; explicit
+  alloc/free counts check rollback and cleanup. Evidence:
+  `evidence/v0193-sanitizers-s3.log`.
+- Complete simulated 300 KiB replay, 128 KiB DOS overwrite, cross-chunk
+  and cross-bank background updates, repeated switches, duplicate
+  events, invalid-layout quarantine, deferred palette, partial allocation
+  failure and teardown tested. Actual Win16 page lock, interrupt timing
+  and DOS-return behavior remain unverified here.
+- Native target: unchanged Enhanced INI, S3Accel=0. Driver build and
+  full-screen DOS DIR/EXIT before moving windows, repeat once if clean.
+  No ordinary Standard or map upload.

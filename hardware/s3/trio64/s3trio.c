@@ -111,8 +111,8 @@ static int program_layout(S3TrioState *s)
        (l->cr67&0xf0u)>0x10u || (l->gc6&0x0du)!=5u ||
        (l->cr53&0x10u) || (l->cr58&0x10u)) return 0;
     s->stage=4;
-    /* Start both CPU bank schemes at bank zero. CR6A must stay zero
-     * for the legacy CR35/CR51 scheme. Preserve bits
+    /* Start both CPU bank schemes at bank zero. Set CR6A to zero here, then use only CR35/CR51
+     * for legacy bank writes (CR6A readback may alias them). Preserve bits
      * unrelated to bank selection. */
     cr_write(s,0x31,(rg_u8)(l->cr31|1u));
     cr_write(s,0x35,(rg_u8)(l->cr35&0xf0u));

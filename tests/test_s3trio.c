@@ -506,7 +506,11 @@ int main(void)
         /* Reentry restores the actual palette without touching VRAM, and
          * invalidates the cache despite a successful reinitialization. */
         prev=f.reads+f.writes;
+        CHECK(pal_screen_host_palette(&session.host,30,1,2,3));
+        session.host.defer_palette=1;
         CHECK(pal_screen_host_palette(&session.host,30,255,128,64));
+        CHECK(f.dac_palette[30][0]==0u && f.dac_palette[30][1]==0u &&
+              f.dac_palette[30][2]==0u);
         memset(f.dac_palette,0x7f,sizeof(f.dac_palette));
         CHECK(pal_s3_session_resume(&session));
         CHECK(f.dac_palette[30][0]==63u && f.dac_palette[30][1]==32u &&
@@ -519,6 +523,12 @@ int main(void)
                   f.dac_palette[trial][2]==(col.blue>>2));
         }
         CHECK(f.resumes==1 && f.reads+f.writes==prev && !session.card.bank_valid);
+        CHECK(pal_screen_host_palette(&session.host,30,128,64,255));
+        CHECK(f.dac_palette[30][0]==63u);
+        CHECK(pal_s3_session_replay_palette(&session));
+        CHECK(f.dac_palette[30][0]==32u && f.dac_palette[30][1]==16u &&
+              f.dac_palette[30][2]==63u);
+        session.host.defer_palette=0;
         CHECK(session.card.bank==0u && !(f.cr[0x35]&15u) &&
               !(f.cr[0x51]&12u) && !f.cr[0x6a]);
         /* Index-only post-switch diagnostic reads live state, not the

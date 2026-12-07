@@ -676,6 +676,9 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
     pal_save_palette_calls=pal_save_color_calls=0;
 #endif
     pal_cursor16_bind(&pal_win16_cursor,&host->device);
+#ifdef PAL_WIN31_S3
+    pal_s3_vdd_bind_cursor(&pal_win16_cursor);
+#endif
     pal_active_host=host;
     pal_boottrace_hex("PDEVICE TYPE", (unsigned)target[0] | ((unsigned)target[1]<<8));
     pal_boottrace_hex("PDEVICE SIZE", sizeof(image));

@@ -1,11 +1,13 @@
 #ifndef PAL_S3_VDD_H
 #define PAL_S3_VDD_H
 #include "pal_s3_session.h"
+#include "pal_cursor16.h"
 
 /* Windows 3.1 specific bridge for the supplied VDDS3764.386.
  * One resident registration per Windows boot; no linear mapping. */
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void);
 int pal_s3_vdd_cursor_ready(void);
+void pal_s3_vdd_bind_cursor(PAL_Cursor16 *);
 /* Task-time trace only, with idle cursor guard held for live register reads. */
 int pal_s3_vdd_trace_pending(void);
 void pal_s3_vdd_trace_live(void);

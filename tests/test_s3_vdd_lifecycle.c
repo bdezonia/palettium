@@ -5,11 +5,49 @@
 #include <stdlib.h>
 #include "pal_s3_vdd.h"
 #include "pal_hook.h"
+#include "pal_screen_backing.h"
 #include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL VDD line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 static unsigned scenario,lookup,install,assist_on,assist_off,reg,capt,remove_count,resumes;
 static unsigned errors,layouts,trace_snapshots,trace_captures;
 static PAL_S3Session session;
+static PAL_Cursor16 cursor;
+static rg_u8 vram[307200],original[307200],transfer[64];
+static unsigned allocs,frees,reads,writes,palettes,invalid_layout;
+static rg_u8 read_byte(void *ctx,rg_offset off)
+{ (void)ctx; ++reads; return vram[off]; }
+static void write_byte(void *ctx,rg_offset off,rg_u8 value)
+{ (void)ctx; ++writes; vram[off]=value; }
+static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
+{ (void)ctx; ++reads; memcpy(p,vram+off,n); }
+static void write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
+{ (void)ctx; ++writes; memcpy(vram+off,p,n); }
+int pal_s3_backing_alloc(PAL_BackingBlock *b,unsigned n)
+{
+    if (scenario==8u && allocs==3u) return 0;
+    b->bytes=malloc(n);
+    if (!b->bytes) return 0;
+    ++allocs;
+    return 1;
+}
+void pal_s3_backing_free(PAL_BackingBlock *b)
+{ ++frees; free(b->bytes); }
+int pal_cursor16_try_hold_idle(PAL_Cursor16 *c)
+{
+    if (c->draw_depth || c->composing) return 0;
+    c->draw_depth=1;
+    return 1;
+}
+int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
+{
+    if (!s->active) return 0;
+    memset(l,0,sizeof(*l));
+    l->height=480; l->stride=640; l->cr13=80;
+    l->gc5=invalid_layout?0:0x40;
+    return 1;
+}
+int pal_s3_session_replay_palette(PAL_S3Session *s)
+{ ++palettes; return s==&session && s->host.defer_palette; }
 unsigned pal_s3_vdd_lookup(void) { ++lookup; return scenario!=1u; }
 unsigned pal_hook_install(void) { ++install; return scenario==2u?0u:scenario==3u?2u:1u; }
 unsigned pal_hook_remove(void) { ++remove_count; return 1; }
@@ -75,6 +113,24 @@ int main(int argc,char **argv)
     CHECK(!ops->register_screen(&session)); /* not active yet */
     session.vdd=ops;
     session.host.running=1; session.card.active=1; session.card.bank_valid=1;
+    {
+        RG_VramOps bytes;
+        rg_offset i;
+        bytes.read_byte=read_byte; bytes.write_byte=write_byte;
+        CHECK(rg_init_vram(&session.host.device,640,480,640,307200,
+                           RG_FMT_INDEX8,bytes,0));
+        session.host.device.read_block=read_block;
+        session.host.device.write_block=write_block;
+        for (i=0;i<sizeof(vram);++i) vram[i]=(rg_u8)(i^(i>>8)^(i>>16));
+        memcpy(original,vram,sizeof(vram));
+    }
+    pal_s3_vdd_bind_cursor(&cursor);
+    if (scenario==8u) {
+        CHECK(!ops->register_screen(&session) && !reg && allocs==3 && frees==3);
+        ops->end();
+        CHECK(frees==allocs && !errors);
+        return 0;
+    }
     if (scenario==4u || scenario==5u) {
         CHECK(!ops->register_screen(&session));
         CHECK(reg==1u && resumes==(scenario==5u));
@@ -86,7 +142,41 @@ int main(int argc,char **argv)
         if (scenario!=6u) {
             pal_s3_vdd_notify(0x4001u);
             CHECK(!pal_s3_vdd_cursor_ready() && !pal_s3_vdd_trace_pending());
+            CHECK(reads==10 && !writes && session.host.defer_palette && !cursor.draw_depth);
+            pal_s3_vdd_notify(0x4001u); /* no double capture */
+            CHECK(reads==10);
+            memset(vram,0x77,131072); /* DOS text overwrites first two banks */
+            CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
+            memset(transfer,0xa5,sizeof(transfer));
+            session.host.device.write_block(session.host.device.vram_context,65510,transfer,sizeof(transfer));
+            memcpy(original+65510,transfer,sizeof(transfer));
+            memset(transfer,0,sizeof(transfer));
+            session.host.device.read_block(session.host.device.vram_context,65510,transfer,sizeof(transfer));
+            CHECK(!memcmp(transfer,original+65510,sizeof(transfer)));
+            CHECK(rg_put_pixel(&session.host.device,639,479,0x51));
+            original[307199]=0x51;
+            CHECK(reads==10 && writes==0);
+            if (scenario==9u) invalid_layout=1;
             pal_s3_vdd_notify(0x4002u);
+            if (scenario==9u) {
+                CHECK(!pal_s3_vdd_cursor_ready() && !writes && !palettes);
+                CHECK(!session.card.active && session.host.defer_palette);
+                ops->end();
+                CHECK(frees==allocs && !writes);
+                return 0;
+            }
+            CHECK(!memcmp(vram,original,sizeof(vram)) && writes==10);
+            CHECK(palettes==1 && !session.host.defer_palette && !cursor.draw_depth);
+            CHECK(session.host.device.read_block==read_block && session.host.device.write_block==write_block);
+            pal_s3_vdd_notify(0x4002u); /* no double replay */
+            CHECK(writes==10 && palettes==1);
+            /* Fresh capture on the next ownership cycle, not stale RAM. */
+            vram[0]=original[0]=0x42;
+            pal_s3_vdd_notify(0x4001u);
+            CHECK(reads==20 && session.host.defer_palette);
+            memset(vram,0,sizeof(vram));
+            pal_s3_vdd_notify(0x4002u);
+            CHECK(!memcmp(vram,original,sizeof(vram)) && writes==20 && palettes==2);
             CHECK(pal_s3_vdd_cursor_ready() && !session.card.bank_valid);
             session.card.bank_valid=1;
             pal_s3_vdd_notify(0x4005u);
@@ -115,6 +205,7 @@ int main(int argc,char **argv)
     }
     ops->end();
     CHECK(assist_off==1u && remove_count==1u && pal_s3_vdd_cursor_ready());
+    CHECK(frees==allocs);
     {
         unsigned old=resumes;
         pal_s3_vdd_notify(0x4001u);

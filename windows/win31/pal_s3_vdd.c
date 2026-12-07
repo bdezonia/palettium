@@ -2,6 +2,34 @@
 #include "pal_boottrace.h"
 #if (defined(__WATCOMC__) && !defined(__386__)) || defined(PAL_S3_VDD_HOST_TEST)
 #include "pal_hook.h"
+#include "pal_screen_backing.h"
+#ifdef PAL_S3_VDD_HOST_TEST
+extern int pal_s3_backing_alloc(PAL_BackingBlock *,unsigned);
+extern void pal_s3_backing_free(PAL_BackingBlock *);
+#else
+#include <windows.h>
+static int pal_s3_backing_alloc(PAL_BackingBlock *b,unsigned n)
+{
+    HGLOBAL h=GlobalAlloc(GMEM_MOVEABLE|GMEM_NODISCARD,(DWORD)n);
+    if (!h) return 0;
+    b->bytes=(rg_u8 *)GlobalLock(h);
+    if (!b->bytes || !GlobalPageLock(h)) {
+        if (b->bytes) GlobalUnlock(h);
+        GlobalFree(h);
+        b->bytes=0;
+        return 0;
+    }
+    b->handle=(unsigned)h;
+    return 1;
+}
+static void pal_s3_backing_free(PAL_BackingBlock *b)
+{
+    HGLOBAL h=(HGLOBAL)b->handle;
+    GlobalPageUnlock(h);
+    GlobalUnlock(h);
+    GlobalFree(h);
+}
+#endif
 
 unsigned PAL_S3_VDD_CALL pal_s3_vdd_lookup(void);
 unsigned PAL_S3_VDD_CALL pal_s3_vdd_assist(unsigned enable);
@@ -18,6 +46,48 @@ static volatile unsigned event_epoch;
 static unsigned traced_epoch;
 static volatile unsigned registered,capturing;
 static unsigned attempted,hook,assisted;
+static PAL_ScreenBacking backing;
+static PAL_Cursor16 *cursor;
+static S3TrioLayout expected;
+static volatile unsigned saves,replays,backing_errors;
+
+void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { cursor=c; }
+
+/* Ignore the bank bits only; they legitimately change between DDI calls.
+ * Never replay packed bytes through a DOS planar/text aperture. */
+static int layout_ready(void)
+{
+    S3TrioLayout l;
+    if (!s3trio_snapshot_layout(&owner->card,&l)) return 0;
+    return l.height==expected.height && l.stride==expected.stride &&
+        l.cr0c==expected.cr0c && l.cr0d==expected.cr0d &&
+        l.cr13==expected.cr13 && l.cr31==expected.cr31 &&
+        (l.cr35&0xf0u)==(expected.cr35&0xf0u) &&
+        l.cr3a==expected.cr3a && l.cr43==expected.cr43 &&
+        (l.cr51&0xf3u)==(expected.cr51&0xf3u) &&
+        l.cr53==expected.cr53 && l.cr58==expected.cr58 &&
+        l.cr67==expected.cr67 && l.cr69==expected.cr69 &&
+        l.seq2==expected.seq2 && l.seq4==expected.seq4 &&
+        l.gc0==expected.gc0 && l.gc1==expected.gc1 &&
+        l.gc3==expected.gc3 && l.gc4==expected.gc4 &&
+        l.gc5==expected.gc5 && l.gc6==expected.gc6 && l.gc8==expected.gc8;
+}
+static int hold_cursor(void)
+{
+    return !cursor || pal_cursor16_try_hold_idle(cursor);
+}
+static void release_cursor(void)
+{
+    if (cursor) --cursor->draw_depth;
+}
+static void backing_fault(void)
+{
+    ++backing_errors;
+    restore_failed=1;
+    owner->card.active=0;
+    owner->card.bank_valid=0;
+}
+
 
 static int begin(PAL_S3Session *s)
 {
@@ -50,6 +120,13 @@ static int register_screen(PAL_S3Session *s)
     if (s!=owner || !s->host.running || !s->card.active || attempted)
         return 0;
     attempted=1;
+    if (!pal_screen_backing_prepare(&backing,&s->host.device,
+                                    pal_s3_backing_alloc,pal_s3_backing_free) ||
+        !s3trio_snapshot_layout(&s->card,&expected)) {
+        pal_boottrace("S3 VDD BACKING PREPARE FAIL");
+        return 0;
+    }
+    pal_boottrace_hex("S3 VDD BACKING BLOCKS",backing.count);
     armed=1;
     pal_boottrace("S3 VDD REGISTER 0A ENTER");
     rc=pal_s3_vdd_register();
@@ -80,6 +157,9 @@ static void report(void)
     pal_boottrace_hex("S3 VDD RESTORE CALLS",restore_calls);
     pal_boottrace_hex("S3 VDD RESTORE CAPTURES",restore_captures);
     pal_boottrace_hex("S3 VDD RESTORE ERRORS",restore_errors);
+    pal_boottrace_hex("S3 VDD SCREEN SAVES",saves);
+    pal_boottrace_hex("S3 VDD SCREEN REPLAYS",replays);
+    pal_boottrace_hex("S3 VDD SCREEN ERRORS",backing_errors);
 }
 int pal_s3_vdd_trace_pending(void)
 {
@@ -96,7 +176,10 @@ void pal_s3_vdd_trace_live(void)
 static void end(void)
 {
     unsigned rc;
-    armed=0; owner=0; registered=0;
+    armed=0; registered=0; cursor=0;
+    pal_screen_backing_release(&backing);
+    if (owner) owner->host.defer_palette=0;
+    owner=0;
     /* Retain the assembly state and callback itself. 4007h reverses
      * assisted save/restore, not the private state registration. */
     if (assisted) {
@@ -145,8 +228,39 @@ void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event)
 {
     if (!armed || !owner) return;
     switch (event) {
-    case 0x4001u: foreground=0; break;
-    case 0x4002u: foreground=1; borrowed=0; break;
+    case 0x4001u:
+        foreground=0;
+        owner->card.bank_valid=0;
+        if (registered && !backing.active && !restore_failed) {
+            if (!hold_cursor()) backing_fault();
+            else {
+                if (!owner->card.active || !layout_ready() ||
+                    !pal_screen_backing_suspend(&backing)) backing_fault();
+                else {
+                    owner->host.defer_palette=1;
+                    ++saves;
+                }
+                release_cursor();
+            }
+        }
+        break;
+    case 0x4002u:
+        borrowed=0;
+        owner->card.bank_valid=0;
+        if (backing.active && !restore_failed) {
+            if (!hold_cursor()) backing_fault();
+            else {
+                if (!layout_ready() || !pal_s3_session_replay_palette(owner) ||
+                    !pal_screen_backing_resume(&backing)) backing_fault();
+                else {
+                    owner->host.defer_palette=0;
+                    ++replays;
+                }
+                release_cursor();
+            }
+        }
+        foreground=1;
+        break;
     case 0x4005u: borrowed=1; break;
     case 0x4006u: borrowed=0; break;
     default: return;
@@ -161,6 +275,7 @@ void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event)
 /* Host syntax/link only. Never pretend a real VDD was registered. */
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return 0; }
 int pal_s3_vdd_cursor_ready(void) { return 1; }
+void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { (void)c; }
 int pal_s3_vdd_trace_pending(void) { return 0; }
 void pal_s3_vdd_trace_live(void) {}
 void pal_s3_vdd_restore_event(void) {}

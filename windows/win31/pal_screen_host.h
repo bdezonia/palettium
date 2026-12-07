@@ -16,7 +16,7 @@ typedef struct PAL_ScreenHost {
     PAL_ScreenDDI ddi;
     RG_Palette palette;
     RG_ColorModel colors;
-    unsigned running;
+    unsigned running, defer_palette;
 } PAL_ScreenHost;
 
 /* Pass an OS-created far-address token for host.pdevice. In production the

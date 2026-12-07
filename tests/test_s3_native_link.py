@@ -20,6 +20,7 @@ sources = subprocess.check_output(["sh", "-ec", commands], cwd=root,
 assert "hardware/s3/trio64/s3trio.c" in sources
 assert "windows/win31/pal_s3_session.c" in sources
 assert "windows/win31/pal_s3_vdd.c" in sources
+assert "windows/win31/pal_screen_backing.c" in sources
 assert "HAS_S3_VDD=1" in branch and "HAS_HOOK=1" in branch
 assert "windows/win31/pal_s3_vdd_abi.asm" in recipe
 assert "-dPAL_S3_VDD" in recipe

@@ -86,6 +86,7 @@ int pal_screen_host_start_mode(PAL_ScreenHost *host, RG_Hardware *hardware,
         rg_hw_close(&host->binding);
         return 0;
     }
+    host->defer_palette = 0;
     host->running = 1;
     return 1;
 }
@@ -104,6 +105,7 @@ void pal_screen_host_stop(PAL_ScreenHost *host)
     pal_pd_stop(&host->pdevice);
     rg_hw_close(&host->binding);
     host->running = 0;
+    host->defer_palette = 0;
 }
 
 int pal_screen_host_gdi_snapshot(PAL_ScreenHost *host,
@@ -134,7 +136,8 @@ int pal_screen_host_palette(PAL_ScreenHost *host, unsigned index,
         !host->binding.hardware->set_palette ||
         rg_palette_is_static(index) || index >= 256u) return 0;
     color.red = red; color.green = green; color.blue = blue; color.flags = 0;
-    if (!rg_hw_palette(&host->binding, index, red, green, blue)) return 0;
+    if (!host->defer_palette &&
+        !rg_hw_palette(&host->binding, index, red, green, blue)) return 0;
     return rg_palette_set_entry(&host->palette, index, color);
 }
 
