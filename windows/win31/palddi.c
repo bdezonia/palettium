@@ -747,6 +747,54 @@ static void pal_gate_trace(unsigned long flags,unsigned vram,unsigned key)
 #endif
 #endif
 
+/* Shared task-context profile controls; no file I/O in mouse/timer DDIs.
+ * The S3 default draw-color trace remains off, ET4000 retains its
+ * historical default, and neither route changes hardware policy here. */
+#if defined(PAL_WIN31_S3) || defined(PAL_WIN31_UNIFIED)
+static void pal_win16_runtime_options(int enhanced,int draw_default)
+{
+    pal_win16_cursor.mailbox386=enhanced &&
+        GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI") != 0;
+    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
+                                               "CURSOR MAILBOX LEGACY");
+    pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
+                                          "SYSTEM.INI") != 0;
+    pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
+    pal_cursor_scan_batch=GetPrivateProfileInt("Palettium","CursorScanBatch",1,
+                                               "SYSTEM.INI") != 0;
+    pal_boottrace(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
+                                        "CURSOR SCAN BATCH OFF");
+#ifdef PAL_WIN31_BOOTTRACE
+    pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",0,
+                                         "SYSTEM.INI") != 0;
+    pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
+                                       "SYSTEM.INI") != 0;
+    pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
+    pal_pixel_trace=GetPrivateProfileInt("Palettium","PixelTrace",0,
+                                        "SYSTEM.INI") != 0;
+    pal_boottrace(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
+    pal_op_trace=GetPrivateProfileInt("Palettium","OpTrace",0,
+                                     "SYSTEM.INI") != 0;
+    pal_boottrace(pal_op_trace ? "OP TRACE ON" : "OP TRACE OFF");
+    if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
+    pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
+                                      "SYSTEM.INI") != 0;
+    pal_boottrace(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
+    pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",0,
+                                         "SYSTEM.INI") != 0;
+    pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
+    pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",0,
+                                       "SYSTEM.INI") != 0;
+    pal_boottrace(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
+    pal_draw_trace=GetPrivateProfileInt("Palettium","DrawColorTrace",draw_default,
+                                       "SYSTEM.INI") != 0;
+    pal_boottrace(pal_draw_trace ? "DRAW COLOR TRACE ON" : "DRAW COLOR TRACE OFF");
+#else
+    (void)draw_default;
+#endif
+}
+#endif
+
 #ifdef PAL_WIN31_S3
 static PAL_S3Route pal_s3_read_profile(PAL_S3Profile *p)
 {
@@ -786,10 +834,6 @@ static int pal_win16_activate(LPVOID destination)
     if (!pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
     if (!pal_s3_session_start(&pal_native_session,port,&profile,selector,
                              pal_operand_token(destination))) return 0;
-    pal_win16_cursor.mailbox386=route==PAL_S3_ENH_STARTUP &&
-        GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI")!=0;
-    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
-                                              "CURSOR MAILBOX LEGACY");
     if (!pal_win16_publish_host(host,destination)) {
         pal_screen_host_stop(host);
         return 0;
@@ -1023,8 +1067,8 @@ static int pal_win16_install_ready(void)
 #ifdef PAL_WIN31_BOOTTRACE
     pal_gate_trace(profile.flags,profile.kib,profile.key);
     pal_boottrace_hex("S3 ACCEL REQUEST",profile.accel);
-    pal_render_trace=0;
 #endif
+    if (allowed) pal_win16_runtime_options(route==PAL_S3_ENH_STARTUP,0);
     pal_boottrace(!allowed ? "S3 GATE BLOCKED" :
         route==PAL_S3_STANDARD ? "S3 STANDARD GATE OK" : "S3 ENH PROFILE GATE OK");
     return allowed;
@@ -1042,43 +1086,7 @@ static int pal_win16_install_ready(void)
     /* Never change the route of an already published session. */
     if (pal_active_host) return 0;
     pal_unified_enhanced=(flags & 0x0031UL)==0x0021UL;
-    pal_win16_cursor.mailbox386=PAL_ENH_ACTIVE &&
-        GetPrivateProfileInt("Palettium","CursorMailbox386",1,"SYSTEM.INI") != 0;
-    pal_boottrace(pal_win16_cursor.mailbox386 ? "CURSOR MAILBOX 386" :
-                                               "CURSOR MAILBOX LEGACY");
-    pal_cursor_timer=GetPrivateProfileInt("Palettium","CursorTimer",1,
-                                          "SYSTEM.INI") != 0;
-    pal_boottrace(pal_cursor_timer ? "CURSOR TIMER ON" : "CURSOR TIMER OFF");
-    pal_cursor_scan_batch=GetPrivateProfileInt("Palettium","CursorScanBatch",1,
-                                               "SYSTEM.INI") != 0;
-    pal_boottrace(pal_cursor_scan_batch ? "CURSOR SCAN BATCH ON" :
-                                        "CURSOR SCAN BATCH OFF");
-#ifdef PAL_WIN31_BOOTTRACE
-    pal_render_trace=GetPrivateProfileInt("Palettium","RenderTrace",0,
-                                         "SYSTEM.INI") != 0;
-    pal_hang_trace=GetPrivateProfileInt("Palettium","HangTrace",0,
-                                       "SYSTEM.INI") != 0;
-    pal_boottrace(pal_render_trace ? "RENDER TRACE ON" : "RENDER TRACE OFF");
-    pal_pixel_trace=GetPrivateProfileInt("Palettium","PixelTrace",0,
-                                        "SYSTEM.INI") != 0;
-    pal_boottrace(pal_pixel_trace ? "PIXEL TRACE ON" : "PIXEL TRACE OFF");
-    pal_op_trace=GetPrivateProfileInt("Palettium","OpTrace",0,
-                                     "SYSTEM.INI") != 0;
-    pal_boottrace(pal_op_trace ? "OP TRACE ON" : "OP TRACE OFF");
-    if (pal_hang_trace) pal_boottrace("HANG TRACE ON");
-    pal_mask_trace=GetPrivateProfileInt("Palettium","MaskTrace",0,
-                                      "SYSTEM.INI") != 0;
-    pal_boottrace(pal_mask_trace ? "MASK TRACE ON" : "MASK TRACE OFF");
-    pal_control_trace=GetPrivateProfileInt("Palettium","ControlTrace",0,
-                                         "SYSTEM.INI") != 0;
-    pal_boottrace(pal_control_trace ? "CONTROL TRACE ON" : "CONTROL TRACE OFF");
-    pal_save_trace=GetPrivateProfileInt("Palettium","SaveTrace",0,
-                                       "SYSTEM.INI") != 0;
-    pal_boottrace(pal_save_trace ? "SAVE TRACE ON" : "SAVE TRACE OFF");
-    pal_draw_trace=GetPrivateProfileInt("Palettium","DrawColorTrace",1,
-                                       "SYSTEM.INI") != 0;
-    pal_boottrace(pal_draw_trace ? "DRAW COLOR TRACE ON" : "DRAW COLOR TRACE OFF");
-#endif
+    pal_win16_runtime_options(PAL_ENH_ACTIVE,1);
     pal_boottrace(PAL_ENH_ACTIVE ? "UNIFIED ENHANCED ROUTE" :
                                   "UNIFIED STANDARD ROUTE");
     if (PAL_ENH_ACTIVE) {

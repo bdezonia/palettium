@@ -1,0 +1,6 @@
+Palettium v0189 over v0188.
+- Record native Standard/Enhanced logs and actual OEM configuration.
+- Shared runtime diagnostic controls for S3/ET4000; defaults preserved.
+- Add S3 profile gate/default/override host test.
+Build S3T64, see docs/v0189-s3-enhanced-isolation.md.
+No hardware changes, no repeat Standard test.

@@ -861,3 +861,20 @@ failed candidates unchanged, no mode/aperture/engine traffic;
 valid simulated Enhanced startup uses existing software session,
 normal teardown. C89 syntax/source-selection host link pass.
 Native Watcom and Enhanced OEM startup pending. No switch claims.
+
+## v0188 native S3 Standard / Enhanced
+
+Standard generally works, possible mouse issue reported; 66 accepts,
+zero cursor rejects/mask mismatches, normal mode 12h restore.
+Enhanced flags 0C29h, VDD selector 003Bh, verified BIOS 69h,
+host palette/PDEVICE published and Enable0 RETURN=0001;
+black screen with blinking cursor, no shutdown. Runtime trace
+was disabled; post-Enable DDI call sequence unknown. No engine
+or hook. OEM installer chose exact accepted VDD/grabber.
+
+## v0189 host tests
+
+Full test-all 229 PASS reports, including actual S3 profile gate
+and shared diagnostic defaults/overrides/refusal isolation,
+existing ET4000 unified profile tests and S3 source-selection
+host link audit. Native build and diagnostic test pending.
