@@ -1,4 +1,4 @@
-Continue Palettium development from v0182. Read handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0185. Read handoff/HANDOFF-v0185.md, handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -58,11 +58,14 @@ overlap-safe synchronous commands and bounded idle fault/recovery.
 Host test-all 224 PASS reports, S3 sanitizer pass. Native v0179
 ACCEL passed: 99 comparisons, fills 258, blits 91, fallbacks 2, no
 fault, DOS restored. v0180–v0182 shared Win16 platform services,
-S3 Standard-only session and PS3T6431.DRV build. Native test pending.
-See docs/v0182-s3-win31.md for separate 4 MiB original Trio64 VM,
-explicit S3TrialEnable=7641, WIN /S, log PALLOG.TXT. No S3 engine
-in first Windows build; no Enhanced permission. ET4000 native
-v0173 remains validated baseline.
+S3 Standard-only session and PS3T6431.DRV build. v0182 native startup,
+drawing and shutdown passed (log; visual details unspecified). v0183–v0185
+opt-in S3Accel=1 uses existing fill/BitBlt overrides, reversible GDI
+startup smoke test and fault/workload diagnostics. Host test-all
+227 PASS reports and S3 ASan/UBSan pass. Native Windows engine
+test pending: same 4 MiB Trio64 VM, WIN /S, PALLOG.TXT. See
+docs/v0185-s3-win31-engine.md. No Enhanced permission yet; next
+S3 OEM VDD/grabber contract. ET4000 v0173 remains validated baseline.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains

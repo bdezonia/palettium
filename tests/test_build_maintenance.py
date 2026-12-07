@@ -169,7 +169,7 @@ def check_driver_names():
     assert 'NAME=$(sh tools/driver-name.sh "$TARGET" 31)' in complete
     assert 'TARGET=${2:-ET4K}' in complete
     assert 'PAL_S3_BUILD=1 sh windows/win31/build-palddi.sh' in complete
-    assert 'hardware/s3/trio64/s3trio.c windows/win31/pal_s3_session.c' in build
+    assert 'hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c windows/win31/pal_s3_session.c' in build
     assert '-dPAL_WIN31_S3 -dPAL_WIN31_TRIAL_MODE' in build
     for text in (build, complete):
         assert 'OUTPUT="tests/exes/$NAME.DRV"' in text

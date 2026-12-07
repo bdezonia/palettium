@@ -19,8 +19,9 @@ sources = subprocess.check_output(["sh", "-ec", commands], cwd=root,
                                   text=True).split()
 assert "hardware/s3/trio64/s3trio.c" in sources
 assert "windows/win31/pal_s3_session.c" in sources
+assert "hardware/s3/trio64/s3engine.c" in sources
 assert not any(x.startswith(("hardware/tseng/", "hardware/vga_planar/"))
-               or x.endswith(("pal_et4k_session.c", "s3engine.c")) for x in sources)
+               or x.endswith("pal_et4k_session.c") for x in sources)
 assert len(sources) == len(set(sources))
 cc = shlex.split(os.environ.get("CC", "cc"))
 opts = ["-std=c89", "-O2", "-DPAL_WIN31_S3", "-DPAL_WIN31_TRIAL_MODE",

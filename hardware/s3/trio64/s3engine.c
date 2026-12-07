@@ -35,7 +35,12 @@ static int idle(S3TrioState *s)
         s->engine.last_status=v;
         if(v!=0xffffu && !(v&0x02ffu)) return 1;
     }
-    s->engine.fault=1;
+    if(!s->engine.fault) {
+        s->engine.fault=1;
+        if(s->io.engine_fault)
+            s->io.engine_fault(s->io.cookie,s->engine.stage,
+                               s->engine.last_status,s->engine.submitted);
+    }
     return 0;
 }
 /* An empty FIFO guarantees at least eight slots, enough for the

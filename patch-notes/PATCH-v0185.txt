@@ -1,0 +1,11 @@
+Palettium v0185, cumulative v0183–v0185 over v0182.
+- Record native v0182 S3 Standard startup/drawing/shutdown success.
+- Opt-in S3Accel=1 connects existing engine to shared Win16 drawing.
+- Reversible bank-crossing GDI COPY/XOR/fill startup check.
+- Immediate timeout diagnostic and 32-bit workload counters.
+- Default software route preserved; no Enhanced permission.
+- Full test-all 227 PASS reports, S3 ASan/UBSan pass.
+Build: sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv S3T64
+Copy new PS3T6431.DRV, set S3Accel=1, WIN /S in S3 guest.
+Send C:\PALLOG.TXT; no routine map. See docs/v0185-s3-win31-engine.md.
+No ET4000 behavior changes, no deletions. Native engine test pending.

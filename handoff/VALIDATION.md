@@ -823,3 +823,23 @@ screen Pixel across bank boundary, repeated start and shutdown.
 S3 production Win16 source selection and host relocatable link audit
 passed without ET4000/engine objects or unresolved Palettium symbols.
 Full host suite passed, 226 PASS reports; native Watcom and Windows startup not tested.
+
+## v0182 native S3 Windows Standard regression
+
+Native log v0182-PALLOG.TXT: WinFlags 0419h, original Trio64 4 MiB
+gate OK, Enable1 and Enable0 OK, native BIOS 69h, PDEVICE published,
+palette OK. 63 accepted cursors, zero rejects/mask mismatches, zero
+point failures, 2785 scanlines, 1432 BitBlts, 1562 Pixels; Disable
+and BIOS 12h restore returned. No acceleration in this build.
+Visual or speed comparisons not supplied.
+
+## v0183–v0185 batch
+
+Host test-all 227 PASS reports, S3 mock ASan/UBSan pass (LSan
+disabled). Exact software-only fallback kept. Optional S3 engine
+init, reversible startup smoke through GDI PATCOPY/SRCCOPY/XOR across
+64 KiB, failure rollback and no unsafe replay, first-timeout
+notification, workload count reset, shared accelerated rectangle/
+scanline/same-screen blit and clipped/cross-surface software
+fallback all pass. S3 source selection host link and syntax pass;
+native Watcom/Windows engine test pending.

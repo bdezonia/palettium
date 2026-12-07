@@ -18,6 +18,9 @@ typedef struct S3TrioPort {
     /* Optional native 16-bit enhanced command port access. */
     unsigned (*in_word)(void *,unsigned);
     void (*out_word)(void *,unsigned,unsigned);
+    /* Optional synchronous task-context diagnostic on first timeout.
+     * Must not access video or attempt recovery/replay. */
+    void (*engine_fault)(void *,unsigned,unsigned,unsigned);
 } S3TrioPort;
 
 typedef struct S3TrioIdentity {
@@ -57,7 +60,7 @@ typedef struct S3TrioState {
 
 void s3trio_setup(S3TrioState *,S3TrioPort);
 void s3trio_make_hardware(S3TrioState *,RG_Hardware *);
-/* Explicit DOS-only experiment: call after successful mode and bank
- * validation. No implicit engine activation for DRAW or Windows. */
+/* Explicit opt-in: call after successful mode and bank validation,
+ * before publishing the device to drawing/cursor callers. */
 int s3trio_enable_engine(S3TrioState *,RG_Device *);
 #endif

@@ -4,6 +4,7 @@
 #include <string.h>
 #include "s3trio.h"
 #include "pal_s3_session.h"
+#include "rg_gdi_blit.h"
 #define CHECK(c) do { if(!(c)) {fprintf(stderr,"FAIL S3 line %d: %s\n",__LINE__,#c);return 1;} } while(0)
 typedef struct Mock {
     rg_u8 cr[256],sr[256],gc[256];
@@ -13,6 +14,7 @@ typedef struct Mock {
     unsigned dac_count,dac[4];
     unsigned adv,word_writes,word_reads,commands,busy_reads,stall,stall_after;
     unsigned reset_writes,engine_err,fifo_run;
+    unsigned fault_notices,fault_stage,fault_status,fault_submitted,wrong_engine;
     unsigned curx,cury,dstx,dsty,major,minor,mix,fg,wmask,rmask,multi[16];
     rg_u8 bytes[327680];
 } Mock;
@@ -130,6 +132,7 @@ static void execute(Mock *m,unsigned cmd)
         m->bytes[dy*640UL+dx]=mixed(m->mix&15u,a,b);
     }
     ++m->commands;
+    if(m->wrong_engine) m->bytes[65535UL]^=1u;
     m->busy_reads=3u;
     if(m->stall_after) m->stall=1;
 }
@@ -174,6 +177,12 @@ static void out_word(void *ctx,unsigned p,unsigned v)
     default: ++m->engine_err;break;
     }
 }
+static void fault_notice(void *ctx,unsigned stage,unsigned status,unsigned submitted)
+{
+    Mock *m=(Mock *)ctx;
+    ++m->fault_notices;
+    m->fault_stage=stage; m->fault_status=status; m->fault_submitted=submitted;
+}
 static int mode(void *ctx,unsigned n)
 {
     Mock *m=(Mock *)ctx;
@@ -202,7 +211,7 @@ static void setup(S3TrioState *s,RG_Hardware *hw,RG_Mode *m)
     io.mem_read=read_mem; io.mem_write=write_mem;
     io.mem_read_block=read_block; io.mem_write_block=write_block;
     io.set_mode=mode; io.restore=restore;
-    io.in_word=in_word; io.out_word=out_word;
+    io.in_word=in_word; io.out_word=out_word; io.engine_fault=fault_notice;
     s3trio_setup(s,io); s3trio_make_hardware(s,hw);
     memset(m,0,sizeof(*m)); m->width=640; m->height=480; m->format=RG_FMT_INDEX8;
 }
@@ -336,7 +345,9 @@ int main(void)
             if(dir) f.stall_after=1; else f.stall=1;
             d.ops.blit(&d,&d,10,10,5,5,20,20,RG_ROP_XOR);
             CHECK(s.engine.fault && !s.engine.blits && f.commands==dir &&
-                  s.engine.submitted==dir && !s.engine.fallbacks);
+                  s.engine.submitted==dir && !s.engine.fallbacks &&
+                  f.fault_notices==1u && f.fault_stage==4u &&
+                  f.fault_status==0x0200u && f.fault_submitted==dir);
             prev=f.reads+f.writes;
             hw.write_byte(hw.context,0,1);
             CHECK(hw.read_byte(hw.context,0)==0 && prev==f.reads+f.writes);
@@ -344,7 +355,7 @@ int main(void)
             for(k=0;k<sizeof(c);++k) CHECK(!c[k]);
             CHECK(prev==f.reads+f.writes);
             d.ops.fill(&d,0,0,1,1,1);
-            CHECK(f.commands==dir);
+            CHECK(f.commands==dir && f.fault_notices==1u);
             rg_hw_close(&b);
             CHECK(f.restores==1 && f.reset_writes==2u*dir && !f.engine_err);
         }
@@ -372,20 +383,20 @@ int main(void)
             if(trial==5u) f.bad_layout=1;
             CHECK(!pal_s3_session_start(&session,s.io,
                 trial==0u?0x21UL:0x11UL,trial==1u?2048u:4096u,
-                trial==2u?4401u:PAL_S3_TRIAL_KEY,token));
+                trial==2u?4401u:PAL_S3_TRIAL_KEY,0,token));
             CHECK(!session.host.running && !session.host.binding.active &&
                   !f.reads && !f.writes && !f.word_writes);
             CHECK(f.attempts==(trial==5u) && f.restores==(trial==5u));
         }
         setup(&s,&hw,&m); f.cr[0x36]=0x1e;
-        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,token));
+        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,0,token));
         CHECK(session.host.running && session.card.stage==5 &&
               !session.card.engine.enabled && !f.word_writes &&
               session.host.device.ops.blit==rg_software_blit);
         CHECK(pal_screen_host_gdi_snapshot(&session.host,token,&image));
         CHECK(image.width==640 && image.height==480 && image.bpp==8 && image.pitch==640);
         CHECK(!pal_screen_host_gdi_snapshot(&session.host,token+1,&image));
-        CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,token));
+        CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,0,token));
         CHECK(pal_screen_host_pixel(&session.host,token,0,103,0x9a,13,&result));
         CHECK(f.bytes[65920UL]==0x9a);
         CHECK(pal_screen_host_palette(&session.host,30,255,128,0));
@@ -393,6 +404,69 @@ int main(void)
         pal_screen_host_stop(&session.host);
         CHECK(!session.host.running && !session.host.binding.active && f.restores==1);
         puts("PASS: S3 Standard-only capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback");
+    }
+    {
+        static PAL_S3Session session;
+        PAL_U32 token=0x12340020UL;
+        rg_u8 saved[16];
+        RG_Device *d,mem;
+        RG_Brush brush;
+        RG_Rect bounds;
+        rg_u8 ram[16];
+        unsigned x,y,reads,writes,trial;
+        unsigned long i;
+        for(trial=0;trial<5u;++trial) {
+            setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+            if(trial==1u) s.io.in_word=0;
+            if(trial==2u) f.stall=1;
+            if(trial==3u) f.stall_after=1;
+            if(trial==4u) f.wrong_engine=1;
+            memset(f.bytes,0xa5,sizeof(f.bytes));
+            CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,
+                                        trial==0u?2u:1u,token));
+            CHECK(!session.host.running && !session.host.binding.active);
+            CHECK(f.attempts==(trial>=2u) && f.restores==(trial>=2u));
+            if(trial==2u || trial==3u) CHECK(f.fault_notices==1u);
+            if(trial==3u) CHECK(f.reset_writes==2u);
+            if(trial==4u) {
+                for(i=0;i<sizeof(f.bytes);++i) CHECK(f.bytes[i]==0xa5u);
+                CHECK(!f.reset_writes && !f.fault_notices);
+            }
+        }
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        for(y=0;y<2u;++y) for(x=0;x<8u;++x) {
+            saved[y*8+x]=(rg_u8)(x+17*y+9);
+            f.bytes[65534UL+640UL*y+x]=saved[y*8+x];
+        }
+        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,1,token));
+        CHECK(session.card.engine.enabled && f.commands==3u &&
+              !session.card.engine.fills && !session.card.engine.blits);
+        for(y=0;y<2u;++y) for(x=0;x<8u;++x)
+            CHECK(f.bytes[65534UL+640UL*y+x]==saved[y*8+x]);
+        d=&session.host.device;
+        reads=f.reads; writes=f.writes;
+        CHECK(rg_gdi_blit_solid(d,10,10,30,20,0x00f00021UL,0x91));
+        CHECK(pal_screen_host_bitblt(&session.host,token,12,12,token,10,10,20,10,0xcc0020UL));
+        CHECK(f.reads==reads && f.writes==writes && f.commands==5u &&
+              session.card.engine.fills==1UL && session.card.engine.blits==1UL);
+        CHECK(f.bytes[6410UL]==0x91u && f.bytes[12UL*640+12]==0x91u);
+        CHECK(rg_brush_realize_physical(RG_FMT_INDEX8,RG_BRUSH_SOLID,0x42,0,0,0,0,&brush));
+        bounds.left=40; bounds.top=50; bounds.right=60; bounds.bottom=70;
+        CHECK(pal_screen_host_rectangle(&session.host,token,bounds,0,0,&brush,13,2));
+        CHECK(pal_screen_host_scanline(&session.host,token,51,61,70,0,0,&brush,13,2));
+        CHECK(f.bytes[50UL*640+40]==0x42u && f.bytes[51UL*640+61]==0x42u &&
+              f.commands==7u && session.card.engine.fills==3UL &&
+              f.reads==reads && f.writes==writes);
+        memset(ram,0xf3,sizeof(ram));
+        CHECK(rg_init(&mem,ram,4,4,4,sizeof(ram),RG_FMT_INDEX8));
+        CHECK(rg_gdi_blit_rop3(d,&mem,5,5,0,0,4,4,0xcc0020UL));
+        CHECK(f.bytes[5UL*640+5]==0xf3u && f.commands==7u &&
+              session.card.engine.fallbacks==1UL);
+        CHECK(rg_gdi_blit_solid(d,-2,479,4,2,0x00f00021UL,0x88));
+        CHECK(f.bytes[306560UL]==0x88u && session.card.engine.fallbacks==2UL);
+        pal_screen_host_stop(&session.host);
+        CHECK(f.restores==1 && !f.errors && !f.engine_err);
+        puts("PASS: opt-in Win31 engine init, reversible GDI smoke, actual hardware dispatch, failed-start rollback");
     }
     return 0;
 }

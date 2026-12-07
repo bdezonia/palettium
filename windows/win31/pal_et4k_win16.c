@@ -221,6 +221,26 @@ static int win16_video_open(PAL_Win16Video *w)
 }
 
 #ifdef PAL_WIN31_S3
+static unsigned win16_in_word(void *ctx,unsigned port)
+{
+    (void)ctx;
+    return inpw(port);
+}
+static void win16_out_word(void *ctx,unsigned port,unsigned value)
+{
+    (void)ctx;
+    outpw(port,value);
+}
+/* Engine commands are synchronous and issued only in task drawing
+ * paths, not the timer cursor compositor. Log first failure once. */
+static void win16_engine_fault(void *ctx,unsigned stage,unsigned status,unsigned submitted)
+{
+    (void)ctx; (void)stage; (void)status; (void)submitted;
+    pal_boottrace("S3 ENGINE TIMEOUT");
+    pal_boottrace_hex("S3 ENGINE STAGE",stage);
+    pal_boottrace_hex("S3 ENGINE STATUS",status);
+    pal_boottrace_hex("S3 ENGINE SUBMITTED",submitted);
+}
 static int win16_s3_set_mode(void *ctx,unsigned mode)
 {
     return mode==S3TRIO_BIOS_640X480X8 &&
@@ -234,7 +254,8 @@ int pal_win16_s3_port(PAL_Win16Video *w,S3TrioPort *out)
     out->mem_read=win16_read; out->mem_write=win16_write;
     out->mem_read_block=win16_read_block; out->mem_write_block=win16_write_block;
     out->set_mode=win16_s3_set_mode; out->restore=win16_restore;
-    out->in_word=0; out->out_word=0; /* no engine in first Windows trial */
+    out->in_word=win16_in_word; out->out_word=win16_out_word;
+    out->engine_fault=win16_engine_fault;
     return 1;
 }
 #else

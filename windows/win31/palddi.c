@@ -756,17 +756,21 @@ static unsigned pal_s3_key(void)
 {
     return (unsigned)GetPrivateProfileInt("Palettium","S3TrialEnable",0,"SYSTEM.INI");
 }
+static unsigned pal_s3_accel(void)
+{
+    return (unsigned)GetPrivateProfileInt("Palettium","S3Accel",0,"SYSTEM.INI");
+}
 static int pal_win16_activate(LPVOID destination)
 {
     S3TrioPort port;
     PAL_ScreenHost *host=&pal_native_session.host;
     unsigned long flags=(unsigned long)GetWinFlags();
-    unsigned kib=pal_s3_kib(),key=pal_s3_key();
+    unsigned kib=pal_s3_kib(),key=pal_s3_key(),accel=pal_s3_accel();
     if (pal_active_host || !PAL_FAR_FITS(destination,sizeof(PAL_PDEVICE)) ||
         pal_advertised_bios!=S3TRIO_BIOS_640X480X8 ||
-        !pal_s3_trial_permitted(flags,kib,key) ||
+        !pal_s3_trial_permitted(flags,kib,key) || accel>1u ||
         !pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
-    if (!pal_s3_session_start(&pal_native_session,port,flags,kib,key,
+    if (!pal_s3_session_start(&pal_native_session,port,flags,kib,key,accel,
                              pal_operand_token(destination))) return 0;
     if (!pal_win16_publish_host(host,destination)) {
         pal_screen_host_stop(host);
@@ -997,9 +1001,10 @@ static int pal_win16_install_ready(void)
 #ifdef PAL_WIN31_S3
     unsigned long flags=(unsigned long)GetWinFlags();
     unsigned kib=pal_s3_kib(),key=pal_s3_key();
-    int allowed=!pal_active_host && pal_s3_trial_permitted(flags,kib,key);
+    int allowed=!pal_active_host && pal_s3_trial_permitted(flags,kib,key) && pal_s3_accel()<=1u;
 #ifdef PAL_WIN31_BOOTTRACE
     pal_gate_trace(flags,kib,key);
+    pal_boottrace_hex("S3 ACCEL REQUEST",pal_s3_accel());
     pal_render_trace=0;
 #endif
     pal_boottrace(allowed ? "S3 STANDARD GATE OK" : "S3 STANDARD GATE BLOCKED");
@@ -3442,6 +3447,9 @@ void FAR PASCAL Disable(LPVOID physical_device)
     pal_cursor16_unbind(&pal_win16_cursor);
     if (pal_active_host == &pal_native_session.host) {
         pal_active_host=0;
+#ifdef PAL_WIN31_S3
+        pal_s3_session_report(&pal_native_session);
+#endif
         pal_screen_host_stop(&pal_native_session.host);
     } else {
         pal_active_host=0; /* staging test-host compatibility */

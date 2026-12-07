@@ -37,9 +37,9 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
-| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard-only Windows trial host-tested |
+| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine host-tested |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0182.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0185.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0182):** [first S3 Win3.1 driver](docs/v0182-s3-win31.md). v0179 native DOS acceleration passed. PS3T6431.DRV uses the common Windows renderer and exact 4 MiB original Trio64 Standard-only gate; engine disabled for first Windows startup. Native Win16 test pending. ET4000AX v0173 remains the validated native baseline.
+**Current next step (v0185):** [S3 Windows 3.1 acceleration](docs/v0185-s3-win31-engine.md). v0182 Standard startup/drawing/shutdown passed; v0185 opts in to existing native S3 fill/BitBlt with a protected-mode reversible startup smoke test and workload counters. Native engine test pending. ET4000AX v0173 remains the validated native baseline.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -339,3 +339,10 @@ passed; S3TEST ACCEL checks actual engine results against RAM oracle.
 adds gated S3 session and PS3T6431.DRV build. Same renderer and
 PDEVICE publication, no engine in first Windows binary. Native
 v0179 ACCEL passed; Standard-mode Windows startup test pending.
+
+### v0183–v0185 — S3 Windows engine integration
+
+[Batch](docs/v0185-s3-win31-engine.md) adds native word-port I/O,
+opt-in engine, reversible GDI startup comparison and fault/workload
+logging. Shared renderer unmodified. Host suite passes; Windows
+engine validation pending.
