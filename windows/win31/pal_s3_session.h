@@ -39,4 +39,5 @@ int pal_s3_session_start(PAL_S3Session *,S3TrioPort,const PAL_S3Profile *,
 void pal_s3_session_stop(PAL_S3Session *);
 int pal_s3_session_resume(PAL_S3Session *);
 void pal_s3_session_report(const PAL_S3Session *);
+void pal_s3_session_report_layout(PAL_S3Session *);
 #endif

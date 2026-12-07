@@ -908,3 +908,39 @@ host link audit. Native build and diagnostic test pending.
   no dynamic allocations).
 - Native Open Watcom build/audits and one Enhanced VM trial outstanding.
   No claim of native switching, unload, desktop or performance.
+
+## v0191 native S3 Enhanced desktop — PASS
+
+User reports everything working. BOOTLOG(20261207-230811).TXT
+and PALLOG(20261207-230813).TXT preserved under evidence.
+PALLOG confirms v0191, flags 0C29h, OEM VDD discovery, hook=1,
+assist AL=FFh, verified mode 69h, 0Ah registration success,
+five-bank smoke OK, 0Dh return, PDEVICE publication and Enable0=1.
+BOOTLOG completes Display, USER, Program Manager and TSRQuery
+without reported failures. Shutdown records 123 accepted cursor
+shapes, zero rejects/mask mismatches, 3548 BitBlt, 1664 text and
+1546 pixel operations, all recorded point failure counters zero.
+Assist released, hook removed=1, BIOS mode 03h restore returned.
+Engine correctly disabled. Restore calls/errors both zero: private
+mode-restore callback and DOS VM switching have not been exercised.
+Next test exactly one full-screen DOS prompt round trip on unchanged
+v0191 software-only configuration, without rebuilding. This is the
+remaining native-only lifecycle prerequisite before Enhanced 2D
+acceleration. No Standard retest or map.
+
+## v0191 native S3 Enhanced DOS round trip — FAIL
+
+User reports video corruption on return; screenshot and actual log
+preserved under evidence/v0191-native-DOS-return*.
+Startup passes, private restore callback count 1, errors 0; normal
+Disable, VDD removal and BIOS restore. Geometry and palette checks
+are not image integrity. Distinct evidence-based corrections in
+v0192: canonical bank zero on reentry and OEM-style 0Dh recapture.
+
+## v0192 host verification
+
+Full test-all passes with new S3 restore/capture, nested call,
+temporary loan, foreground trace and index-only live register
+snapshot checks. S3 ASan/UBSan and eight VDD bridge scenarios pass.
+No real VM or Watcom assembly execution claimed. One native
+Enhanced DIR/EXIT round trip pending, using unchanged INI.

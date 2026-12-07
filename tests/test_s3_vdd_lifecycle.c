@@ -4,13 +4,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "pal_s3_vdd.h"
+#include "pal_hook.h"
+#include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL VDD line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 static unsigned scenario,lookup,install,assist_on,assist_off,reg,capt,remove_count,resumes;
-static unsigned errors;
+static unsigned errors,layouts,trace_snapshots,trace_captures;
 static PAL_S3Session session;
 unsigned pal_s3_vdd_lookup(void) { ++lookup; return scenario!=1u; }
 unsigned pal_hook_install(void) { ++install; return scenario==2u?0u:scenario==3u?2u:1u; }
 unsigned pal_hook_remove(void) { ++remove_count; return 1; }
+unsigned pal_hook_read(unsigned idx) { if (idx>PAL_HOOK_QUERY) ++errors; return 0; }
+void pal_boottrace(const char *event)
+{
+    if (!strcmp(event,"S3 VDD SWITCH SNAPSHOT")) ++trace_snapshots;
+}
+void pal_boottrace_hex(const char *event,unsigned value)
+{
+    if (!strcmp(event,"S3 VDD RESTORE CAPTURES")) trace_captures=value;
+}
 unsigned pal_s3_vdd_assist(unsigned enable)
 {
     if (enable) { ++assist_on; if (!lookup || !install || reg) ++errors; }
@@ -28,7 +39,7 @@ void pal_s3_vdd_capture(void)
 {
     ++capt;
     if (!reg || assist_off) ++errors;
-    if (scenario==6u) pal_s3_vdd_restore_event();
+    if (scenario==6u || capt>1u) pal_s3_vdd_restore_event();
 }
 int pal_s3_session_resume(PAL_S3Session *s)
 {
@@ -37,6 +48,11 @@ int pal_s3_session_resume(PAL_S3Session *s)
     /* An accidental nested invocation must not enter the hardware again. */
     pal_s3_vdd_restore_event();
     return scenario!=5u && scenario!=6u && scenario!=7u;
+}
+void pal_s3_session_report_layout(PAL_S3Session *s)
+{
+    ++layouts;
+    if (s!=&session) ++errors;
 }
 int main(int argc,char **argv)
 {
@@ -69,15 +85,27 @@ int main(int argc,char **argv)
         CHECK(capt==1u);
         if (scenario!=6u) {
             pal_s3_vdd_notify(0x4001u);
-            CHECK(!pal_s3_vdd_cursor_ready());
+            CHECK(!pal_s3_vdd_cursor_ready() && !pal_s3_vdd_trace_pending());
             pal_s3_vdd_notify(0x4002u);
             CHECK(pal_s3_vdd_cursor_ready() && !session.card.bank_valid);
             session.card.bank_valid=1;
+            pal_s3_vdd_notify(0x4005u);
+            CHECK(!session.card.bank_valid && !pal_s3_vdd_cursor_ready() &&
+                  !pal_s3_vdd_trace_pending());
+            session.card.bank_valid=1;
             pal_s3_vdd_notify(0x4006u);
-            CHECK(!session.card.bank_valid);
+            CHECK(!session.card.bank_valid && pal_s3_vdd_cursor_ready());
             pal_s3_vdd_restore_event();
             CHECK(resumes==1u);
+            CHECK(capt==(scenario==7u?1u:2u));
             CHECK(pal_s3_vdd_cursor_ready()==(scenario!=7u));
+            CHECK(pal_s3_vdd_trace_pending());
+            pal_s3_vdd_trace_live();
+            CHECK(!pal_s3_vdd_trace_pending());
+            CHECK(layouts==(scenario!=7u));
+            CHECK(trace_snapshots==1u && trace_captures==(scenario!=7u));
+            pal_s3_vdd_trace_live();
+            CHECK(layouts==(scenario!=7u) && trace_snapshots==1u);
         }
         if (scenario==6u || scenario==7u) {
             CHECK(!session.card.active);

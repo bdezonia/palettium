@@ -104,3 +104,12 @@ and simple Paint drawing, then exit. If it hangs, save PALLOG.TXT
 if available and report visible behavior; if absent say so. No
 second mailbox/config test, Standard repeat, DOS box or map upload.
 If the build fails, send the compiler/link/audit error instead.
+
+## Native result and next boundary
+
+The reported v0191 Enhanced run passes native startup, normal desktop
+drawing and shutdown. Both provided logs are preserved in evidence.
+No callback invocations were recorded. Test full-screen DOS round trip
+on the exact same binary/settings next, before introducing engine
+ownership/register state into the Enhanced route. Avoid changing
+configuration or building a new candidate solely for this test.

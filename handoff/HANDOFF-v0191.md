@@ -27,3 +27,13 @@ are outstanding, not simulated successes. Next action is exactly
 one native Enhanced trial per docs/v0191-s3-vdd-bridge.md, using
 previously logging INI with OEM VDD/grabber entries. No routine map
 or Standard repeat. No additional OEM artifacts needed.
+
+## Native result (2026-12-07)
+User confirms everything working; actual logs verify successful
+Enhanced startup, drawing and orderly shutdown. See VALIDATION.md
+and evidence/v0191-native-{PALLOG,BOOTLOG}.TXT. No callback invocation
+recorded in the desktop run. Next: unchanged v0191, open full-screen
+DOS prompt, DIR, EXIT, check existing desktop/application contents,
+palette, cursor and drawing, then normal shutdown if safe.
+Capture PALLOG; no new build or Standard test. Do not enable Enhanced
+engine until software-path DOS VM ownership and restore are validated.

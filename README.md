@@ -37,9 +37,9 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
-| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0191 experimental Enhanced VDD bridge host-tested |
+| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0191 native Enhanced desktop/drawing/shutdown validated |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0191.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0192.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0191):** [Integrated S3 Enhanced VDD bridge](docs/v0191-s3-vdd-bridge.md). Resident registration, mode callback, legacy bank smoke and coordinated lifecycle now connected to the native driver. Host validated; native Watcom build and one Enhanced VM startup trial pending. ET4000AX v0173 remains the validated native baseline.
+**Current next step (v0192):** [S3 Enhanced DOS-return restoration](docs/v0192-s3-restore-capture.md). v0191 native desktop works, but DOS return image is corrupt. Corrected callback bank-zero and VDD register recapture contract; native verification pending. ET4000AX v0173 remains validated baseline.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -370,4 +370,13 @@ cursor options without changing rendering or video ownership.
 Resident private VDD ABI, shared notification hook, legacy bank checks,
 non-clearing mode/palette reentry and coordinated failure/shutdown.
 DOS/Standard retain existing banking and acceleration. Host tests and
-sanitizers pass; native Enhanced desktop not yet established.
+sanitizers pass; native Enhanced desktop and shutdown validated. DOS
+VM switching and the mode-restore callback remain unvalidated.
+
+
+### v0192 — S3 Enhanced restore capture and video ownership
+
+[Details](docs/v0192-s3-restore-capture.md). Correct private mode
+callback bank state and recapture, guard temporary VDD hardware
+borrowing, capture live register diagnostics outside IRQ context.
+Native DOS return pending before Enhanced hardware acceleration.

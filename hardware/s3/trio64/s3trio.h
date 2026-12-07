@@ -39,7 +39,7 @@ rg_offset s3trio_memory_size(rg_u8 config);
  * storage is only published after layout, pitch and gate validation. */
 typedef struct S3TrioLayout {
     rg_u8 cr01,cr07,cr12,cr13,cr31,cr35,cr3a,cr43,cr51,cr53,cr58,cr5e,cr67,cr6a;
-    rg_u8 seq4,gc5,gc6;
+    rg_u8 cr0c,cr0d,cr69,seq2,seq4,gc0,gc1,gc3,gc4,gc5,gc6,gc8;
     unsigned height, stride;
 } S3TrioLayout;
 
@@ -72,6 +72,9 @@ int s3trio_bank_smoke(S3TrioState *);
 /* Restore mode/layout without clearing or accessing VRAM; only legacy
  * banked, software-rendered sessions. Called by platform ownership code. */
 int s3trio_resume(S3TrioState *);
+/* Read live register layout without changing cached state or aperture.
+ * Caller owns hardware and excludes cursor/other indexed I/O. */
+int s3trio_snapshot_layout(S3TrioState *,S3TrioLayout *);
 /* Explicit opt-in: call after successful mode and bank validation,
  * before publishing the device to drawing/cursor callers. */
 int s3trio_enable_engine(S3TrioState *,RG_Device *);

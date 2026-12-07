@@ -183,8 +183,14 @@ static unsigned pal_color_trace_budget = 24u;
 static void pal_hook_trace_live(void);
 static void pal_hook_sync(void);
 #endif
+#ifdef PAL_WIN31_S3
+static void pal_s3_trace_switch(void);
+#endif
 static int pal_ddi_trace_enter(const char *name)
 {
+#ifdef PAL_WIN31_S3
+    pal_s3_trace_switch();
+#endif
 #ifdef PAL_WIN31_ENH_HOOK
     pal_hook_sync();
 #ifdef PAL_WIN31_NATIVE_REPAINT
@@ -216,6 +222,15 @@ static PAL_VgaPlanarHardware pal_native_planar;
 /* Driver-owned, persistent: never allocate a 4 KiB saved-under block
  * on the small Win16 stack. Used only after GDI publishes a screen host. */
 static PAL_Cursor16 pal_win16_cursor;
+#if defined(PAL_WIN31_S3) && defined(PAL_WIN31_BOOTTRACE)
+static void pal_s3_trace_switch(void)
+{
+    if (!pal_s3_vdd_trace_pending() ||
+        !pal_cursor16_try_hold_idle(&pal_win16_cursor)) return;
+    pal_s3_vdd_trace_live();
+    --pal_win16_cursor.draw_depth;
+}
+#endif
 /* Diagnostic only: leave the mouse mailbox and task-side compositing
  * active, but optionally suppress all work in the timer DDI. */
 static unsigned pal_cursor_timer=1u;
@@ -3484,6 +3499,10 @@ void FAR PASCAL Disable(LPVOID physical_device)
     if (pal_active_host == &pal_native_session.host) {
         pal_active_host=0;
 #ifdef PAL_WIN31_S3
+        if (pal_native_session.vdd) {
+            pal_boottrace("S3 FINAL LAYOUT");
+            pal_s3_session_report_layout(&pal_native_session);
+        }
         pal_s3_session_report(&pal_native_session);
         pal_s3_session_stop(&pal_native_session);
 #else

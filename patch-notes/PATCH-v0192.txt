@@ -1,0 +1,10 @@
+Palettium v0192 over v0191.
+- Record actual native S3 Enhanced desktop success and corrupt DOS return.
+- Mode reentry leaves canonical bank zero and invalidates cache.
+- Recapture VDD register state (0Dh) on successful private callback;
+  no nested capture before registration or during another capture.
+- Pause cursor timer across temporary VDD hardware borrow; invalidate
+  bank state across all VDD ownership transitions.
+- Live register and notification diagnostics in task context only.
+- Host regressions and S3 sanitizers pass; native DOS-return test pending.
+- No new VESA, engine, renderer or configuration changes.

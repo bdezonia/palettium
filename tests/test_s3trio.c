@@ -519,6 +519,21 @@ int main(void)
                   f.dac_palette[trial][2]==(col.blue>>2));
         }
         CHECK(f.resumes==1 && f.reads+f.writes==prev && !session.card.bank_valid);
+        CHECK(session.card.bank==0u && !(f.cr[0x35]&15u) &&
+              !(f.cr[0x51]&12u) && !f.cr[0x6a]);
+        /* Index-only post-switch diagnostic reads live state, not the
+         * saved geometry, and changes neither VRAM nor cached bank. */
+        {
+            S3TrioLayout snap;
+            unsigned writes=f.data_writes;
+            f.sr[4]=0x0eu; f.gc[5]=0x40u; f.cr[0x0d]=0x17u;
+            f.ci=0x19u; f.si=0x03u; f.gi=0x02u;
+            CHECK(s3trio_snapshot_layout(&session.card,&snap));
+            CHECK(snap.seq4==0x0eu && snap.gc5==0x40u && snap.cr0d==0x17u);
+            CHECK(f.ci==0x19u && f.si==0x03u && f.gi==0x02u);
+            CHECK(f.data_writes==writes && f.reads+f.writes==prev &&
+                  !session.card.bank_valid && !session.card.layout.cr0d);
+        }
         for(trial=0;trial<5u;++trial)
             CHECK(f.bytes[65536UL*trial+16u]==(trial==1u?a[42]:0x90u+trial));
         CHECK(!f.errors);

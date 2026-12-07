@@ -6,6 +6,9 @@
  * One resident registration per Windows boot; no linear mapping. */
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void);
 int pal_s3_vdd_cursor_ready(void);
+/* Task-time trace only, with idle cursor guard held for live register reads. */
+int pal_s3_vdd_trace_pending(void);
+void pal_s3_vdd_trace_live(void);
 #if defined(__WATCOMC__) && !defined(__386__)
 #define PAL_S3_VDD_CALL __far __cdecl
 #else

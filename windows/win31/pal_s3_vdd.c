@@ -12,8 +12,11 @@ void PAL_S3_VDD_CALL pal_s3_vdd_capture(void);
  * an Enable stack frame. The VDD has no demonstrated unregister service:
  * prohibit another registration in this Windows boot even after failure. */
 static PAL_S3Session * volatile owner;
-static volatile unsigned armed,foreground=1u,restoring,restore_failed;
-static volatile unsigned restore_calls,restore_errors;
+static volatile unsigned armed,foreground=1u,borrowed,restoring,restore_failed;
+static volatile unsigned restore_calls,restore_errors,restore_captures;
+static volatile unsigned event_epoch;
+static unsigned traced_epoch;
+static volatile unsigned registered,capturing;
 static unsigned attempted,hook,assisted;
 
 static int begin(PAL_S3Session *s)
@@ -34,7 +37,7 @@ static int begin(PAL_S3Session *s)
         return 0;
     }
     hook=1;
-    owner=s; foreground=1; restoring=restore_failed=0;
+    owner=s; foreground=1; borrowed=restoring=restore_failed=0;
     pal_boottrace("S3 VDD ASSIST ENTER");
     rc=pal_s3_vdd_assist(1);
     assisted=1; /* The donor proceeds regardless of the returned AL. */
@@ -55,19 +58,45 @@ static int register_screen(PAL_S3Session *s)
         armed=0;
         return 0;
     }
+    registered=1;
     return 1;
 }
 static int capture(void)
 {
     pal_boottrace("S3 VDD CAPTURE 0D ENTER");
+    capturing=1;
     pal_s3_vdd_capture();
+    capturing=0;
     pal_boottrace("S3 VDD CAPTURE 0D RETURN");
     return !restore_failed;
+}
+static void report(void)
+{
+    pal_boottrace_hex("S3 VDD BG",pal_hook_read(PAL_HOOK_BG));
+    pal_boottrace_hex("S3 VDD FG",pal_hook_read(PAL_HOOK_FG));
+    pal_boottrace_hex("S3 VDD SAVE",pal_hook_read(PAL_HOOK_SAVE));
+    pal_boottrace_hex("S3 VDD RESTORE",pal_hook_read(PAL_HOOK_RESTORE));
+    pal_boottrace_hex("S3 VDD FOCUS",pal_hook_read(PAL_HOOK_FOCUS));
+    pal_boottrace_hex("S3 VDD RESTORE CALLS",restore_calls);
+    pal_boottrace_hex("S3 VDD RESTORE CAPTURES",restore_captures);
+    pal_boottrace_hex("S3 VDD RESTORE ERRORS",restore_errors);
+}
+int pal_s3_vdd_trace_pending(void)
+{
+    return armed && foreground && !borrowed && !restoring && event_epoch!=traced_epoch;
+}
+void pal_s3_vdd_trace_live(void)
+{
+    if (!pal_s3_vdd_trace_pending()) return;
+    traced_epoch=event_epoch;
+    pal_boottrace("S3 VDD SWITCH SNAPSHOT");
+    report();
+    if (owner && !restore_failed) pal_s3_session_report_layout(owner);
 }
 static void end(void)
 {
     unsigned rc;
-    armed=0; owner=0;
+    armed=0; owner=0; registered=0;
     /* Retain the assembly state and callback itself. 4007h reverses
      * assisted save/restore, not the private state registration. */
     if (assisted) {
@@ -81,14 +110,13 @@ static void end(void)
         pal_boottrace_hex("S3 VDD HOOK REMOVE",rc);
         if (rc==1u) hook=0;
     }
-    pal_boottrace_hex("S3 VDD RESTORE CALLS",restore_calls);
-    pal_boottrace_hex("S3 VDD RESTORE ERRORS",restore_errors);
+    if (attempted) report();
 }
 static const PAL_S3VddOps ops={begin,register_screen,capture,end};
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return &ops; }
 int pal_s3_vdd_cursor_ready(void)
 {
-    return !armed || (foreground && !restoring && !restore_failed);
+    return !armed || (foreground && !borrowed && !restoring && !restore_failed);
 }
 void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
 {
@@ -100,22 +128,41 @@ void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
         restore_failed=1;
         owner->card.active=0;
         owner->card.bank_valid=0;
+    } else if (registered && !capturing) {
+        /* The native OEM callback finishes with private service 0D.
+         * Refresh captured registers before returning to VDD memory
+         * restoration. Never recurse into an in-progress capture. */
+        capturing=1;
+        pal_s3_vdd_capture();
+        capturing=0;
+        ++restore_captures;
+        owner->card.bank_valid=0;
     }
+    ++event_epoch;
     restoring=0;
 }
 void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event)
 {
     if (!armed || !owner) return;
-    if (event==0x4001u) foreground=0;
-    if (event==0x4002u) foreground=1;
-    /* All software-path registers are readable and VDD managed; no
-     * unreadable engine/MMIO state. Invalidate any cached bank on return. */
-    if (event==0x4002u || event==0x4006u) owner->card.bank_valid=0;
+    switch (event) {
+    case 0x4001u: foreground=0; break;
+    case 0x4002u: foreground=1; borrowed=0; break;
+    case 0x4005u: borrowed=1; break;
+    case 0x4006u: borrowed=0; break;
+    default: return;
+    }
+    /* 4005/6 describe a temporary hardware loan, distinct from a full
+     * VM switch. Suspend timer aperture access across both boundaries.
+     * Invalidate bank assumptions on either side of a transfer. */
+    owner->card.bank_valid=0;
+    ++event_epoch;
 }
 #else
 /* Host syntax/link only. Never pretend a real VDD was registered. */
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return 0; }
 int pal_s3_vdd_cursor_ready(void) { return 1; }
+int pal_s3_vdd_trace_pending(void) { return 0; }
+void pal_s3_vdd_trace_live(void) {}
 void pal_s3_vdd_restore_event(void) {}
 void pal_s3_vdd_notify(unsigned event) { (void)event; }
 #endif

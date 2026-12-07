@@ -54,9 +54,8 @@ static void cr_write(S3TrioState *s,unsigned index,rg_u8 v)
 {
     indexed_write(&s->io,s->id.crtc,index,v);
 }
-static void read_layout(S3TrioState *s)
+static void read_layout(S3TrioState *s,S3TrioLayout *l)
 {
-    S3TrioLayout *l=&s->layout;
     l->cr01=cr_read(s,0x01); l->cr07=cr_read(s,0x07);
     l->cr12=cr_read(s,0x12); l->cr13=cr_read(s,0x13);
     l->cr31=cr_read(s,0x31); l->cr35=cr_read(s,0x35);
@@ -64,7 +63,15 @@ static void read_layout(S3TrioState *s)
     l->cr51=cr_read(s,0x51); l->cr53=cr_read(s,0x53);
     l->cr58=cr_read(s,0x58); l->cr5e=cr_read(s,0x5e);
     l->cr67=cr_read(s,0x67); l->cr6a=cr_read(s,0x6a);
+    l->cr0c=cr_read(s,0x0cu); l->cr0d=cr_read(s,0x0du);
+    l->cr69=cr_read(s,0x69u);
+    l->seq2=indexed_read(&s->io,0x3c4u,2u);
     l->seq4=indexed_read(&s->io,0x3c4u,4u);
+    l->gc0=indexed_read(&s->io,0x3ceu,0u);
+    l->gc1=indexed_read(&s->io,0x3ceu,1u);
+    l->gc3=indexed_read(&s->io,0x3ceu,3u);
+    l->gc4=indexed_read(&s->io,0x3ceu,4u);
+    l->gc8=indexed_read(&s->io,0x3ceu,8u);
     l->gc5=indexed_read(&s->io,0x3ceu,5u);
     l->gc6=indexed_read(&s->io,0x3ceu,6u);
     l->height=1u+l->cr12+((l->cr07&2u)<<7)+
@@ -95,7 +102,7 @@ static int program_layout(S3TrioState *s)
     cr_write(s,0x38,0x48); cr_write(s,0x39,0xa0);
     if((cr_read(s,0x38)&0xccu)!=0x48u ||
        (cr_read(s,0x39)&0xe0u)!=0xa0u) return 0;
-    read_layout(s);
+    read_layout(s,l);
     /* Strict initial mode: enhanced packed mapping, 8bpp DAC, A000
      * window, no linear/MMIO overlay, 640-byte pitch and VGA timing.
      * If a ROM differs, keep the snapshot and refuse aperture access. */
@@ -157,11 +164,9 @@ static void select_bank(S3TrioState *s,unsigned bank)
 }
 int s3trio_resume(S3TrioState *s)
 {
-    unsigned bank;
     rg_offset bytes;
     if(!s || !s->active || s->bank_scheme!=S3TRIO_BANK_LEGACY ||
        s->engine.enabled || s->engine.fault || !s->io.resume_mode) return 0;
-    bank=s->bank;
     bytes=s->id.reported_bytes;
     s->active=0; s->bank_valid=0;
     if(!s->io.resume_mode(s->io.cookie,S3TRIO_BIOS_640X480X8) ||
@@ -169,10 +174,17 @@ int s3trio_resume(S3TrioState *s)
         s->active=0; s->bank_valid=0;
         return 0;
     }
-    /* Preserve the driver's last bank across callback. The VDD may
-     * subsequently restore registers itself: invalidate the cache. */
-    select_bank(s,bank);
+    /* A VDD mode callback returns a canonical mode, not the suspended
+     * CPU aperture. Leave physical bank zero from program_layout: the
+     * VDD may use it before foreground drawing resumes. */
     s->bank_valid=0;
+    return 1;
+}
+int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
+{
+    if (!s || !l || !s->active || s->engine.fault) return 0;
+    /* Index-only reads, no unlock, memory access or cache updates. */
+    read_layout(s,l);
     return 1;
 }
 int s3trio_bank_smoke(S3TrioState *s)

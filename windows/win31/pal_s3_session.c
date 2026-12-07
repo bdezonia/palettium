@@ -146,6 +146,8 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
             pal_s3_session_stop(s);
             return 0;
         }
+        pal_boottrace("S3 INITIAL LAYOUT");
+        pal_s3_session_report_layout(s);
     }
     if (p->accel) {
         pal_boottrace("S3 ENGINE INIT ENTER");
@@ -210,4 +212,38 @@ void pal_s3_session_report(const PAL_S3Session *s)
     pal_boottrace_hex("S3 ENGINE BLITS LO",(unsigned)(e->blits&65535UL));
     pal_boottrace_hex("S3 ENGINE FALLBACKS HI",(unsigned)(e->fallbacks>>16));
     pal_boottrace_hex("S3 ENGINE FALLBACKS LO",(unsigned)(e->fallbacks&65535UL));
+}
+
+/* Only task context, cursor excluded; report live values rather than
+ * cached post-BIOS geometry. The callback never performs file I/O. */
+void pal_s3_session_report_layout(PAL_S3Session *s)
+{
+#ifdef PAL_WIN31_BOOTTRACE
+    S3TrioLayout l;
+    if (!s || !s3trio_snapshot_layout(&s->card,&l)) return;
+    pal_boottrace_hex("S3 LIVE CR0C",l.cr0c);
+    pal_boottrace_hex("S3 LIVE CR0D",l.cr0d);
+    pal_boottrace_hex("S3 LIVE CR13",l.cr13);
+    pal_boottrace_hex("S3 LIVE CR31",l.cr31);
+    pal_boottrace_hex("S3 LIVE CR35",l.cr35);
+    pal_boottrace_hex("S3 LIVE CR3A",l.cr3a);
+    pal_boottrace_hex("S3 LIVE CR43",l.cr43);
+    pal_boottrace_hex("S3 LIVE CR51",l.cr51);
+    pal_boottrace_hex("S3 LIVE CR53",l.cr53);
+    pal_boottrace_hex("S3 LIVE CR58",l.cr58);
+    pal_boottrace_hex("S3 LIVE CR67",l.cr67);
+    pal_boottrace_hex("S3 LIVE CR69",l.cr69);
+    pal_boottrace_hex("S3 LIVE CR6A",l.cr6a);
+    pal_boottrace_hex("S3 LIVE SR2",l.seq2);
+    pal_boottrace_hex("S3 LIVE SR4",l.seq4);
+    pal_boottrace_hex("S3 LIVE GR0",l.gc0);
+    pal_boottrace_hex("S3 LIVE GR1",l.gc1);
+    pal_boottrace_hex("S3 LIVE GR3",l.gc3);
+    pal_boottrace_hex("S3 LIVE GR4",l.gc4);
+    pal_boottrace_hex("S3 LIVE GR5",l.gc5);
+    pal_boottrace_hex("S3 LIVE GR6",l.gc6);
+    pal_boottrace_hex("S3 LIVE GR8",l.gc8);
+#else
+    (void)s;
+#endif
 }
