@@ -80,6 +80,7 @@ static int init(void *ctx)
        !s->io.mem_write || !s->io.set_mode || !s->io.restore) return 0;
     s->stage=1;
     memset(&s->layout,0,sizeof(s->layout));
+    memset(&s->engine,0,sizeof(s->engine));
     return s3trio_identify(&s->io,&s->id);
 }
 static int mode_set(void *ctx,RG_Mode *m)
@@ -126,6 +127,13 @@ static void shutdown(void *ctx)
 {
     S3TrioState *s=(S3TrioState *)ctx;
     unsigned attempted=s->mode_attempted;
+    /* A submitted command may have partially executed. Never replay it
+     * in software. Reset a faulted engine before the BIOS restores DOS. */
+    if(s->engine.fault && s->engine.submitted && s->io.out_word) {
+        s->io.out_word(s->io.cookie,0x42e8u,0x8000u);
+        s->io.out_word(s->io.cookie,0x42e8u,0x4000u);
+    }
+    s->engine.enabled=0;
     s->mode_attempted=0; s->bank_valid=0; s->active=0;
     if(attempted) s->io.restore(s->io.cookie);
 }
@@ -138,7 +146,7 @@ static void select_bank(S3TrioState *s,unsigned bank)
 }
 static int valid(S3TrioState *s,rg_offset off,unsigned n)
 {
-    return s->active && off<307200UL && (rg_offset)n<=307200UL-off;
+    return s->active && !s->engine.fault && off<307200UL && (rg_offset)n<=307200UL-off;
 }
 static rg_u8 read_byte(void *ctx,rg_offset off)
 {
@@ -166,7 +174,13 @@ static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
 {
     S3TrioState *s=(S3TrioState *)ctx;
     unsigned k;
-    if(!valid(s,off,n)) return;
+    if(!valid(s,off,n)) {
+        /* Like scalar read_byte, return zero on a faulted active surface
+         * without touching an engine-owned aperture. Caller must abort. */
+        if(s->active && s->engine.fault && off<307200UL &&
+           (rg_offset)n<=307200UL-off) memset(p,0,n);
+        return;
+    }
     while(n) {
         k=bank_chunk(s,off,n);
         s->io.mem_read_block(s->io.cookie,(unsigned)(off&65535UL),p,k);
@@ -208,4 +222,26 @@ void s3trio_make_hardware(S3TrioState *s,RG_Hardware *hw)
     hw->context=s; hw->initialize=init; hw->set_mode=mode_set;
     hw->shutdown=shutdown; hw->read_byte=read_byte; hw->write_byte=write_byte;
     hw->set_palette=palette; hw->install_accel=install;
+}
+
+/* Engine register gate and bitmap definition. Called only by the
+ * explicit engine experiment, after the ordinary DOS mode opens. */
+int s3trio_engine_gate(S3TrioState *s)
+{
+    S3TrioEngine *e=&s->engine;
+    e->cr40_before=cr_read(s,0x40);
+    e->cr50_before=cr_read(s,0x50);
+    cr_write(s,0x40,(rg_u8)(e->cr40_before|1u));
+    e->cr40_after=cr_read(s,0x40);
+    if(!(e->cr40_after&1u)) return 0;
+    return 1;
+}
+int s3trio_engine_pitch(S3TrioState *s)
+{
+    S3TrioEngine *e=&s->engine;
+    /* CR50 bits 7,6,0 = screen width, bits 5,4 = pixel length.
+     * 640, 8bpp (with 4AE8 bit 2); preserve unrelated bits. */
+    cr_write(s,0x50,(rg_u8)((e->cr50_before&0x0eu)|0x40u));
+    e->cr50_after=cr_read(s,0x50);
+    return (e->cr50_after&0xf1u)==0x40u;
 }

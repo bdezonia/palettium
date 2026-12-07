@@ -15,6 +15,9 @@ typedef struct S3TrioPort {
     void (*restore)(void *);         /* required; called after any attempt */
     void (*mem_read_block)(void *,unsigned,rg_u8 *,unsigned);
     void (*mem_write_block)(void *,unsigned,const rg_u8 *,unsigned);
+    /* Optional native 16-bit enhanced command port access. */
+    unsigned (*in_word)(void *,unsigned);
+    void (*out_word)(void *,unsigned,unsigned);
 } S3TrioPort;
 
 typedef struct S3TrioIdentity {
@@ -36,14 +39,25 @@ typedef struct S3TrioLayout {
     unsigned height, stride;
 } S3TrioLayout;
 
+typedef struct S3TrioEngine {
+    unsigned stage, enabled, fault, submitted;
+    unsigned cr40_before,cr50_before,cr40_after,cr50_after,adv_before,adv_after;
+    unsigned last_status;
+    unsigned long fills, blits, fallbacks;
+} S3TrioEngine;
+
 typedef struct S3TrioState {
     S3TrioPort io;
     S3TrioIdentity id;
     S3TrioLayout layout;
+    S3TrioEngine engine;
     unsigned mode_attempted, active, bank_valid, bank;
     unsigned stage; /* 1 identity, 2 BIOS, 3 layout, 4 banking, 5 ready */
 } S3TrioState;
 
 void s3trio_setup(S3TrioState *,S3TrioPort);
 void s3trio_make_hardware(S3TrioState *,RG_Hardware *);
+/* Explicit DOS-only experiment: call after successful mode and bank
+ * validation. No implicit engine activation for DRAW or Windows. */
+int s3trio_enable_engine(S3TrioState *,RG_Device *);
 #endif

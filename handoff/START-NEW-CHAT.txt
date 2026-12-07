@@ -1,4 +1,4 @@
-Continue Palettium development from v0176. Read handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0179. Read handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -51,15 +51,20 @@ direct plane row ROP, direct cursor AND/XOR and shared brush
 scanline ROP. Native v0173 accepted: big brushes faster, dragging
 better but lag remains. v0174–v0176 second chipset S3 Trio64 identity,
 native 69h mode candidate, banked backend and DOS S3TEST INFO/DRAW.
-DOS VM retest pending; no Windows changes yet. See docs/v0176-s3trio-dos.md.
+Native v0176 DOS test passed: ID 8811 revision 00, 4096 KiB,
+BIOS 69h 640x480x256 pitch 640, bank isolation and text restore.
+v0177–v0179 opt-in S3 hardware fill and all 16 binary ROP BitBlt,
+overlap-safe synchronous commands and bounded idle fault/recovery.
+Host test-all 224 PASS reports, S3 sanitizer pass. Next test S3TEST
+ACCEL in original Trio64 DOS VM; send PALS3.TXT. See
+docs/v0179-s3-engine.md. No Windows changes yet; PET4K31.DRV v0173.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
 a dashed drag outline), slow planar scalar performance, portable block
 and mask architecture, and comparable workloads when returning to
-optimization. Do not implement fake outline. Plan a second real chipset
-(S3 Trio64 candidate) with software fallback then actual accelerated
-operations. Emulator results are functional/relative, not physical
+optimization. Do not implement fake outline. Continue S3 Trio64 from verified banked DOS backend
+and experimental native hardware acceleration; then Windows integration. Emulator results are functional/relative, not physical
 speedup proof; bare metal measurements separate.
 
 Use sequential fixed-width patches, batching several host-tested

@@ -788,3 +788,21 @@ wrong-chip/mode refusal, BIOS/layout/bank failure recovery, aperture
 bounds, block crossing, shared fill/blit and palette, shutdown/reopen.
 DOS demo compiles against host stubs. S3 ASan/UBSan pass with LSan
 disabled. Actual Watcom build and DOS 86Box evidence pending.
+
+## v0176 native DOS regression
+
+Earlier Trio32 (8810h) identification correctly refused. Original
+Trio64 ID 8811h, revision 00h, 4096 KiB: native mode 69h, 640x480
+packed 256-color, pitch 640, bank isolation PASS, correct color
+swatches and white diagonals, BIOS text mode 03h restored.
+Original logs and screenshot in handoff/evidence.
+
+## v0177–v0179 batch
+
+Full host test-all passed, 224 PASS reports; S3 ASan/UBSan passed
+(LSan disabled). Independent engine model verifies all sixteen
+binary ROPs in 96 overlapping cases, solid fill, untouched pixels,
+no CPU aperture traffic on accelerated ops, software fallback,
+FIFO batching, and bounded pre/post command fault/recovery. DOS
+source compiles against host stubs. Native Watcom and 86Box engine
+test pending with S3TEST ACCEL; expected 99 reference comparisons.

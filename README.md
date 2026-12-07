@@ -37,8 +37,9 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
+| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 opt-in 2D acceleration host-tested, DOS engine test pending |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0176.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0179.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -85,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0176):** [S3 Trio64 DOS bring-up](docs/v0176-s3trio-dos.md). v0173 native ET4000AX accepted: wider brush strokes and drag improved, with residual drag lag recorded. The second chipset uses the existing renderer with native banked storage, no VESA. DOS native test pending; Windows driver remains v0173.
+**Current next step (v0179):** [S3 Trio64 hardware acceleration](docs/v0179-s3-engine.md). v0176 DOS mode and bank isolation passed on original Trio64 (4 MiB). v0179 adds opt-in synchronous native fill and screen-to-screen BitBlt with shared software fallback; actual engine test pending. ET4000AX Windows driver remains v0173; residual planar drag lag recorded.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -324,3 +325,10 @@ passed, wide strokes and drag still lag. Native v0173 retest pending.
 reported VRAM, checked native OEM mode and banked aperture backend,
 S3TEST INFO/DRAW. No changes to the ET4000AX Windows driver and no
 S3 acceleration or Windows activation until DOS evidence.
+
+### v0177–v0179 — S3 native 2D engine
+
+[Batch](docs/v0179-s3-engine.md) adds synchronous engine initialization,
+solid rectangle fill and overlapping screen-to-screen BitBlt for all
+16 binary ROPs. Existing software handles other cases. Host test-all
+passed; S3TEST ACCEL checks actual engine results against RAM oracle.

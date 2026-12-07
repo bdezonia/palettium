@@ -1,0 +1,4 @@
+PALETTIUM S3 DOS PROBE v0176
+CRTC=3D4 CR30=E1 ID=8810 REV=00 CR36=9E VRAM=0 KiB
+Identity REFUSED, current BIOS mode 03
+DRAW refused: require matching ID and DOS mode 03h

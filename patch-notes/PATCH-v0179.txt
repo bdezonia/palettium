@@ -1,0 +1,12 @@
+Palettium v0179, cumulative v0177–v0179 over v0176.
+- Record successful native v0176 original Trio64 DOS bring-up.
+- Add explicit 16-bit S3 engine access and bounded synchronous fill.
+- Add overlap-safe same-screen BitBlt for all sixteen binary ROPs.
+- Keep shared software fallback; latch engine faults and do not replay.
+- Add S3TEST ACCEL native pixel comparison, counters and recovery.
+Build: sh dos/build-s3trio.sh
+Copy build/dos/S3TEST.EXE to the same original Trio64 DOS VM.
+Run S3TEST ACCEL; Q restores DOS after the picture. Send PALS3.TXT.
+INFO/DRAW remain available. No Windows changes or deletions.
+PET4K31.DRV remains v0173. Full host test-all 224 PASS reports,
+S3 ASan/UBSan pass. Native Watcom and engine validation pending.

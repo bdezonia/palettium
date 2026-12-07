@@ -10,6 +10,9 @@ typedef struct Mock {
     unsigned data_writes,bank_writes,reads,writes,errors,attempts,restores;
     unsigned no_mode,bad_layout,no_bank;
     unsigned dac_count,dac[4];
+    unsigned adv,word_writes,word_reads,commands,busy_reads,stall,stall_after;
+    unsigned reset_writes,engine_err,fifo_run;
+    unsigned curx,cury,dstx,dsty,major,minor,mix,fg,wmask,rmask,multi[16];
     rg_u8 bytes[327680];
 } Mock;
 static Mock f;
@@ -82,11 +85,98 @@ static void write_block(void *ctx,unsigned off,const rg_u8 *b,unsigned n)
     if((unsigned long)off+n>65536UL) {++m->errors;return;}
     while(n--) write_mem(ctx,off++,*b++);
 }
+/* Independently model actual documented mix codes rather than
+ * copying the driver's ROP-to-mix conversion table. */
+static rg_u8 mixed(unsigned code,rg_u8 a,rg_u8 b)
+{
+    unsigned v;
+    switch(code) {
+    case 0: v=~b; break; case 1: v=0; break; case 2: v=255; break;
+    case 3: v=b; break; case 4: v=~a; break; case 5: v=a^b; break;
+    case 6: v=~(a^b); break; case 7: v=a; break; case 8: v=~(a&b); break;
+    case 9: v=~a|b; break; case 10: v=a|~b; break; case 11: v=a|b; break;
+    case 12: v=a&b; break; case 13: v=a&~b; break; case 14: v=~a&b; break;
+    default: v=~(a|b); break;
+    }
+    return (rg_u8)v;
+}
+static void execute(Mock *m,unsigned cmd)
+{
+    unsigned x,y,dx,dy,sx,sy,op=cmd&0xe000u;
+    int xs=(cmd&0x20u)?1:-1,ys=(cmd&0x80u)?1:-1;
+    rg_u8 a,b;
+    if((m->cr[0x50]&0xf1u)!=0x40u || m->adv!=5u ||
+       (cmd&~0xe0a0u)!=0x11u || (op!=0x4000u && op!=0xc000u) ||
+       m->wmask!=255u || m->rmask!=255u ||
+       m->multi[1]!=0u || m->multi[2]!=0u ||
+       m->multi[3]!=479u || m->multi[4]!=639u ||
+       m->multi[10] || m->multi[14] ||
+       (m->mix&0x60u)!=(op==0x4000u?0x20u:0x60u)) {
+        ++m->engine_err; return;
+    }
+    for(y=0;y<=m->minor;++y) for(x=0;x<=m->major;++x) {
+        sx=(unsigned)((int)m->curx+xs*(int)x);
+        sy=(unsigned)((int)m->cury+ys*(int)y);
+        dx=op==0x4000u?sx:(unsigned)((int)m->dstx+xs*(int)x);
+        dy=op==0x4000u?sy:(unsigned)((int)m->dsty+ys*(int)y);
+        if(sx>=640u || sy>=480u || dx>=640u || dy>=480u) {
+            ++m->engine_err; return;
+        }
+        a=op==0x4000u?(rg_u8)m->fg:m->bytes[sy*640UL+sx];
+        b=m->bytes[dy*640UL+dx];
+        m->bytes[dy*640UL+dx]=mixed(m->mix&15u,a,b);
+    }
+    ++m->commands;
+    m->busy_reads=3u;
+    if(m->stall_after) m->stall=1;
+}
+static unsigned in_word(void *ctx,unsigned p)
+{
+    Mock *m=(Mock *)ctx;
+    ++m->word_reads;
+    if(!(m->cr[0x40]&1u)) {++m->engine_err;return 65535u;}
+    if(p==0x4ae8u) return m->adv;
+    if(p!=0x9ae8u) {++m->engine_err;return 65535u;}
+    if(m->stall) return 0x0200u;
+    if(m->busy_reads) {--m->busy_reads;return 0x0201u;}
+    m->fifo_run=0;
+    return 0x0400u;
+}
+static void out_word(void *ctx,unsigned p,unsigned v)
+{
+    Mock *m=(Mock *)ctx;
+    ++m->word_writes;
+    if(!(m->cr[0x40]&1u)) {++m->engine_err;return;}
+    if(p==0x42e8u) {
+        if(v!=0x8000u && v!=0x4000u) ++m->engine_err;
+        ++m->reset_writes; m->stall=0; m->busy_reads=0; return;
+    }
+    if(m->stall || m->busy_reads) {++m->engine_err;return;}
+    if(p!=0x4ae8u && ++m->fifo_run>8u) ++m->engine_err;
+    switch(p) {
+    case 0x4ae8: m->adv=v;break;
+    case 0x82e8: m->cury=v;break;
+    case 0x86e8: m->curx=v;break;
+    case 0x8ae8: m->dsty=v;break;
+    case 0x8ee8: m->dstx=v;break;
+    case 0x96e8: m->major=v;break;
+    case 0xa6e8: m->fg=v;break;
+    case 0xaae8: m->wmask=v;break;
+    case 0xaee8: m->rmask=v;break;
+    case 0xbae8: m->mix=v;break;
+    case 0xbee8: m->multi[(v>>12)&15u]=v&4095u;
+        if(!(v&0xf000u)) m->minor=v&4095u;
+        break;
+    case 0x9ae8: execute(m,v);break;
+    default: ++m->engine_err;break;
+    }
+}
 static int mode(void *ctx,unsigned n)
 {
     Mock *m=(Mock *)ctx;
     ++m->attempts;
     if(n!=0x69u) {++m->errors;return 0;}
+    m->adv=5; m->cr[0x40]=0; m->cr[0x50]=0x40;
     m->misc=1; m->cr[0x01]=79; m->cr[0x07]=2; m->cr[0x12]=0xdf;
     m->cr[0x13]=m->bad_layout?81:80; m->cr[0x31]=8;
     m->cr[0x35]=0x53; m->cr[0x51]=0x0c;
@@ -109,6 +199,7 @@ static void setup(S3TrioState *s,RG_Hardware *hw,RG_Mode *m)
     io.mem_read=read_mem; io.mem_write=write_mem;
     io.mem_read_block=read_block; io.mem_write_block=write_block;
     io.set_mode=mode; io.restore=restore;
+    io.in_word=in_word; io.out_word=out_word;
     s3trio_setup(s,io); s3trio_make_hardware(s,hw);
     memset(m,0,sizeof(*m)); m->width=640; m->height=480; m->format=RG_FMT_INDEX8;
 }
@@ -191,5 +282,70 @@ int main(void)
     CHECK(rg_hw_open(&b,&d,&hw,&m)); rg_hw_close(&b);
     CHECK(f.restores==2 && !f.errors);
     puts("PASS: native bank selection, 64K-crossing blocks, shared raster, palette, bounds and reopen");
+    {
+        static rg_u8 before[307200],want[307200];
+        unsigned dir,rop,x,y,ix,iy,dx,dy,sx,sy,cnt;
+        unsigned long at,st;
+        setup(&s,&hw,&m);
+        CHECK(rg_hw_open(&b,&d,&hw,&m));
+        CHECK(s3trio_enable_engine(&s,&d) && s.engine.stage==4 &&
+              d.ops.fill!=rg_software_fill && d.ops.blit!=rg_software_blit);
+        CHECK(!s3trio_enable_engine(&s,&d));
+        for(at=0;at<307200UL;++at) before[at]=(rg_u8)(at*13UL+at/641UL);
+        memcpy(f.bytes,before,sizeof(before)); memcpy(want,before,sizeof(want));
+        d.ops.fill(&d,3,102,31,9,0x97);
+        for(y=102;y<111u;++y) for(x=3;x<34u;++x) want[640UL*y+x]=0x97;
+        CHECK(!memcmp(want,f.bytes,sizeof(want)) && s.engine.fills==1UL &&
+              !f.reads && !f.writes && f.commands==1u);
+        for(rop=0;rop<16u;++rop) for(dir=0;dir<6u;++dir) {
+            memcpy(f.bytes,before,sizeof(before)); memcpy(want,before,sizeof(want));
+            sx=10;sy=100;
+            dx=(dir&1u)?15u:5u;
+            dy=dir<4u?((dir&2u)?103u:97u):100u;
+            cnt=f.commands;
+            d.ops.blit(&d,&d,(int)dx,(int)dy,(int)sx,(int)sy,30,12,rop);
+            for(y=0;y<12u;++y) for(x=0;x<30u;++x) {
+                at=(dy+y)*640UL+dx+x; st=(sy+y)*640UL+sx+x;
+                ix=before[st]; iy=before[at];
+                /* Independent truth-bit oracle. */
+                want[at]=0;
+                for(k=0;k<8u;++k)
+                    if(rop&(1u<<((((ix>>k)&1u)<<1)|((iy>>k)&1u))))
+                        want[at]|=(rg_u8)(1u<<k);
+            }
+            CHECK(!memcmp(want,f.bytes,sizeof(want)) &&
+                  f.commands==cnt+(rop!=10u) && !f.engine_err);
+        }
+        CHECK(s.engine.blits==90UL && !f.reads && !f.writes && !s.engine.fault);
+        cnt=f.commands;
+        d.ops.fill(&d,-2,479,4,2,0x88);
+        CHECK(f.bytes[306560UL]==0x88u && f.bytes[306561UL]==0x88u &&
+              f.commands==cnt && s.engine.fallbacks==1UL);
+        rg_hw_close(&b);
+        CHECK(f.restores==1 && !f.engine_err);
+        puts("PASS: S3 synchronous hardware fill and all 16 BitBlt ROPs, 96 overlap cases, fallback, no aperture traffic");
+
+        /* Stalled FIFO before a command, and busy after a submitted
+         * command. Never replay a potentially destructive operation. */
+        for(dir=0;dir<2u;++dir) {
+            setup(&s,&hw,&m);
+            CHECK(rg_hw_open(&b,&d,&hw,&m) && s3trio_enable_engine(&s,&d));
+            if(dir) f.stall_after=1; else f.stall=1;
+            d.ops.blit(&d,&d,10,10,5,5,20,20,RG_ROP_XOR);
+            CHECK(s.engine.fault && !s.engine.blits && f.commands==dir &&
+                  s.engine.submitted==dir && !s.engine.fallbacks);
+            prev=f.reads+f.writes;
+            hw.write_byte(hw.context,0,1);
+            CHECK(hw.read_byte(hw.context,0)==0 && prev==f.reads+f.writes);
+            memset(c,0xff,sizeof(c)); d.read_block(d.vram_context,0,c,sizeof(c));
+            for(k=0;k<sizeof(c);++k) CHECK(!c[k]);
+            CHECK(prev==f.reads+f.writes);
+            d.ops.fill(&d,0,0,1,1,1);
+            CHECK(f.commands==dir);
+            rg_hw_close(&b);
+            CHECK(f.restores==1 && f.reset_writes==2u*dir && !f.engine_err);
+        }
+        puts("PASS: bounded pre/post command timeout, no unsafe software replay, reset and restore");
+    }
     return 0;
 }

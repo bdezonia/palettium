@@ -1,7 +1,7 @@
 CC ?= cc
 CFLAGS = -std=c89 -pedantic -O2 -Wall -Wextra -Werror
 INC = -Iinclude -Ihardware/s3/trio64
-SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c
+SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c
 .PHONY: test clean
 test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o
 	./tests/exes/s3trio-test
