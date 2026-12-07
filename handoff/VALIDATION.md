@@ -806,3 +806,20 @@ no CPU aperture traffic on accelerated ops, software fallback,
 FIFO batching, and bounded pre/post command fault/recovery. DOS
 source compiles against host stubs. Native Watcom and 86Box engine
 test pending with S3TEST ACCEL; expected 99 reference comparisons.
+
+## v0179 native DOS acceleration regression
+
+Original Trio64 ID 8811h rev00, 4096 KiB; bank isolation PASS.
+Stage 4, fault=0, submitted=0, status=0400h; CR40 D1, CR50 40,
+ADVFUNC 0003->0005. 258 fills, 91 blits, 2 fallbacks, 99 reference
+comparisons, Engine validation PASS, restored mode 03h. Native
+functional acceleration passes; physical speed still unmeasured.
+
+## v0180–v0182 batch
+
+S3 Standard-only candidate/session tests pass: exact profile and chip
+gates, layout rollback, shared GDIINFO/PDEVICE token, palette and
+screen Pixel across bank boundary, repeated start and shutdown.
+S3 production Win16 source selection and host relocatable link audit
+passed without ET4000/engine objects or unresolved Palettium symbols.
+Full host suite passed, 226 PASS reports; native Watcom and Windows startup not tested.

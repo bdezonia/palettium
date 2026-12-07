@@ -27,43 +27,45 @@ static void win16_out(void *ctx, unsigned port, rg_u8 value)
 static rg_u8 win16_read(void *ctx, unsigned offset)
 {
     const volatile rg_u8 FAR *p;
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     p=(const volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     return *p;
 }
 static void win16_write(void *ctx, unsigned offset, rg_u8 value)
 {
     volatile rg_u8 FAR *p;
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     p=(volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     *p=value;
 }
 /* The chipset backend has selected and bounded the aperture span. */
 static void win16_read_block(void *ctx,unsigned offset,rg_u8 *out,unsigned n)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     const volatile rg_u8 FAR *p=(const volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     unsigned i;
     for (i=0;i<n;++i) out[i]=p[i];
 }
 static void win16_write_block(void *ctx,unsigned offset,const rg_u8 *in,unsigned n)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     volatile rg_u8 FAR *p=(volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     unsigned i;
     for (i=0;i<n;++i) p[i]=in[i];
 }
 /* Caller has selected the write bank and bounded the span to this aperture.
  * Use indexed volatile stores: never advance a far pointer past FFFFh. */
+#ifndef PAL_WIN31_S3
 static void win16_fill(void *ctx, unsigned offset, unsigned count, rg_u8 value)
 {
     volatile rg_u8 FAR *p;
     unsigned i;
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     if (!count || (unsigned long)offset+count>65536UL) return;
     p=(volatile rg_u8 FAR *)MK_FP(w->aperture_selector,offset);
     for (i=0;i<count;++i) p[i]=value;
 }
+#endif
 /* Win3.1 loads its display driver before USER.EXE is initialized.  The
  * Open Watcom `int86` runtime pulls in a fallback error handler that imports
  * USER ordinal 1 (MessageBox).  That creates a recursive early USER load:
@@ -131,13 +133,15 @@ static void win16_bios_set(unsigned mode)
 {
     (void)pal_win16_bios_int10(mode & 255u);
 }
+#ifndef PAL_WIN31_S3
 static int win16_query_mode(void *ctx,unsigned bios)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     return bios==ET4K_BIOS_640X400X8 || bios==ET4K_BIOS_640X480X8 ||
            (w && w->allow_800 && bios==ET4K_BIOS_800X600X8);
 }
-static int win16_set_checked_mode(PAL_Win16ET4K *w,unsigned wanted)
+#endif
+static int win16_set_checked_mode(PAL_Win16Video *w,unsigned wanted)
 {
     unsigned actual;
     if (!w || !w->aperture_selector) return 0;
@@ -162,9 +166,10 @@ static int win16_set_checked_mode(PAL_Win16ET4K *w,unsigned wanted)
     pal_boottrace(actual==wanted ? "BIOS VERIFY OK" : "BIOS VERIFY FAIL");
     return actual == wanted;
 }
+#ifndef PAL_WIN31_S3
 static int win16_set_mode(void *ctx, unsigned width, unsigned height)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     unsigned wanted;
     pal_boottrace("BIOS MODE ENTER");
     if (!w || !w->aperture_selector ||
@@ -181,9 +186,10 @@ static int win16_set_mode12(void *ctx)
 {
     return win16_set_checked_mode((PAL_Win16ET4K *)ctx,0x12u);
 }
+#endif
 static void win16_restore(void *ctx)
 {
-    PAL_Win16ET4K *w=(PAL_Win16ET4K *)ctx;
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
     if (!w || !w->bios_mode_attempted || !w->previous_valid) return;
     pal_boottrace_hex("BIOS RESTORE REQUEST",w->saved_bios_mode);
     win16_bios_set(w->saved_bios_mode);
@@ -192,12 +198,12 @@ static void win16_restore(void *ctx)
     w->bios_mode_attempted=0;
 }
 
-int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
+static int win16_video_open(PAL_Win16Video *w)
 {
     HMODULE kernel;
     FARPROC entry;
     unsigned selector;
-    if (!w || !out) return 0;
+    if (!w) return 0;
     /* KERNEL.174 (__A000H) exports a selector as the LOW WORD of an
      * address, not a function to call. Do not dereference 'entry'. */
     kernel=GetModuleHandle("KERNEL");
@@ -211,6 +217,30 @@ int pal_win16_et4k_port(PAL_Win16ET4K *w, ET4K_Port *out)
     w->saved_bios_mode=0;
     w->previous_valid=0;
     w->bios_mode_attempted=0;
+    return 1;
+}
+
+#ifdef PAL_WIN31_S3
+static int win16_s3_set_mode(void *ctx,unsigned mode)
+{
+    return mode==S3TRIO_BIOS_640X480X8 &&
+        win16_set_checked_mode((PAL_Win16Video *)ctx,mode);
+}
+int pal_win16_s3_port(PAL_Win16Video *w,S3TrioPort *out)
+{
+    if (!out || !win16_video_open(w)) return 0;
+    out->cookie=w;
+    out->in_port=win16_in; out->out_port=win16_out;
+    out->mem_read=win16_read; out->mem_write=win16_write;
+    out->mem_read_block=win16_read_block; out->mem_write_block=win16_write_block;
+    out->set_mode=win16_s3_set_mode; out->restore=win16_restore;
+    out->in_word=0; out->out_word=0; /* no engine in first Windows trial */
+    return 1;
+}
+#else
+int pal_win16_et4k_port(PAL_Win16ET4K *w,ET4K_Port *out)
+{
+    if (!out || !win16_video_open(w)) return 0;
     out->cookie=w;
     out->in_port=win16_in;
     out->out_port=win16_out;
@@ -309,3 +339,5 @@ int pal_win16_et4k_profile_plan(PAL_ET4KPlan *plan)
 #endif
     return 1;
 }
+
+#endif /* PAL_WIN31_S3 */

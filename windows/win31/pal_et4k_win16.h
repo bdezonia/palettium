@@ -9,13 +9,18 @@
 #include "pal_et4k_session.h"
 #include "vga_planar_hw.h"
 
-typedef struct PAL_Win16ET4K {
+typedef struct PAL_Win16Video {
     unsigned aperture_selector;
     unsigned saved_bios_mode;
     unsigned previous_valid;
     unsigned bios_mode_attempted;
     unsigned allow_800; /* Set only by authorized activation gateway. */
-} PAL_Win16ET4K;
+} PAL_Win16Video;
+typedef PAL_Win16Video PAL_Win16ET4K; /* existing ET4000 ABI */
+#ifdef PAL_WIN31_S3
+#include "s3trio.h"
+int pal_win16_s3_port(PAL_Win16Video *,S3TrioPort *);
+#endif
 
 /* Resolves KERNEL's A000h protected-mode selector; no direct physical
  * segment casts and NO video-mode change. Caller must provide validated

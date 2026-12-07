@@ -58,6 +58,9 @@
 #include "pal_ddl_blit.h"
 #include "pal_enable.h"
 #include "pal_et4k_win16.h"
+#ifdef PAL_WIN31_S3
+#include "pal_s3_session.h"
+#endif
 #include "pal_vdd.h"
 #include "pal_objects.h"
 #include "pal_ddi_objects.h"
@@ -200,8 +203,12 @@ static int pal_ddi_trace_enter(const char *name)
 #endif
 
 /* Persistent storage: GDI owns only the published 20-byte PDEVICE. */
+#ifdef PAL_WIN31_S3
+static PAL_S3Session pal_native_session;
+#else
 static PAL_ET4KSession pal_native_session;
-static PAL_Win16ET4K pal_native_adapter;
+#endif
+static PAL_Win16Video pal_native_adapter;
 #ifdef PAL_WIN31_UNIFIED
 static PAL_VgaPlanarHardware pal_native_planar;
 #endif
@@ -665,6 +672,8 @@ int FAR PASCAL pal_win16_publish_host(PAL_ScreenHost *host,
  * The portable coordinator rolls back hardware if this copy fails.
  * This path is gated OFF in PALSTAGE. PALTRIAL may opt in under Standard
  * mode alone; Windows real-world GDI, font and IRQ behavior is unproven. */
+static unsigned pal_advertised_bios;
+#ifndef PAL_WIN31_S3
 typedef struct PAL_Win16Commit {
     LPVOID gdi_far_destination;
 } PAL_Win16Commit;
@@ -679,7 +688,6 @@ static int pal_win16_publish_transaction(void *context,
 }
 
 /* Activation helpers keep native state and ownership local to the adapter. */
-static unsigned pal_advertised_bios;
 static int pal_native_port(ET4K_Port *p,const PAL_ET4KPlan *plan)
 {
     if (!pal_win16_et4k_port(&pal_native_adapter,p)) return 0;
@@ -720,6 +728,7 @@ static int pal_native_start(ET4K_Port *port,
             PAL_ET4K_AUTH_ENH_800 : PAL_ET4K_AUTH_ENH_STARTUP) :
             PAL_ET4K_AUTH_STANDARD);
 }
+#endif /* ET4000 activation helpers */
 #ifdef PAL_WIN31_TRIAL_MODE
 #ifdef PAL_WIN31_BOOTTRACE
 static void pal_gate_trace(unsigned long flags,unsigned vram,unsigned key)
@@ -738,6 +747,34 @@ static void pal_gate_trace(unsigned long flags,unsigned vram,unsigned key)
 #endif
 #endif
 
+#ifdef PAL_WIN31_S3
+static unsigned pal_s3_kib(void)
+{
+    return (unsigned)GetPrivateProfileInt("Palettium","VRAMKiB",0,"SYSTEM.INI");
+}
+static unsigned pal_s3_key(void)
+{
+    return (unsigned)GetPrivateProfileInt("Palettium","S3TrialEnable",0,"SYSTEM.INI");
+}
+static int pal_win16_activate(LPVOID destination)
+{
+    S3TrioPort port;
+    PAL_ScreenHost *host=&pal_native_session.host;
+    unsigned long flags=(unsigned long)GetWinFlags();
+    unsigned kib=pal_s3_kib(),key=pal_s3_key();
+    if (pal_active_host || !PAL_FAR_FITS(destination,sizeof(PAL_PDEVICE)) ||
+        pal_advertised_bios!=S3TRIO_BIOS_640X480X8 ||
+        !pal_s3_trial_permitted(flags,kib,key) ||
+        !pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
+    if (!pal_s3_session_start(&pal_native_session,port,flags,kib,key,
+                             pal_operand_token(destination))) return 0;
+    if (!pal_win16_publish_host(host,destination)) {
+        pal_screen_host_stop(host);
+        return 0;
+    }
+    return 1;
+}
+#else
 static int pal_win16_activate(LPVOID destination)
 {
     PAL_ET4KPlan plan;
@@ -845,6 +882,8 @@ static int pal_win16_activate(LPVOID destination)
     }
 }
 
+
+#endif /* native activation target */
 
 /* DDK Win3.x cursor DDI. Inquire is called before Enable, so it does
  * not require a screen host. The shape wire header is 6 signed WORDs,
@@ -955,7 +994,17 @@ void FAR PASCAL UserRepaintDisable(WORD disable)
  * reference configuration and explicit operator key. Neither is production. */
 static int pal_win16_install_ready(void)
 {
-#ifdef PAL_WIN31_TRIAL_MODE
+#ifdef PAL_WIN31_S3
+    unsigned long flags=(unsigned long)GetWinFlags();
+    unsigned kib=pal_s3_kib(),key=pal_s3_key();
+    int allowed=!pal_active_host && pal_s3_trial_permitted(flags,kib,key);
+#ifdef PAL_WIN31_BOOTTRACE
+    pal_gate_trace(flags,kib,key);
+    pal_render_trace=0;
+#endif
+    pal_boottrace(allowed ? "S3 STANDARD GATE OK" : "S3 STANDARD GATE BLOCKED");
+    return allowed;
+#elif defined(PAL_WIN31_TRIAL_MODE)
     unsigned long flags=(unsigned long)GetWinFlags();
     unsigned vram=(unsigned)GetPrivateProfileInt("Palettium","VRAMKiB",0,
                                                 "SYSTEM.INI");
@@ -3274,6 +3323,23 @@ WORD FAR PASCAL SetAttribute(LPVOID device, WORD a, WORD b, WORD c)
 }
 #endif
 
+/* Select only mode policy here. GDIINFO publication is common to all
+ * chipset targets, just like physical PDEVICE publication. */
+static int pal_native_candidate(PAL_GDIINFO *candidate,unsigned *bios)
+{
+#ifdef PAL_WIN31_S3
+    if (!pal_s3_candidate(candidate,(unsigned long)GetWinFlags(),
+                          pal_s3_kib(),pal_s3_key())) return 0;
+    *bios=S3TRIO_BIOS_640X480X8;
+#else
+    PAL_ET4KPlan plan;
+    if (!pal_win16_et4k_profile_plan(&plan) ||
+        !pal_et4k_plan_capability(candidate,&plan)) return 0;
+    *bios=plan.bios_mode;
+#endif
+    return 1;
+}
+
 /* Windows 3.x DDI: style 1 requests GDIINFO, style 0 requests physical
  * initialization. The staging build always refuses style 0; separate
  * explicitly authorized trial builds may enter the native transaction. */
@@ -3281,7 +3347,7 @@ WORD FAR PASCAL Enable(LPVOID destination, WORD style,
                        LPSTR device_type, LPSTR output_file, LPVOID data)
 {
     PAL_GDIINFO candidate;
-    PAL_ET4KPlan plan;
+    unsigned bios;
     unsigned char FAR *out;
     const unsigned char *in;
     unsigned i;
@@ -3308,8 +3374,7 @@ WORD FAR PASCAL Enable(LPVOID destination, WORD style,
      * enhanced-mode candidates to a <=256KiB framebuffer. */
     if ((PAL_U32)(PAL_U16)FP_OFF(destination) +
         (PAL_U32)sizeof(candidate) > 65536UL ||
-        !pal_win16_et4k_profile_plan(&plan) ||
-        !pal_et4k_plan_capability(&candidate,&plan)) {
+        !pal_native_candidate(&candidate,&bios)) {
         pal_boottrace("ENABLE1 FAIL");
         return 0;
     }
@@ -3325,7 +3390,7 @@ WORD FAR PASCAL Enable(LPVOID destination, WORD style,
     pal_boottrace_hex("GDIINFO BITS", candidate.dpBitsPixel);
     pal_boottrace_hex("GDIINFO WIDTH", candidate.dpHorzRes);
     pal_boottrace_hex("GDIINFO HEIGHT", candidate.dpVertRes);
-    pal_advertised_bios=plan.bios_mode;
+    pal_advertised_bios=bios;
     pal_boottrace("ENABLE1 OK");
     return (WORD)sizeof(candidate);
 }
@@ -3377,7 +3442,7 @@ void FAR PASCAL Disable(LPVOID physical_device)
     pal_cursor16_unbind(&pal_win16_cursor);
     if (pal_active_host == &pal_native_session.host) {
         pal_active_host=0;
-        pal_et4k_session_stop(&pal_native_session);
+        pal_screen_host_stop(&pal_native_session.host);
     } else {
         pal_active_host=0; /* staging test-host compatibility */
     }

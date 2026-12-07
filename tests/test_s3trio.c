@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "s3trio.h"
+#include "pal_s3_session.h"
 #define CHECK(c) do { if(!(c)) {fprintf(stderr,"FAIL S3 line %d: %s\n",__LINE__,#c);return 1;} } while(0)
 typedef struct Mock {
     rg_u8 cr[256],sr[256],gc[256];
@@ -49,7 +50,9 @@ static void out(void *ctx,unsigned port,rg_u8 v)
             m->cr[m->ci]=v;
         } else ++m->errors;
         break;
-    case 0x3c8: case 0x3c9:
+    case 0x3c8: m->dac_count=0; /* new palette entry */
+        /* fall through */
+    case 0x3c9:
         if(m->dac_count<4u) m->dac[m->dac_count++]=v;
         else ++m->errors;
         break;
@@ -346,6 +349,50 @@ int main(void)
             CHECK(f.restores==1 && f.reset_writes==2u*dir && !f.engine_err);
         }
         puts("PASS: bounded pre/post command timeout, no unsafe software replay, reset and restore");
+    }
+    {
+        static PAL_S3Session session;
+        PAL_GDIINFO info,untouched;
+        PAL_PDEVICE image;
+        PAL_U32 token=0x12340020UL,result;
+        unsigned trial;
+        memset(&info,0x5a,sizeof(info)); untouched=info;
+        CHECK(!pal_s3_candidate(&info,0x21,4096,PAL_S3_TRIAL_KEY));
+        CHECK(!memcmp(&info,&untouched,sizeof(info)));
+        CHECK(!pal_s3_candidate(&info,0x11,2048,PAL_S3_TRIAL_KEY));
+        CHECK(!pal_s3_candidate(&info,0x11,4096,4401));
+        CHECK(pal_s3_candidate(&info,0x11,4096,PAL_S3_TRIAL_KEY));
+        CHECK(info.dpHorzRes==640 && info.dpVertRes==480 &&
+              info.dpBitsPixel==8 && info.dpPlanes==1 &&
+              info.dpDEVICEsize==sizeof(PAL_PDEVICE));
+        for(trial=0;trial<6u;++trial) {
+            setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+            if(trial==3u) f.cr[0x2e]=0x10;
+            if(trial==4u) f.cr[0x36]=0x82;
+            if(trial==5u) f.bad_layout=1;
+            CHECK(!pal_s3_session_start(&session,s.io,
+                trial==0u?0x21UL:0x11UL,trial==1u?2048u:4096u,
+                trial==2u?4401u:PAL_S3_TRIAL_KEY,token));
+            CHECK(!session.host.running && !session.host.binding.active &&
+                  !f.reads && !f.writes && !f.word_writes);
+            CHECK(f.attempts==(trial==5u) && f.restores==(trial==5u));
+        }
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        CHECK(pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,token));
+        CHECK(session.host.running && session.card.stage==5 &&
+              !session.card.engine.enabled && !f.word_writes &&
+              session.host.device.ops.blit==rg_software_blit);
+        CHECK(pal_screen_host_gdi_snapshot(&session.host,token,&image));
+        CHECK(image.width==640 && image.height==480 && image.bpp==8 && image.pitch==640);
+        CHECK(!pal_screen_host_gdi_snapshot(&session.host,token+1,&image));
+        CHECK(!pal_s3_session_start(&session,s.io,0x11,4096,PAL_S3_TRIAL_KEY,token));
+        CHECK(pal_screen_host_pixel(&session.host,token,0,103,0x9a,13,&result));
+        CHECK(f.bytes[65920UL]==0x9a);
+        CHECK(pal_screen_host_palette(&session.host,30,255,128,0));
+        CHECK(f.dac_count==4 && f.dac[0]==30 && !f.errors);
+        pal_screen_host_stop(&session.host);
+        CHECK(!session.host.running && !session.host.binding.active && f.restores==1);
+        puts("PASS: S3 Standard-only capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback");
     }
     return 0;
 }

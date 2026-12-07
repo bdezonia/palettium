@@ -75,7 +75,7 @@ def check_win16_recipe():
     assert '#else\n    return 0;\n#endif' in win16_entry
     assert "pal_et4k_session_start_published(&pal_native_session" in win16_entry, (
         "native transaction no longer integrated into Win16 Enable path")
-    assert "pal_et4k_session_stop(&pal_native_session)" in win16_entry, (
+    assert "pal_screen_host_stop(&pal_native_session.host)" in win16_entry, (
         "Win16 Disable no longer releases the native session")
     assert "pal_win16_publish_host" in win16_entry and \
            "pal_screen_host_gdi_snapshot(host,token,&image)" in win16_entry, (           "Win16 GDI-owned PDEVICE must publish through checked snapshot")
@@ -164,8 +164,14 @@ def check_driver_names():
         assert p.returncode != 0 and not p.stdout
     build = (ROOT / "windows/win31/build-palddi.sh").read_text()
     complete = (ROOT / "tools/build-palwin31-complete.sh").read_text()
+    assert "NAME=$(sh tools/driver-name.sh ET4K 31)" in build
+    assert "NAME=$(sh tools/driver-name.sh S3T64 31)" in build
+    assert 'NAME=$(sh tools/driver-name.sh "$TARGET" 31)' in complete
+    assert 'TARGET=${2:-ET4K}' in complete
+    assert 'PAL_S3_BUILD=1 sh windows/win31/build-palddi.sh' in complete
+    assert 'hardware/s3/trio64/s3trio.c windows/win31/pal_s3_session.c' in build
+    assert '-dPAL_WIN31_S3 -dPAL_WIN31_TRIAL_MODE' in build
     for text in (build, complete):
-        assert "NAME=$(sh tools/driver-name.sh ET4K 31)" in text
         assert 'OUTPUT="tests/exes/$NAME.DRV"' in text
         assert "PALWIN31.DRV" not in text and "NAME=PALWIN31" not in text
     assert "option modname=DISPLAY" in build

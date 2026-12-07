@@ -1,10 +1,16 @@
 CC ?= cc
 CFLAGS = -std=c89 -pedantic -O2 -Wall -Wextra -Werror
-INC = -Iinclude -Ihardware/s3/trio64
-SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c
+INC = -Iinclude -Ihardware/s3/trio64 -Iwindows/win31
+SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c \
+ common/rg_gdi_rop.c common/rg_gdi_blit.c common/rg_palette.c common/rg_objects.c \
+ common/rg_gdi_output.c common/rg_win31_screen.c common/rg_color.c common/rg_fixed16.c \
+ windows/win31/pal_gdiinfo.c windows/win31/pal_pdevice.c windows/win31/pal_display_format.c \
+ windows/win31/pal_screen_ddi.c windows/win31/pal_screen_host.c windows/win31/pal_s3_session.c
 .PHONY: test clean
 test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o
 	./tests/exes/s3trio-test
+	$(CC) $(CFLAGS) -fsyntax-only -DPAL_WIN31_S3 -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE $(INC) -Ihardware/tseng/et4000ax -Ihardware/vga_planar -Itests/win16_stubs -Itests/dos_stubs -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c windows/win31/pal_et4k_win16.c windows/win31/pal_driver_entry.c
+	python3 tests/test_s3_native_link.py
 tests/exes/s3trio-test: $(SRC) tests/test_s3trio.c include/rgfx.h include/rg_hardware.h hardware/s3/trio64/s3trio.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SRC) tests/test_s3trio.c -o $@

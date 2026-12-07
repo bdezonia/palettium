@@ -1,0 +1,12 @@
+Palettium v0182, cumulative v0180–v0182 over v0179.
+- Record native ACCEL pass on original Trio64 (99 comparisons).
+- Share Win16 selector, aperture and checked BIOS mode services.
+- S3 Standard-only session with exact reference hardware/profile gate.
+- Build PS3T6431.DRV through existing Win16 source and donor audits.
+- No S3 engine in Windows yet; reuse shared software renderer.
+- Preserve default ET4000AX build and existing startup gates.
+Build: sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv S3T64
+Separate S3 VM, 4 MiB original Trio64, explicit WIN /S.
+Follow docs/v0182-s3-win31.md, send C:\PALLOG.TXT.
+Host 226 PASS reports and source-selection/relocatable link audit pass.
+Native Watcom and Windows runtime pending. No deletions.

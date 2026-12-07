@@ -20,6 +20,10 @@ BOOL FAR PASCAL LibMain(HINSTANCE instance, WORD data_segment,
     (void)heap_size;
     (void)command_line;
     pal_boottrace("LIBMAIN OK");
-    pal_boottrace("PALETTIUM BUILD v0173");
+#ifdef PAL_WIN31_S3
+    pal_boottrace("PALETTIUM BUILD v0182 S3 TRIO64");
+#else
+    pal_boottrace("PALETTIUM BUILD v0182 ET4000AX");
+#endif
     return TRUE;
 }

@@ -52,7 +52,13 @@ windows/win31/pal_boottrace.c'
 # The target filename is independent of optional observer/repaint features.
 HAS_HOOK=0
 HAS_REPAINT=0
-if [ "${PAL_UNIFIED_BUILD:-0}" = 1 ]; then
+if [ "${PAL_S3_BUILD:-0}" = 1 ]; then
+    NAME=$(sh tools/driver-name.sh S3T64 31)
+    SOURCES=$(printf '%s\n' "$SOURCES" | sed '/^hardware\/tseng\//d; /^hardware\/vga_planar\//d; /pal_et4k_session.c$/d')
+    SOURCES="$SOURCES hardware/s3/trio64/s3trio.c windows/win31/pal_s3_session.c"
+    TRIAL_OPTION='-dPAL_WIN31_S3 -dPAL_WIN31_TRIAL_MODE'
+    TRACE_OPTION=-dPAL_WIN31_BOOTTRACE
+elif [ "${PAL_UNIFIED_BUILD:-0}" = 1 ]; then
     NAME=$(sh tools/driver-name.sh ET4K 31)
     HAS_HOOK=1
     HAS_REPAINT=1
@@ -120,7 +126,7 @@ for source in $SOURCES; do
     # the ABI; the linker packs per-module code into physical segments.
     # Do not compile individual sources with a different memory model.
     wcc -bt=windows -ml -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION -i=include -i=windows/win31 \
-        -i=hardware/tseng/et4000ax -i=hardware/vga_planar \
+        -i=hardware/tseng/et4000ax -i=hardware/vga_planar -i=hardware/s3/trio64 \
         -fo="$obj" "$source"
     test -s "$obj"
     printf 'file %s\n' "$obj" >> "$LINKFILE"
@@ -200,6 +206,9 @@ if [ "$HAS_HOOK" = 1 ]; then
     python3 tools/check_win31_hook_export.py "tests/exes/$NAME.exports.txt"
     printf '%s\n' "PASS: linked $NAME.DRV (experimental resident driver)." \
         'WARNING: snapshot only; follow the milestone-specific test procedure.'
+elif [ "$NAME" = PS3T6431 ]; then
+    printf '%s\n' 'PASS: linked PS3T6431.DRV (original Trio64 Standard-mode trial).' \
+        'WARNING: snapshot only; no Enhanced mode or DOS switching.'
 elif [ "$NAME" = PALX386 ]; then
     printf '%s\n' 'PASS: linked PALX386.DRV (Enhanced startup experiment ONLY).' \
         'WARNING: use disposable VM; do not launch DOS sessions or switch VMs.'
