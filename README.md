@@ -39,7 +39,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0188 Enhanced startup probe host-tested |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0189.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0190.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0189):** [S3 Enhanced startup isolation](docs/v0189-s3-enhanced-isolation.md). Native v0188 activation reaches Enable0 success; desktop hangs. v0189 shares task-side diagnostic options with ET4000, no hardware changes. ET4000AX v0173 remains the validated native baseline.
+**Current next step (v0190):** [S3 OEM VDD contract and bank preparation](docs/v0190-s3-oem-contract.md). OEM control works; Palettium hangs. Actual OEM interface analysis identifies private state registration and legacy bank fields. Legacy bank route host-tested; hold native trials until callback/lifetime contract is resolved. ET4000AX v0173 remains the validated native baseline.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -358,3 +358,7 @@ startup probe with a live VDD API selector check. No hook or VM switching.
 [Batch](docs/v0189-s3-enhanced-isolation.md) records actual OEM
 configuration and native logs; shares existing profile trace and
 cursor options without changing rendering or video ownership.
+
+### v0190 — S3 OEM interface evidence and legacy-bank prerequisite
+
+[Details](docs/v0190-s3-oem-contract.md). One banked backend, two register schemes; reversible five-bank probe in experimental Enhanced mode. Standard/DOS unchanged. OEM private VDD state registration and callback not yet implemented.

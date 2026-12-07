@@ -111,6 +111,10 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
     }
     pal_boottrace("S3 ID/CAPACITY OK");
     s3trio_setup(&s->card,io);
+    /* The supplied OEM VDD tracks CR35/CR51, not CR6A.
+     * This is aperture compatibility, NOT private VDD registration. */
+    if (route==PAL_S3_ENH_STARTUP)
+        s->card.bank_scheme=S3TRIO_BANK_LEGACY;
     s3trio_make_hardware(&s->card,&s->hardware);
     if (!pal_screen_host_start(&s->host,&s->hardware,640u,480u,token)) {
         pal_boottrace_hex("S3 STARTUP STAGE",s->card.stage);
@@ -121,6 +125,15 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
         return 0;
     }
     pal_boottrace_hex("S3 STARTUP STAGE",s->card.stage);
+    if (route==PAL_S3_ENH_STARTUP) {
+        pal_boottrace("S3 LEGACY BANK SMOKE ENTER");
+        if (!s3trio_bank_smoke(&s->card)) {
+            pal_boottrace("S3 LEGACY BANK SMOKE FAIL");
+            pal_screen_host_stop(&s->host);
+            return 0;
+        }
+        pal_boottrace("S3 LEGACY BANK SMOKE OK");
+    }
     if (p->accel) {
         pal_boottrace("S3 ENGINE INIT ENTER");
         if (!s3trio_enable_engine(&s->card,&s->host.device)) {

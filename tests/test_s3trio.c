@@ -10,7 +10,7 @@ typedef struct Mock {
     rg_u8 cr[256],sr[256],gc[256];
     unsigned ci,si,gi,misc;
     unsigned data_writes,bank_writes,reads,writes,errors,attempts,restores;
-    unsigned no_mode,bad_layout,no_bank;
+    unsigned no_mode,bad_layout,no_bank,alias_legacy;
     unsigned dac_count,dac[4];
     unsigned adv,word_writes,word_reads,commands,busy_reads,stall,stall_after;
     unsigned reset_writes,engine_err,fifo_run;
@@ -64,7 +64,7 @@ static void out(void *ctx,unsigned port,rg_u8 v)
 static unsigned long addr(Mock *m,unsigned off)
 {
     unsigned bank=m->cr[0x6a]&63u;
-    if(!bank) bank=(m->cr[0x35]&15u)|((m->cr[0x51]&12u)<<2);
+    if(!bank && !m->alias_legacy) bank=(m->cr[0x35]&15u)|((m->cr[0x51]&12u)<<2);
     if(!(m->cr[0x31]&1u) || bank>=5u || off>=65536UL) {
         ++m->errors; return 0;
     }
@@ -443,11 +443,31 @@ int main(void)
             CHECK(!session.host.running && !session.host.binding.active);
         }
         setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        for(trial=0;trial<5u;++trial) f.bytes[65536UL*trial+16u]=(rg_u8)(0x70u+trial);
         CHECK(pal_s3_session_start(&session,s.io,&profile,0x1234u,token));
-        CHECK(session.host.running && !session.card.engine.enabled && !f.word_writes);
+        CHECK(session.host.running && !session.card.engine.enabled && !f.word_writes &&
+              session.card.bank_scheme==S3TRIO_BANK_LEGACY &&
+              f.bank_writes==1u && f.cr[0x6a]==0u && f.cr[0x35]==0x50u);
+        for(trial=0;trial<5u;++trial) CHECK(f.bytes[65536UL*trial+16u]==0x70u+trial);
+        for(trial=0;trial<5u;++trial) {
+            session.hardware.write_byte(session.hardware.context,65536UL*trial+16u,(rg_u8)(0x90u+trial));
+            CHECK(f.cr[0x35]==(0x50u|trial) && f.cr[0x51]==0u);
+        }
+        for(trial=0;trial<5u;++trial)
+            CHECK(f.bytes[65536UL*trial+16u]==0x90u+trial);
+        session.host.device.write_block(session.host.device.vram_context,65510UL,a,100);
+        session.host.device.read_block(session.host.device.vram_context,65510UL,c,100);
+        CHECK(!memcmp(a,c,100) && f.bank_writes==1u && !f.errors);
         pal_screen_host_stop(&session.host);
         CHECK(f.restores==1 && !session.host.running && !session.host.binding.active);
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e; f.alias_legacy=1;
+        for(trial=0;trial<5u;++trial) f.bytes[65536UL*trial+16u]=(rg_u8)(0x70u+trial);
+        CHECK(!pal_s3_session_start(&session,s.io,&profile,0x1234u,token));
+        CHECK(!session.host.running && !session.host.binding.active &&
+              f.restores==1 && f.bank_writes==1u && !f.word_writes);
+        for(trial=0;trial<5u;++trial) CHECK(f.bytes[65536UL*trial+16u]==0x70u+trial);
         puts("PASS: S3 Enhanced startup-only profile, live selector required, no engine, shared rollback");
+        puts("PASS: legacy S3 banking, five-bank isolation, cross-bank block I/O, alias rejection and reversible smoke");
     }
     {
         static PAL_S3Session session;

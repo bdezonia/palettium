@@ -1,0 +1,7 @@
+Palettium v0190 over v0189.
+- Inspect exact boot-proven OEM S3 driver/VDD/grabber, record interface evidence.
+- Shared S3 backend legacy bank selection for experimental Enhanced only.
+- Reversible five-bank aperture isolation check and fail/restore on alias.
+- Preserve DOS and Standard CR6A, software/engine paths.
+- Host validated; hold further Enhanced VM runs until VDD registration and
+  resident callback lifecycle resolved. No OEM code or binaries included.

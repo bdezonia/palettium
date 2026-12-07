@@ -49,17 +49,24 @@ typedef struct S3TrioEngine {
     unsigned long fills, blits, fallbacks;
 } S3TrioEngine;
 
+typedef enum S3TrioBankScheme {
+    S3TRIO_BANK_CR6A=0, S3TRIO_BANK_LEGACY
+} S3TrioBankScheme;
 typedef struct S3TrioState {
     S3TrioPort io;
     S3TrioIdentity id;
     S3TrioLayout layout;
     S3TrioEngine engine;
+    S3TrioBankScheme bank_scheme;
     unsigned mode_attempted, active, bank_valid, bank;
     unsigned stage; /* 1 identity, 2 BIOS, 3 layout, 4 banking, 5 ready */
 } S3TrioState;
 
 void s3trio_setup(S3TrioState *,S3TrioPort);
 void s3trio_make_hardware(S3TrioState *,RG_Hardware *);
+/* Reversible visible-aperture isolation test, before publishing GDI.
+ * Requires an active, exclusive CPU aperture; never use after a fault. */
+int s3trio_bank_smoke(S3TrioState *);
 /* Explicit opt-in: call after successful mode and bank validation,
  * before publishing the device to drawing/cursor callers. */
 int s3trio_enable_engine(S3TrioState *,RG_Device *);

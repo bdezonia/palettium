@@ -1,0 +1,17 @@
+Native v0189 Enhanced, correct version, RenderTrace=1, mailbox386=1,
+timer and scan batching on; user reports hang, EMM386 complaint not
+shown this time (intermittent, roughly half of failing boots previously).
+Previous v0188 logs from both mailbox variants complete Enable0 and
+hang; screenshot records EMM386 #06 at 00B8:0BB9. No proof this
+address belongs to Palettium or that EMM386 is itself the cause.
+
+v0189 trace: 2 GetPalette, 1 SetPalette, 1 SetPalTrans, 9 RealizeObject,
+24 ColorInfo, 1 ExtTextOut (negative count, extent), 29 BitBlt (all
+memory dest, all return 1), 45 DIB calls (all return requested scans).
+All logged entries have returns. Global DDI trace budget 256, DIB
+128; not exhausted; ColorInfo its own smaller budget is exhausted.
+No screen BitBlt, no confirmed visible framebuffer painting yet.
+Next control exact OEM INI and OEM driver first if not already proven,
+then Palettium v0189 with same INI. CursorTimer=0 differential if
+hang. Request OEM S3TRIO.DRV, VDDS3764.386, S3911GRB.3GR for local
+interface analysis, no proprietary implementation copied or packaged.

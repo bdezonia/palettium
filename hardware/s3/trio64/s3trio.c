@@ -77,7 +77,9 @@ static int init(void *ctx)
 {
     S3TrioState *s=(S3TrioState *)ctx;
     if(!s || s->active || s->mode_attempted || !s->io.mem_read ||
-       !s->io.mem_write || !s->io.set_mode || !s->io.restore) return 0;
+       !s->io.mem_write || !s->io.set_mode || !s->io.restore ||
+       (s->bank_scheme!=S3TRIO_BANK_CR6A &&
+        s->bank_scheme!=S3TRIO_BANK_LEGACY)) return 0;
     s->stage=1;
     memset(&s->layout,0,sizeof(s->layout));
     memset(&s->engine,0,sizeof(s->engine));
@@ -107,8 +109,8 @@ static int mode_set(void *ctx,RG_Mode *m)
        (l->cr67&0xf0u)>0x10u || (l->gc6&0x0du)!=5u ||
        (l->cr53&0x10u) || (l->cr58&0x10u)) return 0;
     s->stage=4;
-    /* Clear legacy CPU base selectors for CR6A bank zero; bank field
-     * is otherwise ignored only when CR6A is nonzero. Preserve bits
+    /* Start both CPU bank schemes at bank zero. CR6A must stay zero
+     * for the legacy CR35/CR51 scheme. Preserve bits
      * unrelated to bank selection. */
     cr_write(s,0x31,(rg_u8)(l->cr31|1u));
     cr_write(s,0x35,(rg_u8)(l->cr35&0xf0u));
@@ -140,9 +142,49 @@ static void shutdown(void *ctx)
 static void select_bank(S3TrioState *s,unsigned bank)
 {
     if(!s->bank_valid || s->bank!=bank) {
-        cr_write(s,0x6a,(rg_u8)bank);
+        if(s->bank_scheme==S3TRIO_BANK_LEGACY) {
+            rg_u8 lo=cr_read(s,0x35),hi=cr_read(s,0x51);
+            cr_write(s,0x35,(rg_u8)((lo&0xf0u)|(bank&15u)));
+            if((hi&12u)!=((bank>>2)&12u))
+                cr_write(s,0x51,(rg_u8)((hi&0xf3u)|((bank>>2)&12u)));
+        } else cr_write(s,0x6a,(rg_u8)bank);
         s->bank=bank; s->bank_valid=1;
     }
+}
+int s3trio_bank_smoke(S3TrioState *s)
+{
+    rg_u8 saved[5];
+    unsigned i;
+    int ok=1;
+    if(!s || !s->active || s->engine.fault || s->engine.enabled) return 0;
+    /* Same aperture offset in all five visible 64 KiB banks. Read all
+     * originals before writing anything, and check all distinct tags
+     * after writing all of them (aliasing cannot pass). */
+    s->bank_valid=0;
+    for(i=0;i<5u;++i) {
+        select_bank(s,i);
+        saved[i]=s->io.mem_read(s->io.cookie,16u);
+    }
+    for(i=0;i<5u;++i) {
+        select_bank(s,i);
+        s->io.mem_write(s->io.cookie,16u,(rg_u8)(0x51u+i));
+    }
+    for(i=0;i<5u;++i) {
+        select_bank(s,i);
+        if(s->io.mem_read(s->io.cookie,16u)!=(rg_u8)(0x51u+i)) ok=0;
+    }
+    /* Restore even when there was aliasing; the original values of
+     * aliased locations were identical before any test write. */
+    for(i=0;i<5u;++i) {
+        select_bank(s,i);
+        s->io.mem_write(s->io.cookie,16u,saved[i]);
+    }
+    for(i=0;i<5u;++i) {
+        select_bank(s,i);
+        if(s->io.mem_read(s->io.cookie,16u)!=saved[i]) ok=0;
+    }
+    select_bank(s,0);
+    return ok;
 }
 static int valid(S3TrioState *s,rg_offset off,unsigned n)
 {

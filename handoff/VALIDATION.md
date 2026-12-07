@@ -878,3 +878,18 @@ Full test-all 229 PASS reports, including actual S3 profile gate
 and shared diagnostic defaults/overrides/refusal isolation,
 existing ET4000 unified profile tests and S3 source-selection
 host link audit. Native build and diagnostic test pending.
+
+## v0190 host tests
+
+- Main and all standalone C89 host regression targets: 230 PASS reports.
+- S3 strict C89 host tests, actual S3 profile options and source-selection
+  link: pass. Legacy bank mode independently modelled, 5 unique banks,
+  cross-aperture block I/O, register preservation, successful restoration
+  and stable alias rejection/restoration. Native Standard/DOS CR6A path
+  unchanged; Standard engine and timeout regressions pass.
+- S3 ASan/UBSan: pass (leak checking disabled because LSan is unavailable
+  under this environment's ptrace; tests do not allocate dynamically).
+- Native v0189 experiment confirmed OEM control and recurrent failure with
+  both cursor mailbox choices. No new runtime claim or requested native
+  test for v0190: missing VDD registration/lifecycle must be resolved.
+  See docs/v0190-s3-oem-contract.md and stored evidence.
