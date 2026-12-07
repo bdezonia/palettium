@@ -893,3 +893,18 @@ host link audit. Native build and diagnostic test pending.
   both cursor mailbox choices. No new runtime claim or requested native
   test for v0190: missing VDD registration/lifecycle must be resolved.
   See docs/v0190-s3-oem-contract.md and stored evidence.
+
+## v0191 host tests
+
+- Main and all standalone host regression targets: 234 PASS reports.
+- Actual S3 session lifecycle success/failure, legacy bank isolation,
+  no-aperture mode reentry, 256-entry palette restore, failure quarantine.
+- Actual VDD lifecycle C bridge with mocked native thunks: eight scenarios.
+- Source-level assembly ABI model and shared hook interpreter: full
+  32-bit register halves, flags, segments, chain/frame preservation,
+  resident state pointers and nested callback guard; exhaustive hook
+  AX values. Not a native assembler, VMM emulator or VM validation.
+- S3 ASan/UBSan and bridge scenarios pass (LSan unavailable under ptrace;
+  no dynamic allocations).
+- Native Open Watcom build/audits and one Enhanced VM trial outstanding.
+  No claim of native switching, unload, desktop or performance.

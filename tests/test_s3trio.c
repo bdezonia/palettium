@@ -10,8 +10,9 @@ typedef struct Mock {
     rg_u8 cr[256],sr[256],gc[256];
     unsigned ci,si,gi,misc;
     unsigned data_writes,bank_writes,reads,writes,errors,attempts,restores;
-    unsigned no_mode,bad_layout,no_bank,alias_legacy;
+    unsigned no_mode,bad_layout,no_bank,alias_legacy,resumes;
     unsigned dac_count,dac[4];
+    rg_u8 dac_palette[256][3];
     unsigned adv,word_writes,word_reads,commands,busy_reads,stall,stall_after;
     unsigned reset_writes,engine_err,fifo_run;
     unsigned fault_notices,fault_stage,fault_status,fault_submitted,wrong_engine;
@@ -55,7 +56,14 @@ static void out(void *ctx,unsigned port,rg_u8 v)
     case 0x3c8: m->dac_count=0; /* new palette entry */
         /* fall through */
     case 0x3c9:
-        if(m->dac_count<4u) m->dac[m->dac_count++]=v;
+        if(m->dac_count<4u) {
+            m->dac[m->dac_count++]=v;
+            if(m->dac_count==4u) {
+                m->dac_palette[m->dac[0]][0]=(rg_u8)m->dac[1];
+                m->dac_palette[m->dac[0]][1]=(rg_u8)m->dac[2];
+                m->dac_palette[m->dac[0]][2]=(rg_u8)m->dac[3];
+            }
+        }
         else ++m->errors;
         break;
     default: ++m->errors; break;
@@ -195,6 +203,12 @@ static int mode(void *ctx,unsigned n)
     m->cr[0x3a]=0x10; m->cr[0x6a]=3; m->gc[6]=5;
     return !m->no_mode;
 }
+static int resume(void *ctx,unsigned n)
+{
+    Mock *m=(Mock *)ctx;
+    ++m->resumes;
+    return mode(ctx,n);
+}
 static void restore(void *ctx)
 {
     Mock *m=(Mock *)ctx;
@@ -210,11 +224,40 @@ static void setup(S3TrioState *s,RG_Hardware *hw,RG_Mode *m)
     io.cookie=&f; io.in_port=in; io.out_port=out;
     io.mem_read=read_mem; io.mem_write=write_mem;
     io.mem_read_block=read_block; io.mem_write_block=write_block;
-    io.set_mode=mode; io.restore=restore;
+    io.set_mode=mode; io.resume_mode=resume; io.restore=restore;
     io.in_word=in_word; io.out_word=out_word; io.engine_fault=fault_notice;
     s3trio_setup(s,io); s3trio_make_hardware(s,hw);
     memset(m,0,sizeof(*m)); m->width=640; m->height=480; m->format=RG_FMT_INDEX8;
 }
+/* Verify actual session transaction using a model VDD, including
+ * refusal and ownership lifetime. No call is a Win16 native call. */
+static unsigned vdd_step,vdd_fail,vdd_errors;
+static int vdd_begin(PAL_S3Session *s)
+{
+    if (vdd_step || f.attempts || s->host.running) ++vdd_errors;
+    vdd_step=1;
+    return vdd_fail!=1;
+}
+static int vdd_register(PAL_S3Session *s)
+{
+    if (vdd_step!=1 || f.attempts!=1 || !s->host.running ||
+        !s->card.active || f.reads || f.writes) ++vdd_errors;
+    vdd_step=2;
+    return vdd_fail!=2;
+}
+static int vdd_capture(void)
+{
+    if (vdd_step!=2 || !f.reads || !f.writes) ++vdd_errors;
+    vdd_step=3;
+    return vdd_fail!=3;
+}
+static void vdd_end(void)
+{
+    if (vdd_step<1 || vdd_step>3) ++vdd_errors;
+    vdd_step=4;
+}
+static const PAL_S3VddOps vdd_ops={vdd_begin,vdd_register,vdd_capture,vdd_end};
+
 int main(void)
 {
     S3TrioState s; S3TrioIdentity id;
@@ -406,7 +449,7 @@ int main(void)
         CHECK(f.bytes[65920UL]==0x9a);
         CHECK(pal_screen_host_palette(&session.host,30,255,128,0));
         CHECK(f.dac_count==4 && f.dac[0]==30 && !f.errors);
-        pal_screen_host_stop(&session.host);
+        pal_s3_session_stop(&session);
         CHECK(!session.host.running && !session.host.binding.active && f.restores==1);
         puts("PASS: S3 Standard capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback");
     }
@@ -421,7 +464,8 @@ int main(void)
         CHECK(pal_s3_candidate(&info,&profile));
         CHECK(info.dpBitsPixel==8 && info.dpHorzRes==640 && info.dpVertRes==480);
         strcpy(profile.grabber,"S3VGA.3GR");
-        CHECK(pal_s3_profile_route(&profile)==PAL_S3_ENH_STARTUP);
+        CHECK(pal_s3_profile_route(&profile)==PAL_S3_BLOCKED);
+        strcpy(profile.grabber,"S3911GRB.3GR");
         untouched=info;
         for(trial=0;trial<9u;++trial) {
             PAL_S3Profile bad=profile;
@@ -438,13 +482,14 @@ int main(void)
                 CHECK(!pal_s3_candidate(&info,&bad));
                 CHECK(!memcmp(&info,&untouched,sizeof(info)));
             }
-            CHECK(!pal_s3_session_start(&session,s.io,&bad,trial==8u?0u:0x1234u,token));
+            CHECK(!pal_s3_session_start(&session,s.io,&bad,trial==8u?0:&vdd_ops,token));
             CHECK(!f.attempts && !f.restores && !f.reads && !f.writes && !f.word_writes);
             CHECK(!session.host.running && !session.host.binding.active);
         }
         setup(&s,&hw,&m); f.cr[0x36]=0x1e;
         for(trial=0;trial<5u;++trial) f.bytes[65536UL*trial+16u]=(rg_u8)(0x70u+trial);
-        CHECK(pal_s3_session_start(&session,s.io,&profile,0x1234u,token));
+        CHECK(pal_s3_session_start(&session,s.io,&profile,&vdd_ops,token));
+        CHECK(vdd_step==3 && !vdd_errors && session.vdd==&vdd_ops);
         CHECK(session.host.running && !session.card.engine.enabled && !f.word_writes &&
               session.card.bank_scheme==S3TRIO_BANK_LEGACY &&
               f.bank_writes==1u && f.cr[0x6a]==0u && f.cr[0x35]==0x50u);
@@ -458,15 +503,59 @@ int main(void)
         session.host.device.write_block(session.host.device.vram_context,65510UL,a,100);
         session.host.device.read_block(session.host.device.vram_context,65510UL,c,100);
         CHECK(!memcmp(a,c,100) && f.bank_writes==1u && !f.errors);
-        pal_screen_host_stop(&session.host);
+        /* Reentry restores the actual palette without touching VRAM, and
+         * invalidates the cache despite a successful reinitialization. */
+        prev=f.reads+f.writes;
+        CHECK(pal_screen_host_palette(&session.host,30,255,128,64));
+        memset(f.dac_palette,0x7f,sizeof(f.dac_palette));
+        CHECK(pal_s3_session_resume(&session));
+        CHECK(f.dac_palette[30][0]==63u && f.dac_palette[30][1]==32u &&
+              f.dac_palette[30][2]==16u);
+        for(trial=0;trial<256u;++trial) {
+            RG_Color col;
+            CHECK(rg_palette_get_entry(&session.host.palette,trial,&col));
+            CHECK(f.dac_palette[trial][0]==(col.red>>2) &&
+                  f.dac_palette[trial][1]==(col.green>>2) &&
+                  f.dac_palette[trial][2]==(col.blue>>2));
+        }
+        CHECK(f.resumes==1 && f.reads+f.writes==prev && !session.card.bank_valid);
+        for(trial=0;trial<5u;++trial)
+            CHECK(f.bytes[65536UL*trial+16u]==(trial==1u?a[42]:0x90u+trial));
+        CHECK(!f.errors);
+        pal_s3_session_stop(&session);
+        CHECK(vdd_step==4 && !vdd_errors && !session.vdd);
         CHECK(f.restores==1 && !session.host.running && !session.host.binding.active);
+        vdd_step=0;
         setup(&s,&hw,&m); f.cr[0x36]=0x1e; f.alias_legacy=1;
         for(trial=0;trial<5u;++trial) f.bytes[65536UL*trial+16u]=(rg_u8)(0x70u+trial);
-        CHECK(!pal_s3_session_start(&session,s.io,&profile,0x1234u,token));
+        CHECK(!pal_s3_session_start(&session,s.io,&profile,&vdd_ops,token));
         CHECK(!session.host.running && !session.host.binding.active &&
               f.restores==1 && f.bank_writes==1u && !f.word_writes);
         for(trial=0;trial<5u;++trial) CHECK(f.bytes[65536UL*trial+16u]==0x70u+trial);
-        puts("PASS: S3 Enhanced startup-only profile, live selector required, no engine, shared rollback");
+        CHECK(vdd_step==4 && !vdd_errors && !session.vdd);
+        for(trial=1;trial<=3u;++trial) {
+            vdd_step=0; vdd_fail=trial;
+            setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+            CHECK(!pal_s3_session_start(&session,s.io,&profile,&vdd_ops,token));
+            CHECK(!session.host.running && !session.host.binding.active && !session.vdd);
+            CHECK(vdd_step==(trial==1u?1u:4u) && !vdd_errors);
+            CHECK(f.restores==(trial!=1u) && f.attempts==(trial!=1u));
+        }
+        vdd_step=vdd_fail=0;
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e; f.bad_layout=1;
+        CHECK(!pal_s3_session_start(&session,s.io,&profile,&vdd_ops,token));
+        CHECK(vdd_step==4 && !vdd_errors && f.restores==1 && !session.vdd);
+        vdd_step=0;
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        CHECK(pal_s3_session_start(&session,s.io,&profile,&vdd_ops,token));
+        f.bad_layout=1;
+        CHECK(!pal_s3_session_resume(&session) && !session.card.active);
+        prev=f.reads+f.writes;
+        session.hardware.write_byte(session.hardware.context,0,0xff);
+        CHECK(f.reads+f.writes==prev);
+        pal_s3_session_stop(&session);
+        CHECK(vdd_step==4 && f.restores==1 && !vdd_errors);
+        puts("PASS: S3 Enhanced OEM VDD lifecycle, failed begin/register/capture/mode, reentry and rollback");
         puts("PASS: legacy S3 banking, five-bank isolation, cross-bank block I/O, alias rejection and reversible smoke");
     }
     {
@@ -529,7 +618,7 @@ int main(void)
               session.card.engine.fallbacks==1UL);
         CHECK(rg_gdi_blit_solid(d,-2,479,4,2,0x00f00021UL,0x88));
         CHECK(f.bytes[306560UL]==0x88u && session.card.engine.fallbacks==2UL);
-        pal_screen_host_stop(&session.host);
+        pal_s3_session_stop(&session);
         CHECK(f.restores==1 && !f.errors && !f.engine_err);
         puts("PASS: opt-in Win31 engine init, reversible GDI smoke, actual hardware dispatch, failed-start rollback");
     }

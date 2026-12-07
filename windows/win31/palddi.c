@@ -60,6 +60,7 @@
 #include "pal_et4k_win16.h"
 #ifdef PAL_WIN31_S3
 #include "pal_s3_session.h"
+#include "pal_s3_vdd.h"
 #endif
 #include "pal_vdd.h"
 #include "pal_objects.h"
@@ -820,22 +821,21 @@ static int pal_win16_activate(LPVOID destination)
     S3TrioPort port;
     PAL_S3Profile profile;
     PAL_S3Route route=pal_s3_read_profile(&profile);
-    unsigned selector=0;
+    const PAL_S3VddOps *vdd=0;
     PAL_ScreenHost *host=&pal_native_session.host;
     if (pal_active_host || !PAL_FAR_FITS(destination,sizeof(PAL_PDEVICE)) ||
         pal_advertised_bios!=S3TRIO_BIOS_640X480X8 ||
         route==PAL_S3_BLOCKED) return 0;
     if (route==PAL_S3_ENH_STARTUP) {
-        selector=pal_win16_vdd_selector();
-        pal_boottrace_hex("S3 VDD SELECTOR",selector);
-        if (!selector) return 0;
-        pal_boottrace("S3 ENH STARTUP ONLY NO HOOK");
+        vdd=pal_s3_vdd_native_ops();
+        if (!vdd) return 0;
+        pal_boottrace("S3 ENH OEM VDD STARTUP");
     }
     if (!pal_win16_s3_port(&pal_native_adapter,&port)) return 0;
-    if (!pal_s3_session_start(&pal_native_session,port,&profile,selector,
+    if (!pal_s3_session_start(&pal_native_session,port,&profile,vdd,
                              pal_operand_token(destination))) return 0;
     if (!pal_win16_publish_host(host,destination)) {
-        pal_screen_host_stop(host);
+        pal_s3_session_stop(&pal_native_session);
         return 0;
     }
     return 1;
@@ -1028,6 +1028,10 @@ void FAR PASCAL MoveCursor(WORD x,WORD y)
 }
 void FAR PASCAL CheckCursor(void)
 {
+#ifdef PAL_WIN31_S3
+    /* The native VDD callback can interrupt the normal cursor timer. */
+    if (!pal_s3_vdd_cursor_ready()) return;
+#endif
     if (!pal_cursor_timer) {
         PAL_CURSOR_COUNT(pal_cursor_checks);
         return;
@@ -3481,8 +3485,10 @@ void FAR PASCAL Disable(LPVOID physical_device)
         pal_active_host=0;
 #ifdef PAL_WIN31_S3
         pal_s3_session_report(&pal_native_session);
-#endif
+        pal_s3_session_stop(&pal_native_session);
+#else
         pal_screen_host_stop(&pal_native_session.host);
+#endif
     } else {
         pal_active_host=0; /* staging test-host compatibility */
     }

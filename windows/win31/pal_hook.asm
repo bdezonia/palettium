@@ -5,7 +5,11 @@
 ifdef PAL_NATIVE_REPAINT
 .386
 else
+ifdef PAL_S3_VDD
+.386
+else
 .286
+endif
 endif
 _DATA segment word public use16 'DATA'
 old_off dw 0
@@ -27,6 +31,28 @@ public PALHOOKSTATUS
 ifdef PAL_NATIVE_REPAINT
 extrn _pal_native_repaint_event:far
 endif
+ifdef PAL_S3_VDD
+extrn _pal_s3_vdd_notify:far
+; AX holds the 400x event; preserve all register halves/flags before C.
+s3_notify macro
+    pushfd
+    pushad
+    push ds
+    push es
+    push fs
+    push gs
+    cld
+    push ax
+    call _pal_s3_vdd_notify
+    add sp,2
+    pop gs
+    pop fs
+    pop es
+    pop ds
+    popad
+    popfd
+endm
+endif
 
 ; Incoming stack is IP,CS,FLAGS. Reserve two words WITHOUT altering flags.
 ; Place prior vector there, restore original live flags/registers, RETF
@@ -47,12 +73,18 @@ hook_entry proc far
     jne check_fg
     inc seen_bg
     mov last_focus,1
-    jmp short chain_old
+ifdef PAL_S3_VDD
+    s3_notify
+endif
+    jmp chain_old
 check_fg:
     cmp ax,4002h
     jne check_save
     inc seen_fg
     mov last_focus,2
+ifdef PAL_S3_VDD
+    s3_notify
+endif
 ifdef PAL_NATIVE_REPAINT
     ; Driver DS is established above. Preserve 386 register halves too,
     ; since the special USER procedure may reenter Win16 GDI.
@@ -76,11 +108,17 @@ check_save:
     cmp ax,4005h
     jne check_restore
     inc seen_save
+ifdef PAL_S3_VDD
+    s3_notify
+endif
     jmp short chain_old
 check_restore:
     cmp ax,4006h
     jne check_query
     inc seen_restore
+ifdef PAL_S3_VDD
+    s3_notify
+endif
     jmp short chain_old
 check_query:
     cmp ax,1684h

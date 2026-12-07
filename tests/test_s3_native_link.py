@@ -19,6 +19,10 @@ sources = subprocess.check_output(["sh", "-ec", commands], cwd=root,
                                   text=True).split()
 assert "hardware/s3/trio64/s3trio.c" in sources
 assert "windows/win31/pal_s3_session.c" in sources
+assert "windows/win31/pal_s3_vdd.c" in sources
+assert "HAS_S3_VDD=1" in branch and "HAS_HOOK=1" in branch
+assert "windows/win31/pal_s3_vdd_abi.asm" in recipe
+assert "-dPAL_S3_VDD" in recipe
 assert "hardware/s3/trio64/s3engine.c" in sources
 assert not any(x.startswith(("hardware/tseng/", "hardware/vga_planar/"))
                or x.endswith("pal_et4k_session.c") for x in sources)

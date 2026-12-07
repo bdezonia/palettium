@@ -246,6 +246,16 @@ static int win16_s3_set_mode(void *ctx,unsigned mode)
     return mode==S3TRIO_BIOS_640X480X8 &&
         win16_set_checked_mode((PAL_Win16Video *)ctx,mode);
 }
+/* VDD reentry: BIOS bit 7 requests preservation of framebuffer data.
+ * Do not log or overwrite the original desktop-exit BIOS mode. */
+static int win16_s3_resume_mode(void *ctx,unsigned mode)
+{
+    PAL_Win16Video *w=(PAL_Win16Video *)ctx;
+    if (!w || !w->bios_mode_attempted || mode!=S3TRIO_BIOS_640X480X8)
+        return 0;
+    win16_bios_set(mode|0x80u);
+    return (win16_bios_current_mode()&0x7fu)==mode;
+}
 int pal_win16_s3_port(PAL_Win16Video *w,S3TrioPort *out)
 {
     if (!out || !win16_video_open(w)) return 0;
@@ -253,7 +263,8 @@ int pal_win16_s3_port(PAL_Win16Video *w,S3TrioPort *out)
     out->in_port=win16_in; out->out_port=win16_out;
     out->mem_read=win16_read; out->mem_write=win16_write;
     out->mem_read_block=win16_read_block; out->mem_write_block=win16_write_block;
-    out->set_mode=win16_s3_set_mode; out->restore=win16_restore;
+    out->set_mode=win16_s3_set_mode; out->resume_mode=win16_s3_resume_mode;
+    out->restore=win16_restore;
     out->in_word=win16_in_word; out->out_word=win16_out_word;
     out->engine_fault=win16_engine_fault;
     return 1;

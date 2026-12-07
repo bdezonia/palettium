@@ -85,14 +85,9 @@ static int init(void *ctx)
     memset(&s->engine,0,sizeof(s->engine));
     return s3trio_identify(&s->io,&s->id);
 }
-static int mode_set(void *ctx,RG_Mode *m)
+static int program_layout(S3TrioState *s)
 {
-    S3TrioState *s=(S3TrioState *)ctx;
     S3TrioLayout *l=&s->layout;
-    if(!m || m->width!=640u || m->height!=480u || m->format!=RG_FMT_INDEX8)
-        return 0;
-    s->stage=2; s->mode_attempted=1;
-    if(!s->io.set_mode(s->io.cookie,S3TRIO_BIOS_640X480X8)) return 0;
     s->stage=3;
     if(!s3trio_identify(&s->io,&s->id)) return 0;
     /* Acquire extension access for the entire exclusive DOS mode session.
@@ -119,9 +114,18 @@ static int mode_set(void *ctx,RG_Mode *m)
     if(!(cr_read(s,0x31)&1u) || (cr_read(s,0x35)&15u) ||
        (cr_read(s,0x51)&12u) || (cr_read(s,0x6a)&63u)) return 0;
     s->bank=0; s->bank_valid=1; s->active=1; s->stage=5;
-    m->stride=l->stride;
-    /* Initially expose visible bytes only. Don't allocate off-screen
-     * RAM or assume the capacity register proves actual physical RAM. */
+    return 1;
+}
+static int mode_set(void *ctx,RG_Mode *m)
+{
+    S3TrioState *s=(S3TrioState *)ctx;
+    if(!m || m->width!=640u || m->height!=480u || m->format!=RG_FMT_INDEX8)
+        return 0;
+    s->stage=2; s->mode_attempted=1;
+    if(!s->io.set_mode(s->io.cookie,S3TRIO_BIOS_640X480X8) ||
+       !program_layout(s)) return 0;
+    m->stride=s->layout.stride;
+    /* Initially expose visible bytes only. */
     m->capacity=307200UL;
     return 1;
 }
@@ -150,6 +154,26 @@ static void select_bank(S3TrioState *s,unsigned bank)
         } else cr_write(s,0x6a,(rg_u8)bank);
         s->bank=bank; s->bank_valid=1;
     }
+}
+int s3trio_resume(S3TrioState *s)
+{
+    unsigned bank;
+    rg_offset bytes;
+    if(!s || !s->active || s->bank_scheme!=S3TRIO_BANK_LEGACY ||
+       s->engine.enabled || s->engine.fault || !s->io.resume_mode) return 0;
+    bank=s->bank;
+    bytes=s->id.reported_bytes;
+    s->active=0; s->bank_valid=0;
+    if(!s->io.resume_mode(s->io.cookie,S3TRIO_BIOS_640X480X8) ||
+       !program_layout(s) || s->id.reported_bytes!=bytes) {
+        s->active=0; s->bank_valid=0;
+        return 0;
+    }
+    /* Preserve the driver's last bank across callback. The VDD may
+     * subsequently restore registers itself: invalidate the cache. */
+    select_bank(s,bank);
+    s->bank_valid=0;
+    return 1;
 }
 int s3trio_bank_smoke(S3TrioState *s)
 {

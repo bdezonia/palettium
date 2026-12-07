@@ -1,0 +1,17 @@
+#ifndef PAL_S3_VDD_H
+#define PAL_S3_VDD_H
+#include "pal_s3_session.h"
+
+/* Windows 3.1 specific bridge for the supplied VDDS3764.386.
+ * One resident registration per Windows boot; no linear mapping. */
+const PAL_S3VddOps *pal_s3_vdd_native_ops(void);
+int pal_s3_vdd_cursor_ready(void);
+#if defined(__WATCOMC__) && !defined(__386__)
+#define PAL_S3_VDD_CALL __far __cdecl
+#else
+#define PAL_S3_VDD_CALL
+#endif
+/* Called only by resident assembly thunks with driver DS established. */
+void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void);
+void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event);
+#endif

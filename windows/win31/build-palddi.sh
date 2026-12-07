@@ -52,10 +52,13 @@ windows/win31/pal_boottrace.c'
 # The target filename is independent of optional observer/repaint features.
 HAS_HOOK=0
 HAS_REPAINT=0
+HAS_S3_VDD=0
 if [ "${PAL_S3_BUILD:-0}" = 1 ]; then
     NAME=$(sh tools/driver-name.sh S3T64 31)
     SOURCES=$(printf '%s\n' "$SOURCES" | sed '/^hardware\/tseng\//d; /^hardware\/vga_planar\//d; /pal_et4k_session.c$/d')
-    SOURCES="$SOURCES hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c windows/win31/pal_s3_session.c"
+    SOURCES="$SOURCES hardware/s3/trio64/s3trio.c hardware/s3/trio64/s3engine.c windows/win31/pal_s3_session.c windows/win31/pal_s3_vdd.c"
+    HAS_S3_VDD=1
+    HAS_HOOK=1
     TRIAL_OPTION='-dPAL_WIN31_S3 -dPAL_WIN31_TRIAL_MODE'
     TRACE_OPTION=-dPAL_WIN31_BOOTTRACE
 elif [ "${PAL_UNIFIED_BUILD:-0}" = 1 ]; then
@@ -133,11 +136,19 @@ for source in $SOURCES; do
 done
 
 if [ "$HAS_HOOK" = 1 ]; then
+    command -v wasm >/dev/null
     ASM_OPTION=
     if [ "$HAS_REPAINT" = 1 ]; then ASM_OPTION=-dPAL_NATIVE_REPAINT; fi
+    if [ "$HAS_S3_VDD" = 1 ]; then ASM_OPTION=-dPAL_S3_VDD; fi
     wasm -q $ASM_OPTION -fo=tests/exes/pal_hook.obj windows/win31/pal_hook.asm
     test -s tests/exes/pal_hook.obj
     printf '%s\n' 'file tests/exes/pal_hook.obj' >> "$LINKFILE"
+fi
+
+if [ "$HAS_S3_VDD" = 1 ]; then
+    wasm -q -fo=tests/exes/pal_s3_vdd_abi.obj windows/win31/pal_s3_vdd_abi.asm
+    test -s tests/exes/pal_s3_vdd_abi.obj
+    printf '%s\n' 'file tests/exes/pal_s3_vdd_abi.obj' >> "$LINKFILE"
 fi
 
 # These ordinals follow the documented Win16 display DDI.
@@ -206,9 +217,6 @@ if [ "$HAS_HOOK" = 1 ]; then
     python3 tools/check_win31_hook_export.py "tests/exes/$NAME.exports.txt"
     printf '%s\n' "PASS: linked $NAME.DRV (experimental resident driver)." \
         'WARNING: snapshot only; follow the milestone-specific test procedure.'
-elif [ "$NAME" = PS3T6431 ]; then
-    printf '%s\n' 'PASS: linked PS3T6431.DRV (original Trio64 Standard-mode trial).' \
-        'WARNING: snapshot only; no Enhanced mode or DOS switching.'
 elif [ "$NAME" = PALX386 ]; then
     printf '%s\n' 'PASS: linked PALX386.DRV (Enhanced startup experiment ONLY).' \
         'WARNING: use disposable VM; do not launch DOS sessions or switch VMs.'

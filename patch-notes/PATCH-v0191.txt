@@ -1,0 +1,12 @@
+Palettium v0191 cumulative over v0189 (or v0190).
+- Includes v0190 OEM contract evidence and legacy bank prerequisite.
+- Native Enhanced-only S3 VDD lifecycle: lookup, assist, validated
+  mode, registration, reversible bank smoke, capture and publication.
+- Resident USE16/.386 ABI and far mode-reentry callback; shared
+  notification hook; restore palette without aperture writes.
+- Coordinated teardown, one registration attempt per boot and
+  callback failure quarantine. No private unregister assumed.
+- Shared S3 register/layout logic; no parallel renderer or VESA.
+- Standard/DOS bank and acceleration paths unchanged.
+- Full host suite, source ABI models and ASan/UBSan passed.
+- Native Watcom build and one Enhanced VM startup test pending.

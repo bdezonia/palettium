@@ -14,8 +14,7 @@ PAL_S3Route pal_s3_profile_route(const PAL_S3Profile *p)
      * explicit second key and a live VDD API address at activation. */
     if ((p->flags&0x0031UL)==0x0021UL && p->enh_key==PAL_S3_ENH_KEY &&
         !p->accel && pal_win31_same_ascii(p->vdd,"VDDS3764.386") &&
-        (pal_win31_same_ascii(p->grabber,"S3911GRB.3GR") ||
-         pal_win31_same_ascii(p->grabber,"S3VGA.3GR")))
+        pal_win31_same_ascii(p->grabber,"S3911GRB.3GR"))
         return PAL_S3_ENH_STARTUP;
     return PAL_S3_BLOCKED;
 }
@@ -96,13 +95,15 @@ static int engine_smoke(PAL_S3Session *s,PAL_U32 token)
 }
 
 int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
-                         unsigned vdd_selector,PAL_U32 token)
+                         const PAL_S3VddOps *vdd,PAL_U32 token)
 {
     S3TrioIdentity id;
     PAL_S3Route route=pal_s3_profile_route(p);
     if (!s || !token || s->host.running || s->host.binding.active ||
-        route==PAL_S3_BLOCKED ||
-        (route==PAL_S3_ENH_STARTUP && !vdd_selector) ||
+        route==PAL_S3_BLOCKED || s->vdd ||
+        (route==PAL_S3_ENH_STARTUP &&
+         (!vdd || !vdd->begin || !vdd->register_screen ||
+          !vdd->capture || !vdd->end || !io.resume_mode)) ||
         (p->accel && (!io.in_word || !io.out_word))) return 0;
     if (!s3trio_identify(&io,&id) ||
         id.reported_bytes!=(rg_offset)p->kib*1024UL) {
@@ -112,41 +113,53 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
     pal_boottrace("S3 ID/CAPACITY OK");
     s3trio_setup(&s->card,io);
     /* The supplied OEM VDD tracks CR35/CR51, not CR6A.
-     * This is aperture compatibility, NOT private VDD registration. */
-    if (route==PAL_S3_ENH_STARTUP)
+     * Begin coordination before changing mode; register after validation. */
+    if (route==PAL_S3_ENH_STARTUP) {
         s->card.bank_scheme=S3TRIO_BANK_LEGACY;
+        if (!vdd->begin(s)) return 0;
+        s->vdd=vdd;
+    }
     s3trio_make_hardware(&s->card,&s->hardware);
     if (!pal_screen_host_start(&s->host,&s->hardware,640u,480u,token)) {
         pal_boottrace_hex("S3 STARTUP STAGE",s->card.stage);
+        pal_s3_session_stop(s);
         return 0;
     }
     if (s->card.id.reported_bytes!=id.reported_bytes) {
-        pal_screen_host_stop(&s->host);
+        pal_s3_session_stop(s);
         return 0;
     }
     pal_boottrace_hex("S3 STARTUP STAGE",s->card.stage);
     if (route==PAL_S3_ENH_STARTUP) {
+        if (!vdd->register_screen(s)) {
+            pal_s3_session_stop(s);
+            return 0;
+        }
         pal_boottrace("S3 LEGACY BANK SMOKE ENTER");
         if (!s3trio_bank_smoke(&s->card)) {
             pal_boottrace("S3 LEGACY BANK SMOKE FAIL");
-            pal_screen_host_stop(&s->host);
+            pal_s3_session_stop(s);
             return 0;
         }
         pal_boottrace("S3 LEGACY BANK SMOKE OK");
+        if (!vdd->capture()) {
+            pal_s3_session_stop(s);
+            return 0;
+        }
     }
     if (p->accel) {
         pal_boottrace("S3 ENGINE INIT ENTER");
         if (!s3trio_enable_engine(&s->card,&s->host.device)) {
             pal_boottrace("S3 ENGINE INIT FAIL");
             pal_s3_session_report(s);
-            pal_screen_host_stop(&s->host);
+            pal_s3_session_stop(s);
             return 0;
         }
         pal_boottrace("S3 ENGINE INIT OK");
         if (!engine_smoke(s,token)) {
             pal_boottrace("S3 ENGINE SMOKE FAIL");
             pal_s3_session_report(s);
-            pal_screen_host_stop(&s->host);
+            pal_s3_session_stop(s);
             return 0;
         }
         pal_boottrace("S3 ENGINE SMOKE OK");
@@ -154,6 +167,32 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
     return 1;
 }
 
+
+void pal_s3_session_stop(PAL_S3Session *s)
+{
+    if (!s) return;
+    /* Quiesce VDD callbacks before releasing the hardware session. */
+    if (s->vdd) {
+        s->vdd->end();
+        s->vdd=0;
+    }
+    pal_screen_host_stop(&s->host);
+}
+
+int pal_s3_session_resume(PAL_S3Session *s)
+{
+    unsigned i;
+    RG_Color c;
+    if (!s || !s->vdd || !s->host.running || !s3trio_resume(&s->card))
+        return 0;
+    /* The actual GDI palette, not a second hard-coded palette. No GDI,
+     * USER, DOS or trace calls from the resident callback. */
+    for (i=0;i<256u;++i) {
+        if (!rg_palette_get_entry(&s->host.palette,i,&c)) return 0;
+        if (!rg_hw_palette(&s->host.binding,i,c.red,c.green,c.blue)) return 0;
+    }
+    return 1;
+}
 
 void pal_s3_session_report(const PAL_S3Session *s)
 {

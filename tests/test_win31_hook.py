@@ -15,24 +15,39 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / 'windows/win31/pal_hook.asm'
 
 
-def parse(native=False):
+def parse(native=False, s3=False):
     code, labels, data = [], {}, {}
     in_code = False
-    enabled = True
+    conditions, macros = [], {}
+    defines = set()
+    if native:
+        defines.add('pal_native_repaint')
+    if s3:
+        defines.add('pal_s3_vdd')
+    macro = None
     for line in SRC.read_text().splitlines():
         line = line.split(';')[0].strip().lower()
-        if line == 'ifdef pal_native_repaint':
-            enabled = native
+        if line.startswith('ifdef '):
+            conditions.append(line.split()[1] in defines)
             continue
         if line == 'else':
-            enabled = not native
+            conditions[-1] = not conditions[-1]
             continue
         if line == 'endif':
-            enabled = True
+            conditions.pop()
             continue
-        if not enabled or not line:
+        if not all(conditions) or not line:
             continue
-        if line.startswith('palhook_code segment'):
+        if line.endswith(' macro'):
+            macro = line.split()[0]
+            macros[macro] = []
+        elif line == 'endm':
+            macro = None
+        elif macro is not None:
+            macros[macro].append(line)
+        elif line in macros:
+            code.extend(macros[line])
+        elif line.startswith('palhook_code segment'):
             in_code = True
         elif line == 'palhook_code ends':
             in_code = False
@@ -42,11 +57,12 @@ def parse(native=False):
             labels[line.split()[0].rstrip(':')] = len(code)
         elif line.startswith(('push ', 'pop ', 'mov ', 'cmp ', 'jne ',
                               'je ', 'jz ', 'jmp ', 'inc ', 'call ', 'or ',
-                              'xor ', 'shl ', 'int ', 'ja ')) or line in (
+                              'xor ', 'shl ', 'int ', 'ja ', 'add ')) or line in (
                                   'pushf', 'popf', 'pushfd', 'popfd', 'pushad', 'popad', 'cld', 'ret', 'retf', 'retf 2'):
             code.append(line)
         elif in_code and not (line.startswith(('assume ', 'public ', 'extrn ')) or line.endswith(' endp')):
             raise AssertionError('unmodeled instruction: ' + line)
+    assert not conditions and macro is None
     return code, labels, data
 
 
@@ -64,6 +80,7 @@ class CPU:
         self.set_mode = 'normal'
         self.sets = 0
         self.callbacks = 0
+        self.s3_events = []
 
     def address(self, a):
         if a in DATA:
@@ -132,7 +149,7 @@ class CPU:
                     v=self.pop(); self.pop()
                     if k!='sp': self.r[k]=v
             elif op == 'cld': self.flags &= ~0x400
-            elif op in ('mov', 'cmp', 'or', 'xor', 'shl'):
+            elif op in ('mov', 'cmp', 'or', 'xor', 'shl', 'add'):
                 dst, src = map(str.strip, a.split(','))
                 b = self.get(src)
                 if op == 'mov': self.put(dst, b)
@@ -141,7 +158,7 @@ class CPU:
                     if op == 'cmp': self.arithmetic_flags((x-b)&0xffff, x<b)
                     else:
                         result = {'or': lambda: x|b, 'xor': lambda: x^b,
-                                  'shl': lambda: x<<b}[op]() & 0xffff
+                                  'shl': lambda: x<<b, 'add': lambda: x+b}[op]() & 0xffff
                         self.put(dst, result)
                         self.arithmetic_flags(result)
             elif op == 'inc':
@@ -152,10 +169,15 @@ class CPU:
                 if {'jne': not z, 'je': z, 'jz': z, 'ja': not z and not c,
                     'jmp': True}[op]: pc = LABELS[a.split()[-1]]
             elif op == 'call':
-                if a=='_pal_native_repaint_event':
+                if a in ('_pal_native_repaint_event', '_pal_s3_vdd_notify'):
                     assert self.r['ds']==0x2000 and not (self.flags & 0x400)
-                    assert self.get('last_focus')==2
-                    self.callbacks+=1
+                    if a=='_pal_native_repaint_event':
+                        assert self.get('last_focus')==2
+                        self.callbacks+=1
+                    else:
+                        event=self.mem[self.r['ss'], self.r['sp']]
+                        assert event in (0x4001,0x4002,0x4005,0x4006)
+                        self.s3_events.append(event)
                     # A balanced far callback may clobber all ordinary registers.
                     for k in ('ax','bx','cx','dx','si','di','bp','ds','es','fs','gs'):
                         self.r[k]=0xdead
@@ -294,3 +316,12 @@ if __name__ == '__main__':
     for ax in (0x4001,0x4005,0x4006,0x1684,0x4002,0x4002): c.notify(ax)
     assert c.callbacks==2
     print('PASS: native callback dispatch, DS, DF, low register and chain-frame model')
+
+    CODE,LABELS,DATA=parse(s3=True)
+    test_hook()
+    c=CPU(); assert c.farcall('install')==1
+    events=(0x4001,0x4005,0x4006,0x1684,0x4002,0x4002)
+    for ax in events: c.notify(ax)
+    assert c.s3_events==[ax for ax in events if ax!=0x1684]
+    assert c.farcall('remove')==1
+    print('PASS: S3 notifications, cdecl argument, preserved frame and passive chaining')

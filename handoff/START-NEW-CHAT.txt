@@ -1,4 +1,4 @@
-Continue Palettium development from v0190. Read handoff/HANDOFF-v0190.md, handoff/HANDOFF-v0189.md, handoff/HANDOFF-v0188.md, handoff/HANDOFF-v0185.md, handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
+Continue Palettium development from v0191. Read handoff/HANDOFF-v0191.md, handoff/HANDOFF-v0190.md, handoff/HANDOFF-v0189.md, handoff/HANDOFF-v0188.md, handoff/HANDOFF-v0185.md, handoff/HANDOFF-v0182.md, handoff/HANDOFF-v0179.md, handoff/HANDOFF-v0176.md, handoff/HANDOFF-v0173.md, handoff/HANDOFF-v0170.md, handoff/HANDOFF-v0167.md, handoff/HANDOFF-v0165.md, handoff/HANDOFF-v0162.md, handoff/HANDOFF-v0159.md, handoff/HANDOFF-v0155.md, handoff/HANDOFF-v0154.md, handoff/HANDOFF-v0153.md, handoff/HANDOFF-v0152.md, handoff/HANDOFF-v0151.md, handoff/HANDOFF-v0150.md, handoff/HANDOFF-v0149.md, handoff/HANDOFF-v0148.md, handoff/HANDOFF-v0147.md, handoff/HANDOFF-v0146.md, handoff/HANDOFF-v0145.md, handoff/HANDOFF-v0144.md,
 handoff/HANDOFF-v0143.md, handoff/VALIDATION.md and supporting docs in
 the attached full source snapshot before making changes.
 
@@ -78,9 +78,14 @@ v0190 actual OEM binary interface evidence: required resident state,
 flags, GP hook, callback registration via private 0Ah, 0Dh capture;
 legacy CR35/CR51 bank registers. Host-tested legacy banking scheme
 and reversible five-bank isolation smoke for experimental Enhanced
-only. Standard/DOS unchanged; no more native trials until VDD bridge
-lifecycle and callback contract is resolved. No additional artifacts
-needed. See docs/v0190-s3-oem-contract.md. ET4000 v0173 stays baseline.
+only. Standard/DOS unchanged. See docs/v0190-s3-oem-contract.md.
+v0191 integrates native VDD lookup, assist, 0Ah resident registration,
+legacy bank smoke, 0Dh capture, shared notification hook and non-clearing
+mode/palette callback. Full host suite 234 PASS reports, S3 sanitizers
+and source ABI models pass. Native Watcom and one Enhanced VM trial
+pending (docs/v0191-s3-vdd-bridge.md). Cumulative over v0189/v0190;
+no partial checkpoint testing. No additional OEM artifacts needed.
+ET4000 v0173 stays baseline.
 Preserve INDEX8 and avoid unsupported capability advertisement.
 
 Retain Paintbrush pixel dragging lag vs MS VGA.DRV (neither maintains
