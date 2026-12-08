@@ -24,6 +24,7 @@ typedef struct PAL_S3VddOps {
     int (*register_screen)(struct PAL_S3Session *);
     int (*capture)(void);
     void (*end)(void);
+    int (*capture_engine)(void); /* after startup engine smoke, if requested */
 } PAL_S3VddOps;
 typedef struct PAL_S3Session {
     S3TrioState card;

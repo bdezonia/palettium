@@ -116,7 +116,8 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
         route==PAL_S3_BLOCKED || s->vdd ||
         (route==PAL_S3_ENH_STARTUP &&
          (!vdd || !vdd->begin || !vdd->register_screen ||
-          !vdd->capture || !vdd->end || !io.resume_mode)) ||
+          !vdd->capture || !vdd->end || !io.resume_mode ||
+          (p->accel && !vdd->capture_engine))) ||
         (p->accel && (!io.in_word || !io.out_word))) return 0;
     if (!s3trio_identify(&io,&id) ||
         id.reported_bytes!=(rg_offset)p->kib*1024UL) {
@@ -183,6 +184,11 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
             return 0;
         }
         pal_boottrace("S3 ENGINE SMOKE OK");
+        if (s->vdd && !s->vdd->capture_engine()) {
+            pal_boottrace("S3 ENGINE CAPTURE FAIL");
+            pal_s3_session_stop(s);
+            return 0;
+        }
     } else pal_boottrace("S3 SOFTWARE RENDERER");
     return 1;
 }
@@ -247,6 +253,10 @@ void pal_s3_session_report_layout(PAL_S3Session *s)
 #ifdef PAL_WIN31_BOOTTRACE
     S3TrioLayout l;
     if (!s || !s3trio_snapshot_layout(&s->card,&l)) return;
+    pal_boottrace_hex("S3 LIVE MISC",l.misc);
+    pal_boottrace_hex("S3 LIVE CRTC PORT",s->card.id.crtc);
+    pal_boottrace_hex("S3 LIVE CR40",l.cr40);
+    pal_boottrace_hex("S3 LIVE CR50",l.cr50);
     pal_boottrace_hex("S3 LIVE CR0C",l.cr0c);
     pal_boottrace_hex("S3 LIVE CR0D",l.cr0d);
     pal_boottrace_hex("S3 LIVE CR13",l.cr13);

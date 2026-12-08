@@ -284,7 +284,13 @@ static void vdd_end(void)
         pal_screen_backing_release(&test_shadow);
     }
 }
-static const PAL_S3VddOps vdd_ops={vdd_begin,vdd_register,vdd_capture,vdd_end};
+static int vdd_capture_engine(void)
+{
+    if (!test_owner->card.engine.enabled || !vdd_shadow || vdd_step!=3) return 0;
+    return s3trio_engine_capture_mode(&test_owner->card) &&
+           f.cr[0x40]&1u && f.cr[0x35]==0x50u;
+}
+static const PAL_S3VddOps vdd_ops={vdd_begin,vdd_register,vdd_capture,vdd_end,vdd_capture_engine};
 
 int main(void)
 {
@@ -757,6 +763,14 @@ int main(void)
         rg_software_fill(&reference,250,102,38,5,0x73);
         CHECK(f.commands==commands && f.reads+f.writes==traffic);
         CHECK(pal_s3_session_resume(&session));
+        CHECK(!(f.cr[0x40]&1u));
+        {
+            unsigned words=f.word_writes;
+            CHECK(s3trio_engine_capture_mode(&session.card));
+            CHECK((f.cr[0x40]&1u) && (f.cr[0x50]&0xf1u)==0x40u &&
+                  !(f.cr[0x35]&15u) && f.word_writes==words &&
+                  !session.card.engine.enabled);
+        }
         CHECK(s3trio_rearm_engine(&session.card,d));
         CHECK(pal_screen_backing_resume(&test_shadow,test_shadow.epoch));
         CHECK(!memcmp(f.bytes,expected,sizeof(expected)) && session.card.engine.rearms==1);

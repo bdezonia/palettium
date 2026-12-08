@@ -56,6 +56,8 @@ static void cr_write(S3TrioState *s,unsigned index,rg_u8 v)
 }
 static void read_layout(S3TrioState *s,S3TrioLayout *l)
 {
+    l->misc=s->io.in_port(s->io.cookie,0x3ccu);
+    l->cr40=cr_read(s,0x40); l->cr50=cr_read(s,0x50);
     l->cr01=cr_read(s,0x01); l->cr07=cr_read(s,0x07);
     l->cr12=cr_read(s,0x12); l->cr13=cr_read(s,0x13);
     l->cr31=cr_read(s,0x31); l->cr35=cr_read(s,0x35);
@@ -322,4 +324,18 @@ int s3trio_engine_pitch(S3TrioState *s)
     cr_write(s,0x50,(rg_u8)((e->cr50_before&0x0eu)|0x40u));
     e->cr50_after=cr_read(s,0x50);
     return (e->cr50_after&0xf1u)==0x40u;
+}
+
+/* The OEM 0D captures CR40. Present matching engine enable and pitch
+ * before capture, not just after video ownership has changed.
+ * This uses only indexed CRTC access, never enhanced command ports. */
+int s3trio_engine_capture_mode(S3TrioState *s)
+{
+    if (!s || !s->active || !s->engine.stage || s->engine.fault ||
+        s->engine.submitted || !s3trio_engine_gate(s) ||
+        !s3trio_engine_pitch(s)) return 0;
+    s->bank_valid=0;
+    select_bank(s,0);
+    s->bank_valid=0;
+    return !(cr_read(s,0x35)&15u) && !(cr_read(s,0x51)&12u);
 }

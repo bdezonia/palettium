@@ -51,7 +51,8 @@ static PAL_Cursor16 *cursor;
 static S3TrioLayout expected;
 static volatile unsigned suspends,replays,wait_cursor,wait_layout,replay_retries;
 static volatile unsigned syncing;
-static unsigned rearm_errors;
+static unsigned rearm_errors,post_layout_errors;
+static volatile unsigned engine_captures;
 
 void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { cursor=c; }
 
@@ -61,7 +62,9 @@ static int layout_ready(void)
 {
     S3TrioLayout l;
     if (!s3trio_snapshot_layout(&owner->card,&l)) return 0;
-    return l.height==expected.height && l.stride==expected.stride &&
+    return (!owner->card.engine.enabled ||
+            ((l.cr40&1u) && (l.cr50&0xf1u)==0x40u)) &&
+        (l.misc&1u)==(expected.misc&1u) && l.height==expected.height && l.stride==expected.stride &&
         l.cr0c==expected.cr0c && l.cr0d==expected.cr0d &&
         l.cr13==expected.cr13 && l.cr31==expected.cr31 &&
         (l.cr35&0xf0u)==(expected.cr35&0xf0u) &&
@@ -73,6 +76,14 @@ static int layout_ready(void)
         l.gc0==expected.gc0 && l.gc1==expected.gc1 &&
         l.gc3==expected.gc3 && l.gc4==expected.gc4 &&
         l.gc5==expected.gc5 && l.gc6==expected.gc6 && l.gc8==expected.gc8;
+}
+/* Engine port access can invoke OEM VDD trapping. Detect changed
+ * mapping before touching VRAM or publishing resumed physical output. */
+static int post_engine_layout_ready(void)
+{
+    if (!owner->card.engine.stage || layout_ready()) return 1;
+    ++post_layout_errors;
+    return 0;
 }
 static int hold_cursor(void)
 {
@@ -114,10 +125,13 @@ void pal_s3_vdd_sync(void)
             ++rearm_errors;
             pause_output();
         } else if (event_epoch!=epoch || !foreground || borrowed ||
-            !pal_s3_session_replay_palette(owner) ||
-            event_epoch!=epoch || !foreground || borrowed ||
-            !pal_screen_backing_resume(&backing,shadow_epoch) || event_epoch!=epoch ||
-            !foreground || borrowed) {
+                   !post_engine_layout_ready() ||
+                   !pal_s3_session_replay_palette(owner) ||
+                   event_epoch!=epoch || !foreground || borrowed ||
+                   !post_engine_layout_ready() ||
+                   !pal_screen_backing_resume(&backing,shadow_epoch) ||
+                   event_epoch!=epoch || !foreground || borrowed ||
+                   !post_engine_layout_ready()) {
             ++replay_retries;
             pause_output();
         } else {
@@ -205,6 +219,19 @@ static int capture(void)
     pal_boottrace("S3 VDD SHADOW READY");
     return 1;
 }
+/* Startup smoke is the first point at which we know that the engine
+ * and physical packed aperture work together. Capture that mode too. */
+static int capture_engine(void)
+{
+    if (!armed || !registered || !owner || !foreground || borrowed ||
+        !backing.online || !s3trio_engine_capture_mode(&owner->card)) return 0;
+    capturing=1;
+    pal_s3_vdd_capture();
+    capturing=0;
+    ++engine_captures;
+    pal_boottrace("S3 ENGINE CAPTURE RETURN");
+    return foreground && !borrowed && backing.online && layout_ready();
+}
 static void report(void)
 {
     pal_boottrace_hex("S3 VDD BG",pal_hook_read(PAL_HOOK_BG));
@@ -222,6 +249,8 @@ static void report(void)
     pal_boottrace_hex("S3 VDD SCREEN RETRIES",replay_retries);
     pal_boottrace_hex("S3 VDD SCREEN ONLINE",backing.online);
     pal_boottrace_hex("S3 VDD ENGINE REARM ERRORS",rearm_errors);
+    pal_boottrace_hex("S3 VDD ENGINE CAPTURES",engine_captures);
+    pal_boottrace_hex("S3 VDD ENGINE POST LAYOUT ERRORS",post_layout_errors);
     if (owner) {
         pal_boottrace_hex("S3 VDD ENGINE REARMS",owner->card.engine.rearms);
         pal_boottrace_hex("S3 VDD ENGINE ENABLED",owner->card.engine.enabled);
@@ -267,7 +296,7 @@ static void end(void)
     if (owner) owner->host.defer_palette=0;
     owner=0;
 }
-static const PAL_S3VddOps ops={begin,register_screen,capture,end};
+static const PAL_S3VddOps ops={begin,register_screen,capture,end,capture_engine};
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return &ops; }
 int pal_s3_vdd_cursor_ready(void)
 {
@@ -279,7 +308,8 @@ void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
     restoring=1;
     if (registered) pause_output();
     ++restore_calls;
-    if (!pal_s3_session_resume(owner)) {
+    if (!pal_s3_session_resume(owner) ||
+        (owner->card.engine.stage && !s3trio_engine_capture_mode(&owner->card))) {
         ++restore_errors;
         restore_failed=1;
         owner->card.active=0;
@@ -292,6 +322,7 @@ void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
         pal_s3_vdd_capture();
         capturing=0;
         ++restore_captures;
+        if (owner->card.engine.stage) ++engine_captures;
         owner->card.bank_valid=0;
     }
     ++event_epoch;

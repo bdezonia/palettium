@@ -37,9 +37,9 @@ See [hardware binding](docs/hardware-api.md) and the
 | Shared raster | Indexed 1/2/4/8/16-bit, RGB555/565/888 and XRGB/ARGB8888 raw-pixel formats |
 | Win3.x drawing | 1/8bpp memory bitmaps (including huge DDBs, validated in both Windows 3.1 modes), screen drawing, text, palette, huge DIB import/export (export runtime validated), and software cursor; partial DDI coverage |
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
-| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0195 native Enhanced software desktop and five DOS round trips validated; v0196 opt-in Enhanced engine host-tested |
+| S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0195 native Enhanced software desktop and five DOS round trips validated; v0196 Enhanced engine native startup/drawing verified, DOS return corrupt; v0197 targeted capture/replay correction host-tested |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0196.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0197.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0196):** [Enhanced S3 acceleration trial](docs/v0196-s3-enh-engine.md). v0195 software passed five native DOS round trips. S3Accel=1 mirrors the shared raster result in RAM and uses the S3 engine, rearmed after DOS return. Native acceleration trial pending; software remains default. ET4000AX v0173 is unchanged.
+**Current next step (v0197):** [S3 engine capture correction](docs/v0197-s3-engine-capture.md). Native v0196 acceleration ran 75,936 fills and seven blits, but DOS return corrupted CRTC/mapping despite replay counters. Capture engine gate/pitch before VDD recapture and validate after rearm/replay. Native trial pending; software remains default. ET4000AX v0173 unchanged.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -395,4 +395,8 @@ Native DOS return pending before Enhanced hardware acceleration.
 
 ### v0196 — Enhanced S3 engine trial
 
-[Details](docs/v0196-s3-enh-engine.md). Opt-in hardware fill and screen BitBlt with authoritative RAM shadow, physical startup oracle and engine rearm across DOS switches. Host-tested; native Enhanced trial pending.
+[Details](docs/v0196-s3-enh-engine.md). Opt-in hardware fill and screen BitBlt with authoritative RAM shadow, physical startup oracle and engine rearm across DOS switches. Native Enhanced engine startup/drawing passed; DOS return corrupted.
+
+### v0197 — accelerated mode capture
+
+[Details](docs/v0197-s3-engine-capture.md). Capture engine gate/pitch before VDD 0D and verify mapping after engine rearm and replay. Native trial pending.

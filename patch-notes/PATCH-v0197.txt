@@ -1,0 +1,9 @@
+Palettium v0197 over v0196.
+- Native v0196 software DOS return pass; acceleration startup/drawing
+  pass, two Alt+Enter returns corrupt despite successful counters.
+- Capture canonical engine gate/pitch and bank zero after startup
+  engine smoke and before callback 0D recapture.
+- Validate actual packed register layout before and after replay.
+- New MISC/CRTC/CR40/CR50 and capture/post-layout diagnostics.
+- 236 host PASS reports, 15 lifecycle cases, sanitizer pass.
+- Native retest pending with existing INI, S3Accel=1 RenderTrace=0.

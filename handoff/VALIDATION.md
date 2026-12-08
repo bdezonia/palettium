@@ -1029,3 +1029,23 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
 - Native next: S3Accel=1, boot/draw/drag, DOS DIR/EXIT and repeat
   drawing. Inspect before repaint. Send PALLOG on clean exit. Software
   fallback S3Accel=0. No routine map or ET4000/Standard retest.
+
+## v0197 — capture accelerated mode and revalidate replay
+
+- Native v0196 software log: four clean DOS round trips, no errors.
+  `evidence/v0196-native-software-PALLOG.TXT`.
+- Native v0196 accelerated log: request=1, engine init/smoke OK,
+  75,936 fills, seven blits, 280 fallbacks, two rearms, no engine
+  faults. User reports Alt+Enter returns corrupt; all CRTC reads FF,
+  SR4=04, GR4=04 despite two reported replays. Clean blind exit.
+  `evidence/v0196-native-accel-DOS-return-PALLOG.TXT`.
+- v0197 captures engine CRTC gate/pitch in bank zero before VDD 0D.
+  Validate map after engine rearm, palette and replay before publishing.
+  Two regression scenarios simulate invalid layout after rearm/final
+  replay; no erroneous publication, no subsequent physical output.
+- Full host suite exit 0, 236 PASS reports:
+  `evidence/v0197-host-test-all.log`. S3 ASan/UBSan and 15 bridge
+  lifecycle scenarios pass: `evidence/v0197-sanitizers-s3.log`.
+- Native trial pending: no INI changes (S3Accel=1, RenderTrace=0).
+  Boot, Alt+Enter DOS both ways, DIR/EXIT, inspect, send log.
+  Recover with S3Accel=0. No map/Standard/ET4000 routine repeat.

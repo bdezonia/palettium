@@ -40,6 +40,7 @@ rg_offset s3trio_memory_size(rg_u8 config);
 typedef struct S3TrioLayout {
     rg_u8 cr01,cr07,cr12,cr13,cr31,cr35,cr3a,cr43,cr51,cr53,cr58,cr5e,cr67,cr6a;
     rg_u8 cr0c,cr0d,cr69,seq2,seq4,gc0,gc1,gc3,gc4,gc5,gc6,gc8;
+    rg_u8 misc,cr40,cr50;
     unsigned height, stride;
 } S3TrioLayout;
 
@@ -73,7 +74,7 @@ void s3trio_make_hardware(S3TrioState *,RG_Hardware *);
  * Requires an active, exclusive CPU aperture; never use after a fault. */
 int s3trio_bank_smoke(S3TrioState *);
 /* Restore mode/layout without clearing or accessing VRAM; only legacy
- * banked, software-rendered sessions. Called by platform ownership code. */
+ * banked sessions with the engine paused. Called by platform ownership code. */
 int s3trio_resume(S3TrioState *);
 /* Read live register layout without changing cached state or aperture.
  * Caller owns hardware and excludes cursor/other indexed I/O. */
@@ -83,6 +84,9 @@ int s3trio_snapshot_layout(S3TrioState *,S3TrioLayout *);
 int s3trio_enable_engine(S3TrioState *,RG_Device *);
 /* Platform ownership callback: flags only; no port I/O. */
 void s3trio_pause_engine(S3TrioState *);
+/* Capture the canonical bank-zero engine gate/pitch in the VDD mode
+ * callback. No enhanced command port accesses. */
+int s3trio_engine_capture_mode(S3TrioState *);
 /* Rebuild engine registers after mode reentry, retaining workload counts. */
 int s3trio_rearm_engine(S3TrioState *,RG_Device *);
 #endif

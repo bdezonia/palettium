@@ -9,7 +9,7 @@
 #include <string.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL VDD line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 static unsigned scenario,lookup,install,assist_on,assist_off,reg,capt,remove_count,resumes;
-static unsigned errors,layouts,trace_snapshots,trace_captures;
+static unsigned errors,layouts,trace_snapshots,trace_captures,engine_captures;
 static PAL_S3Session session;
 static PAL_Cursor16 cursor;
 static rg_u8 vram[307200],original[307200],transfer[64];
@@ -30,6 +30,7 @@ static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
 static void write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
 {
     (void)ctx; ++writes; memcpy(vram+off,p,n);
+    if (scenario==14u && off+n==sizeof(vram) && session.card.engine.enabled) invalid_layout=1;
     if (interrupt_replay) {
         interrupt_replay=0;
         pal_s3_vdd_notify(0x4001u);
@@ -59,17 +60,25 @@ int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
     memset(l,0,sizeof(*l));
     l->height=480; l->stride=640; l->cr13=80;
     l->gc5=invalid_layout?0:0x40;
+    l->cr40=1; l->cr50=0x40;
     return 1;
 }
 void s3trio_pause_engine(S3TrioState *s)
 {
     if (s->engine.stage) { s->engine.enabled=0; ++s->engine.epoch; }
 }
+int s3trio_engine_capture_mode(S3TrioState *s)
+{
+    if (s!=&session.card || !s->engine.stage) return 0;
+    ++engine_captures;
+    return 1;
+}
 int s3trio_rearm_engine(S3TrioState *s,RG_Device *d)
 {
     if (s->engine.enabled || !s->engine.mirror || d!=&session.host.device ||
         !session.host.defer_palette) return 0;
     s->engine.enabled=1; ++s->engine.rearms;
+    if (scenario==13u) invalid_layout=1;
     return 1;
 }
 int pal_s3_session_replay_palette(PAL_S3Session *s)
@@ -105,7 +114,7 @@ void pal_s3_vdd_capture(void)
     ++capt;
     if (!registration_done || assist_off) ++errors;
     if (capt==1u && (reads || writes)) ++errors;
-    if (scenario==6u || capt>1u) pal_s3_vdd_restore_event();
+    if (scenario==6u || (capt>1u && !session.card.engine.enabled)) pal_s3_vdd_restore_event();
     if (scenario!=6u) capture_done=1;
 }
 int pal_s3_session_resume(PAL_S3Session *s)
@@ -183,7 +192,11 @@ int main(int argc,char **argv)
             unsigned start_layout=layout_reads,start_claims=cursor_claims;
             CHECK(start_reads==10 && !writes && last_read_off==0);
             CHECK(session.card.engine.mirror!=0);
-            if (scenario==12u) { session.card.engine.stage=4; session.card.engine.enabled=1; }
+            if (scenario>=12u) {
+                session.card.engine.stage=4; session.card.engine.enabled=1;
+                CHECK(ops->capture_engine() && engine_captures==1 && capt==2);
+                start_layout=layout_reads;
+            }
             /* Shadow reads work from startup; both scalar and cross-chunk
              * foreground writes still update the physical screen. */
             CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
@@ -221,7 +234,8 @@ int main(int argc,char **argv)
             CHECK(writes==start_writes && !palettes);
             pal_s3_vdd_restore_event(); /* independent of cursor/layout gate */
             CHECK(resumes==1u);
-            CHECK(capt==(scenario==7u?1u:2u));
+            CHECK(capt==(scenario==7u?1u:scenario>=12u?3u:2u));
+            if (scenario>=12u) CHECK(engine_captures==2u);
             if (scenario==9u) invalid_layout=1;
             pal_s3_vdd_notify(0x4002u);
             CHECK(!pal_s3_vdd_cursor_ready() && writes==start_writes);
@@ -251,6 +265,17 @@ int main(int argc,char **argv)
                     pal_s3_vdd_notify(0x4002u);
                 }
                 pal_s3_vdd_sync();
+                if (scenario==13u || scenario==14u) {
+                    CHECK(writes==start_writes+(scenario==14u?10u:0u) &&
+                          palettes==(scenario==14u?1u:0u) &&
+                          !pal_s3_vdd_cursor_ready() && !session.card.engine.enabled);
+                    pal_s3_vdd_sync();
+                    CHECK(writes==start_writes+(scenario==14u?10u:0u) &&
+                          palettes==(scenario==14u?1u:0u));
+                    ops->end();
+                    CHECK(frees==allocs && !errors);
+                    return 0;
+                }
                 CHECK(!memcmp(vram,original,sizeof(vram)) && writes==start_writes+10);
                 CHECK(!session.host.defer_palette && !cursor.draw_depth &&
                       pal_s3_vdd_cursor_ready());
