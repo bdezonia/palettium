@@ -3,14 +3,17 @@
 # Does not change the VM, the donor, or SYSTEM.INI.
 set -eu
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-    echo "Usage: $0 /path/to/vga.drv [ET4K|S3T64]" >&2
+    echo "Usage: $0 --original|/path/to/vga.drv [ET4K|S3T64]" >&2
     exit 2
 fi
+PAL_RESOURCE_ORIGINAL=0
 case "$1" in
+    --original) PAL_RESOURCE_ORIGINAL=1 ;;
     /*) donor=$1 ;;
     *) donor=$PWD/$1 ;;
 esac
-if [ ! -f "$donor" ]; then
+export PAL_RESOURCE_ORIGINAL
+if [ "$PAL_RESOURCE_ORIGINAL" = 0 ] && [ ! -f "$donor" ]; then
     echo "Missing donor: $donor" >&2
     exit 2
 fi
@@ -28,9 +31,17 @@ else
     sh windows/win31/build-palwin31.sh
 fi
 [ -f "$OUTPUT" ]
-python3 tools/win31_trial_resources.py "$donor" --extract tests/exes/PALBOOT.res
+if [ "$PAL_RESOURCE_ORIGINAL" = 1 ]; then
+    python3 tools/generate-win31-resources.py --name "$NAME" --output tests/exes/PALBOOT.res
+else
+    python3 tools/win31_trial_resources.py "$donor" --extract tests/exes/PALBOOT.res
+fi
 wrc -q -bt=windows tests/exes/PALBOOT.res "$OUTPUT"
-python3 tools/win31_trial_resources.py "$donor" --verify "$OUTPUT"
+if [ "$PAL_RESOURCE_ORIGINAL" = 1 ]; then
+    python3 tools/generate-win31-resources.py --name "$NAME" --verify "$OUTPUT"
+else
+    python3 tools/win31_trial_resources.py "$donor" --verify "$OUTPUT"
+fi
 python3 tools/check_win31_imports.py "$OUTPUT"
 python3 tools/check_win31_resident.py "$OUTPUT" --min-code-free 8192
 printf '\nReady to copy to VM: %s/%s\n' "$PWD" "$OUTPUT"

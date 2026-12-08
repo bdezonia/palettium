@@ -1,0 +1,14 @@
+Palettium v0200 — first independent Win16 resource generator
+
+Apply over v0199. Adds original 96 DPI resources and an opt-in donor-free
+build/verification path. 78 entries; only unexplained private STRINGS
+1000/1010 omitted, own VERSION metadata. No vendor art/font binaries.
+Native runtime unchanged apart from diagnostic marker. Existing donor
+control remains. No VDD or S3 Enhanced acceleration changes.
+
+    sh tools/build-palwin31-complete.sh --original ET4K
+    # or: sh tools/build-palwin31-complete.sh --original S3T64
+
+Native WRC/Windows test pending. Use known-good Enhanced configuration
+and S3Accel=0 if S3. Follow docs/v0200-original-resources.md. Keep the
+prior binary and INI for rollback. No routine Standard repeat or maps.

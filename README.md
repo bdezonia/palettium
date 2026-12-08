@@ -86,9 +86,11 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0200 (original resources candidate):** [donor-free Win31 resource generation](docs/v0200-original-resources.md), same profile for ET4000/S3, opt-in `--original` complete build. Native validation pending. S3 Enhanced acceleration remains deferred.
+
 **v0199 (host-only resource audit):** [Win31 resource contract](docs/v0199-resource-contract.md). The metadata-only VGA reference inventory and structural audit begin the independent resource subsystem; native donor binding and VDD behavior remain unchanged.
 
-**Current next phase (after v0198):** [resource and VDD/grabber independence, simpler installation](handoff/NEXT-PHASE.md). Native S3 Enhanced acceleration switching remains unresolved; user explicitly deferred OEM-specific fixes. Known software runtime v0195/v0196 S3Accel=0. Native code v0198 retained unchanged by v0199. ET4000AX unchanged.
+**Current next phase (after v0198):** [resource and VDD/grabber independence, simpler installation](handoff/NEXT-PHASE.md). Native S3 Enhanced acceleration switching remains unresolved; user explicitly deferred OEM-specific fixes. Known software runtime v0195/v0196 S3Accel=0. v0200 changes the native version marker only; runtime behavior otherwise remains v0198. ET4000AX unchanged.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -142,7 +144,13 @@ terms still apply. Releases previously made available under MIT retain
 those permissions. The [historical MIT license](docs/history/LICENSE-MIT-through-v0083.txt)
 is preserved for reference; it is not an alternative license for new work.
 
-For a complete Win16 build and donor-resource audit in one command:
+For the experimental complete donor-free Win16 build, run:
+
+```sh
+sh tools/build-palwin31-complete.sh --original ET4K
+```
+
+Use `S3T64` for the S3 target (Enhanced acceleration off). The original donor-resource audit remains available for comparison:
 
 ```sh
 sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv

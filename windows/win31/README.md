@@ -48,9 +48,22 @@ Enable detailed tracing only when needed; it can change timing. Native driver li
 check expected exports, module name, KERNEL-only imports, resident
 segments and the code reserve for every build.
 
-## Bind local startup resources
+## Original startup resources (v0200 candidate)
 
-The current trials still require locally supplied VGA.DRV resources.
+Build and bind the independent shared resources without VGA.DRV:
+
+```sh
+sh tools/build-palwin31-complete.sh --original ET4K
+```
+
+The S3 target is `S3T64`. Preserve the prior OEM VDD/grabber and
+known working INI, with Enhanced acceleration disabled. This is an
+experimental resource-only change; see
+[v0200 native test plan](../../docs/v0200-original-resources.md).
+
+## Bind local startup resources (legacy control)
+
+The legacy control builds use locally supplied VGA.DRV resources.
 For example, to prepare PALXHOOK (adjust the local VGA.DRV path):
 
 ```sh

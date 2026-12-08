@@ -12,3 +12,12 @@ binding remains the control; nothing in this milestone changes the native
 driver or its resources.
 
 See [resource contract](../../../docs/v0199-resource-contract.md).
+
+## First original set (v0200)
+
+The shared profile and generator are used by
+`sh tools/build-palwin31-complete.sh --original ET4K` (or S3T64).
+See [v0200 design and native trial](../../../docs/v0200-original-resources.md).
+The legacy donor route remains available only as a comparison until
+native validation. No third-party images or physical font resources
+are required by the generator.

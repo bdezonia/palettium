@@ -20,10 +20,16 @@ BOOL FAR PASCAL LibMain(HINSTANCE instance, WORD data_segment,
     (void)heap_size;
     (void)command_line;
     pal_boottrace("LIBMAIN OK");
-#ifdef PAL_WIN31_S3
-    pal_boottrace("PALETTIUM BUILD v0198 S3 TRIO64");
+#ifdef PAL_WIN31_ORIGINAL_RESOURCES
+#define PAL_RESOURCE_LABEL " ORIGINAL RES"
 #else
-    pal_boottrace("PALETTIUM BUILD v0198 ET4000AX");
+#define PAL_RESOURCE_LABEL " DONOR/UNBOUND RES"
 #endif
+#ifdef PAL_WIN31_S3
+    pal_boottrace("PALETTIUM BUILD v0200 S3 TRIO64" PAL_RESOURCE_LABEL);
+#else
+    pal_boottrace("PALETTIUM BUILD v0200 ET4000AX" PAL_RESOURCE_LABEL);
+#endif
+#undef PAL_RESOURCE_LABEL
     return TRUE;
 }

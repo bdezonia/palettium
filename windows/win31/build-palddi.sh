@@ -100,6 +100,10 @@ else
     TRACE_OPTION=
     TRIAL_OPTION=
 fi
+RESOURCE_OPTION=
+if [ "${PAL_RESOURCE_ORIGINAL:-0}" = 1 ]; then
+    RESOURCE_OPTION=-dPAL_WIN31_ORIGINAL_RESOURCES
+fi
 LINKFILE="tests/exes/$NAME.generated.lnk"
 OUTPUT="tests/exes/$NAME.DRV"
 rm -f "$LINKFILE" "$OUTPUT" "tests/exes/$NAME.exports.txt"
@@ -128,7 +132,7 @@ for source in $SOURCES; do
     # Large code, same far-data model as compact. ALL objects share
     # the ABI; the linker packs per-module code into physical segments.
     # Do not compile individual sources with a different memory model.
-    wcc -bt=windows -ml -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION -i=include -i=windows/win31 \
+    wcc -bt=windows -ml -bd -zu -zq -s $TRIAL_OPTION $TRACE_OPTION $RESOURCE_OPTION -i=include -i=windows/win31 \
         -i=hardware/tseng/et4000ax -i=hardware/vga_planar -i=hardware/s3/trio64 \
         -fo="$obj" "$source"
     test -s "$obj"

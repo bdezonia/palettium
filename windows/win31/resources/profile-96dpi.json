@@ -1,0 +1,1022 @@
+{
+  "description": "Win31 ABI geometry and flags from PALRES2.TXT, no images, colors or private strings",
+  "entries": [
+    {
+      "type": 12,
+      "id": 32512,
+      "flags": 64,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 1
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32514,
+      "flags": 64,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 2
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32642,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 3
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32643,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 4
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32644,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 5
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32645,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 6
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32513,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 7
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32516,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 8
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32641,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 9
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32515,
+      "flags": 4144,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 10
+        }
+      ]
+    },
+    {
+      "type": 12,
+      "id": 32640,
+      "flags": 4144,
+      "members": [
+        {
+          "width": 32,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 308,
+          "child_id": 11
+        }
+      ]
+    },
+    {
+      "type": 14,
+      "id": 32513,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 12,
+          "color_count_byte": 8,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 304,
+          "child_id": 13,
+          "color_count_byte": 2,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 14,
+          "color_count_byte": 16,
+          "reserved": 0
+        }
+      ]
+    },
+    {
+      "type": 14,
+      "id": 32514,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 15,
+          "color_count_byte": 8,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 304,
+          "child_id": 16,
+          "color_count_byte": 2,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 17,
+          "color_count_byte": 16,
+          "reserved": 0
+        }
+      ]
+    },
+    {
+      "type": 14,
+      "id": 32515,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 18,
+          "color_count_byte": 8,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 304,
+          "child_id": 19,
+          "color_count_byte": 2,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 20,
+          "color_count_byte": 16,
+          "reserved": 0
+        }
+      ]
+    },
+    {
+      "type": 14,
+      "id": 32516,
+      "flags": 4176,
+      "members": [
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 21,
+          "color_count_byte": 8,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 304,
+          "child_id": 22,
+          "color_count_byte": 2,
+          "reserved": 0
+        },
+        {
+          "width": 32,
+          "height": 32,
+          "planes": 1,
+          "bpp": 4,
+          "declared_bytes": 744,
+          "child_id": 23,
+          "color_count_byte": 16,
+          "reserved": 0
+        }
+      ]
+    },
+    {
+      "type": 14,
+      "id": 32512,
+      "flags": 4144,
+      "members": [
+        {
+          "width": 64,
+          "height": 64,
+          "planes": 1,
+          "bpp": 1,
+          "declared_bytes": 1072,
+          "child_id": 24,
+          "color_count_byte": 2,
+          "reserved": 0
+        }
+      ]
+    },
+    {
+      "type": 2,
+      "id": 32755,
+      "flags": 48,
+      "width": 25,
+      "height": 19,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 94
+    },
+    {
+      "type": 2,
+      "id": 32757,
+      "flags": 48,
+      "width": 25,
+      "height": 19,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 94
+    },
+    {
+      "type": 2,
+      "id": 32756,
+      "flags": 48,
+      "width": 25,
+      "height": 19,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 94
+    },
+    {
+      "type": 2,
+      "id": 32763,
+      "flags": 48,
+      "width": 15,
+      "height": 15,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 78
+    },
+    {
+      "type": 2,
+      "id": 32762,
+      "flags": 48,
+      "width": 15,
+      "height": 15,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 78
+    },
+    {
+      "type": 2,
+      "id": 32765,
+      "flags": 48,
+      "width": 15,
+      "height": 15,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 78
+    },
+    {
+      "type": 2,
+      "id": 32764,
+      "flags": 48,
+      "width": 15,
+      "height": 15,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 78
+    },
+    {
+      "type": 2,
+      "id": 32767,
+      "flags": 48,
+      "width": 50,
+      "height": 19,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 200
+    },
+    {
+      "type": 2,
+      "id": 32747,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 276
+    },
+    {
+      "type": 2,
+      "id": 32744,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 320
+    },
+    {
+      "type": 2,
+      "id": 32749,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 276
+    },
+    {
+      "type": 2,
+      "id": 32746,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 320
+    },
+    {
+      "type": 2,
+      "id": 32748,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 276
+    },
+    {
+      "type": 2,
+      "id": 32745,
+      "flags": 112,
+      "width": 19,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 320
+    },
+    {
+      "type": 2,
+      "id": 32751,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32741,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32750,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32740,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32753,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32743,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32752,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 264
+    },
+    {
+      "type": 2,
+      "id": 32742,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 308
+    },
+    {
+      "type": 2,
+      "id": 32754,
+      "flags": 112,
+      "width": 36,
+      "height": 18,
+      "bpp": 4,
+      "header_size": 12,
+      "logical_size": 420
+    },
+    {
+      "type": 2,
+      "id": 32760,
+      "flags": 112,
+      "width": 14,
+      "height": 14,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 74
+    },
+    {
+      "type": 2,
+      "id": 32761,
+      "flags": 112,
+      "width": 15,
+      "height": 15,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 78
+    },
+    {
+      "type": 2,
+      "id": 32766,
+      "flags": 112,
+      "width": 13,
+      "height": 14,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 74
+    },
+    {
+      "type": 2,
+      "id": 32759,
+      "flags": 112,
+      "width": 56,
+      "height": 39,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 330
+    },
+    {
+      "type": 2,
+      "id": 32758,
+      "flags": 112,
+      "width": 30,
+      "height": 10,
+      "bpp": 1,
+      "header_size": 12,
+      "logical_size": 58
+    },
+    {
+      "type": 2,
+      "id": 32738,
+      "flags": 112,
+      "width": 7,
+      "height": 9,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 84
+    },
+    {
+      "type": 2,
+      "id": 32739,
+      "flags": 112,
+      "width": 7,
+      "height": 11,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 92
+    },
+    {
+      "type": 2,
+      "id": 32737,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 308
+    },
+    {
+      "type": 2,
+      "id": 32736,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 308
+    },
+    {
+      "type": 2,
+      "id": 32734,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 308
+    },
+    {
+      "type": 2,
+      "id": 32735,
+      "flags": 112,
+      "width": 17,
+      "height": 17,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 308
+    },
+    {
+      "type": 16,
+      "id": 1,
+      "flags": 48
+    },
+    {
+      "type": 1,
+      "id": 1,
+      "flags": 64,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 0,
+      "hotspot_y": 0
+    },
+    {
+      "type": 1,
+      "id": 2,
+      "flags": 64,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 16,
+      "hotspot_y": 16
+    },
+    {
+      "type": 1,
+      "id": 3,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 7,
+      "hotspot_y": 6
+    },
+    {
+      "type": 1,
+      "id": 4,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 24,
+      "hotspot_y": 6
+    },
+    {
+      "type": 1,
+      "id": 5,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 17,
+      "hotspot_y": 8
+    },
+    {
+      "type": 1,
+      "id": 6,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 14,
+      "hotspot_y": 10
+    },
+    {
+      "type": 1,
+      "id": 7,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 15,
+      "hotspot_y": 16
+    },
+    {
+      "type": 1,
+      "id": 8,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 7,
+      "hotspot_y": 0
+    },
+    {
+      "type": 1,
+      "id": 9,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 8,
+      "hotspot_y": 8
+    },
+    {
+      "type": 1,
+      "id": 10,
+      "flags": 4112,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 15,
+      "hotspot_y": 16
+    },
+    {
+      "type": 1,
+      "id": 11,
+      "flags": 4112,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 308,
+      "hotspot_x": 14,
+      "hotspot_y": 16
+    },
+    {
+      "type": 3,
+      "id": 12,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 13,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 304
+    },
+    {
+      "type": 3,
+      "id": 14,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 15,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 16,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 304
+    },
+    {
+      "type": 3,
+      "id": 17,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 18,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 19,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 304
+    },
+    {
+      "type": 3,
+      "id": 20,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 21,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 22,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 304
+    },
+    {
+      "type": 3,
+      "id": 23,
+      "flags": 4176,
+      "width": 32,
+      "height": 32,
+      "bpp": 4,
+      "header_size": 40,
+      "logical_size": 744
+    },
+    {
+      "type": 3,
+      "id": 24,
+      "flags": 4112,
+      "width": 64,
+      "height": 64,
+      "bpp": 1,
+      "header_size": 40,
+      "logical_size": 1072
+    },
+    {
+      "type": "OEMBIN",
+      "id": 1,
+      "flags": 112,
+      "metric_words": [
+        17,
+        17,
+        2,
+        2,
+        1,
+        1,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "type": "OEMBIN",
+      "id": "FONTS",
+      "flags": 112,
+      "fonts": [
+        {
+          "role": "OEM_FIXED_FONT",
+          "face": "Terminal",
+          "height": 12,
+          "width": 8,
+          "escapement": 0,
+          "orientation": 0,
+          "weight": 0,
+          "italic": 0,
+          "underline": 0,
+          "strikeout": 0,
+          "charset": 255,
+          "out_precision": 0,
+          "clip_precision": 2,
+          "quality": 2,
+          "pitch_and_family": 1
+        },
+        {
+          "role": "ANSI_FIXED_FONT",
+          "face": "Courier",
+          "height": 12,
+          "width": 9,
+          "escapement": 0,
+          "orientation": 0,
+          "weight": 0,
+          "italic": 0,
+          "underline": 0,
+          "strikeout": 0,
+          "charset": 0,
+          "out_precision": 0,
+          "clip_precision": 2,
+          "quality": 2,
+          "pitch_and_family": 1
+        },
+        {
+          "role": "ANSI_VAR_FONT",
+          "face": "Helv",
+          "height": 12,
+          "width": 9,
+          "escapement": 0,
+          "orientation": 0,
+          "weight": 0,
+          "italic": 0,
+          "underline": 0,
+          "strikeout": 0,
+          "charset": 0,
+          "out_precision": 0,
+          "clip_precision": 2,
+          "quality": 2,
+          "pitch_and_family": 2
+        }
+      ]
+    },
+    {
+      "type": "OEMBIN",
+      "id": 2,
+      "flags": 48,
+      "color_count": 48
+    }
+  ]
+}
