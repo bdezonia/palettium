@@ -12,9 +12,9 @@ fault_state dw 0,0,0
 fault_selectors dw 14 dup (0)
 ; Bit 0 requests capture of S3 extended registers (CR40/53/58–5A).
 ; It is chipset-dependent in the donor, not a hardware-blit switch.
-; Bit 1 (engine state) remains clear.
+; OEM sets bit 1 after engine initialization and VDD clears it on mode loss.
 mode_flags dw 1
-engine_busy db 0               ; software-only path has no engine transfer
+engine_busy db 0               ; no asynchronous host-to-engine transfer
 _DATA ends
 DGROUP group _DATA
 
@@ -137,14 +137,24 @@ register_done:
     return_result
 _pal_s3_vdd_register endp
 
+; One WORD argument: engine registers prepared (0 or 1).
+; The retained flag follows mode reinitialization, not the INI alone.
 _pal_s3_vdd_capture proc far
+    push bp
+    mov bp,sp
     save_context
+    mov mode_flags,1
+    cmp word ptr [bp+6],0
+    je capture_call
+    mov mode_flags,3
+capture_call:
     mov eax,0dh
     movzx ebx,vm_id
     push ds
     call dword ptr api_entry
     pop ds
     restore_context
+    pop bp
     retf
 _pal_s3_vdd_capture endp
 

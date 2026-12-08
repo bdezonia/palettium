@@ -45,7 +45,7 @@ typedef struct S3TrioLayout {
 } S3TrioLayout;
 
 typedef struct S3TrioEngine {
-    volatile unsigned stage, enabled, epoch;
+    volatile unsigned stage, enabled, prepared, epoch;
     unsigned fault, submitted;
     RG_Device *mirror; /* optional RAM-only authoritative screen */
     unsigned cr40_before,cr50_before,cr40_after,cr50_after,adv_before,adv_after;
@@ -84,9 +84,12 @@ int s3trio_snapshot_layout(S3TrioState *,S3TrioLayout *);
 int s3trio_enable_engine(S3TrioState *,RG_Device *);
 /* Platform ownership callback: flags only; no port I/O. */
 void s3trio_pause_engine(S3TrioState *);
-/* Capture the canonical bank-zero engine gate/pitch in the VDD mode
+/* Validate the prepared canonical bank-zero engine gate/pitch in the VDD mode
  * callback. No enhanced command port accesses. */
 int s3trio_engine_capture_mode(S3TrioState *);
-/* Rebuild engine registers after mode reentry, retaining workload counts. */
+/* Rebuild engine registers inside the mode callback, without dispatch
+ * or task-context fault notification. No drawing until publication. */
 int s3trio_rearm_engine(S3TrioState *,RG_Device *);
+/* Flags only; call after verified foreground framebuffer replay. */
+void s3trio_publish_engine(S3TrioState *);
 #endif

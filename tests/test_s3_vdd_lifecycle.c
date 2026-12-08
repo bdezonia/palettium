@@ -10,6 +10,7 @@
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"FAIL VDD line %d: %s\n",__LINE__,#x); return 1; } } while (0)
 static unsigned scenario,lookup,install,assist_on,assist_off,reg,capt,remove_count,resumes;
 static unsigned errors,layouts,trace_snapshots,trace_captures,engine_captures;
+static unsigned in_restore,mode_flags=1,engine_abandoned;
 static PAL_S3Session session;
 static PAL_Cursor16 cursor;
 static rg_u8 vram[307200],original[307200],transfer[64];
@@ -30,7 +31,7 @@ static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
 static void write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
 {
     (void)ctx; ++writes; memcpy(vram+off,p,n);
-    if (scenario==14u && off+n==sizeof(vram) && session.card.engine.enabled) invalid_layout=1;
+    if (scenario==14u && off+n==sizeof(vram) && session.card.engine.prepared) invalid_layout=1;
     if (interrupt_replay) {
         interrupt_replay=0;
         pal_s3_vdd_notify(0x4001u);
@@ -65,7 +66,7 @@ int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
 }
 void s3trio_pause_engine(S3TrioState *s)
 {
-    if (s->engine.stage) { s->engine.enabled=0; ++s->engine.epoch; }
+    if (s->engine.stage) { s->engine.enabled=0; s->engine.prepared=0; s->engine.submitted=0; ++s->engine.epoch; }
 }
 int s3trio_engine_capture_mode(S3TrioState *s)
 {
@@ -77,9 +78,16 @@ int s3trio_rearm_engine(S3TrioState *s,RG_Device *d)
 {
     if (s->engine.enabled || !s->engine.mirror || d!=&session.host.device ||
         !session.host.defer_palette) return 0;
-    s->engine.enabled=1; ++s->engine.rearms;
+    if (!in_restore) ++errors;
+    s->engine.prepared=1; ++s->engine.rearms;
     if (scenario==13u) invalid_layout=1;
+    if (scenario==15u) { s->engine.fault=1; s->engine.prepared=0; return 0; }
     return 1;
+}
+void s3trio_publish_engine(S3TrioState *s)
+{
+    if (in_restore) ++errors;
+    s->engine.enabled=s->engine.prepared;
 }
 int pal_s3_session_replay_palette(PAL_S3Session *s)
 { ++palettes; return s==&session && s->host.defer_palette; }
@@ -94,6 +102,7 @@ void pal_boottrace(const char *event)
 void pal_boottrace_hex(const char *event,unsigned value)
 {
     if (!strcmp(event,"S3 VDD RESTORE CAPTURES")) trace_captures=value;
+    if (!strcmp(event,"S3 VDD ENGINE ABANDONED")) engine_abandoned=value;
 }
 unsigned pal_s3_vdd_assist(unsigned enable)
 {
@@ -109,12 +118,14 @@ unsigned pal_s3_vdd_register(void)
     registration_done=scenario!=4u && scenario!=5u;
     return scenario!=4u;
 }
-void pal_s3_vdd_capture(void)
+void pal_s3_vdd_capture(unsigned prepared)
 {
+    mode_flags=prepared?3u:1u;
+    if (prepared!=session.card.engine.prepared) ++errors;
     ++capt;
     if (!registration_done || assist_off) ++errors;
     if (capt==1u && (reads || writes)) ++errors;
-    if (scenario==6u || (capt>1u && !session.card.engine.enabled)) pal_s3_vdd_restore_event();
+    if (scenario==6u || (capt>1u && in_restore)) pal_s3_vdd_restore_event();
     if (scenario!=6u) capture_done=1;
 }
 int pal_s3_session_resume(PAL_S3Session *s)
@@ -132,6 +143,12 @@ void pal_s3_session_report_layout(PAL_S3Session *s)
     ++layouts;
     if (s!=&session) ++errors;
 }
+static void restore_event(void)
+{
+    in_restore=1;
+    pal_s3_vdd_restore_event();
+    in_restore=0;
+}
 int main(int argc,char **argv)
 {
     const PAL_S3VddOps *ops=pal_s3_vdd_native_ops();
@@ -139,7 +156,7 @@ int main(int argc,char **argv)
     scenario=(unsigned)atoi(argv[1]);
     CHECK(pal_s3_vdd_cursor_ready());
     pal_s3_vdd_notify(0x4001u);
-    pal_s3_vdd_restore_event();
+    restore_event();
     CHECK(!resumes && pal_s3_vdd_cursor_ready());
     if (scenario>=1u && scenario<=3u) {
         CHECK(!ops->begin(&session));
@@ -193,8 +210,8 @@ int main(int argc,char **argv)
             CHECK(start_reads==10 && !writes && last_read_off==0);
             CHECK(session.card.engine.mirror!=0);
             if (scenario>=12u) {
-                session.card.engine.stage=4; session.card.engine.enabled=1;
-                CHECK(ops->capture_engine() && engine_captures==1 && capt==2);
+                session.card.engine.stage=4; session.card.engine.enabled=1; session.card.engine.prepared=1;
+                CHECK(ops->capture_engine() && engine_captures==1 && capt==2 && mode_flags==3);
                 start_layout=layout_reads;
             }
             /* Shadow reads work from startup; both scalar and cross-chunk
@@ -232,10 +249,24 @@ int main(int argc,char **argv)
             CHECK(reads==start_reads && writes==start_writes);
             pal_s3_vdd_sync(); /* cannot replay while background */
             CHECK(writes==start_writes && !palettes);
-            pal_s3_vdd_restore_event(); /* independent of cursor/layout gate */
-            CHECK(resumes==1u);
+            restore_event(); /* independent of cursor/layout gate */
+            CHECK(resumes==(scenario==13u?2u:1u));
+            if (scenario==15u) {
+                CHECK(!session.card.active && session.card.engine.fault && capt==2u);
+                pal_s3_vdd_notify(0x4002u);
+                cursor.draw_depth=0;
+                pal_s3_vdd_sync();
+                CHECK(writes==start_writes && !palettes && !pal_s3_vdd_cursor_ready());
+                ops->end();
+                CHECK(frees==allocs && !errors);
+                return 0;
+            }
             CHECK(capt==(scenario==7u?1u:scenario>=12u?3u:2u));
-            if (scenario>=12u) CHECK(engine_captures==2u);
+            if (scenario>=12u) {
+                CHECK(engine_captures==2u && !session.card.engine.enabled);
+                CHECK(session.card.engine.prepared==(scenario!=13u));
+                CHECK(mode_flags==(scenario==13u?1u:3u));
+            }
             if (scenario==9u) invalid_layout=1;
             pal_s3_vdd_notify(0x4002u);
             CHECK(!pal_s3_vdd_cursor_ready() && writes==start_writes);
@@ -265,7 +296,7 @@ int main(int argc,char **argv)
                     pal_s3_vdd_notify(0x4002u);
                 }
                 pal_s3_vdd_sync();
-                if (scenario==13u || scenario==14u) {
+                if (scenario==14u) {
                     CHECK(writes==start_writes+(scenario==14u?10u:0u) &&
                           palettes==(scenario==14u?1u:0u) &&
                           !pal_s3_vdd_cursor_ready() && !session.card.engine.enabled);
@@ -280,6 +311,14 @@ int main(int argc,char **argv)
                 CHECK(!session.host.defer_palette && !cursor.draw_depth &&
                       pal_s3_vdd_cursor_ready());
                 if (scenario==12u) CHECK(session.card.engine.enabled && session.card.engine.rearms==1);
+                if (scenario==13u) {
+                    CHECK(!session.card.engine.enabled && session.card.engine.rearms==1);
+                    pal_s3_vdd_trace_live();
+                    CHECK(engine_abandoned==1u);
+                    ops->end();
+                    CHECK(frees==allocs && !errors);
+                    return 0;
+                }
                 CHECK(session.host.device.read_block!=read_block &&
                       session.host.device.write_block!=write_block);
                 pal_s3_vdd_notify(0x4002u);
@@ -293,7 +332,7 @@ int main(int argc,char **argv)
                 pal_s3_vdd_sync();
                 CHECK(reads==start_reads && session.host.defer_palette);
                 memset(vram,0,sizeof(vram));
-                pal_s3_vdd_restore_event();
+                restore_event();
                 CHECK(resumes==2);
                 pal_s3_vdd_notify(0x4002u);
                 pal_s3_vdd_sync();
@@ -301,6 +340,7 @@ int main(int argc,char **argv)
                 CHECK(pal_s3_vdd_cursor_ready() && !session.card.bank_valid);
                 /* Temporary loan also pauses physical access and recovers. */
                 session.card.bank_valid=1;
+                if (scenario==16u) session.card.engine.submitted=1;
                 pal_s3_vdd_notify(0x4005u);
                 CHECK(!session.card.bank_valid && !pal_s3_vdd_cursor_ready() &&
                       !pal_s3_vdd_trace_pending());
@@ -310,13 +350,24 @@ int main(int argc,char **argv)
                 CHECK(writes==start_writes);
                 pal_s3_vdd_notify(0x4006u);
                 pal_s3_vdd_sync();
+                if (scenario==16u) {
+                    CHECK(writes==start_writes && !pal_s3_vdd_cursor_ready());
+                    restore_event();
+                    CHECK(!session.card.engine.enabled && session.card.engine.prepared);
+                    pal_s3_vdd_sync();
+                    CHECK(pal_s3_vdd_cursor_ready() && session.card.engine.enabled &&
+                          session.card.engine.rearms==3 && !memcmp(vram,original,sizeof(vram)));
+                    ops->end();
+                    CHECK(frees==allocs && !errors);
+                    return 0;
+                }
                 CHECK(!session.card.bank_valid && pal_s3_vdd_cursor_ready() &&
                       !memcmp(vram,original,sizeof(vram)));
                 CHECK(pal_s3_vdd_trace_pending());
                 pal_s3_vdd_trace_live();
                 CHECK(!pal_s3_vdd_trace_pending());
                 CHECK(layouts==1 && trace_snapshots==1 && trace_captures==2);
-                if (scenario==12u) CHECK(session.card.engine.enabled && session.card.engine.rearms==3);
+                if (scenario==12u) CHECK(!session.card.engine.enabled && session.card.engine.rearms==2);
                 pal_s3_vdd_trace_live();
                 CHECK(layouts==1 && trace_snapshots==1);
             }
@@ -324,7 +375,7 @@ int main(int argc,char **argv)
         if (scenario==6u || scenario==7u) {
             if (scenario==6u) CHECK(!reads && !writes && session.host.device.read_block==read_block);
             CHECK(!session.card.active);
-            pal_s3_vdd_restore_event();
+            restore_event();
             CHECK(resumes==1u);
         }
     }
@@ -334,7 +385,7 @@ int main(int argc,char **argv)
     {
         unsigned old=resumes;
         pal_s3_vdd_notify(0x4001u);
-        pal_s3_vdd_restore_event();
+        restore_event();
         CHECK(resumes==old && pal_s3_vdd_cursor_ready());
     }
     CHECK(!ops->begin(&session) && lookup==1u && reg==1u);

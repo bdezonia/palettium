@@ -193,10 +193,15 @@ c=CPU()
 c.farcall('_pal_s3_vdd_lookup',result=1)
 c.farcall('_pal_s3_vdd_assist',arg=1,result=0x5a)
 c.farcall('_pal_s3_vdd_register',result=1)
-c.farcall('_pal_s3_vdd_capture',result=None)
+c.farcall('_pal_s3_vdd_capture',arg=0,result=None)
+assert c.read(DGROUP,DATA['mode_flags'],2)==1
+c.farcall('_pal_s3_vdd_capture',arg=1,result=None)
+assert c.read(DGROUP,DATA['mode_flags'],2)==3
+c.farcall('_pal_s3_vdd_capture',arg=0,result=None)
+assert c.read(DGROUP,DATA['mode_flags'],2)==1
 c.mode='carry'
 c.farcall('_pal_s3_vdd_register',result=0)
 c.farcall('_pal_s3_vdd_assist',arg=0,result=0x5a)
-assert c.calls==[0x1684,0x1683,0x4000,10,13,10,0x4007]
+assert c.calls==[0x1684,0x1683,0x4000,10,13,13,13,10,0x4007]
 assert c.callbacks==2
 print('PASS: S3 private ABI source model, full register halves, nested callback, far return and retained state')

@@ -34,7 +34,7 @@ static void pal_s3_backing_free(PAL_BackingBlock *b)
 unsigned PAL_S3_VDD_CALL pal_s3_vdd_lookup(void);
 unsigned PAL_S3_VDD_CALL pal_s3_vdd_assist(unsigned enable);
 unsigned PAL_S3_VDD_CALL pal_s3_vdd_register(void);
-void PAL_S3_VDD_CALL pal_s3_vdd_capture(void);
+void PAL_S3_VDD_CALL pal_s3_vdd_capture(unsigned engine_ready);
 
 /* Callback data lives in the fixed/preloaded DISPLAY module, never in
  * an Enable stack frame. The VDD has no demonstrated unregister service:
@@ -52,6 +52,7 @@ static S3TrioLayout expected;
 static volatile unsigned suspends,replays,wait_cursor,wait_layout,replay_retries;
 static volatile unsigned syncing;
 static unsigned rearm_errors,post_layout_errors;
+static volatile unsigned engine_abandoned,engine_need_callback;
 static volatile unsigned engine_captures;
 
 void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { cursor=c; }
@@ -62,7 +63,7 @@ static int layout_ready(void)
 {
     S3TrioLayout l;
     if (!s3trio_snapshot_layout(&owner->card,&l)) return 0;
-    return (!owner->card.engine.enabled ||
+    return (!owner->card.engine.prepared ||
             ((l.cr40&1u) && (l.cr50&0xf1u)==0x40u)) &&
         (l.misc&1u)==(expected.misc&1u) && l.height==expected.height && l.stride==expected.stride &&
         l.cr0c==expected.cr0c && l.cr0d==expected.cr0d &&
@@ -98,6 +99,7 @@ static void pause_output(void)
     if (!backing.device) return;
     if (backing.online) ++suspends;
     pal_screen_backing_suspend(&backing);
+    if (owner->card.engine.submitted) engine_need_callback=1;
     s3trio_pause_engine(&owner->card);
     if (backing.active) owner->host.defer_palette=1;
 }
@@ -110,7 +112,7 @@ void pal_s3_vdd_sync(void)
 {
     unsigned epoch,shadow_epoch;
     if (!armed || !registered || !owner || !foreground || borrowed ||
-        restoring || restore_failed || syncing || !backing.active || backing.online) return;
+        restoring || restore_failed || syncing || engine_need_callback || !backing.active || backing.online) return;
     syncing=1;
     if (!hold_cursor()) { ++wait_cursor; syncing=0; return; }
     epoch=event_epoch; shadow_epoch=backing.epoch;
@@ -118,13 +120,10 @@ void pal_s3_vdd_sync(void)
     else if (foreground && !borrowed && !restoring && !restore_failed &&
              event_epoch==epoch) {
         owner->card.bank_valid=0;
-        /* The engine must be idle and reconstructed before aperture
-         * output. Never restore stale engine registers through the VDD. */
-        if (owner->card.engine.stage && !owner->card.engine.enabled &&
-            !s3trio_rearm_engine(&owner->card,&owner->host.device)) {
-            ++rearm_errors;
-            pause_output();
-        } else if (event_epoch!=epoch || !foreground || borrowed ||
+        /* No enhanced command port access at a task boundary. The
+         * private mode callback initializes the engine before 0D;
+         * a temporary register loan without a callback uses software. */
+        if (event_epoch!=epoch || !foreground || borrowed ||
                    !post_engine_layout_ready() ||
                    !pal_s3_session_replay_palette(owner) ||
                    event_epoch!=epoch || !foreground || borrowed ||
@@ -137,6 +136,7 @@ void pal_s3_vdd_sync(void)
         } else {
             owner->host.defer_palette=0;
             ++replays;
+            s3trio_publish_engine(&owner->card);
             if (event_epoch!=epoch || !foreground || borrowed) pause_output();
         }
         owner->card.bank_valid=0;
@@ -199,7 +199,7 @@ static int capture(void)
     unsigned epoch;
     pal_boottrace("S3 VDD CAPTURE 0D ENTER");
     capturing=1;
-    pal_s3_vdd_capture();
+    pal_s3_vdd_capture(0);
     capturing=0;
     pal_boottrace("S3 VDD CAPTURE 0D RETURN");
     if (restore_failed || !registered || !foreground || borrowed) return 0;
@@ -226,7 +226,7 @@ static int capture_engine(void)
     if (!armed || !registered || !owner || !foreground || borrowed ||
         !backing.online || !s3trio_engine_capture_mode(&owner->card)) return 0;
     capturing=1;
-    pal_s3_vdd_capture();
+    pal_s3_vdd_capture(1);
     capturing=0;
     ++engine_captures;
     pal_boottrace("S3 ENGINE CAPTURE RETURN");
@@ -250,10 +250,14 @@ static void report(void)
     pal_boottrace_hex("S3 VDD SCREEN ONLINE",backing.online);
     pal_boottrace_hex("S3 VDD ENGINE REARM ERRORS",rearm_errors);
     pal_boottrace_hex("S3 VDD ENGINE CAPTURES",engine_captures);
+    pal_boottrace_hex("S3 VDD ENGINE ABANDONED",engine_abandoned);
+    pal_boottrace_hex("S3 VDD ENGINE NEED CALLBACK",engine_need_callback);
     pal_boottrace_hex("S3 VDD ENGINE POST LAYOUT ERRORS",post_layout_errors);
     if (owner) {
         pal_boottrace_hex("S3 VDD ENGINE REARMS",owner->card.engine.rearms);
         pal_boottrace_hex("S3 VDD ENGINE ENABLED",owner->card.engine.enabled);
+        pal_boottrace_hex("S3 VDD ENGINE PREPARED",owner->card.engine.prepared);
+        pal_boottrace_hex("S3 VDD ENGINE FAULT",owner->card.engine.fault);
         pal_boottrace_hex("S3 VDD ENGINE FILLS HI",(unsigned)(owner->card.engine.fills>>16));
         pal_boottrace_hex("S3 VDD ENGINE FILLS LO",(unsigned)owner->card.engine.fills);
         pal_boottrace_hex("S3 VDD ENGINE BLITS HI",(unsigned)(owner->card.engine.blits>>16));
@@ -302,27 +306,43 @@ int pal_s3_vdd_cursor_ready(void)
 {
     return !armed || (foreground && !borrowed && !restoring && !restore_failed && backing.online);
 }
+/* Only the OEM mode callback owns enhanced-port reinitialization.
+ * If the engine damages layout without a timeout, use the same
+ * callback's BIOS+software recovery before returning to the VDD. */
+static int restore_mode(void)
+{
+    S3TrioState *s=&owner->card;
+    if (!pal_s3_session_resume(owner)) return 0;
+    if (s->engine.stage && !engine_abandoned) {
+        if (!s3trio_rearm_engine(s,&owner->host.device) ||
+            !s3trio_engine_capture_mode(s) || !layout_ready()) {
+            ++rearm_errors;
+            s3trio_pause_engine(s);
+            if (s->engine.fault) return 0;
+            engine_abandoned=1;
+            if (!pal_s3_session_resume(owner) || !layout_ready()) return 0;
+        }
+    }
+    engine_need_callback=0;
+    return 1;
+}
 void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
 {
     if (!armed || !owner || restoring || restore_failed) return;
     restoring=1;
     if (registered) pause_output();
     ++restore_calls;
-    if (!pal_s3_session_resume(owner) ||
-        (owner->card.engine.stage && !s3trio_engine_capture_mode(&owner->card))) {
+    if (!restore_mode()) {
         ++restore_errors;
         restore_failed=1;
         owner->card.active=0;
         owner->card.bank_valid=0;
     } else if (registered && !capturing) {
-        /* The native OEM callback finishes with private service 0D.
-         * Refresh captured registers before returning to VDD memory
-         * restoration. Never recurse into an in-progress capture. */
         capturing=1;
-        pal_s3_vdd_capture();
+        pal_s3_vdd_capture(owner->card.engine.prepared);
         capturing=0;
         ++restore_captures;
-        if (owner->card.engine.stage) ++engine_captures;
+        if (owner->card.engine.prepared) ++engine_captures;
         owner->card.bank_valid=0;
     }
     ++event_epoch;

@@ -764,6 +764,7 @@ int main(void)
         CHECK(f.commands==commands && f.reads+f.writes==traffic);
         CHECK(pal_s3_session_resume(&session));
         CHECK(!(f.cr[0x40]&1u));
+        CHECK(s3trio_rearm_engine(&session.card,d));
         {
             unsigned words=f.word_writes;
             CHECK(s3trio_engine_capture_mode(&session.card));
@@ -771,8 +772,10 @@ int main(void)
                   !(f.cr[0x35]&15u) && f.word_writes==words &&
                   !session.card.engine.enabled);
         }
-        CHECK(s3trio_rearm_engine(&session.card,d));
+        CHECK(session.card.engine.prepared && !session.card.engine.enabled);
         CHECK(pal_screen_backing_resume(&test_shadow,test_shadow.epoch));
+        s3trio_publish_engine(&session.card);
+        CHECK(session.card.engine.enabled);
         CHECK(!memcmp(f.bytes,expected,sizeof(expected)) && session.card.engine.rearms==1);
         traffic=f.reads+f.writes;
         d->ops.blit(d,d,242,103,250,102,30,4,RG_ROP_XOR);
@@ -796,11 +799,22 @@ int main(void)
             memset(f.bytes,0xa7,131072);
             CHECK(pal_s3_session_resume(&session));
             CHECK(s3trio_rearm_engine(&session.card,d));
+            CHECK(session.card.engine.prepared && !session.card.engine.enabled);
             CHECK(pal_screen_backing_resume(&test_shadow,test_shadow.epoch));
+            s3trio_publish_engine(&session.card);
+            CHECK(session.card.engine.enabled);
             CHECK(!memcmp(f.bytes,expected,sizeof(expected)));
         }
         CHECK(session.card.engine.rearms==3u);
         CHECK(!f.errors && !f.engine_err && !session.card.engine.fault);
+        /* Callback-local timeout must not call the task-only notifier. */
+        pal_screen_backing_suspend(&test_shadow);
+        s3trio_pause_engine(&session.card);
+        CHECK(pal_s3_session_resume(&session));
+        f.stall=1;
+        CHECK(!s3trio_rearm_engine(&session.card,d));
+        CHECK(session.card.engine.fault && !session.card.engine.prepared &&
+              !session.card.engine.enabled && !f.fault_notices);
         pal_s3_session_stop(&session);
         CHECK(!test_shadow.active && f.restores==1 && !vdd_errors);
         vdd_shadow=0;

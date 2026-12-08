@@ -27,7 +27,7 @@ static void wr(S3TrioState *s,unsigned epoch,unsigned p,unsigned value)
 /* Busy plus eight low FIFO flags. We require an empty command queue
  * before each setup/command and after every draw; no asynchronous
  * aperture races with cursor, text, or software ROPs. */
-static int idle(S3TrioState *s,unsigned epoch)
+static int idle(S3TrioState *s,unsigned epoch,int notify)
 {
     unsigned i,v;
     for(i=0;i<60000u;++i) {
@@ -39,7 +39,7 @@ static int idle(S3TrioState *s,unsigned epoch)
     }
     if(s->engine.epoch==epoch && !s->engine.fault) {
         s->engine.fault=1;
-        if(s->io.engine_fault)
+        if(notify && s->io.engine_fault)
             s->io.engine_fault(s->io.cookie,s->engine.stage,
                                s->engine.last_status,s->engine.submitted);
     }
@@ -49,14 +49,14 @@ static int idle(S3TrioState *s,unsigned epoch)
  * largest group below. All operations are completed synchronously. */
 static int before(S3TrioState *s,unsigned epoch)
 {
-    return !s->engine.fault && s->engine.enabled && idle(s,epoch);
+    return !s->engine.fault && s->engine.enabled && idle(s,epoch,1);
 }
 static int command(S3TrioState *s,unsigned epoch,unsigned cmd)
 {
     if (s->engine.epoch!=epoch) return 0;
     s->engine.submitted=1;
     wr(s,epoch,CMD,cmd);
-    if(!idle(s,epoch)) {
+    if(!idle(s,epoch,1)) {
         if (s->engine.epoch!=epoch) s->engine.submitted=0;
         return 0;
     }
@@ -128,7 +128,7 @@ static void blit(RG_Device *d,RG_Device *src,int dx,int dy,int sx,int sy,
 done:
     if(s->engine.epoch!=epoch) ++s->engine.interrupted;
 }
-static int configure(S3TrioState *s,RG_Device *d)
+static int configure(S3TrioState *s,RG_Device *d,int publish)
 {
     S3TrioEngine *e;
     unsigned epoch;
@@ -140,7 +140,7 @@ static int configure(S3TrioState *s,RG_Device *d)
     e=&s->engine; epoch=e->epoch; e->stage=1;
     if(!s3trio_engine_gate(s) || e->epoch!=epoch) return 0;
     e->adv_before=s->io.in_word(s->io.cookie,ADVFUNC);
-    if(!idle(s,epoch)) return 0;
+    if(!idle(s,epoch,publish)) return 0;
     e->stage=2;
     /* Explicitly select the validated packed 8bpp mode, not linear
      * addressing. Retain the BIOS timing and memory organization. */
@@ -148,7 +148,7 @@ static int configure(S3TrioState *s,RG_Device *d)
     wr(s,epoch,ADVFUNC,5u);
     if(e->epoch!=epoch) return 0;
     e->adv_after=s->io.in_word(s->io.cookie,ADVFUNC);
-    if(!idle(s,epoch)) return 0;
+    if(!idle(s,epoch,publish)) return 0;
     e->stage=3;
     /* Full visible scissor, through-plane foreground mix, all eight
      * bits readable/writeable. Disable color compare/external clip,
@@ -158,26 +158,35 @@ static int configure(S3TrioState *s,RG_Device *d)
     wr(s,epoch,MULT,0x3000u|479u); wr(s,epoch,MULT,0x4000u|639u);
     wr(s,epoch,MULT,0xa000u);
     wr(s,epoch,0xaae8u,0x00ffu); wr(s,epoch,0xaee8u,0x00ffu);
-    if(!idle(s,epoch)) return 0;
-    e->stage=4; e->enabled=1;
-    if(e->epoch!=epoch) { e->enabled=0; return 0; }
+    if(!idle(s,epoch,publish)) return 0;
+    e->stage=4; e->prepared=1; e->enabled=(unsigned)publish;
+    if(e->epoch!=epoch) { e->enabled=0; e->prepared=0; return 0; }
     d->ops.fill=fill; d->ops.blit=blit;
     return 1;
 }
 int s3trio_enable_engine(S3TrioState *s,RG_Device *d)
 {
-    return s && !s->engine.stage && configure(s,d);
+    return s && !s->engine.stage && configure(s,d,1);
 }
 void s3trio_pause_engine(S3TrioState *s)
 {
     if (!s || !s->engine.stage) return;
-    s->engine.enabled=0;
+    s->engine.enabled=0; s->engine.prepared=0;
     ++s->engine.epoch;
     if (!s->engine.fault) s->engine.submitted=0;
 }
 int s3trio_rearm_engine(S3TrioState *s,RG_Device *d)
 {
-    if (!s || !s->engine.stage || !s->engine.mirror || !configure(s,d)) return 0;
+    if (!s || !s->engine.stage || !s->engine.mirror || !configure(s,d,0)) return 0;
     ++s->engine.rearms;
     return 1;
+}
+
+void s3trio_publish_engine(S3TrioState *s)
+{
+    unsigned epoch;
+    if (!s || !s->engine.prepared || s->engine.fault) return;
+    epoch=s->engine.epoch;
+    s->engine.enabled=1;
+    if (s->engine.epoch!=epoch || !s->engine.prepared) s->engine.enabled=0;
 }

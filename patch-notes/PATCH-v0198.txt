@@ -1,0 +1,9 @@
+Palettium v0198 over v0197.
+- v0197 confirmed MISC EF->04 and invalid CRTC/packed mapping after
+  accelerated DOS switch; no successful replay, hard reset.
+- OEM callback initializes engine and sets retained flags before 0D.
+- Prepare engine in callback, publish only after verified replay.
+- Callback-local software fallback on layout failure, no task-side
+  engine rearm, safe pending-command handling, task-only fault log.
+- Full 236 host PASS, 17 lifecycle scenarios, S3 sanitizer pass.
+- Native pending, same active SYSTEM.INI with acceleration enabled.

@@ -1049,3 +1049,22 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
 - Native trial pending: no INI changes (S3Accel=1, RenderTrace=0).
   Boot, Alt+Enter DOS both ways, DIR/EXIT, inspect, send log.
   Recover with S3Accel=0. No map/Standard/ET4000 routine repeat.
+
+## v0198 — callback-local acceleration restore
+
+- Native v0197 accelerated log/screenshot in
+  `evidence/v0197-native-accel-DOS-return-*`: init and smoke pass;
+  MISC=EF initially, 04 after both returns, all CRTC reads FF, SR4=04,
+  GR4=04; two post-engine layout errors and zero completed replays.
+  User hard reset. Gate already on at startup (CR40=F1).
+- OEM evidence in docs/v0198-s3-callback-engine.md: initialization
+  and retained engine flag set in private callback before 0D.
+- Host suite exit 0, 236 PASS reports:
+  `evidence/v0198-host-test-all.log`. S3 ASan/UBSan and 17 lifecycle
+  scenarios pass: `evidence/v0198-sanitizers-s3.log`.
+- Tests enforce callback-local preparation, publication after full
+  verified replay, flags 1/3 in ABI model, safe software fallback on
+  mapping failure, timeout quarantine, explicit pending-command guard.
+- Native trial pending, unchanged S3Accel=1 and RenderTrace=0.
+  If recovery falls back to software, correctness does not prove
+  engine works after return. Restore S3Accel=0 on corruption.

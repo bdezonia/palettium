@@ -326,14 +326,14 @@ int s3trio_engine_pitch(S3TrioState *s)
     return (e->cr50_after&0xf1u)==0x40u;
 }
 
-/* The OEM 0D captures CR40. Present matching engine enable and pitch
- * before capture, not just after video ownership has changed.
+/* Engine setup is already complete. Capture a verified bank-zero
+ * layout, rather than repeating engine programming after rearm.
  * This uses only indexed CRTC access, never enhanced command ports. */
 int s3trio_engine_capture_mode(S3TrioState *s)
 {
-    if (!s || !s->active || !s->engine.stage || s->engine.fault ||
-        s->engine.submitted || !s3trio_engine_gate(s) ||
-        !s3trio_engine_pitch(s)) return 0;
+    if (!s || !s->active || !s->engine.prepared || s->engine.fault ||
+        s->engine.submitted || !(cr_read(s,0x40)&1u) ||
+        (cr_read(s,0x50)&0xf1u)!=0x40u) return 0;
     s->bank_valid=0;
     select_bank(s,0);
     s->bank_valid=0;
