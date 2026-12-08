@@ -83,10 +83,10 @@ static void release_cursor(void)
 }
 static void pause_output(void)
 {
-    if (!backing.active) return;
+    if (!backing.device) return;
     if (backing.online) ++suspends;
     pal_screen_backing_suspend(&backing);
-    owner->host.defer_palette=1;
+    if (backing.active) owner->host.defer_palette=1;
 }
 
 /* Task context only: the VDD has finished mode and memory restoration,
@@ -97,7 +97,7 @@ void pal_s3_vdd_sync(void)
 {
     unsigned epoch,shadow_epoch;
     if (!armed || !registered || !owner || !foreground || borrowed ||
-        restoring || restore_failed || syncing || backing.online) return;
+        restoring || restore_failed || syncing || !backing.active || backing.online) return;
     syncing=1;
     if (!hold_cursor()) { ++wait_cursor; syncing=0; return; }
     epoch=event_epoch; shadow_epoch=backing.epoch;
@@ -160,7 +160,6 @@ static int register_screen(PAL_S3Session *s)
         return 0;
     }
     pal_boottrace_hex("S3 VDD BACKING BLOCKS",backing.count);
-    pal_boottrace("S3 VDD SHADOW READY");
     armed=1;
     pal_boottrace("S3 VDD REGISTER 0A ENTER");
     rc=pal_s3_vdd_register();
@@ -174,12 +173,27 @@ static int register_screen(PAL_S3Session *s)
 }
 static int capture(void)
 {
+    unsigned epoch;
     pal_boottrace("S3 VDD CAPTURE 0D ENTER");
     capturing=1;
     pal_s3_vdd_capture();
     capturing=0;
     pal_boottrace("S3 VDD CAPTURE 0D RETURN");
-    return !restore_failed;
+    if (restore_failed || !registered || !foreground || borrowed) return 0;
+    /* Preserve the v0192/v0193 order: register, bank isolation smoke,
+     * capture canonical state, THEN touch the aperture for shadow seed.
+     * The OEM installs its private GP fault hook during registration. */
+    pal_boottrace("S3 VDD SHADOW SEED ENTER");
+    epoch=backing.epoch;
+    if (!layout_ready() || !foreground || borrowed ||
+        !pal_screen_backing_activate(&backing,epoch) ||
+        epoch!=backing.epoch || !foreground || borrowed) {
+        pal_boottrace("S3 VDD SHADOW SEED FAIL");
+        return 0;
+    }
+    owner->card.bank_valid=0;
+    pal_boottrace("S3 VDD SHADOW READY");
+    return 1;
 }
 static void report(void)
 {

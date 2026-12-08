@@ -39,7 +39,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0191 native Enhanced desktop/drawing/shutdown validated |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0194.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0195.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0194):** [S3 Enhanced authoritative screen shadow](docs/v0194-s3-shadow.md). v0193 native outgoing capture failed before saving any pixels and disabled its private mode callback. v0194 seeds RAM once during startup, writes through in foreground, suspends physical output by notification and replays in ordinary task context after mode restoration. Native verification pending; ET4000AX v0173 remains validated baseline.
+**Current next step (v0195):** [S3 startup ordering](docs/v0195-s3-startup-order.md). v0194 native startup crashed, possible EMM386, no log. Fix registration-before-aperture order: allocate, 0A, smoke, 0D, seed, publish. Native startup/DOS test pending; ET4000AX v0173 remains validated baseline.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -387,4 +387,8 @@ Native DOS return pending before Enhanced hardware acceleration.
 
 ### v0194 — S3 Enhanced authoritative screen shadow
 
-[Details](docs/v0194-s3-shadow.md). Preserve one authoritative packed framebuffer during the software Enhanced session, independent of video ownership timing, with safe task-side replay. Native test pending.
+[Details](docs/v0194-s3-shadow.md). Preserve one authoritative packed framebuffer during the software Enhanced session, independent of video ownership timing, with safe task-side replay. Native startup crashed before a log; superseded by v0195.
+
+### v0195 — S3 shadow startup ordering
+
+[Details](docs/v0195-s3-startup-order.md). Separate allocation and seed, observe the native-proven VDD registration and capture sequence before accessing the framebuffer. Native test pending.

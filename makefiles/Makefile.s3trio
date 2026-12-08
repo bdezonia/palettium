@@ -9,8 +9,8 @@ SRC = common/rgfx.c common/rg_hardware.c hardware/s3/trio64/s3trio.c hardware/s3
 .PHONY: test clean
 test: tests/exes/s3trio-test tests/exes/s3trio-demo-host.o tests/exes/s3-vdd-lifecycle-test
 	./tests/exes/s3trio-test
-	@set -e; for n in 0 1 2 3 4 5 6 7 8 9 10; do ./tests/exes/s3-vdd-lifecycle-test $$n; done
-	@echo "PASS: native S3 VDD C bridge, 11 lifecycle scenarios, authoritative screen shadow and delayed replay, callback reentrancy, hook and teardown"
+	@set -e; for n in 0 1 2 3 4 5 6 7 8 9 10 11; do ./tests/exes/s3-vdd-lifecycle-test $$n; done
+	@echo "PASS: native S3 VDD C bridge, 12 lifecycle scenarios, registration-before-seed, interrupted seed, delayed replay, callback reentrancy, hook and teardown"
 	$(CC) $(CFLAGS) -fsyntax-only -DPAL_WIN31_S3 -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE $(INC) -Ihardware/tseng/et4000ax -Ihardware/vga_planar -Itests/win16_stubs -Itests/dos_stubs -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c windows/win31/pal_et4k_win16.c windows/win31/pal_driver_entry.c
 	$(CC) $(CFLAGS) -ffunction-sections -fdata-sections -Wl,--gc-sections -DPAL_WIN31_S3 -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE $(INC) -Ihardware/tseng/et4000ax -Ihardware/vga_planar -Itests/win16_stubs -Itests/dos_stubs -include tests/win16_stubs/driver_syntax.h tests/test_s3_win31_options.c windows/win31/pal_s3_session.c windows/win31/pal_trial_gate.c -o tests/exes/s3-win31-options-test
 	./tests/exes/s3-win31-options-test

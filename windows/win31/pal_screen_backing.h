@@ -27,8 +27,11 @@ typedef struct PAL_ScreenBacking {
     unsigned count,active;
     volatile unsigned online, epoch;
 } PAL_ScreenBacking;
+/* Prepare allocates only; the caller must establish physical ownership
+ * and finish any VDD registration before activation reads the aperture. */
 int pal_screen_backing_prepare(PAL_ScreenBacking *,RG_Device *,
                                PAL_BackingAlloc,PAL_BackingFree);
+int pal_screen_backing_activate(PAL_ScreenBacking *,unsigned epoch);
 void pal_screen_backing_suspend(PAL_ScreenBacking *);
 /* Pass the ownership epoch observed before beginning the replay. */
 int pal_screen_backing_resume(PAL_ScreenBacking *,unsigned epoch);

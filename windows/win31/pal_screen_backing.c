@@ -99,20 +99,31 @@ int pal_screen_backing_prepare(PAL_ScreenBacking *b,RG_Device *d,
         }
         ++b->count; off+=n;
     }
-    /* The only physical read of the shadow lifetime, at normal startup
-     * with known packed mode, before GDI publication or VDD registration. */
-    off=0;
-    {
-        unsigned i;
-        for (i=0;i<b->count;++i) {
-            unsigned n=chunk_size(b->length-off);
-            b->physical_read(b->physical_context,off,b->blocks[i].bytes,n);
-            off+=n;
-        }
+    return 1;
+}
+int pal_screen_backing_activate(PAL_ScreenBacking *b,unsigned epoch)
+{
+    RG_Device *d;
+    unsigned i;
+    rg_offset off;
+    if (!b || !b->device || b->active || b->epoch!=epoch) return 0;
+    d=b->device;
+    /* Seed only after the platform permits physical access. Visit high
+     * chunks first, leaving the banked aperture at offset zero after
+     * the final read, rather than changing the captured startup bank. */
+    for (i=b->count;i;) {
+        unsigned n;
+        --i;
+        off=(rg_offset)i*PAL_BACKING_CHUNK;
+        n=chunk_size(b->length-off);
+        if (b->epoch!=epoch) return 0;
+        b->physical_read(b->physical_context,off,b->blocks[i].bytes,n);
     }
+    if (b->epoch!=epoch) return 0;
     d->vram.read_byte=ram_read; d->vram.write_byte=ram_write;
     d->vram_context=b; d->read_block=ram_read_block; d->write_block=ram_write_block;
     b->active=1; b->online=1;
+    if (b->epoch!=epoch) { b->online=0; return 0; }
     return 1;
 }
 void pal_screen_backing_suspend(PAL_ScreenBacking *b)

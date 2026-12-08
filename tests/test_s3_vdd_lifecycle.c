@@ -14,13 +14,19 @@ static PAL_S3Session session;
 static PAL_Cursor16 cursor;
 static rg_u8 vram[307200],original[307200],transfer[64];
 static unsigned allocs,frees,reads,writes,palettes,invalid_layout,interrupt_replay;
-static unsigned layout_reads,cursor_claims;
+static unsigned layout_reads,cursor_claims,registration_done,capture_done;
+static rg_offset last_read_off;
 static rg_u8 read_byte(void *ctx,rg_offset off)
-{ (void)ctx; ++reads; return vram[off]; }
+{ (void)ctx; if (!registration_done || !capture_done) ++errors; ++reads; return vram[off]; }
 static void write_byte(void *ctx,rg_offset off,rg_u8 value)
 { (void)ctx; ++writes; vram[off]=value; }
 static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
-{ (void)ctx; ++reads; memcpy(p,vram+off,n); }
+{
+    (void)ctx;
+    if (!registration_done || !capture_done) ++errors;
+    ++reads; last_read_off=off; memcpy(p,vram+off,n);
+    if (scenario==11u && reads==1u) pal_s3_vdd_notify(0x4001u);
+}
 static void write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
 {
     (void)ctx; ++writes; memcpy(vram+off,p,n);
@@ -78,15 +84,18 @@ unsigned pal_s3_vdd_assist(unsigned enable)
 unsigned pal_s3_vdd_register(void)
 {
     ++reg;
-    if (!assist_on || assist_off || !session.host.running) ++errors;
+    if (!assist_on || assist_off || !session.host.running || reads || writes) ++errors;
     if (scenario==5u) pal_s3_vdd_restore_event();
+    registration_done=scenario!=4u && scenario!=5u;
     return scenario!=4u;
 }
 void pal_s3_vdd_capture(void)
 {
     ++capt;
-    if (!reg || assist_off) ++errors;
+    if (!registration_done || assist_off) ++errors;
+    if (capt==1u && (reads || writes)) ++errors;
     if (scenario==6u || capt>1u) pal_s3_vdd_restore_event();
+    if (scenario!=6u) capture_done=1;
 }
 int pal_s3_session_resume(PAL_S3Session *s)
 {
@@ -148,12 +157,20 @@ int main(int argc,char **argv)
     } else {
         CHECK(ops->register_screen(&session) && reg==1u);
         CHECK(!ops->register_screen(&session) && reg==1u);
+        CHECK(!reads && !writes && session.host.device.read_block==read_block);
+        if (scenario==11u) {
+            CHECK(!ops->capture() && reads==1 && !writes);
+            CHECK(session.host.device.read_block==read_block && session.card.active);
+            ops->end();
+            CHECK(frees==allocs && !errors);
+            return 0;
+        }
         CHECK(ops->capture()==(scenario!=6u));
         CHECK(capt==1u);
         if (scenario!=6u) {
             unsigned start_reads=reads,start_writes=writes;
             unsigned start_layout=layout_reads,start_claims=cursor_claims;
-            CHECK(start_reads==10 && !writes);
+            CHECK(start_reads==10 && !writes && last_read_off==0);
             /* Shadow reads work from startup; both scalar and cross-chunk
              * foreground writes still update the physical screen. */
             CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
@@ -264,6 +281,7 @@ int main(int argc,char **argv)
             }
         }
         if (scenario==6u || scenario==7u) {
+            if (scenario==6u) CHECK(!reads && !writes && session.host.device.read_block==read_block);
             CHECK(!session.card.active);
             pal_s3_vdd_restore_event();
             CHECK(resumes==1u);

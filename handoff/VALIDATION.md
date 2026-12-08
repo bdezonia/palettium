@@ -992,3 +992,21 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
   replay. Native callback/VM timing and performance remain unverified.
 - Native next: unchanged INI, Enhanced S3Accel=0, build and DIR/EXIT.
   No Standard test or map unless justified by a new failure.
+
+## v0195 — registration-before-shadow-seed
+
+- Native v0194 user reports immediate crash after splash, possible EMM386,
+  no PALLOG. Exact crash site not proven. Source audit shows the shadow
+  was seeded before private 0A registration, violating prior working
+  order and leaving bank 4 at registration.
+- v0195 restores allocation-only prepare, 0A, bank smoke, 0D,
+  activation and publication. Tests explicitly reject reads before
+  private registration/capture, prevent failed/interrupted seed from
+  publishing callbacks, check last seed read in bank zero and
+  retain all complete-frame replay tests.
+- Full host suite exit 0, 235 PASS reports:
+  `evidence/v0195-host-test-all.log`. All 12 native C bridge lifecycle
+  scenarios and S3 ASan/UBSan passed: `evidence/v0195-sanitizers-s3.log`.
+  LeakSanitizer disabled due sandbox ptrace limitation.
+- Native startup and DOS return unverified. Same INI; boot first,
+  only proceed to DOS if desktop works. No map/Standard repeat.

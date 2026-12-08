@@ -561,7 +561,14 @@ int main(void)
             RG_Device reference,*screen=&session.host.device;
             unsigned physical_ops;
             memset(&shadow,0,sizeof(shadow));
+            physical_ops=f.reads+f.writes;
             CHECK(pal_screen_backing_prepare(&shadow,screen,shadow_alloc,shadow_free));
+            CHECK(f.reads+f.writes==physical_ops && !shadow.active);
+            CHECK(!pal_screen_backing_activate(&shadow,shadow.epoch-1u));
+            CHECK(f.reads+f.writes==physical_ops);
+            CHECK(pal_screen_backing_activate(&shadow,shadow.epoch));
+            CHECK(session.card.bank==0 && !(f.cr[0x35]&15u) &&
+                  !(f.cr[0x51]&12u) && !f.cr[0x6a]);
             memcpy(expected,f.bytes,sizeof(expected));
             CHECK(rg_init(&reference,expected,640,480,640,sizeof(expected),RG_FMT_INDEX8));
             rg_software_fill(screen,240,102,48,3,0x71);

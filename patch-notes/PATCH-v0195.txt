@@ -1,0 +1,9 @@
+Palettium v0195 over v0194.
+- v0194 native startup crash, no log, possible EMM386.
+- Fix concrete registration-before-VRAM ordering regression.
+- Allocation-only prepare; seed after 0A, bank smoke and 0D capture,
+  before GDI publication, ending in bank zero.
+- Interrupted/stale seed cannot publish a shadow.
+- Preserve v0194 foreground replay and independent mode restore.
+- Full host suite, 12 lifecycle cases and sanitizers pass.
+- Native Enhanced startup and DOS return pending; unchanged INI.
