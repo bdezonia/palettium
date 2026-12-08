@@ -17,6 +17,7 @@ typedef int (*PAL_BackingAlloc)(PAL_BackingBlock *,unsigned);
 typedef void (*PAL_BackingFree)(PAL_BackingBlock *);
 typedef struct PAL_ScreenBacking {
     RG_Device *device;
+    RG_Device mirror; /* same bytes, RAM-only writes for engine mirroring */
     RG_VramOps physical;
     void *physical_context;
     RG_ReadBlockFn physical_read;
@@ -32,6 +33,7 @@ typedef struct PAL_ScreenBacking {
 int pal_screen_backing_prepare(PAL_ScreenBacking *,RG_Device *,
                                PAL_BackingAlloc,PAL_BackingFree);
 int pal_screen_backing_activate(PAL_ScreenBacking *,unsigned epoch);
+RG_Device *pal_screen_backing_mirror(PAL_ScreenBacking *);
 void pal_screen_backing_suspend(PAL_ScreenBacking *);
 /* Pass the ownership epoch observed before beginning the replay. */
 int pal_screen_backing_resume(PAL_ScreenBacking *,unsigned epoch);

@@ -1,0 +1,13 @@
+LeakSanitizer disabled; explicit lifecycle allocation checks retained.
+PASS: original Trio64 identity and capacity decode, mono/color index preservation
+PASS: wrong-chip/mode preflight refusal, BIOS/layout/bank rollback without aperture writes
+PASS: native bank selection, 64K-crossing blocks, shared raster, palette, bounds and reopen
+PASS: S3 synchronous hardware fill and all 16 BitBlt ROPs, 96 overlap cases, fallback, no aperture traffic
+PASS: bounded pre/post command timeout, no unsafe software replay, reset and restore
+PASS: S3 Standard capability, exact profile and identity gates, shared PDEVICE/palette/pixel, rollback
+PASS: authoritative shadow with actual S3 bank callbacks, shared drawing and complete replay
+PASS: S3 Enhanced OEM VDD lifecycle, failed begin/register/capture/mode, reentry and rollback
+PASS: legacy S3 banking, five-bank isolation, cross-bank block I/O, alias rejection and reversible smoke
+PASS: opt-in Win31 engine init, reversible GDI smoke, actual hardware dispatch, failed-start rollback
+PASS: Enhanced engine physical oracle, shadow coherence for all 16 ROPs, DOS overwrite, rearm and interrupted-command replay
+PASS: S3 ASan/UBSan and 13 lifecycle scenarios

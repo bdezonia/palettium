@@ -22,6 +22,9 @@ typedef struct Mock {
     rg_u8 bytes[327680];
 } Mock;
 static Mock f;
+static PAL_ScreenBacking test_shadow;
+static S3TrioState *pause_card;
+static unsigned pause_port;
 static int shadow_alloc(PAL_BackingBlock *b,unsigned n)
 {
     b->bytes=malloc(n);
@@ -192,6 +195,11 @@ static void out_word(void *ctx,unsigned p,unsigned v)
     case 0x9ae8: execute(m,v);break;
     default: ++m->engine_err;break;
     }
+    if (pause_card && p==pause_port) {
+        pal_screen_backing_suspend(&test_shadow);
+        s3trio_pause_engine(pause_card);
+        pause_card=0;
+    }
 }
 static void fault_notice(void *ctx,unsigned stage,unsigned status,unsigned submitted)
 {
@@ -215,6 +223,7 @@ static int resume(void *ctx,unsigned n)
 {
     Mock *m=(Mock *)ctx;
     ++m->resumes;
+    m->busy_reads=0; m->fifo_run=0;
     return mode(ctx,n);
 }
 static void restore(void *ctx)
@@ -239,11 +248,12 @@ static void setup(S3TrioState *s,RG_Hardware *hw,RG_Mode *m)
 }
 /* Verify actual session transaction using a model VDD, including
  * refusal and ownership lifetime. No call is a Win16 native call. */
-static unsigned vdd_step,vdd_fail,vdd_errors;
+static unsigned vdd_step,vdd_fail,vdd_errors,vdd_shadow;
+static PAL_S3Session *test_owner;
 static int vdd_begin(PAL_S3Session *s)
 {
     if (vdd_step || f.attempts || s->host.running) ++vdd_errors;
-    vdd_step=1;
+    vdd_step=1; test_owner=s;
     return vdd_fail!=1;
 }
 static int vdd_register(PAL_S3Session *s)
@@ -257,12 +267,22 @@ static int vdd_capture(void)
 {
     if (vdd_step!=2 || !f.reads || !f.writes) ++vdd_errors;
     vdd_step=3;
-    return vdd_fail!=3;
+    if (vdd_fail==3) return 0;
+    if (vdd_shadow) {
+        if (!pal_screen_backing_prepare(&test_shadow,&test_owner->host.device,shadow_alloc,shadow_free) ||
+            !pal_screen_backing_activate(&test_shadow,test_shadow.epoch)) return 0;
+        test_owner->card.engine.mirror=pal_screen_backing_mirror(&test_shadow);
+    }
+    return 1;
 }
 static void vdd_end(void)
 {
     if (vdd_step<1 || vdd_step>3) ++vdd_errors;
     vdd_step=4;
+    if (vdd_shadow) {
+        test_owner->card.engine.mirror=0;
+        pal_screen_backing_release(&test_shadow);
+    }
 }
 static const PAL_S3VddOps vdd_ops={vdd_begin,vdd_register,vdd_capture,vdd_end};
 
@@ -482,7 +502,7 @@ int main(void)
             if(trial==1u) strcpy(bad.vdd,"*vddvga");
             if(trial==2u) strcpy(bad.vdd,"VDDTLI4.386");
             if(trial==3u) strcpy(bad.grabber,"V7VGA.3GR");
-            if(trial==4u) bad.accel=1;
+            if(trial==4u) bad.accel=2;
             if(trial==5u) bad.flags=0x31;
             if(trial==6u) strcpy(bad.vdd,"VDDS3764.386.bak");
             if(trial==7u) bad.grabber[0]=0;
@@ -696,6 +716,81 @@ int main(void)
         pal_s3_session_stop(&session);
         CHECK(f.restores==1 && !f.errors && !f.engine_err);
         puts("PASS: opt-in Win31 engine init, reversible GDI smoke, actual hardware dispatch, failed-start rollback");
+    }
+    {
+        static PAL_S3Session session;
+        static rg_u8 expected[307200],actual[307200];
+        RG_Device reference,*d=&session.host.device;
+        PAL_S3Profile profile={0x21UL,4096,PAL_S3_TRIAL_KEY,1,
+                               PAL_S3_ENH_KEY,"VDDS3764.386","S3911GRB.3GR"};
+        unsigned long i;
+        unsigned rop,traffic,commands;
+        vdd_step=0; vdd_shadow=1;
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        f.wrong_engine=1;
+        /* A mirror alone cannot pass startup; compare real hardware. */
+        CHECK(!pal_s3_session_start(&session,s.io,&profile,&vdd_ops,0x12340020UL));
+        CHECK(!session.host.running && f.restores==1);
+        vdd_step=0;
+        setup(&s,&hw,&m); f.cr[0x36]=0x1e;
+        for(i=0;i<sizeof(expected);++i) f.bytes[i]=(rg_u8)(i^(i>>8));
+        CHECK(pal_s3_session_start(&session,s.io,&profile,&vdd_ops,0x12340020UL));
+        CHECK(session.card.engine.enabled && session.card.engine.mirror && f.commands==3);
+        memcpy(expected,f.bytes,sizeof(expected));
+        CHECK(rg_init(&reference,expected,640,480,640,sizeof(expected),RG_FMT_INDEX8));
+        traffic=f.reads+f.writes;
+        d->ops.fill(d,240,101,54,5,0x91);
+        rg_software_fill(&reference,240,101,54,5,0x91);
+        for(rop=0;rop<16;rop++) {
+            d->ops.blit(d,d,244,102,240,101,40,4,rop);
+            rg_software_blit(&reference,&reference,244,102,240,101,40,4,rop);
+        }
+        CHECK(f.reads+f.writes==traffic && f.commands==19);
+        CHECK(!memcmp(expected,f.bytes,sizeof(expected)));
+        for(i=0;i<sizeof(actual);i+=640UL) d->read_block(d->vram_context,i,actual+i,640);
+        CHECK(!memcmp(expected,actual,sizeof(expected)));
+        pal_screen_backing_suspend(&test_shadow);
+        s3trio_pause_engine(&session.card);
+        commands=f.commands; traffic=f.reads+f.writes;
+        memset(f.bytes,0x55,131072);
+        d->ops.fill(d,250,102,38,5,0x73);
+        rg_software_fill(&reference,250,102,38,5,0x73);
+        CHECK(f.commands==commands && f.reads+f.writes==traffic);
+        CHECK(pal_s3_session_resume(&session));
+        CHECK(s3trio_rearm_engine(&session.card,d));
+        CHECK(pal_screen_backing_resume(&test_shadow,test_shadow.epoch));
+        CHECK(!memcmp(f.bytes,expected,sizeof(expected)) && session.card.engine.rearms==1);
+        traffic=f.reads+f.writes;
+        d->ops.blit(d,d,242,103,250,102,30,4,RG_ROP_XOR);
+        rg_software_blit(&reference,&reference,242,103,250,102,30,4,RG_ROP_XOR);
+        CHECK(f.commands==commands+1 && f.reads+f.writes==traffic);
+        CHECK(!memcmp(f.bytes,expected,sizeof(expected)));
+        for(i=0;i<sizeof(actual);i+=640UL) d->read_block(d->vram_context,i,actual+i,640);
+        CHECK(!memcmp(expected,actual,sizeof(expected)));
+        /* Lose ownership both during register setup and just after CMD.
+         * The logical XOR must occur once, regardless of submission. */
+        for (rop=0;rop<2u;++rop) {
+            unsigned words=f.word_writes,reads=f.word_reads;
+            commands=f.commands;
+            pause_card=&session.card; pause_port=rop?0x9ae8u:0xbae8u;
+            d->ops.blit(d,d,242,103,250,102,30,4,RG_ROP_XOR);
+            rg_software_blit(&reference,&reference,242,103,250,102,30,4,RG_ROP_XOR);
+            CHECK(!pause_card && !session.card.engine.enabled && !test_shadow.online);
+            CHECK(!session.card.engine.submitted && session.card.engine.interrupted==rop+1u);
+            CHECK(f.commands==commands+rop && f.word_writes==words+(rop?8u:1u));
+            CHECK(f.word_reads==reads+1u);
+            memset(f.bytes,0xa7,131072);
+            CHECK(pal_s3_session_resume(&session));
+            CHECK(s3trio_rearm_engine(&session.card,d));
+            CHECK(pal_screen_backing_resume(&test_shadow,test_shadow.epoch));
+            CHECK(!memcmp(f.bytes,expected,sizeof(expected)));
+        }
+        CHECK(session.card.engine.rearms==3u);
+        CHECK(!f.errors && !f.engine_err && !session.card.engine.fault);
+        pal_s3_session_stop(&session);
+        CHECK(!test_shadow.active && f.restores==1 && !vdd_errors);
+        vdd_shadow=0;
+        puts("PASS: Enhanced engine physical oracle, shadow coherence for all 16 ROPs, DOS overwrite, rearm and interrupted-command replay");
     }
     return 0;
 }

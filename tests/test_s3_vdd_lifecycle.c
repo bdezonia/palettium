@@ -61,6 +61,17 @@ int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
     l->gc5=invalid_layout?0:0x40;
     return 1;
 }
+void s3trio_pause_engine(S3TrioState *s)
+{
+    if (s->engine.stage) { s->engine.enabled=0; ++s->engine.epoch; }
+}
+int s3trio_rearm_engine(S3TrioState *s,RG_Device *d)
+{
+    if (s->engine.enabled || !s->engine.mirror || d!=&session.host.device ||
+        !session.host.defer_palette) return 0;
+    s->engine.enabled=1; ++s->engine.rearms;
+    return 1;
+}
 int pal_s3_session_replay_palette(PAL_S3Session *s)
 { ++palettes; return s==&session && s->host.defer_palette; }
 unsigned pal_s3_vdd_lookup(void) { ++lookup; return scenario!=1u; }
@@ -171,6 +182,8 @@ int main(int argc,char **argv)
             unsigned start_reads=reads,start_writes=writes;
             unsigned start_layout=layout_reads,start_claims=cursor_claims;
             CHECK(start_reads==10 && !writes && last_read_off==0);
+            CHECK(session.card.engine.mirror!=0);
+            if (scenario==12u) { session.card.engine.stage=4; session.card.engine.enabled=1; }
             /* Shadow reads work from startup; both scalar and cross-chunk
              * foreground writes still update the physical screen. */
             CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
@@ -187,6 +200,7 @@ int main(int argc,char **argv)
              * cursor claim, or fault must occur in this notification. */
             cursor.draw_depth=1; invalid_layout=1;
             pal_s3_vdd_notify(0x4001u);
+            if (scenario==12u) CHECK(!session.card.engine.enabled && !session.card.engine.rearms);
             CHECK(!pal_s3_vdd_cursor_ready() && !pal_s3_vdd_trace_pending());
             CHECK(reads==start_reads && writes==start_writes &&
                   layout_reads==start_layout && cursor_claims==start_claims &&
@@ -240,6 +254,7 @@ int main(int argc,char **argv)
                 CHECK(!memcmp(vram,original,sizeof(vram)) && writes==start_writes+10);
                 CHECK(!session.host.defer_palette && !cursor.draw_depth &&
                       pal_s3_vdd_cursor_ready());
+                if (scenario==12u) CHECK(session.card.engine.enabled && session.card.engine.rearms==1);
                 CHECK(session.host.device.read_block!=read_block &&
                       session.host.device.write_block!=write_block);
                 pal_s3_vdd_notify(0x4002u);
@@ -276,6 +291,7 @@ int main(int argc,char **argv)
                 pal_s3_vdd_trace_live();
                 CHECK(!pal_s3_vdd_trace_pending());
                 CHECK(layouts==1 && trace_snapshots==1 && trace_captures==2);
+                if (scenario==12u) CHECK(session.card.engine.enabled && session.card.engine.rearms==3);
                 pal_s3_vdd_trace_live();
                 CHECK(layouts==1 && trace_snapshots==1);
             }

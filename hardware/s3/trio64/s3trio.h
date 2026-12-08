@@ -44,10 +44,13 @@ typedef struct S3TrioLayout {
 } S3TrioLayout;
 
 typedef struct S3TrioEngine {
-    unsigned stage, enabled, fault, submitted;
+    volatile unsigned stage, enabled, epoch;
+    unsigned fault, submitted;
+    RG_Device *mirror; /* optional RAM-only authoritative screen */
     unsigned cr40_before,cr50_before,cr40_after,cr50_after,adv_before,adv_after;
     unsigned last_status;
     unsigned long fills, blits, fallbacks;
+    unsigned rearms, interrupted;
 } S3TrioEngine;
 
 typedef enum S3TrioBankScheme {
@@ -78,4 +81,8 @@ int s3trio_snapshot_layout(S3TrioState *,S3TrioLayout *);
 /* Explicit opt-in: call after successful mode and bank validation,
  * before publishing the device to drawing/cursor callers. */
 int s3trio_enable_engine(S3TrioState *,RG_Device *);
+/* Platform ownership callback: flags only; no port I/O. */
+void s3trio_pause_engine(S3TrioState *);
+/* Rebuild engine registers after mode reentry, retaining workload counts. */
+int s3trio_rearm_engine(S3TrioState *,RG_Device *);
 #endif

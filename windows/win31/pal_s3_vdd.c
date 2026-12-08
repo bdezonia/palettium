@@ -51,6 +51,7 @@ static PAL_Cursor16 *cursor;
 static S3TrioLayout expected;
 static volatile unsigned suspends,replays,wait_cursor,wait_layout,replay_retries;
 static volatile unsigned syncing;
+static unsigned rearm_errors;
 
 void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { cursor=c; }
 
@@ -86,6 +87,7 @@ static void pause_output(void)
     if (!backing.device) return;
     if (backing.online) ++suspends;
     pal_screen_backing_suspend(&backing);
+    s3trio_pause_engine(&owner->card);
     if (backing.active) owner->host.defer_palette=1;
 }
 
@@ -105,7 +107,14 @@ void pal_s3_vdd_sync(void)
     else if (foreground && !borrowed && !restoring && !restore_failed &&
              event_epoch==epoch) {
         owner->card.bank_valid=0;
-        if (!pal_s3_session_replay_palette(owner) ||
+        /* The engine must be idle and reconstructed before aperture
+         * output. Never restore stale engine registers through the VDD. */
+        if (owner->card.engine.stage && !owner->card.engine.enabled &&
+            !s3trio_rearm_engine(&owner->card,&owner->host.device)) {
+            ++rearm_errors;
+            pause_output();
+        } else if (event_epoch!=epoch || !foreground || borrowed ||
+            !pal_s3_session_replay_palette(owner) ||
             event_epoch!=epoch || !foreground || borrowed ||
             !pal_screen_backing_resume(&backing,shadow_epoch) || event_epoch!=epoch ||
             !foreground || borrowed) {
@@ -192,6 +201,7 @@ static int capture(void)
         return 0;
     }
     owner->card.bank_valid=0;
+    owner->card.engine.mirror=pal_screen_backing_mirror(&backing);
     pal_boottrace("S3 VDD SHADOW READY");
     return 1;
 }
@@ -211,6 +221,15 @@ static void report(void)
     pal_boottrace_hex("S3 VDD SCREEN WAIT LAYOUT",wait_layout);
     pal_boottrace_hex("S3 VDD SCREEN RETRIES",replay_retries);
     pal_boottrace_hex("S3 VDD SCREEN ONLINE",backing.online);
+    pal_boottrace_hex("S3 VDD ENGINE REARM ERRORS",rearm_errors);
+    if (owner) {
+        pal_boottrace_hex("S3 VDD ENGINE REARMS",owner->card.engine.rearms);
+        pal_boottrace_hex("S3 VDD ENGINE ENABLED",owner->card.engine.enabled);
+        pal_boottrace_hex("S3 VDD ENGINE FILLS HI",(unsigned)(owner->card.engine.fills>>16));
+        pal_boottrace_hex("S3 VDD ENGINE FILLS LO",(unsigned)owner->card.engine.fills);
+        pal_boottrace_hex("S3 VDD ENGINE BLITS HI",(unsigned)(owner->card.engine.blits>>16));
+        pal_boottrace_hex("S3 VDD ENGINE BLITS LO",(unsigned)owner->card.engine.blits);
+    }
 }
 int pal_s3_vdd_trace_pending(void)
 {
@@ -243,6 +262,7 @@ static void end(void)
         if (rc==1u) hook=0;
     }
     if (attempted) report();
+    if (owner) owner->card.engine.mirror=0;
     pal_screen_backing_release(&backing);
     if (owner) owner->host.defer_palette=0;
     owner=0;

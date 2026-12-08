@@ -3,12 +3,13 @@
 #include <string.h>
 #include "../windows/win31/palddi.c"
 static DWORD flags=0x0c29;
-static int diagnostic;
+static int diagnostic,accel;
 static const char *vdd="vdds3764.386";
 DWORD GetWinFlags(void) { return flags; }
 int GetPrivateProfileInt(const char *section,const char *key,int fallback,const char *filename)
 {
     (void)section; (void)filename;
+    if (!strcmp(key,"S3Accel")) return accel;
     if (!strcmp(key,"VRAMKiB")) return 4096;
     if (!strcmp(key,"S3TrialEnable")) return 7641;
     if (!strcmp(key,"S3EnhancedStartup")) return 7642;
@@ -37,6 +38,11 @@ int main(void)
     CHECK(pal_win16_install_ready());
     CHECK(pal_win16_cursor.mailbox386 && pal_cursor_timer && pal_cursor_scan_batch);
     CHECK(!pal_render_trace && !pal_hang_trace && !pal_draw_trace);
+    accel=1;
+    CHECK(pal_win16_install_ready());
+    accel=2;
+    CHECK(!pal_win16_install_ready());
+    accel=0;
     diagnostic=1;
     CHECK(pal_win16_install_ready());
     CHECK(!pal_win16_cursor.mailbox386 && !pal_cursor_timer && !pal_cursor_scan_batch);

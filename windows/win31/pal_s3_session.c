@@ -13,7 +13,7 @@ PAL_S3Route pal_s3_profile_route(const PAL_S3Profile *p)
      * loaded-module identity. Require working vendor-installed config,
      * explicit second key and a live VDD API address at activation. */
     if ((p->flags&0x0031UL)==0x0021UL && p->enh_key==PAL_S3_ENH_KEY &&
-        !p->accel && pal_win31_same_ascii(p->vdd,"VDDS3764.386") &&
+        pal_win31_same_ascii(p->vdd,"VDDS3764.386") &&
         pal_win31_same_ascii(p->grabber,"S3911GRB.3GR"))
         return PAL_S3_ENH_STARTUP;
     return PAL_S3_BLOCKED;
@@ -31,9 +31,10 @@ int pal_s3_candidate(PAL_GDIINFO *info,const PAL_S3Profile *p)
 #define SMOKE_Y 102
 #define SMOKE_W 8
 #define SMOKE_H 2
-static int smoke_match(RG_Device *d,const rg_u8 *expected)
+static int smoke_match(PAL_S3Session *s,const rg_u8 *expected)
 {
     int x,y;
+    RG_Device *d=&s->host.device;
     rg_pixel actual=0;
     for (y=0;y<SMOKE_H;++y) for (x=0;x<SMOKE_W;++x) {
         if (!rg_get_pixel(d,SMOKE_X+x,SMOKE_Y+y,&actual) ||
@@ -43,6 +44,18 @@ static int smoke_match(RG_Device *d,const rg_u8 *expected)
             pal_boottrace_hex("S3 SMOKE WANT",expected[y*SMOKE_W+x]);
             pal_boottrace_hex("S3 SMOKE GOT",(unsigned)actual);
             return 0;
+        }
+        /* With an authoritative shadow, the logical read alone would
+         * certify the mirror even if the physical command did nothing. */
+        if (s->card.engine.mirror) {
+            rg_offset off=(rg_offset)(SMOKE_Y+y)*d->surface.stride+SMOKE_X+x;
+            rg_u8 physical=s->hardware.read_byte(s->hardware.context,off);
+            if (physical!=expected[y*SMOKE_W+x]) {
+                pal_boottrace_hex("S3 SMOKE PHYSICAL X",x);
+                pal_boottrace_hex("S3 SMOKE PHYSICAL Y",y);
+                pal_boottrace_hex("S3 SMOKE PHYSICAL GOT",physical);
+                return 0;
+            }
         }
     }
     return 1;
@@ -66,26 +79,26 @@ static int engine_smoke(PAL_S3Session *s,PAL_U32 token)
     if (ok && !s->card.engine.fault) {
         ok=rg_gdi_blit_solid(d,SMOKE_X+1,SMOKE_Y,5,SMOKE_H,0x00f00021UL,0x5a);
         rg_software_fill(&oracle,1,0,5,SMOKE_H,0x5a);
-        ok=ok && !s->card.engine.fault && smoke_match(d,expected);
+        ok=ok && !s->card.engine.fault && smoke_match(s,expected);
     }
     if (ok) {
         ok=pal_screen_host_bitblt(&s->host,token,SMOKE_X+2,SMOKE_Y,
                          token,SMOKE_X,SMOKE_Y,6,SMOKE_H,0x00cc0020UL);
         rg_software_blit(&oracle,&oracle,2,0,0,0,6,SMOKE_H,RG_ROP_COPY);
-        ok=ok && !s->card.engine.fault && smoke_match(d,expected);
+        ok=ok && !s->card.engine.fault && smoke_match(s,expected);
     }
     if (ok) {
         ok=pal_screen_host_bitblt(&s->host,token,SMOKE_X,SMOKE_Y,
                          token,SMOKE_X+2,SMOKE_Y,6,SMOKE_H,0x00660046UL);
         rg_software_blit(&oracle,&oracle,0,0,2,0,6,SMOKE_H,RG_ROP_XOR);
-        ok=ok && !s->card.engine.fault && smoke_match(d,expected);
+        ok=ok && !s->card.engine.fault && smoke_match(s,expected);
     }
     /* A timeout quarantines the aperture. Close/BIOS restore is the
      * only recovery; never write back through a faulted engine. */
     if (s->card.engine.fault) return 0;
     for (y=0;y<SMOKE_H;++y) for (x=0;x<SMOKE_W;++x)
         if (!rg_put_pixel(d,SMOKE_X+x,SMOKE_Y+y,saved[y*SMOKE_W+x])) ok=0;
-    if (!smoke_match(d,saved)) ok=0;
+    if (!smoke_match(s,saved)) ok=0;
     if (!ok || s->card.engine.fills!=1UL || s->card.engine.blits!=2UL ||
         s->card.engine.fallbacks) return 0;
     /* Count actual Windows workload separately from startup commands. */
@@ -150,6 +163,11 @@ int pal_s3_session_start(PAL_S3Session *s,S3TrioPort io,const PAL_S3Profile *p,
         pal_s3_session_report_layout(s);
     }
     if (p->accel) {
+        if (s->vdd && !s->card.engine.mirror) {
+            pal_boottrace("S3 ENGINE MIRROR REQUIRED");
+            pal_s3_session_stop(s);
+            return 0;
+        }
         pal_boottrace("S3 ENGINE INIT ENTER");
         if (!s3trio_enable_engine(&s->card,&s->host.device)) {
             pal_boottrace("S3 ENGINE INIT FAIL");
@@ -208,6 +226,9 @@ void pal_s3_session_report(const PAL_S3Session *s)
     e=&s->card.engine;
     (void)e;
     pal_boottrace_hex("S3 ENGINE STAGE",e->stage);
+    pal_boottrace_hex("S3 ENGINE ENABLED",e->enabled);
+    pal_boottrace_hex("S3 ENGINE REARMS",e->rearms);
+    pal_boottrace_hex("S3 ENGINE INTERRUPTED",e->interrupted);
     pal_boottrace_hex("S3 ENGINE FAULT",e->fault);
     pal_boottrace_hex("S3 ENGINE SUBMITTED",e->submitted);
     pal_boottrace_hex("S3 ENGINE STATUS",e->last_status);

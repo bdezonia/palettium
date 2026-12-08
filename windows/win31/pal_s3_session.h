@@ -3,8 +3,8 @@
 #include "s3trio.h"
 #include "pal_screen_host.h"
 
-/* One hardware session; separate authorization for the unvalidated
- * Enhanced startup experiment. No validated DOS switching or engine there yet. */
+/* One hardware session; exact OEM Enhanced profile and explicit opt-in
+ * engine selection. Software Enhanced switching validated at v0195. */
 #define PAL_S3_TRIAL_KEY 7641u
 #define PAL_S3_ENH_KEY 7642u
 #define PAL_S3_TRIAL_KIB 4096u

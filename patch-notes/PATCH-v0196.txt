@@ -1,0 +1,10 @@
+Palettium v0196 over v0195.
+- Native v0195 Enhanced software DOS return passed five times.
+- Explicit S3Accel=1 permitted for existing verified OEM Enhanced profile.
+- Shared CPU renderer maintains a RAM-only view of existing screen shadow
+  alongside native fill and screen-to-screen binary ROP commands.
+- Physical startup smoke verifies hardware, not just shadow.
+- Engine pauses on ownership loss, rearms before foreground replay;
+  preserve workload counters and add rearm/interruption diagnostics.
+- 236 host PASS reports, 13 lifecycle scenarios and sanitizers pass.
+- Native trial pending; unchanged INI except S3Accel=1. Default remains 0.

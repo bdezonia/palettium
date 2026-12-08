@@ -1010,3 +1010,22 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
   LeakSanitizer disabled due sandbox ptrace limitation.
 - Native startup and DOS return unverified. Same INI; boot first,
   only proceed to DOS if desktop works. No map/Standard repeat.
+
+## v0196 — S3 Enhanced accelerator and authoritative shadow
+
+- Native v0195 software Enhanced passed five DOS returns. Mode callbacks,
+  captures, screen suspends/replays all 0005; restore errors, cursor and
+  layout waits, retries all 0000; clean shutdown. Evidence:
+  `evidence/v0195-native-DOS-return-PALLOG.TXT`.
+- Full host suite exit 0, 236 PASS reports:
+  `evidence/v0196-host-test-all.log`. S3 ASan/UBSan session and
+  13 lifecycle scenarios pass: `evidence/v0196-sanitizers-s3.log`.
+  LeakSanitizer disabled; explicit lifecycle allocation checks retained.
+- All 16 ROPs, physical startup oracle refusal on wrong command,
+  background rendering, complete shadow replay and rearm. Simulated
+  notifications during setup and after actual CMD stop subsequent port
+  accesses and replay logical XOR exactly once. Native trapping and
+  timing not established by host tests.
+- Native next: S3Accel=1, boot/draw/drag, DOS DIR/EXIT and repeat
+  drawing. Inspect before repaint. Send PALLOG on clean exit. Software
+  fallback S3Accel=0. No routine map or ET4000/Standard retest.

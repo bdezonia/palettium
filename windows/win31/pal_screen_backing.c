@@ -15,11 +15,16 @@ static rg_u8 ram_read(void *ctx,rg_offset off)
     PAL_ScreenBacking *b=ctx;
     return off<b->length?*location(b,off):0;
 }
+static void ram_store(void *ctx,rg_offset off,rg_u8 value)
+{
+    PAL_ScreenBacking *b=ctx;
+    if (off<b->length) *location(b,off)=value;
+}
 static void ram_write(void *ctx,rg_offset off,rg_u8 value)
 {
     PAL_ScreenBacking *b=ctx;
     if (off>=b->length) return;
-    *location(b,off)=value;
+    ram_store(ctx,off,value);
     if (b->online) b->physical.write_byte(b->physical_context,off,value);
 }
 static unsigned span(rg_offset off,unsigned n)
@@ -37,21 +42,22 @@ static void ram_read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
         off+=k; p+=k; n-=k;
     }
 }
+static void ram_store_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
+{
+    PAL_ScreenBacking *b=ctx;
+    if (!n || off>b->length || n>b->length-off) return;
+    while (n) {
+        unsigned k=span(off,n);
+        memcpy(location(b,off),p,k);
+        off+=k; p+=k; n-=k;
+    }
+}
 static void ram_write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
 {
     PAL_ScreenBacking *b=ctx;
     if (!n || off>b->length || n>b->length-off) return;
-    {
-        rg_offset start=off;
-        const rg_u8 *source=p;
-        unsigned count=n;
-        while (n) {
-            unsigned k=span(off,n);
-            memcpy(location(b,off),p,k);
-            off+=k; p+=k; n-=k;
-        }
-        if (b->online) b->physical_write(b->physical_context,start,source,count);
-    }
+    ram_store_block(ctx,off,p,n);
+    if (b->online) b->physical_write(b->physical_context,off,p,n);
 }
 static void detach(PAL_ScreenBacking *b)
 {
@@ -122,9 +128,16 @@ int pal_screen_backing_activate(PAL_ScreenBacking *b,unsigned epoch)
     if (b->epoch!=epoch) return 0;
     d->vram.read_byte=ram_read; d->vram.write_byte=ram_write;
     d->vram_context=b; d->read_block=ram_read_block; d->write_block=ram_write_block;
+    b->mirror=*d;
+    b->mirror.vram.write_byte=ram_store;
+    b->mirror.write_block=ram_store_block;
     b->active=1; b->online=1;
     if (b->epoch!=epoch) { b->online=0; return 0; }
     return 1;
+}
+RG_Device *pal_screen_backing_mirror(PAL_ScreenBacking *b)
+{
+    return b && b->active ? &b->mirror : 0;
 }
 void pal_screen_backing_suspend(PAL_ScreenBacking *b)
 {
