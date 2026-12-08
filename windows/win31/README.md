@@ -48,17 +48,17 @@ Enable detailed tracing only when needed; it can change timing. Native driver li
 check expected exports, module name, KERNEL-only imports, resident
 segments and the code reserve for every build.
 
-## Original startup resources (v0200 candidate)
+## Original startup resources (default since v0201)
 
 Build and bind the independent shared resources without VGA.DRV:
 
 ```sh
-sh tools/build-palwin31-complete.sh --original ET4K
+sh tools/build-palwin31-complete.sh ET4K
 ```
 
 The S3 target is `S3T64`. Preserve the prior OEM VDD/grabber and
-known working INI, with Enhanced acceleration disabled. This is an
-experimental resource-only change; see
+known working INI, with Enhanced acceleration disabled. The original resource set passed S3 Enhanced native testing;
+ET4000 native confirmation remains pending. See
 [v0200 native test plan](../../docs/v0200-original-resources.md).
 
 ## Bind local startup resources (legacy control)

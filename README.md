@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0200 (original resources candidate):** [donor-free Win31 resource generation](docs/v0200-original-resources.md), same profile for ET4000/S3, opt-in `--original` complete build. Native validation pending. S3 Enhanced acceleration remains deferred.
+**v0201 (original resources default):** [VDD/grabber direction and resource acceptance](docs/v0201-vdd-direction.md). Native v0200 S3 Enhanced software original-resource smoke and one DOS round trip passed; ET4000 original-resource native validation remains pending. Same shared profile for both chipsets. No VGA.DRV required for normal complete builds. S3 Enhanced acceleration remains deferred.
 
 **v0199 (host-only resource audit):** [Win31 resource contract](docs/v0199-resource-contract.md). The metadata-only VGA reference inventory and structural audit begin the independent resource subsystem; native donor binding and VDD behavior remain unchanged.
 
@@ -144,16 +144,16 @@ terms still apply. Releases previously made available under MIT retain
 those permissions. The [historical MIT license](docs/history/LICENSE-MIT-through-v0083.txt)
 is preserved for reference; it is not an alternative license for new work.
 
-For the experimental complete donor-free Win16 build, run:
+For the complete donor-free Win16 build, run:
 
 ```sh
-sh tools/build-palwin31-complete.sh --original ET4K
+sh tools/build-palwin31-complete.sh ET4K
 ```
 
 Use `S3T64` for the S3 target (Enhanced acceleration off). The original donor-resource audit remains available for comparison:
 
 ```sh
-sh tools/build-palwin31-complete.sh ~/Downloads/vga.drv
+sh tools/build-palwin31-complete.sh --donor ~/Downloads/vga.drv
 ```
 
 Copy `tests/exes/PET4K31.DRV` into the VM only after all checks pass.

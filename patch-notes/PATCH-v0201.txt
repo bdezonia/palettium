@@ -1,0 +1,15 @@
+Palettium v0201 — original resources default; VDD research direction
+
+Native v0200 S3 Enhanced software original-resource test good,
+one DOS trip and clean shutdown. Evidence retained. No new native C
+or resource artwork changes; marker remains v0200 ORIGINAL RES.
+Default complete build no longer takes donor path:
+    sh tools/build-palwin31-complete.sh [ET4K|S3T64]
+Explicit comparison:
+    sh tools/build-palwin31-complete.sh --donor /path/to/vga.drv [target]
+Previous aliases retained. Post-link resource binding/audit failure
+removes only failed candidate output. Stub native tool tests exercise
+CLI dispatch, validation and failure cleanup.
+See docs/v0201-vdd-direction.md. Next work independent VxD probe
+and VDD ABI research; do not modify proprietary OEM S3 interface.
+No native rebuild or 86Box testing required for this patch.
