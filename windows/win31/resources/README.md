@@ -1,0 +1,14 @@
+# Windows 3.1 display resources (v0199)
+
+This directory begins the independent resource subsystem. The JSON file
+records only the identities, flags and aligned allocation lengths reported
+by the maintainer's local VGA.DRV inventory. It contains no donor artwork,
+code, font glyphs, strings or resource payloads. It is evidence, not an
+input requirement for the eventual generator.
+
+One Win31 resource profile, shared by ET4000 and S3 at the current 96 DPI,
+should generate new assets and serialized OEMBIN data. The legacy donor
+binding remains the control; nothing in this milestone changes the native
+driver or its resources.
+
+See [resource contract](../../../docs/v0199-resource-contract.md).

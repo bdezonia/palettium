@@ -1,0 +1,13 @@
+Palettium v0199 — resource independence: structural audit
+
+Apply over v0198. Metadata-only inventory/reference and audit utility,
+synthetic Python tests, integrated in host suite, and resource contract.
+No change to C89, existing donor build, VDD, grabbers or driver binaries.
+No donor image, font, string or other resource data distributed.
+
+From repository root:
+    python3 tests/test_win31_resource_audit.py
+    python3 tools/audit-win31-resources.py ~/Downloads/vga.drv > PALRES2.TXT
+
+Send PALRES2.TXT (metadata only). Even on nonzero audit exit send report.
+No native build or 86Box session needed.
