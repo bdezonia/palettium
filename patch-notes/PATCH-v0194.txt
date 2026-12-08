@@ -1,0 +1,11 @@
+Palettium v0194 over v0193.
+- Native v0193: no screen save/replay, one backing error, suppressed
+  mode callback, whole-screen stripes; hard reset.
+- Seed authoritative resident RAM before GDI publication.
+- Shared packed renderer reads RAM and writes through only while owned.
+- 4001/4002 are flag-only; keep private mode callback independent.
+- Task-side replay after restored layout/idle guard; retry rather than
+  quarantine on transient layout/guard mismatch; epoch interruption guard.
+- Test actual S3 banking, all visible bytes, offscreen canary, 11 lifecycle
+  cases and full host suite. Native verification pending.
+- No new INI, VESA or Enhanced acceleration.

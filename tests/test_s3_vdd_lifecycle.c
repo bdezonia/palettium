@@ -13,7 +13,8 @@ static unsigned errors,layouts,trace_snapshots,trace_captures;
 static PAL_S3Session session;
 static PAL_Cursor16 cursor;
 static rg_u8 vram[307200],original[307200],transfer[64];
-static unsigned allocs,frees,reads,writes,palettes,invalid_layout;
+static unsigned allocs,frees,reads,writes,palettes,invalid_layout,interrupt_replay;
+static unsigned layout_reads,cursor_claims;
 static rg_u8 read_byte(void *ctx,rg_offset off)
 { (void)ctx; ++reads; return vram[off]; }
 static void write_byte(void *ctx,rg_offset off,rg_u8 value)
@@ -21,7 +22,13 @@ static void write_byte(void *ctx,rg_offset off,rg_u8 value)
 static void read_block(void *ctx,rg_offset off,rg_u8 *p,unsigned n)
 { (void)ctx; ++reads; memcpy(p,vram+off,n); }
 static void write_block(void *ctx,rg_offset off,const rg_u8 *p,unsigned n)
-{ (void)ctx; ++writes; memcpy(vram+off,p,n); }
+{
+    (void)ctx; ++writes; memcpy(vram+off,p,n);
+    if (interrupt_replay) {
+        interrupt_replay=0;
+        pal_s3_vdd_notify(0x4001u);
+    }
+}
 int pal_s3_backing_alloc(PAL_BackingBlock *b,unsigned n)
 {
     if (scenario==8u && allocs==3u) return 0;
@@ -34,12 +41,14 @@ void pal_s3_backing_free(PAL_BackingBlock *b)
 { ++frees; free(b->bytes); }
 int pal_cursor16_try_hold_idle(PAL_Cursor16 *c)
 {
+    ++cursor_claims;
     if (c->draw_depth || c->composing) return 0;
     c->draw_depth=1;
     return 1;
 }
 int s3trio_snapshot_layout(S3TrioState *s,S3TrioLayout *l)
 {
+    ++layout_reads;
     if (!s->active) return 0;
     memset(l,0,sizeof(*l));
     l->height=480; l->stride=640; l->cr13=80;
@@ -85,7 +94,9 @@ int pal_s3_session_resume(PAL_S3Session *s)
     if (s!=&session || pal_s3_vdd_cursor_ready()) ++errors;
     /* An accidental nested invocation must not enter the hardware again. */
     pal_s3_vdd_restore_event();
-    return scenario!=5u && scenario!=6u && scenario!=7u;
+    if (scenario==5u || scenario==6u || scenario==7u) return 0;
+    invalid_layout=0;
+    return 1;
 }
 void pal_s3_session_report_layout(PAL_S3Session *s)
 {
@@ -140,12 +151,31 @@ int main(int argc,char **argv)
         CHECK(ops->capture()==(scenario!=6u));
         CHECK(capt==1u);
         if (scenario!=6u) {
+            unsigned start_reads=reads,start_writes=writes;
+            unsigned start_layout=layout_reads,start_claims=cursor_claims;
+            CHECK(start_reads==10 && !writes);
+            /* Shadow reads work from startup; both scalar and cross-chunk
+             * foreground writes still update the physical screen. */
+            CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
+            CHECK(rg_put_pixel(&session.host.device,639,479,0x33));
+            original[307199]=0x33;
+            memset(transfer,0x5a,sizeof(transfer));
+            session.host.device.write_block(session.host.device.vram_context,32740,transfer,sizeof(transfer));
+            memcpy(original+32740,transfer,sizeof(transfer));
+            CHECK(!memcmp(vram,original,sizeof(vram)) && reads==start_reads);
+            start_writes=writes;
+
+            /* Reproduce the v0193 fatal case: at 4001 the cursor is busy
+             * and hardware is already in a non-Windows layout. No read,
+             * cursor claim, or fault must occur in this notification. */
+            cursor.draw_depth=1; invalid_layout=1;
             pal_s3_vdd_notify(0x4001u);
             CHECK(!pal_s3_vdd_cursor_ready() && !pal_s3_vdd_trace_pending());
-            CHECK(reads==10 && !writes && session.host.defer_palette && !cursor.draw_depth);
-            pal_s3_vdd_notify(0x4001u); /* no double capture */
-            CHECK(reads==10);
-            memset(vram,0x77,131072); /* DOS text overwrites first two banks */
+            CHECK(reads==start_reads && writes==start_writes &&
+                  layout_reads==start_layout && cursor_claims==start_claims &&
+                  session.host.defer_palette && session.card.active);
+            pal_s3_vdd_notify(0x4001u);
+            memset(vram,0x77,131072);
             CHECK(rg_read_byte(&session.host.device,65535)==original[65535]);
             memset(transfer,0xa5,sizeof(transfer));
             session.host.device.write_block(session.host.device.vram_context,65510,transfer,sizeof(transfer));
@@ -155,47 +185,83 @@ int main(int argc,char **argv)
             CHECK(!memcmp(transfer,original+65510,sizeof(transfer)));
             CHECK(rg_put_pixel(&session.host.device,639,479,0x51));
             original[307199]=0x51;
-            CHECK(reads==10 && writes==0);
-            if (scenario==9u) invalid_layout=1;
-            pal_s3_vdd_notify(0x4002u);
-            if (scenario==9u) {
-                CHECK(!pal_s3_vdd_cursor_ready() && !writes && !palettes);
-                CHECK(!session.card.active && session.host.defer_palette);
-                ops->end();
-                CHECK(frees==allocs && !writes);
-                return 0;
-            }
-            CHECK(!memcmp(vram,original,sizeof(vram)) && writes==10);
-            CHECK(palettes==1 && !session.host.defer_palette && !cursor.draw_depth);
-            CHECK(session.host.device.read_block==read_block && session.host.device.write_block==write_block);
-            pal_s3_vdd_notify(0x4002u); /* no double replay */
-            CHECK(writes==10 && palettes==1);
-            /* Fresh capture on the next ownership cycle, not stale RAM. */
-            vram[0]=original[0]=0x42;
-            pal_s3_vdd_notify(0x4001u);
-            CHECK(reads==20 && session.host.defer_palette);
-            memset(vram,0,sizeof(vram));
-            pal_s3_vdd_notify(0x4002u);
-            CHECK(!memcmp(vram,original,sizeof(vram)) && writes==20 && palettes==2);
-            CHECK(pal_s3_vdd_cursor_ready() && !session.card.bank_valid);
-            session.card.bank_valid=1;
-            pal_s3_vdd_notify(0x4005u);
-            CHECK(!session.card.bank_valid && !pal_s3_vdd_cursor_ready() &&
-                  !pal_s3_vdd_trace_pending());
-            session.card.bank_valid=1;
-            pal_s3_vdd_notify(0x4006u);
-            CHECK(!session.card.bank_valid && pal_s3_vdd_cursor_ready());
-            pal_s3_vdd_restore_event();
+            CHECK(reads==start_reads && writes==start_writes);
+            pal_s3_vdd_sync(); /* cannot replay while background */
+            CHECK(writes==start_writes && !palettes);
+            pal_s3_vdd_restore_event(); /* independent of cursor/layout gate */
             CHECK(resumes==1u);
             CHECK(capt==(scenario==7u?1u:2u));
-            CHECK(pal_s3_vdd_cursor_ready()==(scenario!=7u));
-            CHECK(pal_s3_vdd_trace_pending());
-            pal_s3_vdd_trace_live();
-            CHECK(!pal_s3_vdd_trace_pending());
-            CHECK(layouts==(scenario!=7u));
-            CHECK(trace_snapshots==1u && trace_captures==(scenario!=7u));
-            pal_s3_vdd_trace_live();
-            CHECK(layouts==(scenario!=7u) && trace_snapshots==1u);
+            if (scenario==9u) invalid_layout=1;
+            pal_s3_vdd_notify(0x4002u);
+            CHECK(!pal_s3_vdd_cursor_ready() && writes==start_writes);
+            pal_s3_vdd_sync(); /* busy task must defer, not poison mode */
+            CHECK(!pal_s3_vdd_cursor_ready() && writes==start_writes);
+            cursor.draw_depth=0;
+            if (scenario==7u) {
+                pal_s3_vdd_sync();
+                CHECK(!session.card.active && writes==start_writes && !palettes);
+                CHECK(pal_s3_vdd_trace_pending());
+                pal_s3_vdd_trace_live();
+                CHECK(!layouts && trace_snapshots==1 && !trace_captures);
+            } else {
+                if (scenario==9u) {
+                    pal_s3_vdd_sync();
+                    CHECK(!pal_s3_vdd_cursor_ready() && writes==start_writes &&
+                          !palettes && session.card.active);
+                    invalid_layout=0;
+                }
+                if (scenario==10u) {
+                    interrupt_replay=1;
+                    pal_s3_vdd_sync();
+                    CHECK(writes==start_writes+1 && !pal_s3_vdd_cursor_ready() &&
+                          session.host.defer_palette);
+                    start_writes=writes;
+                    memset(vram,0x77,sizeof(vram));
+                    pal_s3_vdd_notify(0x4002u);
+                }
+                pal_s3_vdd_sync();
+                CHECK(!memcmp(vram,original,sizeof(vram)) && writes==start_writes+10);
+                CHECK(!session.host.defer_palette && !cursor.draw_depth &&
+                      pal_s3_vdd_cursor_ready());
+                CHECK(session.host.device.read_block!=read_block &&
+                      session.host.device.write_block!=write_block);
+                pal_s3_vdd_notify(0x4002u);
+                pal_s3_vdd_sync();
+                CHECK(writes==start_writes+10 && reads==start_reads);
+                /* New foreground changes then another complete switch. */
+                rg_write_byte(&session.host.device,0,0x42);
+                original[0]=0x42;
+                start_writes=writes;
+                pal_s3_vdd_notify(0x4001u);
+                pal_s3_vdd_sync();
+                CHECK(reads==start_reads && session.host.defer_palette);
+                memset(vram,0,sizeof(vram));
+                pal_s3_vdd_restore_event();
+                CHECK(resumes==2);
+                pal_s3_vdd_notify(0x4002u);
+                pal_s3_vdd_sync();
+                CHECK(!memcmp(vram,original,sizeof(vram)) && writes==start_writes+10);
+                CHECK(pal_s3_vdd_cursor_ready() && !session.card.bank_valid);
+                /* Temporary loan also pauses physical access and recovers. */
+                session.card.bank_valid=1;
+                pal_s3_vdd_notify(0x4005u);
+                CHECK(!session.card.bank_valid && !pal_s3_vdd_cursor_ready() &&
+                      !pal_s3_vdd_trace_pending());
+                start_writes=writes;
+                rg_write_byte(&session.host.device,1,0x43);
+                original[1]=0x43;
+                CHECK(writes==start_writes);
+                pal_s3_vdd_notify(0x4006u);
+                pal_s3_vdd_sync();
+                CHECK(!session.card.bank_valid && pal_s3_vdd_cursor_ready() &&
+                      !memcmp(vram,original,sizeof(vram)));
+                CHECK(pal_s3_vdd_trace_pending());
+                pal_s3_vdd_trace_live();
+                CHECK(!pal_s3_vdd_trace_pending());
+                CHECK(layouts==1 && trace_snapshots==1 && trace_captures==2);
+                pal_s3_vdd_trace_live();
+                CHECK(layouts==1 && trace_snapshots==1);
+            }
         }
         if (scenario==6u || scenario==7u) {
             CHECK(!session.card.active);

@@ -43,13 +43,14 @@ static PAL_S3Session * volatile owner;
 static volatile unsigned armed,foreground=1u,borrowed,restoring,restore_failed;
 static volatile unsigned restore_calls,restore_errors,restore_captures;
 static volatile unsigned event_epoch;
-static unsigned traced_epoch;
+static unsigned traced_epoch,traced_replays;
 static volatile unsigned registered,capturing;
 static unsigned attempted,hook,assisted;
 static PAL_ScreenBacking backing;
 static PAL_Cursor16 *cursor;
 static S3TrioLayout expected;
-static volatile unsigned saves,replays,backing_errors;
+static volatile unsigned suspends,replays,wait_cursor,wait_layout,replay_retries;
+static volatile unsigned syncing;
 
 void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { cursor=c; }
 
@@ -80,14 +81,46 @@ static void release_cursor(void)
 {
     if (cursor) --cursor->draw_depth;
 }
-static void backing_fault(void)
+static void pause_output(void)
 {
-    ++backing_errors;
-    restore_failed=1;
-    owner->card.active=0;
-    owner->card.bank_valid=0;
+    if (!backing.active) return;
+    if (backing.online) ++suspends;
+    pal_screen_backing_suspend(&backing);
+    owner->host.defer_palette=1;
 }
 
+/* Task context only: the VDD has finished mode and memory restoration,
+ * and any interrupted renderer/cursor operation has reached an idle
+ * boundary. An unavailable guard or layout is not a failed mode callback.
+ * Leave RAM authoritative, then try again at an ordinary DDI boundary. */
+void pal_s3_vdd_sync(void)
+{
+    unsigned epoch,shadow_epoch;
+    if (!armed || !registered || !owner || !foreground || borrowed ||
+        restoring || restore_failed || syncing || backing.online) return;
+    syncing=1;
+    if (!hold_cursor()) { ++wait_cursor; syncing=0; return; }
+    epoch=event_epoch; shadow_epoch=backing.epoch;
+    if (!layout_ready()) ++wait_layout;
+    else if (foreground && !borrowed && !restoring && !restore_failed &&
+             event_epoch==epoch) {
+        owner->card.bank_valid=0;
+        if (!pal_s3_session_replay_palette(owner) ||
+            event_epoch!=epoch || !foreground || borrowed ||
+            !pal_screen_backing_resume(&backing,shadow_epoch) || event_epoch!=epoch ||
+            !foreground || borrowed) {
+            ++replay_retries;
+            pause_output();
+        } else {
+            owner->host.defer_palette=0;
+            ++replays;
+            if (event_epoch!=epoch || !foreground || borrowed) pause_output();
+        }
+        owner->card.bank_valid=0;
+    }
+    release_cursor();
+    syncing=0;
+}
 
 static int begin(PAL_S3Session *s)
 {
@@ -120,13 +153,14 @@ static int register_screen(PAL_S3Session *s)
     if (s!=owner || !s->host.running || !s->card.active || attempted)
         return 0;
     attempted=1;
-    if (!pal_screen_backing_prepare(&backing,&s->host.device,
-                                    pal_s3_backing_alloc,pal_s3_backing_free) ||
-        !s3trio_snapshot_layout(&s->card,&expected)) {
+    if (!s3trio_snapshot_layout(&s->card,&expected) ||
+        !pal_screen_backing_prepare(&backing,&s->host.device,
+                                    pal_s3_backing_alloc,pal_s3_backing_free)) {
         pal_boottrace("S3 VDD BACKING PREPARE FAIL");
         return 0;
     }
     pal_boottrace_hex("S3 VDD BACKING BLOCKS",backing.count);
+    pal_boottrace("S3 VDD SHADOW READY");
     armed=1;
     pal_boottrace("S3 VDD REGISTER 0A ENTER");
     rc=pal_s3_vdd_register();
@@ -157,18 +191,22 @@ static void report(void)
     pal_boottrace_hex("S3 VDD RESTORE CALLS",restore_calls);
     pal_boottrace_hex("S3 VDD RESTORE CAPTURES",restore_captures);
     pal_boottrace_hex("S3 VDD RESTORE ERRORS",restore_errors);
-    pal_boottrace_hex("S3 VDD SCREEN SAVES",saves);
+    pal_boottrace_hex("S3 VDD SCREEN SUSPENDS",suspends);
     pal_boottrace_hex("S3 VDD SCREEN REPLAYS",replays);
-    pal_boottrace_hex("S3 VDD SCREEN ERRORS",backing_errors);
+    pal_boottrace_hex("S3 VDD SCREEN WAIT CURSOR",wait_cursor);
+    pal_boottrace_hex("S3 VDD SCREEN WAIT LAYOUT",wait_layout);
+    pal_boottrace_hex("S3 VDD SCREEN RETRIES",replay_retries);
+    pal_boottrace_hex("S3 VDD SCREEN ONLINE",backing.online);
 }
 int pal_s3_vdd_trace_pending(void)
 {
-    return armed && foreground && !borrowed && !restoring && event_epoch!=traced_epoch;
+    return armed && foreground && !borrowed && !restoring &&
+           (event_epoch!=traced_epoch || replays!=traced_replays);
 }
 void pal_s3_vdd_trace_live(void)
 {
     if (!pal_s3_vdd_trace_pending()) return;
-    traced_epoch=event_epoch;
+    traced_epoch=event_epoch; traced_replays=replays;
     pal_boottrace("S3 VDD SWITCH SNAPSHOT");
     report();
     if (owner && !restore_failed) pal_s3_session_report_layout(owner);
@@ -177,9 +215,6 @@ static void end(void)
 {
     unsigned rc;
     armed=0; registered=0; cursor=0;
-    pal_screen_backing_release(&backing);
-    if (owner) owner->host.defer_palette=0;
-    owner=0;
     /* Retain the assembly state and callback itself. 4007h reverses
      * assisted save/restore, not the private state registration. */
     if (assisted) {
@@ -194,17 +229,21 @@ static void end(void)
         if (rc==1u) hook=0;
     }
     if (attempted) report();
+    pal_screen_backing_release(&backing);
+    if (owner) owner->host.defer_palette=0;
+    owner=0;
 }
 static const PAL_S3VddOps ops={begin,register_screen,capture,end};
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return &ops; }
 int pal_s3_vdd_cursor_ready(void)
 {
-    return !armed || (foreground && !borrowed && !restoring && !restore_failed);
+    return !armed || (foreground && !borrowed && !restoring && !restore_failed && backing.online);
 }
 void PAL_S3_VDD_CALL pal_s3_vdd_restore_event(void)
 {
     if (!armed || !owner || restoring || restore_failed) return;
     restoring=1;
+    if (registered) pause_output();
     ++restore_calls;
     if (!pal_s3_session_resume(owner)) {
         ++restore_errors;
@@ -228,46 +267,15 @@ void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event)
 {
     if (!armed || !owner) return;
     switch (event) {
-    case 0x4001u:
-        foreground=0;
-        owner->card.bank_valid=0;
-        if (registered && !backing.active && !restore_failed) {
-            if (!hold_cursor()) backing_fault();
-            else {
-                if (!owner->card.active || !layout_ready() ||
-                    !pal_screen_backing_suspend(&backing)) backing_fault();
-                else {
-                    owner->host.defer_palette=1;
-                    ++saves;
-                }
-                release_cursor();
-            }
-        }
-        break;
-    case 0x4002u:
-        borrowed=0;
-        owner->card.bank_valid=0;
-        if (backing.active && !restore_failed) {
-            if (!hold_cursor()) backing_fault();
-            else {
-                if (!layout_ready() || !pal_s3_session_replay_palette(owner) ||
-                    !pal_screen_backing_resume(&backing)) backing_fault();
-                else {
-                    owner->host.defer_palette=0;
-                    ++replays;
-                }
-                release_cursor();
-            }
-        }
-        foreground=1;
-        break;
-    case 0x4005u: borrowed=1; break;
+    case 0x4001u: foreground=0; pause_output(); break;
+    case 0x4002u: foreground=1; borrowed=0; break;
+    case 0x4005u: borrowed=1; pause_output(); break;
     case 0x4006u: borrowed=0; break;
     default: return;
     }
-    /* 4005/6 describe a temporary hardware loan, distinct from a full
-     * VM switch. Suspend timer aperture access across both boundaries.
-     * Invalidate bank assumptions on either side of a transfer. */
+    /* No reads, writes, palette or cursor claim at the notification.
+     * The 1000ms outgoing deadline is independent of framebuffer size.
+     * Only the private VDD callback performs mode restoration here. */
     owner->card.bank_valid=0;
     ++event_epoch;
 }
@@ -276,6 +284,7 @@ void PAL_S3_VDD_CALL pal_s3_vdd_notify(unsigned event)
 const PAL_S3VddOps *pal_s3_vdd_native_ops(void) { return 0; }
 int pal_s3_vdd_cursor_ready(void) { return 1; }
 void pal_s3_vdd_bind_cursor(PAL_Cursor16 *c) { (void)c; }
+void pal_s3_vdd_sync(void) {}
 int pal_s3_vdd_trace_pending(void) { return 0; }
 void pal_s3_vdd_trace_live(void) {}
 void pal_s3_vdd_restore_event(void) {}

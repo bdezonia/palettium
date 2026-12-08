@@ -966,3 +966,29 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
 - Native target: unchanged Enhanced INI, S3Accel=0. Driver build and
   full-screen DOS DIR/EXIT before moving windows, repeat once if clean.
   No ordinary Standard or map upload.
+
+## v0194 — S3 Enhanced authoritative screen shadow
+
+- Native v0193 log and screenshot retained in
+  `evidence/v0193-native-DOS-return-*`. Startup allocated all ten
+  blocks and registered/captured successfully. First switch BG=FG=1,
+  SCREEN SAVES=REPLAYS=0, SCREEN ERRORS=1, RESTORE CALLS=CAPTURES=0;
+  second switch repeats the failure. Entire screen striped, hard reset.
+  Outgoing guard/layout/capture failure disabled the private callback.
+  The log cannot identify which individual outgoing check failed.
+- `make -f makefiles/Makefile test-all` exit 0, 235 PASS reports,
+  including actual S3 bank callback shadow integration and 11 VDD
+  lifecycle scenarios. Evidence: `evidence/v0194-host-test-all.log`.
+- ASan/UBSan session and all 11 bridge scenarios passed;
+  LeakSanitizer disabled due sandbox ptrace restriction.
+  Evidence: `evidence/v0194-sanitizers-s3.log`.
+- Explicit regression case: 4001 sees both busy cursor and invalid
+  layout, but no VRAM/port reads/writes or cursor claim, no mode
+  poisoning. Callback recaptures mode, task defers while busy, then
+  repairs full 307200-byte logical screen and resumes output.
+  Transient layout and interrupted replay remain retryable.
+  Actual S3 bank mock, shared fill/line/XOR overlap and offscreen
+  canary pass. No physical traffic while wrong layout, no stale epoch
+  replay. Native callback/VM timing and performance remain unverified.
+- Native next: unchanged INI, Enhanced S3Accel=0, build and DIR/EXIT.
+  No Standard test or map unless justified by a new failure.

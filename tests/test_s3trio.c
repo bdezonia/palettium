@@ -1,9 +1,11 @@
 /* Independent single-window test model, not an emulator or a hardware
  * timing proof. Verify register masks and physical aperture addresses. */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "s3trio.h"
 #include "pal_s3_session.h"
+#include "pal_screen_backing.h"
 #include "rg_gdi_blit.h"
 #define CHECK(c) do { if(!(c)) {fprintf(stderr,"FAIL S3 line %d: %s\n",__LINE__,#c);return 1;} } while(0)
 typedef struct Mock {
@@ -20,6 +22,12 @@ typedef struct Mock {
     rg_u8 bytes[327680];
 } Mock;
 static Mock f;
+static int shadow_alloc(PAL_BackingBlock *b,unsigned n)
+{
+    b->bytes=malloc(n);
+    return b->bytes!=0;
+}
+static void shadow_free(PAL_BackingBlock *b) { free(b->bytes); }
 static rg_u8 in(void *ctx,unsigned port)
 {
     Mock *m=(Mock *)ctx;
@@ -547,6 +555,41 @@ int main(void)
         for(trial=0;trial<5u;++trial)
             CHECK(f.bytes[65536UL*trial+16u]==(trial==1u?a[42]:0x90u+trial));
         CHECK(!f.errors);
+        {
+            static rg_u8 expected[307200];
+            PAL_ScreenBacking shadow;
+            RG_Device reference,*screen=&session.host.device;
+            unsigned physical_ops;
+            memset(&shadow,0,sizeof(shadow));
+            CHECK(pal_screen_backing_prepare(&shadow,screen,shadow_alloc,shadow_free));
+            memcpy(expected,f.bytes,sizeof(expected));
+            CHECK(rg_init(&reference,expected,640,480,640,sizeof(expected),RG_FMT_INDEX8));
+            rg_software_fill(screen,240,102,48,3,0x71);
+            rg_software_fill(&reference,240,102,48,3,0x71);
+            CHECK(!memcmp(expected,f.bytes,sizeof(expected)));
+            physical_ops=f.reads+f.writes;
+            pal_screen_backing_suspend(&shadow);
+            f.cr[0x31]=0; /* no packed CPU mapping during DOS */
+            memset(f.bytes,0xa7,131072);
+            memset(f.bytes+307200,0x63,sizeof(f.bytes)-307200);
+            rg_software_blit(screen,screen,244,103,240,102,40,3,RG_ROP_XOR);
+            rg_software_blit(&reference,&reference,244,103,240,102,40,3,RG_ROP_XOR);
+            rg_software_line(screen,0,0,639,479,0x55);
+            rg_software_line(&reference,0,0,639,479,0x55);
+            CHECK(f.reads+f.writes==physical_ops && !f.errors);
+            CHECK(pal_s3_session_resume(&session));
+            CHECK(!pal_screen_backing_resume(&shadow,shadow.epoch-1u));
+            CHECK(f.reads+f.writes==physical_ops);
+            CHECK(pal_screen_backing_resume(&shadow,shadow.epoch));
+            CHECK(!memcmp(expected,f.bytes,sizeof(expected)) && !f.errors);
+            {
+                rg_offset i;
+                for(i=307200UL;i<sizeof(f.bytes);++i) CHECK(f.bytes[i]==0x63);
+            }
+            pal_screen_backing_release(&shadow);
+            CHECK(screen->vram_context==session.hardware.context);
+            puts("PASS: authoritative shadow with actual S3 bank callbacks, shared drawing and complete replay");
+        }
         pal_s3_session_stop(&session);
         CHECK(vdd_step==4 && !vdd_errors && !session.vdd);
         CHECK(f.restores==1 && !session.host.running && !session.host.binding.active);

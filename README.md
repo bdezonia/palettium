@@ -39,7 +39,7 @@ See [hardware binding](docs/hardware-api.md) and the
 | ET4000AX | Native packed 640x400x256 and 640x480x256, banked VRAM and DAC; 800x600x256 DOS-validated on the reference 512 KiB card; v0136 native Windows Enhanced desktop validated; no VESA dependency |
 | S3 Trio64 (86C764) | Native DOS 640x480x256, 4 MiB VM, bank isolation and text restore validated in v0176; v0179 native 2D acceleration verified; v0182 Standard Windows startup/drawing/shutdown native-validated, v0185 optional engine native-validated in Standard; v0191 native Enhanced desktop/drawing/shutdown validated |
 | Windows 3.1 Standard mode | Combined driver v0102: Paint large canvas and drawing cursors, Calculator/Clock controls and shutdown validated; full-screen DOS return validated in v0096 |
-| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0193.md). |
+| Windows 3.1 Enhanced mode | **v0133 native-validated baseline:** usable Paintbrush lasso selection/drag/place, faster fills, text and scrolling, block storage, packed fills and mixed mono/color masks; residual drag lag vs MS VGA remains an explicit performance target. See [current handoff](handoff/HANDOFF-v0194.md). |
 | WfW 3.11, Windows 95/98 | Planned adapters, not working drivers yet |
 
 The ET4000AX DOS backend has been tested at 256, 512 and 1024 KiB.
@@ -86,7 +86,7 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**Current next step (v0193):** [S3 Enhanced framebuffer preservation](docs/v0193-s3-screen-backing.md). Native v0192 DOS return still corrupts exactly the first 128 KiB; the known mode matches startup. v0193 temporarily backs the visible software surface in resident RAM across VDD ownership transitions. Native verification pending; ET4000AX v0173 remains validated baseline.
+**Current next step (v0194):** [S3 Enhanced authoritative screen shadow](docs/v0194-s3-shadow.md). v0193 native outgoing capture failed before saving any pixels and disabled its private mode callback. v0194 seeds RAM once during startup, writes through in foreground, suspends physical output by notification and replays in ordinary task context after mode restoration. Native verification pending; ET4000AX v0173 remains validated baseline.
 
 **Previous step (v0138):** [staged native display format policy](docs/v0138-display-format-policy.md) separates GDI plane/depth and fixed-color interpretation from the shared logical framebuffer.
 
@@ -383,4 +383,8 @@ Native DOS return pending before Enhanced hardware acceleration.
 
 ### v0193 — S3 Enhanced screen backing
 
-[Details](docs/v0193-s3-screen-backing.md). Preserve the entire visible packed surface across DOS ownership; keep the same software renderer and palette, with no foreground framebuffer copying. Native test pending.
+[Details](docs/v0193-s3-screen-backing.md). Preserve the entire visible packed surface across DOS ownership; keep the same software renderer and palette, with no foreground framebuffer copying. Native test failed: no capture or replay and the private mode callback was suppressed. Superseded by v0194.
+
+### v0194 — S3 Enhanced authoritative screen shadow
+
+[Details](docs/v0194-s3-shadow.md). Preserve one authoritative packed framebuffer during the software Enhanced session, independent of video ownership timing, with safe task-side replay. Native test pending.

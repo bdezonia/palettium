@@ -225,6 +225,7 @@ static PAL_Cursor16 pal_win16_cursor;
 #if defined(PAL_WIN31_S3) && defined(PAL_WIN31_BOOTTRACE)
 static void pal_s3_trace_switch(void)
 {
+    pal_s3_vdd_sync();
     if (!pal_s3_vdd_trace_pending() ||
         !pal_cursor16_try_hold_idle(&pal_win16_cursor)) return;
     pal_s3_vdd_trace_live();
@@ -991,6 +992,9 @@ void FAR PASCAL SetCursor(LPVOID shape)
     const unsigned char FAR *far_bytes=(const unsigned char FAR *)shape;
     unsigned available,need,i;
     PAL_U32 remaining;
+#ifdef PAL_WIN31_S3
+    pal_s3_vdd_sync();
+#endif
 #ifdef PAL_WIN31_ENH_HOOK
     pal_hook_sync();
 #endif
@@ -1968,6 +1972,9 @@ WORD FAR PASCAL DeviceBitmapBits(LPVOID dest, WORD get, WORD start, WORD scans,
     PAL_BITMAP16 mask_bitmap;
 #endif
     (void)drawmode;
+#ifdef PAL_WIN31_S3
+    pal_s3_vdd_sync();
+#endif
 #ifdef PAL_WIN31_ENH_HOOK
     pal_hook_sync();
 #endif
