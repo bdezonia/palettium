@@ -1,0 +1,57 @@
+PALETTIUM PALVCTX BUILD v0209
+Board=ET4000AX capacity=1048576 bytes
+Starting access suite
+Access suite: mode 12, target bank=32, 24 cases
+Starting access write component=0 AC=address PAS=0
+PASS: access write component=0 AC=address PAS=0 phase=PASS
+ET4K saved CR32-37=28,00,08,00,43,0F SR06-07=00,FC AC16=00 3CD=32
+ET4K pre-bank replay CR32-37=28,00,08,00,43,0F SR06-07=00,FC AC16=00 3CD=00
+Starting access write component=0 AC=address PAS=1
+PASS: access write component=0 AC=address PAS=1 phase=PASS
+Starting access write component=0 AC=data PAS=0
+PASS: access write component=0 AC=data PAS=0 phase=PASS
+Starting access write component=0 AC=data PAS=1
+PASS: access write component=0 AC=data PAS=1 phase=PASS
+Starting access write component=1 AC=address PAS=0
+PASS: access write component=1 AC=address PAS=0 phase=PASS
+Starting access write component=1 AC=address PAS=1
+PASS: access write component=1 AC=address PAS=1 phase=PASS
+Starting access write component=1 AC=data PAS=0
+PASS: access write component=1 AC=data PAS=0 phase=PASS
+Starting access write component=1 AC=data PAS=1
+PASS: access write component=1 AC=data PAS=1 phase=PASS
+Starting access write component=2 AC=address PAS=0
+PASS: access write component=2 AC=address PAS=0 phase=PASS
+Starting access write component=2 AC=address PAS=1
+PASS: access write component=2 AC=address PAS=1 phase=PASS
+Starting access write component=2 AC=data PAS=0
+PASS: access write component=2 AC=data PAS=0 phase=PASS
+Starting access write component=2 AC=data PAS=1
+PASS: access write component=2 AC=data PAS=1 phase=PASS
+Starting access read component=0 AC=address PAS=0
+PASS: access read component=0 AC=address PAS=0 phase=PASS
+Starting access read component=0 AC=address PAS=1
+PASS: access read component=0 AC=address PAS=1 phase=PASS
+Starting access read component=0 AC=data PAS=0
+PASS: access read component=0 AC=data PAS=0 phase=PASS
+Starting access read component=0 AC=data PAS=1
+PASS: access read component=0 AC=data PAS=1 phase=PASS
+Starting access read component=1 AC=address PAS=0
+PASS: access read component=1 AC=address PAS=0 phase=PASS
+Starting access read component=1 AC=address PAS=1
+PASS: access read component=1 AC=address PAS=1 phase=PASS
+Starting access read component=1 AC=data PAS=0
+PASS: access read component=1 AC=data PAS=0 phase=PASS
+Starting access read component=1 AC=data PAS=1
+PASS: access read component=1 AC=data PAS=1 phase=PASS
+Starting access read component=2 AC=address PAS=0
+PASS: access read component=2 AC=address PAS=0 phase=PASS
+Starting access read component=2 AC=address PAS=1
+PASS: access read component=2 AC=address PAS=1 phase=PASS
+Starting access read component=2 AC=data PAS=0
+PASS: access read component=2 AC=data PAS=0 phase=PASS
+Starting access read component=2 AC=data PAS=1
+PASS: access read component=2 AC=data PAS=1 phase=PASS
+Access cases passed=24/24
+Text restored=03 page 0
+Result exit code=0

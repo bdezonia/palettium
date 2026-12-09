@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "et4k_state.h"
 #include <string.h>
+#include <limits.h>
 
 #define BANK_PORT 0x3cdu
 
@@ -110,7 +111,12 @@ static int transfer(ET4K_State *s, const RG_VideoStore *backing,
     unsigned bank, pos, count, i;
     rg_u8 original, requested;
     int ok = 1, verify = 0;
-    if (!s || !backing || !buf || !bytes || bytes > 65535UL ||
+    /* Native 16-bit unsigned already guarantees the upper bound.
+     * Retain the explicit check on wider host builds. */
+#if UINT_MAX > 65535UL
+    if (bytes > 65535UL) return 0;
+#endif
+    if (!s || !backing || !buf || !bytes ||
         (s->capacity != 262144UL && s->capacity != 524288UL &&
          s->capacity != 1048576UL) || backing->capacity != s->capacity ||
         !s->io.in_port || !s->io.out_port || !s->io.mem_read ||

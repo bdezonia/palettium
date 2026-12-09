@@ -1,0 +1,78 @@
+#ifndef PAL_VGA_CONTEXT_H
+#define PAL_VGA_CONTEXT_H
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "vga_access.h"
+#include "vga_planes.h"
+
+/* Authoritative scratch bookkeeping, NOT a VGA pipeline emulator.
+ * Exact resolved plane address and affected-plane mask must come
+ * from the platform/chipset access path. Unknown addresses/aliases
+ * or unobserved writes require forget, not a guessed offscreen byte. */
+typedef struct PAL_VgaScratchShadow {
+    rg_offset address;
+    rg_u8 bytes[4];
+    unsigned known;
+} PAL_VgaScratchShadow;
+void pal_vga_scratch_reset(PAL_VgaScratchShadow *, rg_offset address);
+void pal_vga_scratch_forget(PAL_VgaScratchShadow *);
+/* At the exact address: affected planes lose knowledge unless their
+ * final bytes are supplied in known (subset of affected). Values are
+ * actual resulting bytes, NOT raw guest CPU input to VGA logic. */
+void pal_vga_scratch_observe(PAL_VgaScratchShadow *, rg_offset address,
+                             unsigned affected, unsigned known, const rg_u8 value[4]);
+/* Source must be a trusted private saved image, never the aperture.
+ * Publish resulting evidence only after successful physical restore. */
+int pal_vga_scratch_from_store(PAL_VgaScratchShadow *, const RG_VideoStore *,
+                               rg_offset address);
+
+/* Stable same-device binding. Base VGA uses NULL for all four
+ * callbacks, capacity exactly 256KiB. Extended chipset provides all
+ * four, and opaque per-image extra storage. Extra capture/restore
+ * runs with screen blank, AC/DAC normalized; restores target
+ * extension state before plane replay, MUST NOT access aperture.
+ * Plane callbacks leave physical latches intact on success.
+ * No callbacks after final hidden-phase replay. */
+typedef struct PAL_VgaContextIo {
+    const PAL_VgaPlaneIo *io;
+    rg_offset capacity;
+    void *cookie;
+    int (*capture_extra)(void *, void *);
+    int (*restore_extra)(void *, const void *);
+    int (*capture_planes)(void *, const RG_VideoStore *, rg_u8 *, unsigned,
+                          const PAL_VgaLatchScratch *, PAL_VgaLatchImage *);
+    int (*restore_planes)(void *, const RG_VideoStore *, rg_u8 *, unsigned,
+                          rg_offset, const PAL_VgaLatchImage *);
+} PAL_VgaContextIo;
+
+typedef struct PAL_VgaContextImage {
+    const PAL_VgaContextIo *binding; /* same live device only */
+    const RG_VideoStore *store;       /* independent backing, caller owned */
+    void *extra;                    /* independent extension image */
+    PAL_VgaRegisterState regs;
+    PAL_VgaAccessState access;
+    PAL_VgaLatchImage latches;
+    rg_offset scratch_address;
+    unsigned valid;
+} PAL_VgaContextImage;
+
+/* Caller initializes image.store/extra; binding, image, verification
+ * and transfer buffer must be disjoint and live. All clients revoked,
+ * access shadow accurate, scratch bytes proven, hardware eligible
+ * and exclusively quiescent. Successful capture leaves hardware
+ * blanked with normalized AC/DAC; NOT safe to resume without restore.
+ * No allocation, BIOS, VMM or implicit grants. Failures fault owner. */
+int pal_vga_context_capture(const PAL_VgaContextIo *, PAL_VgaContextImage *,
+                             const PAL_VgaAccessState *, const PAL_VgaScratchShadow *,
+                             rg_u8 *, unsigned);
+/* Read-only image. Restore registers/extra/planes/latches/hidden
+ * phases, then restore original blank bit via SEQ (no status read).
+ * Caller uses ownership manager to publish grant only on success.
+ * verification distinct from image.regs; scratch evidence returned
+ * only on success from target backing, not a hardware read.
+ * No arbitrary timing/board config replay: adapter must qualify
+ * transition and extension reset ordering before invoking. */
+int pal_vga_context_restore(const PAL_VgaContextIo *, const PAL_VgaContextImage *,
+                             PAL_VgaRegisterState *verification,
+                             PAL_VgaScratchShadow *scratch,
+                             rg_u8 *, unsigned);
+#endif

@@ -85,3 +85,15 @@ of both the renderer and the OS adapter. The ordinary register image
 normalizes access phase; the shadow is necessary for continuation.
 The ET4000AX extension boundary gates bank replay on exact matched
 inventory. Both are host-tested components, not a complete VM context.
+
+## v0210 composite video context
+
+The [composite VGA context](v0210-video-context.md) is a C89
+hardware-side transaction for use underneath the exclusive owner
+manager. It preserves full physical planes, latches, visible
+register/DAC state and tracked AC/DAC partial phases. A stable
+chipset adapter supplies extra inventory and bank mapping if
+needed; the ET4000AX implementation uses existing shared routines.
+The OS adapter must qualify timing transitions, maintain exact
+scratch write provenance and serialize/revoke all hardware access.
+Host-tested only; separate from the renderer and production DDI.

@@ -1,0 +1,10 @@
+User native Open Watcom build report:
+bdz@cheeto:~/dev/palettium$ sh dos/build-vctx.sh
+hardware/tseng/et4000ax/et4k_state.c(113): Warning! W124: Comparison result always 0
+Built build/dos/PALVCTX.EXE (16-bit DOS, destructive test on disposable confirmed VGA/ET4000AX VM only).
+
+Unsigned is 16 bits on native target; bytes > 65535UL is
+necessarily false. Packed transfer guard only, not ACCESS test code.
+Staged C89 limits.h UINT_MAX conditional check and oversized host
+regression for next patch; targeted host regression passed.
+No rebuild required for v0209 ACCESS testing.

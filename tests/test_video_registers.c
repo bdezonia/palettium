@@ -2,7 +2,10 @@
 #include "vga_state.h"
 #include "vga_access.h"
 #include "et4k_state.h"
+#include "et4k_context.h"
+#include "rg_video_owner.h"
 #include <assert.h>
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -20,6 +23,8 @@ typedef struct Mock {
     unsigned drop_misc, drop_unlock, drop_gc, bad_dac, bank_fail, alias, drop_final_bank;
     rg_offset capacity;
     rg_u8 vram[MAX_VRAM];
+    rg_u8 plane[4][4UL*BANK_SIZE], latch[4];
+    unsigned context_pages, context_et, key, key_count, drop_unblank;
 } Mock;
 
 static Mock m;
@@ -108,6 +113,8 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         assert(v->seq_index < 5u);
         if (v->seq_index == 1u && ((v->seq[1] ^ value) & ~0x20u))
             assert((v->seq[0] & 3u) == 1u);
+        if(v->context_pages && v->seq_index==0u && (value&3u)==1u) v->key=0;
+        if(v->drop_unblank && v->seq_index==1u && !(value&0x20u)) break;
         v->seq[v->seq_index] = value;
         break;
     case 0x3ce:
@@ -156,6 +163,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         v->dac_pos = (v->dac_pos + 1) % 768u;
         break;
     case 0x3cd:
+        if(v->context_et) assert(v->key);
         ++v->bank_writes;
         if ((!v->bank_fail || value != 0x11u) &&
             (!v->drop_final_bank || value != 0x23u))
@@ -446,6 +454,10 @@ static void vram(void)
     setup_packed(&s, &store, 262144UL, 0);
     count = m.io_count;
     assert(!et4k_capture_vram(&s, &store, scratch_bytes, 0));
+#if UINT_MAX > 65535UL
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 65536u));
+    assert(!et4k_restore_vram(&s, &store, scratch_bytes, 65536u));
+#endif
     store.capacity--;
     assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
     assert(m.io_count == count);
@@ -632,6 +644,258 @@ static void access_failures(void)
     puts("PASS: unknown/lost hidden state, wrong DAC direction, active status, mismatched selectors, blank and replay faults");
 }
 
+
+/* Actual composite transaction, real owner manager, independent
+ * physical plane/latch model and private per-client backing. */
+typedef struct Client {
+    RG_VideoContext slot;
+    PAL_VgaContextImage image;
+    RG_VideoStore store;
+    ET4K_ExtRegisters extra;
+    rg_u8 bytes[MAX_VRAM];
+    int fail_read, fail_write;
+} Client;
+static Client clients[2];
+static RG_VideoOwner owner;
+static PAL_VgaContextIo base;
+static ET4K_ContextIo extended;
+static const PAL_VgaContextIo *binding;
+static PAL_VgaAccessState live_access;
+static PAL_VgaScratchShadow live_scratch;
+static PAL_VgaRegisterState verification;
+static rg_u8 transfer_buf[4096];
+
+static int context_key(void *cookie)
+{
+    assert(cookie==&m && (m.seq[1]&32u) && !m.ac_data);
+    m.key=1; ++m.key_count;
+    return 1;
+}
+static rg_offset plane_address(unsigned off,int write)
+{
+    unsigned page;
+    assert(m.seq[1]&32u);
+    assert((m.seq[4]&14u)==6u && (m.gc[6]&15u)==5u);
+    assert(!(m.gc[5]&0x18u) && !(m.gc[1]&15u) &&
+           !(m.gc[3]&31u) && m.gc[8]==255u);
+    page=!m.context_et?0u:write?m.bank&15u:m.bank>>4;
+    if(m.context_et) assert(m.key);
+    assert(page<m.context_pages);
+    return page*BANK_SIZE+off;
+}
+static int context_read(void *cookie,unsigned off,rg_u8 *buf,unsigned n)
+{
+    rg_offset pos=plane_address(off,0);
+    unsigned p;
+    assert(cookie==&m && n && (rg_offset)off+n<=BANK_SIZE);
+    while(n--) {
+        for(p=0;p<4u;++p) m.latch[p]=m.plane[p][pos];
+        *buf++=m.latch[m.gc[4]&3u];
+        ++pos; ++m.aperture_reads;
+    }
+    return 1;
+}
+static int context_write(void *cookie,unsigned off,const rg_u8 *buf,unsigned n)
+{
+    rg_offset pos=plane_address(off,1);
+    unsigned p,mode=m.gc[5]&3u;
+    assert(cookie==&m && n && (rg_offset)off+n<=BANK_SIZE && mode<=1u);
+    while(n--) {
+        for(p=0;p<4u;++p) if(m.seq[2]&(1u<<p))
+            m.plane[p][pos]=mode?m.latch[p]:*buf;
+        ++pos; ++buf; ++m.aperture_writes;
+    }
+    return 1;
+}
+static const PAL_VgaPlaneIo context_io={{&m,mock_in,mock_out},context_read,context_write};
+static int client_read(void *cookie,rg_offset off,rg_u8 *buf,unsigned n)
+{
+    Client *c=cookie;
+    assert(n && off+n<=c->store.capacity);
+    if(c->fail_read) return 0;
+    memcpy(buf,c->bytes+off,n); return 1;
+}
+static int client_write(void *cookie,rg_offset off,const rg_u8 *buf,unsigned n)
+{
+    Client *c=cookie;
+    assert(n && off+n<=c->store.capacity);
+    if(c->fail_write) return 0;
+    memcpy(c->bytes+off,buf,n); return 1;
+}
+static void revoked(void)
+{
+    assert(owner.phase==RG_VIDEO_SWITCHING);
+    assert(!rg_video_can_physical(&clients[0].slot));
+    assert(!rg_video_can_physical(&clients[1].slot));
+}
+static int quiet(void *cookie,void *storage)
+{
+    assert(cookie==&m && storage); revoked(); return 1;
+}
+static int capture_client(void *cookie,void *storage)
+{
+    Client *c=storage;
+    assert(cookie==&m); revoked();
+    return pal_vga_context_capture(binding,&c->image,&live_access,&live_scratch,
+                                   transfer_buf,sizeof(transfer_buf));
+}
+static int restore_client(void *cookie,const void *storage)
+{
+    const Client *c=storage;
+    assert(cookie==&m); revoked();
+    if(!pal_vga_context_restore(binding,&c->image,&verification,&live_scratch,
+                                transfer_buf,sizeof(transfer_buf))) return 0;
+    live_access=c->image.access;
+    return 1;
+}
+static const RG_VideoOps context_ops={quiet,capture_client,restore_client,0};
+
+static void prepare_client(unsigned which,unsigned pages,int et)
+{
+    Client *c=&clients[which];
+    PAL_VgaRegisterState r;
+    rg_offset size=pages*BANK_SIZE,k,addr=size-17u-which;
+    rg_u8 bytes[4],latches[4];
+    unsigned p;
+    seed(1);
+    m.context_pages=pages; m.context_et=et!=0;
+    m.crtc[0x36]=0x43; m.crtc[0x37]=0x0f;
+    m.bank=et && pages>1u?(which?(pages==2u?0x01u:0x23u):(pages==2u?0x10u:0x32u)):0;
+    m.seq[4]=which?14u:2u; m.gc[5]=which?0x40u:0x10u;
+    m.gc[6]=which?5u:14u;
+    m.seq[1]|=32u;
+    assert(pal_vga_register_capture(&io,&r));
+    assert(pal_vga_access_seed(&live_access,&r));
+    (void)guest_in(&live_access,0x3da);
+    guest_out(&live_access,0x3c0,0x13);
+    guest_out(&live_access,which?0x3c7:0x3c8,255);
+    if(which) { (void)guest_in(&live_access,0x3c9); (void)guest_in(&live_access,0x3c9); }
+    else guest_out(&live_access,0x3c9,11);
+    if(!which) m.seq[1]&=0xdfu;
+    for(p=0;p<4u;++p) {
+        for(k=0;k<size;++k)
+            m.plane[p][k]=(rg_u8)(k*(p+3u)+(k>>8)+p*17u+which*41u);
+        bytes[p]=m.plane[p][addr];
+        latches[p]=m.latch[p]=(rg_u8)(0x91u+p*17u+which);
+    }
+    pal_vga_scratch_reset(&live_scratch,addr);
+    pal_vga_scratch_observe(&live_scratch,addr,15u,15u,bytes);
+    c->store.cookie=c; c->store.capacity=pages*PAL_VGA_MEMORY_BYTES;
+    c->store.read=client_read; c->store.write=client_write;
+    c->image.store=&c->store; c->image.extra=et?&c->extra:0;
+    assert(pal_vga_context_capture(binding,&c->image,&live_access,&live_scratch,
+                                   transfer_buf,sizeof(transfer_buf)));
+    assert(c->image.valid && !memcmp(c->image.latches.bytes,latches,4u));
+    assert(m.seq[1]&32u);
+    for(p=0;p<4u;++p) assert(!memcmp(c->bytes+p*size,m.plane[p],size));
+}
+static void check_client(unsigned which,unsigned pages)
+{
+    Client *c=&clients[which];
+    unsigned p;
+    rg_offset size=pages*BANK_SIZE;
+    assert(rg_video_can_physical(&c->slot));
+    assert(!rg_video_can_physical(&clients[1u-which].slot));
+    assert(m.seq[1]==c->image.regs.seq[1]);
+    assert(m.misc==c->image.regs.misc && m.feature==c->image.regs.feature);
+    assert(m.seq[0]==c->image.regs.seq[0] && !memcmp(m.seq+2,c->image.regs.seq+2,3u));
+    assert(!memcmp(m.gc,c->image.regs.gc,sizeof(m.gc)));
+    assert(!memcmp(m.crtc,c->image.regs.crtc,sizeof(c->image.regs.crtc)));
+    assert(!memcmp(m.attr,c->image.regs.attr,sizeof(c->image.regs.attr)));
+    assert(!memcmp(m.dac,c->image.regs.dac,sizeof(m.dac)) && m.mask==c->image.regs.pel_mask);
+    assert(m.seq_index==c->image.regs.seq_index && m.gc_index==c->image.regs.gc_index);
+    assert(m.attr_index==c->image.access.attr_index && m.ac_data==c->image.access.attr_data);
+    assert(m.dac_read==c->image.access.dac_read &&
+           m.dac_pos==c->image.access.dac_index*3u+c->image.access.dac_component);
+    assert(!memcmp(m.latch,c->image.latches.bytes,4u));
+    assert(live_scratch.known==15u && live_scratch.address==c->image.scratch_address);
+    for(p=0;p<4u;++p) {
+        assert(!memcmp(c->bytes+p*size,m.plane[p],size));
+        assert(live_scratch.bytes[p]==m.plane[p][live_scratch.address]);
+    }
+    if(m.context_et) assert(m.bank==c->extra.bank && m.key);
+}
+static void context_setup(unsigned pages,int et)
+{
+    memset(clients,0,sizeof(clients)); memset(&owner,0,sizeof(owner));
+    memset(&base,0,sizeof(base));
+    if(et) {
+        assert(et4k_context_init(&extended,&context_io,pages*PAL_VGA_MEMORY_BYTES,&m,context_key));
+        binding=&extended.base;
+    } else {
+        base.io=&context_io; base.capacity=PAL_VGA_MEMORY_BYTES; binding=&base;
+    }
+    prepare_client(0,pages,et); prepare_client(1,pages,et);
+    assert(rg_video_owner_init(&owner,&context_ops,&m)==RG_VIDEO_OK);
+    assert(rg_video_attach(&owner,&clients[0].slot,&clients[0])==RG_VIDEO_OK);
+    assert(rg_video_attach(&owner,&clients[1].slot,&clients[1])==RG_VIDEO_OK);
+    assert(rg_video_set_saved(&clients[0].slot,1)==RG_VIDEO_OK);
+    assert(rg_video_set_saved(&clients[1].slot,1)==RG_VIDEO_OK);
+}
+static void context_roundtrip(unsigned pages,int et)
+{
+    rg_u8 changed[4]={1,2,3,4};
+    unsigned long count;
+    rg_offset addr;
+    context_setup(pages,et);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    check_client(0,pages);
+    addr=live_scratch.address;
+    m.plane[2][addr]=changed[2]; m.latch[1]=0xaa;
+    pal_vga_scratch_observe(&live_scratch,addr,4u,4u,changed);
+    /* Unrelated resolved writes don't change scratch knowledge. */
+    pal_vga_scratch_observe(&live_scratch,addr-1u,15u,0,0);
+    assert(live_scratch.known==15u && live_scratch.bytes[2]==3u);
+    m.seq[1]|=32u;
+    guest_out(&live_access,0x3c9,12);
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    check_client(1,pages);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    check_client(0,pages);
+    assert(m.plane[2][addr]==3u && m.latch[1]==0xaau);
+    assert(live_access.dac_component==2u);
+    guest_out(&live_access,0x3c9,13);
+    assert(m.dac[765]==11 && m.dac[766]==12 && m.dac[767]==13);
+    assert(m.dac_pos==0 && live_access.dac_index==0 && live_access.dac_component==0);
+    guest_out(&live_access,0x3c0,5);
+    assert(m.attr[0x13]==5 && !m.ac_data);
+    pal_vga_scratch_observe(&live_scratch,addr,2u,0,0);
+    count=m.io_count;
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_CAPTURE_FAILED);
+    assert(m.io_count==count && owner.phase==RG_VIDEO_FAULT);
+    assert(!clients[0].image.valid && !clients[0].slot.saved && clients[1].slot.saved);
+    assert(!rg_video_can_physical(&clients[0].slot) && !rg_video_can_physical(&clients[1].slot));
+}
+static void context_failures(void)
+{
+    unsigned long count,writes;
+    PAL_VgaContextIo wrong;
+    context_setup(1,0);
+    wrong=*binding;
+    count=m.io_count;
+    assert(!pal_vga_context_restore(&wrong,&clients[0].image,&verification,&live_scratch,
+                                    transfer_buf,sizeof(transfer_buf)));
+    assert(m.io_count==count && !live_scratch.known);
+    clients[0].fail_read=1;
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_RESTORE_FAILED);
+    assert(m.io_count==count && owner.phase==RG_VIDEO_FAULT && clients[0].slot.saved);
+    context_setup(1,0);
+    m.drop_unblank=1;
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_RESTORE_FAILED);
+    assert(owner.phase==RG_VIDEO_FAULT && !live_scratch.known && (m.seq[1]&32u));
+    context_setup(4,1);
+    m.crtc[0x37]^=1;
+    writes=m.aperture_writes;
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_RESTORE_FAILED);
+    assert(m.aperture_writes==writes && owner.phase==RG_VIDEO_FAULT && !live_scratch.known);
+    context_setup(4,1);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    clients[0].fail_write=1;
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_CAPTURE_FAILED);
+    assert(owner.phase==RG_VIDEO_FAULT && !clients[0].image.valid && clients[1].slot.saved);
+    puts("PASS: composite fault boundary (wrong binding, backing read/write, final clock, ET extension mismatch)");
+}
+
 int main(void)
 {
     registers();
@@ -640,5 +904,12 @@ int main(void)
     vram();
     access_roundtrips();
     access_failures();
+    context_roundtrip(1,0);
+    puts("PASS: composite IBM VGA two-owner switch, scratch and hidden phases");
+    context_roundtrip(1,1);
+    context_roundtrip(2,1);
+    context_roundtrip(4,1);
+    puts("PASS: composite ET4000AX 256/512/1024KiB two-owner switch, KEY reacquire, unequal banks, scratch and hidden phases");
+    context_failures();
     return 0;
 }

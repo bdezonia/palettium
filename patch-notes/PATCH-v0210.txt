@@ -1,0 +1,10 @@
+Palettium v0210 — shared VGA/ET4000AX context transaction
+
+Record both complete v0209 native ACCESS reports (48/48).
+Fix the 16-bit Watcom W124 redundant packed-transfer check.
+Compose register/DAC/AC, raw planes/latches, original screen
+blank state, guarded ET4000 bank inventory and scratch evidence
+under exclusive ownership. Reuse the same banked plane engine
+and manager, explicit KEY callback, no arbitrary extension
+configuration replay. Host regressions exercise four configurations
+and failure paths. No new Windows or native qualification claims.
