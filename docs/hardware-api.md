@@ -58,3 +58,11 @@ requirements. Rebuild against the new device layout.
 caller-owned snapshots and exclusive grants across clients; hardware
 capture/restore and platform serialization are adapter responsibilities.
 This is not yet part of the native DRV or VDD.
+
+
+## v0204 hardware-side context foundations
+
+[Normalized VGA register images and ET4000AX packed VRAM](v0204-video-registers.md)
+are separate hardware-side components, with exact-size status-returning
+`RG_VideoStore` backing. Existing drawing interfaces are unchanged.
+Full VM state, planar memory and hidden state are not yet covered.

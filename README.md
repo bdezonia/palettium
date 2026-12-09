@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0204 (VGA/ET4000AX context foundations):** [register images and packed memory transfer](docs/v0204-video-registers.md). Normalized VGA register/DAC capture and verified replay, read-only ET4000 extension inventory, full packed VRAM transfer with bank verification. Host mocks only; not a complete VM snapshot or native video-owner replacement.
+
 **v0203 (shared exclusive video ownership):** [portable context policy](docs/v0203-video-ownership.md). Host-tested C89 manager with independent saved images, quiesce/capture/restore, failure latch and explicit reset/recovery. No native driver or probe changes; v0202 native probe still pending.
 
 **v0202 (independent VxD loader probe):** [separate PALPROBE.386 milestone](docs/v0202-vxd-probe.md). Static, non-display, no hardware or VMM calls, no service IDs or API. Host-tested; native Watcom link and Enhanced boot pending. Existing display drivers unchanged.

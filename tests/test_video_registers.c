@@ -1,0 +1,434 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "vga_state.h"
+#include "et4k_state.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#define BANK_SIZE 65536UL
+#define MAX_VRAM 1048576UL
+
+typedef struct Mock {
+    rg_u8 misc, feature, seq_index, crtc_index, gc_index, attr_index;
+    rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
+    unsigned ac_data, dac_read, dac_pos;
+    unsigned long io_count, data_writes, aperture_reads, aperture_writes;
+    unsigned long bank_writes, block_reads, block_writes;
+    unsigned drop_misc, drop_unlock, drop_gc, bad_dac, bank_fail, alias, drop_final_bank;
+    rg_offset capacity;
+    rg_u8 vram[MAX_VRAM];
+} Mock;
+
+static Mock m;
+static rg_u8 backing_bytes[MAX_VRAM], scratch_bytes[65535];
+static unsigned corrupt_write, fail_store, store_reads, store_writes;
+
+static unsigned crtc_port(void)
+{
+    return (m.misc & 1u) ? 0x3d4u : 0x3b4u;
+}
+
+static rg_u8 mock_in(void *cookie, unsigned port)
+{
+    Mock *v = cookie;
+    assert(v == &m);
+    ++v->io_count;
+    if (port == crtc_port()) return v->crtc_index;
+    if (port == crtc_port() + 1u) return v->crtc[v->crtc_index];
+    if (port == crtc_port() + 6u) {
+        v->ac_data = 0;
+        return 0;
+    }
+    switch (port) {
+    case 0x3cc: return v->misc;
+    case 0x3ca: return v->feature;
+    case 0x3c4: return v->seq_index;
+    case 0x3c5: return v->seq[v->seq_index];
+    case 0x3ce: return v->gc_index;
+    case 0x3cf: return v->gc[v->gc_index];
+    case 0x3c0: return v->attr_index;
+    case 0x3c1:
+        assert(v->seq[1] & 0x20u);
+        assert(!(v->attr_index & 0x20u));
+        return v->attr[v->attr_index & 31u];
+    case 0x3c6: return v->mask;
+    case 0x3c9: {
+        rg_u8 b;
+        assert(v->dac_read && (v->seq[1] & 0x20u));
+        b = v->dac[v->dac_pos];
+        v->dac_pos = (v->dac_pos + 1) % 768u;
+        return v->bad_dac ? 0xffu : b;
+    }
+    case 0x3cd: return v->bank;
+    default: assert(!"wrong I/O port"); return 0;
+    }
+}
+
+static void mock_out(void *cookie, unsigned port, rg_u8 value)
+{
+    Mock *v = cookie;
+    assert(v == &m);
+    ++v->io_count;
+    if (port == crtc_port()) {
+        assert(value < 64u);
+        v->crtc_index = value;
+        return;
+    }
+    if (port == crtc_port() + 1u) {
+        ++v->data_writes;
+        assert(v->seq[1] & 0x20u);
+        assert(v->crtc_index <= 0x18u); /* no extension writes */
+        if (v->crtc_index < 8u && (v->crtc[0x11] & 0x80u)) return;
+        if (v->crtc_index == 0x11u && !(value & 0x80u) && v->drop_unlock) return;
+        v->crtc[v->crtc_index] = value;
+        return;
+    }
+    if (port == crtc_port() + 6u) {
+        ++v->data_writes;
+        v->feature = value;
+        return;
+    }
+    switch (port) {
+    case 0x3c2:
+        ++v->data_writes;
+        assert((v->seq[0] & 3u) == 1u && (v->seq[1] & 0x20u));
+        if (!v->drop_misc) v->misc = value;
+        break;
+    case 0x3c4:
+        assert(value < 8u);
+        v->seq_index = value;
+        break;
+    case 0x3c5:
+        ++v->data_writes;
+        assert(v->seq_index < 5u);
+        if (v->seq_index == 1u && ((v->seq[1] ^ value) & ~0x20u))
+            assert((v->seq[0] & 3u) == 1u);
+        v->seq[v->seq_index] = value;
+        break;
+    case 0x3ce:
+        assert(value < 9u);
+        v->gc_index = value;
+        break;
+    case 0x3cf:
+        ++v->data_writes;
+        assert(v->seq[1] & 0x20u);
+        if (!v->drop_gc || v->gc_index != 8u)
+            v->gc[v->gc_index] = value;
+        break;
+    case 0x3c0:
+        if (v->ac_data) {
+            ++v->data_writes;
+            assert((v->seq[1] & 0x20u) && !(v->attr_index & 0x20u));
+            assert((v->attr_index & 31u) <= 0x14u);
+            v->attr[v->attr_index & 31u] = value;
+        } else {
+            v->attr_index = (rg_u8)(value & 63u);
+        }
+        v->ac_data = !v->ac_data;
+        break;
+    case 0x3c7:
+        v->dac_read = 1;
+        v->dac_pos = value * 3u;
+        break;
+    case 0x3c8:
+        v->dac_read = 0;
+        v->dac_pos = value * 3u;
+        break;
+    case 0x3c6:
+        ++v->data_writes;
+        assert(v->seq[1] & 0x20u);
+        v->mask = value;
+        break;
+    case 0x3c9:
+        ++v->data_writes;
+        assert(!v->dac_read && (v->seq[1] & 0x20u) && value < 64u);
+        v->dac[v->dac_pos] = value;
+        v->dac_pos = (v->dac_pos + 1) % 768u;
+        break;
+    case 0x3cd:
+        ++v->bank_writes;
+        if ((!v->bank_fail || value != 0x11u) &&
+            (!v->drop_final_bank || value != 0x23u))
+            v->bank = value;
+        break;
+    default: assert(!"unexpected/dangerous I/O write");
+    }
+}
+
+static const PAL_VgaPaletteIo io = { &m, mock_in, mock_out };
+
+static void seed(unsigned n)
+{
+    unsigned i;
+    memset(&m, 0, sizeof(m));
+    m.misc = (rg_u8)(0x62u | (n & 1u));
+    m.feature = (rg_u8)(n & 3u);
+    m.seq_index = 3;
+    m.crtc_index = 0x18;
+    m.gc_index = 6;
+    m.attr_index = (rg_u8)((n & 1u ? 0x20u : 0u) | 0x12u);
+    for (i = 0; i < 8u; ++i) m.seq[i] = (rg_u8)(n + i);
+    m.seq[0] = 3;
+    m.seq[1] &= 0xdfu;
+    for (i = 0; i < 64u; ++i) m.crtc[i] = (rg_u8)(i * n + 3);
+    m.crtc[0x11] |= 0x80u;
+    for (i = 0; i < 9u; ++i) m.gc[i] = (rg_u8)(i + n * 2u);
+    for (i = 0; i < 32u; ++i) m.attr[i] = (rg_u8)(i + n);
+    for (i = 0; i < 768u; ++i) m.dac[i] = (rg_u8)((i * n + 3) & 63u);
+    m.mask = (rg_u8)(255u - n);
+    m.bank = 0x23;
+    m.ac_data = 1; /* test normalization */
+    m.dac_read = 1;
+    m.dac_pos = 17;
+}
+
+static void check_live(const PAL_VgaRegisterState *s, int blank)
+{
+    assert(s->misc == m.misc && s->feature == m.feature);
+    assert(s->seq_index == m.seq_index && s->gc_index == m.gc_index);
+    assert(s->crtc_index == m.crtc_index && s->attr_index == m.attr_index);
+    assert(s->seq[0] == m.seq[0]);
+    assert((rg_u8)(s->seq[1] | (blank ? 0x20u : 0u)) == m.seq[1]);
+    assert(!memcmp(s->seq + 2, m.seq + 2, 3));
+    assert(!memcmp(s->crtc, m.crtc, sizeof(s->crtc)));
+    assert(!memcmp(s->gc, m.gc, sizeof(s->gc)));
+    assert(!memcmp(s->attr, m.attr, sizeof(s->attr)));
+    assert(!memcmp(s->dac, m.dac, sizeof(s->dac)));
+    assert(s->pel_mask == m.mask);
+    assert(!m.ac_data && !m.dac_read && !m.dac_pos);
+}
+
+static void registers(void)
+{
+    PAL_VgaRegisterState a, b, verify;
+    rg_u8 extension[6], seq6, seq7, attr16;
+    unsigned long count;
+    seed(1); /* color */
+    assert(pal_vga_register_capture(&io, &a) && a.valid);
+    check_live(&a, 0);
+    assert(m.data_writes == 2); /* only temporary screen blanking */
+    seed(2); /* monochrome, different PAS/index, palette, registers */
+    assert(pal_vga_register_capture(&io, &b) && b.valid);
+    check_live(&b, 0);
+    memcpy(extension, m.crtc + 0x32, sizeof(extension));
+    seq6 = m.seq[6]; seq7 = m.seq[7]; attr16 = m.attr[0x16];
+    assert(pal_vga_register_restore(&io, &a, 1, &verify));
+    check_live(&a, 1);
+    assert(!memcmp(extension, m.crtc + 0x32, sizeof(extension)));
+    assert(m.seq[6] == seq6 && m.seq[7] == seq7 && m.attr[0x16] == attr16);
+    assert(m.bank == 0x23);
+    assert(pal_vga_register_restore(&io, &a, 0, &verify));
+    check_live(&a, 0);
+    assert(pal_vga_register_restore(&io, &b, 0, &verify));
+    check_live(&b, 0);
+    assert(!m.aperture_reads && !m.aperture_writes && !m.bank_writes);
+
+    count = m.io_count;
+    assert(!pal_vga_register_restore(&io, &a, 0, &a));
+    a.valid = 0;
+    assert(!pal_vga_register_restore(&io, &a, 0, &verify));
+    assert(m.io_count == count);
+    a.valid = 1;
+    m.drop_misc = 1;
+    assert(!pal_vga_register_restore(&io, &a, 0, &verify));
+    assert(m.misc == b.misc && (m.seq[1] & 0x20u) && m.seq[0] == 3);
+    seed(2);
+    m.drop_unlock = 1;
+    assert(!pal_vga_register_restore(&io, &a, 0, &verify));
+    assert(m.seq[1] & 0x20u);
+    seed(2);
+    m.drop_gc = 1;
+    assert(!pal_vga_register_restore(&io, &a, 0, &verify));
+    assert(m.seq[1] & 0x20u);
+    seed(2);
+    m.bad_dac = 1;
+    assert(!pal_vga_register_capture(&io, &verify) && !verify.valid);
+    assert(!(m.seq[1] & 0x20u));
+    seed(2);
+    m.seq[0] = 1;
+    assert(!pal_vga_register_capture(&io, &verify) && !verify.valid);
+    assert(m.data_writes == 0);
+    puts("PASS: VGA normalized register/DAC images, CRTC protection, color/mono, blanked replay and verification failures");
+}
+
+static void extensions(void)
+{
+    ET4K_ExtRegisters snapshot;
+    unsigned long count;
+    seed(2);
+    count = m.io_count;
+    assert(!et4k_capture_extensions(&io, &snapshot, 0) && !snapshot.valid);
+    assert(m.io_count == count);
+    assert(!et4k_capture_extensions(&io, &snapshot, 1) && !snapshot.valid);
+    m.seq[1] |= 0x20u;
+    assert(et4k_capture_extensions(&io, &snapshot, 1) && snapshot.valid);
+    assert(!memcmp(snapshot.crtc32_37, m.crtc + 0x32, 6));
+    assert(!memcmp(snapshot.seq6_7, m.seq + 6, 2));
+    assert(snapshot.attr16 == m.attr[0x16] && snapshot.bank == m.bank);
+    assert(!m.data_writes && !m.bank_writes);
+    assert(m.seq_index == 3 && m.gc_index == 6 && m.crtc_index == 0x18);
+    assert(m.attr_index == 0x12 && !m.ac_data);
+    puts("PASS: ET4000AX extension inventory requires explicit access and writes no configuration");
+}
+
+static rg_offset physical(unsigned pos, int writing)
+{
+    unsigned bank = writing ? (m.bank & 15u) : (m.bank >> 4);
+    rg_offset addr;
+    assert(pos < BANK_SIZE);
+    if (m.alias) bank %= 2;
+    addr = (rg_offset)bank * BANK_SIZE + pos;
+    assert(addr < m.capacity);
+    return addr;
+}
+
+static rg_u8 mem_read(void *cookie, unsigned pos)
+{
+    assert(cookie == &m);
+    ++m.aperture_reads;
+    return m.vram[physical(pos, 0)];
+}
+
+static void mem_write(void *cookie, unsigned pos, rg_u8 val)
+{
+    assert(cookie == &m);
+    ++m.aperture_writes;
+    if (corrupt_write && pos == 17u) val ^= 1u;
+    m.vram[physical(pos, 1)] = val;
+}
+
+static void mem_read_block(void *cookie, unsigned pos, rg_u8 *buf, unsigned n)
+{
+    assert(n && (rg_offset)pos + n <= BANK_SIZE);
+    ++m.block_reads;
+    while (n--) *buf++ = mem_read(cookie, pos++);
+}
+
+static void mem_write_block(void *cookie, unsigned pos, const rg_u8 *buf, unsigned n)
+{
+    assert(n && (rg_offset)pos + n <= BANK_SIZE);
+    ++m.block_writes;
+    while (n--) mem_write(cookie, pos++, *buf++);
+}
+
+static int read_store(void *cookie, rg_offset off, rg_u8 *buf, unsigned n)
+{
+    assert(cookie == backing_bytes && n && off + n <= m.capacity);
+    ++store_reads;
+    if (fail_store && off >= BANK_SIZE) return 0;
+    memcpy(buf, backing_bytes + off, n);
+    return 1;
+}
+
+static int write_store(void *cookie, rg_offset off, const rg_u8 *buf, unsigned n)
+{
+    assert(cookie == backing_bytes && n && off + n <= m.capacity);
+    ++store_writes;
+    if (fail_store && off >= BANK_SIZE) return 0;
+    memcpy(backing_bytes + off, buf, n);
+    return 1;
+}
+
+static void setup_packed(ET4K_State *s, RG_VideoStore *store,
+                         rg_offset capacity, int block)
+{
+    rg_offset i;
+    seed(1);
+    memset(s, 0, sizeof(*s));
+    m.capacity = s->capacity = capacity;
+    m.seq[0] = 3; m.seq[1] = 0x20; m.seq[2] = 15; m.seq[4] = 14;
+    m.gc[1] = 0; m.gc[3] = 0; m.gc[5] = 0x40; m.gc[6] = 5; m.gc[8] = 255;
+    s->io.cookie = &m;
+    s->io.in_port = mock_in; s->io.out_port = mock_out;
+    s->io.mem_read = mem_read; s->io.mem_write = mem_write;
+    if (block) {
+        s->io.mem_read_block = mem_read_block;
+        s->io.mem_write_block = mem_write_block;
+    }
+    s->bank_valid = 1;
+    s->read_bank = 9; s->write_bank = 7; /* deliberately stale */
+    store->cookie = backing_bytes;
+    store->capacity = capacity;
+    store->read = read_store; store->write = write_store;
+    for (i = 0; i < capacity; ++i)
+        m.vram[i] = (rg_u8)(i * 3UL + (i >> 16) * 17UL);
+    corrupt_write = fail_store = store_reads = store_writes = 0;
+}
+
+static void check_bank(const ET4K_State *s)
+{
+    assert(m.bank == 0x23 && !s->bank_valid);
+    assert(s->read_bank == 2u && s->write_bank == 3u);
+    assert(m.seq_index == 3 && m.gc_index == 6 && !m.data_writes);
+}
+
+static void vram(void)
+{
+    ET4K_State s;
+    RG_VideoStore store;
+    rg_offset cap;
+    unsigned chunk;
+    unsigned long count;
+    for (cap = 262144UL; cap <= MAX_VRAM; cap *= 2UL) {
+        chunk = cap == 262144UL ? 257u : 65535u;
+        setup_packed(&s, &store, cap, cap != 262144UL);
+        assert(et4k_capture_vram(&s, &store, scratch_bytes, chunk));
+        assert(!memcmp(backing_bytes, m.vram, cap));
+        check_bank(&s);
+        assert(m.aperture_reads == cap && !m.aperture_writes);
+        memset(m.vram, 0, cap);
+        assert(et4k_restore_vram(&s, &store, scratch_bytes, chunk));
+        assert(!memcmp(backing_bytes, m.vram, cap));
+        assert(m.aperture_reads == cap * 2UL && m.aperture_writes == cap);
+        check_bank(&s);
+        assert((m.block_reads != 0) == (cap != 262144UL));
+        assert((m.block_writes != 0) == (cap != 262144UL));
+    }
+
+    setup_packed(&s, &store, 262144UL, 0);
+    count = m.io_count;
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 0));
+    store.capacity--;
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    assert(m.io_count == count);
+    ++store.capacity;
+    m.gc[5] = 0; /* wrong layout: no aperture access or bank changes */
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    assert(!m.aperture_reads && !m.bank_writes);
+    setup_packed(&s, &store, 262144UL, 0);
+    m.bank_fail = 1;
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    assert(m.aperture_reads == BANK_SIZE);
+    check_bank(&s);
+    setup_packed(&s, &store, 262144UL, 0);
+    m.drop_final_bank = 1;
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    assert(!s.bank_valid && m.bank != 0x23);
+    assert(m.aperture_reads == 262144UL);
+    setup_packed(&s, &store, 262144UL, 0);
+    fail_store = 1;
+    assert(!et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    check_bank(&s);
+    fail_store = 0;
+    assert(et4k_capture_vram(&s, &store, scratch_bytes, 257));
+    fail_store = 1;
+    assert(!et4k_restore_vram(&s, &store, scratch_bytes, 257));
+    check_bank(&s);
+    fail_store = 0;
+    corrupt_write = 1;
+    assert(!et4k_restore_vram(&s, &store, scratch_bytes, 257));
+    check_bank(&s);
+    corrupt_write = 0;
+    m.alias = 1;
+    assert(!et4k_restore_vram(&s, &store, scratch_bytes, 257));
+    check_bank(&s);
+    puts("PASS: full packed ET4000AX banked 256/512/1024KiB transfer, cache reconciliation, storage/mapping/alias failures");
+}
+
+int main(void)
+{
+    registers();
+    extensions();
+    vram();
+    return 0;
+}

@@ -1,0 +1,10 @@
+Palettium v0204 — hardware video context foundations
+
+New independent VGA normalized register/DAC capture and verified replay,
+ET4000AX extension inventory with no extension writes, and full packed
+memory transfer using checked bank selection, independent RG_VideoStore
+backing, final readback verification and renderer cache reconciliation.
+New mock tests: register protocol/restore failures, extension access
+preconditions, 256/512/1024KiB packed VRAM and transfer fault injection.
+Not a complete VM snapshot; no native DRV/VxD or hardware mode changes.
+No new native tests required. v0202 native probe remains pending.
