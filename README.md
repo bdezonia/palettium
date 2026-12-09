@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0211 (standalone context qualifier):** [PALVCTX CONTEXT](docs/v0211-context-qualification.md) exercises two independent deterministic same-mode video contexts through four real owner-manager grants and release, with independent full-plane/latch and interrupted AC/DAC continuation oracles. Host workflow passed; native DOS test pending.
+**v0212 (cross-mode qualifier):** [PALVCTX CROSS](docs/v0212-cross-mode-qualification.md) tests direct captured BIOS 03/13 switching under the common owner manager; ET4000AX requires matching extension configuration before timing replay. Native v0211 IBM and ET4K same-mode tests passed; new cross-mode test pending.
+
+**v0211 (standalone context qualifier):** [PALVCTX CONTEXT](docs/v0211-context-qualification.md) exercises two independent deterministic same-mode video contexts through four real owner-manager grants and release, with independent full-plane/latch and interrupted AC/DAC continuation oracles. Native IBM 256 KiB and ET4000AX 1024 KiB each passed 4/4 and release; text recovered.
 
 **v0210 (shared composite context):** [video ownership transaction](docs/v0210-video-context.md) combines register/DAC, hidden phases, full raw planes/latches and guarded extension bank state with explicit scratch provenance under the shared owner manager. IBM VGA and all three ET4000AX capacities host-tested; no production VDD integration.
 

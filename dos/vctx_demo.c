@@ -500,7 +500,7 @@ typedef struct ContextClient {
     ET4K_ExtRegisters extra;
     PAL_VgaRegisterState baseline;
     RefMap map;
-    unsigned variant,clock,bank;
+    unsigned variant,clock,bank,mode;
     rg_offset captured, address;
 } ContextClient;
 static ContextClient clients[2];
@@ -511,6 +511,7 @@ static const PAL_VgaContextIo *binding;
 static PAL_VgaAccessState live_access;
 static PAL_VgaScratchShadow live_scratch;
 static unsigned key_calls;
+static int cross_enabled;
 static const rg_u8 entry_rgb[2][3]={{11,27,43},{19,35,51}};
 static const rg_u8 new_rgb[3]={7,49,23};
 
@@ -585,13 +586,38 @@ static int context_capture(void *cookie,void *storage)
     result.stage="capture outgoing";
     return all_revoked() && capture_image(storage);
 }
+static int extension_equal(const ET4K_ExtRegisters *a,const ET4K_ExtRegisters *b)
+{
+    return a->valid && b->valid &&
+           !memcmp(a->crtc32_37,b->crtc32_37,6u) &&
+           !memcmp(a->seq6_7,b->seq6_7,2u) && a->attr16==b->attr16;
+}
+static void dump_context_ext(const ContextClient *c)
+{
+    unsigned i;
+    fprintf(logfile,"Mode %02X CR32-37=",c->mode);
+    for(i=0;i<6u;++i) fprintf(logfile,"%s%02X",i?",":"",(unsigned)c->extra.crtc32_37[i]);
+    fprintf(logfile," SR06-07=%02X,%02X AC16=%02X bank=%02X\n",
+            (unsigned)c->extra.seq6_7[0],(unsigned)c->extra.seq6_7[1],
+            (unsigned)c->extra.attr16,(unsigned)c->extra.bank);
+}
 static int context_restore(void *cookie,const void *storage)
 {
     const ContextClient *c=storage;
+    ET4K_ExtRegisters current;
     (void)cookie;
     result.stage="restore incoming";
-    if(!all_revoked() ||
-       !pal_vga_context_restore(binding,&c->image,&verification,&live_scratch,
+    if(!all_revoked()) return 0;
+    /* Outgoing composite capture has left screen blank, AC/DAC
+     * normalized and KEY established. Refuse incompatible current
+     * configuration BEFORE any base timing writes in cross mode. */
+    if(et4k && cross_enabled) {
+        result.stage="cross extension preflight";
+        if(!et4k_capture_extensions(&io.ports,&current,1) ||
+           !extension_equal(&current,&c->extra)) return 0;
+    }
+    result.stage="restore incoming";
+    if(!pal_vga_context_restore(binding,&c->image,&verification,&live_scratch,
                                 workspace,sizeof(workspace))) return 0;
     live_access=c->image.access;
     return 1;
@@ -659,7 +685,7 @@ static int prepare_context(ContextClient *c,unsigned variant)
         outp(0x3cd,c->bank);
         if((unsigned)inp(0x3cd)!=c->bank) return 0;
     }
-    /* Both are mode 12, but use distinct harmless registers/palette. */
+    /* Distinct harmless registers/palette within each captured BIOS mode. */
     if(!reg_write(GC,8,variant?0x55u:0xaau) ||
        !map_save(&c->map) || !seed(variant,&c->map) ||
        !arm_prefix(c,0) || !capture_image(c)) return 0;
@@ -690,6 +716,17 @@ static int check_context(ContextClient *c)
     tracked_out(0x3c0,5);
     result.stage="palette/AC oracle";
     if(!pal_vga_register_capture(&io.ports,&registers)) return 0;
+    result.stage="base register oracle";
+    if(registers.misc!=c->baseline.misc || registers.feature!=c->baseline.feature ||
+       registers.seq_index!=c->baseline.seq_index ||
+       registers.crtc_index!=c->baseline.crtc_index ||
+       registers.gc_index!=c->baseline.gc_index ||
+       memcmp(registers.seq,c->baseline.seq,sizeof(registers.seq)) ||
+       memcmp(registers.crtc,c->baseline.crtc,sizeof(registers.crtc)) ||
+       memcmp(registers.gc,c->baseline.gc,sizeof(registers.gc)) ||
+       registers.pel_mask!=c->baseline.pel_mask) return 0;
+    result.stage="palette/AC oracle";
+    if(registers.attr_index!=0x13u) return 0;
     for(i=0;i<256u;++i)
         for(j=0;j<3u;++j) {
             unsigned want=(!c->variant && i==255u)?new_rgb[j]:c->baseline.dac[i][j];
@@ -702,18 +739,28 @@ static int check_context(ContextClient *c)
     if(!inspect(&c->map,latch,c->variant)) return 0;
     return 1;
 }
-static int run_context(void)
+/* Admit only BIOS-created standard modes; never replay arbitrary
+ * timings or call BIOS while the owner manager is active. */
+static int context_mode(unsigned mode)
 {
-    unsigned step,which,clock;
+    unsigned clock;
+    set_mode(mode);
+    if(mode_query(NULL,NULL)!=mode || !supported_layout(mode)) return 0;
+    clock=reg_read(SEQ,1);
+    return (inp(0x3cc)&2u) && (reg_read(SEQ,0)&3u)==3u &&
+           clock<=255u && reg_write(SEQ,1,clock|32u);
+}
+static int run_context(int cross)
+{
+    unsigned step,which;
     RG_VideoResult rc;
     static const unsigned order[4]={0,1,0,1};
     memset(&result,0,sizeof(result));
+    cross_enabled=cross;
+    clients[0].mode=cross?3u:0x12u;
+    clients[1].mode=cross?0x13u:0x12u;
     result.stage="BIOS mode/layout";
-    set_mode(0x12);
-    if(mode_query(NULL,NULL)!=0x12u || !supported_layout(0x12u)) goto fail;
-    clock=reg_read(SEQ,1);
-    if(!(inp(0x3cc)&2u) || (reg_read(SEQ,0)&3u)!=3u || clock>255u ||
-       !reg_write(SEQ,1,clock|32u)) goto fail;
+    if(!context_mode(clients[0].mode)) goto fail;
     result.stage="adapter";
     if(et4k) {
         if(!et4k_context_init(&et_binding,&io,store.capacity,NULL,context_key)) goto fail;
@@ -723,8 +770,16 @@ static int run_context(void)
     }
     result.stage="prepare A";
     if(!prepare_context(&clients[0],0)) goto fail;
+    result.stage="prepare B BIOS mode/layout";
+    if(cross && !context_mode(clients[1].mode)) goto fail;
     result.stage="prepare B";
     if(!prepare_context(&clients[1],1)) goto fail;
+    if(cross && et4k) {
+        dump_context_ext(&clients[0]); dump_context_ext(&clients[1]);
+        result.stage="cross extension eligibility";
+        if(!extension_equal(&clients[0].extra,&clients[1].extra)) goto fail;
+        fprintf(logfile,"Cross extension inventory match (03/13); bank selectors may differ\n");
+    }
     result.stage="owner initialization";
     if(rg_video_owner_init(&owner,&context_ops,NULL)!=RG_VIDEO_OK) goto fail;
     for(which=0;which<2u;++which)
@@ -749,6 +804,9 @@ static int run_context(void)
             goto fail;
         }
         if(!check_context(&clients[which])) goto fail;
+        if(cross) fprintf(logfile,"Verified physical BIOS image mode=%02X SR04=%02X GC05=%02X GC06=%02X\n",
+                          clients[which].mode,(unsigned)registers.seq[4],
+                          (unsigned)registers.gc[5],(unsigned)registers.gc[6]);
         fprintf(logfile,"PASS: context switch %u owner=%c bytes=%lu clock=%02X bank=%02X\n",
                 step+1u,'A'+which,clients[which].captured,clients[which].clock,clients[which].bank);
     }
@@ -758,6 +816,7 @@ static int run_context(void)
     if(rg_video_switch(&owner,NULL)!=RG_VIDEO_OK || owner.phase!=RG_VIDEO_IDLE ||
        !rg_video_can_virtual(&clients[0].slot) || !rg_video_can_virtual(&clients[1].slot)) goto fail;
     fprintf(logfile,"Context switches passed=4/4; release=PASS; KEY calls=%u\n",key_calls);
+    if(cross) fprintf(logfile,"Cross-mode 03/13 register and memory replay=PASS\n");
     return 1;
 fail:
     if(result.mismatch_valid)
@@ -767,17 +826,19 @@ fail:
     return 0;
 }
 
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0211\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0212\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
         else if(!strcmp(argv[2],"512")) { et4k=1; plane_size=2UL*N; }
@@ -790,7 +851,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS or CONTEXT before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT or CROSS before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -801,11 +862,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context) {
-            fprintf(logfile,"Starting %s suite\n",context?"context":"access");
+        if(access || context || cross) {
+            fprintf(logfile,"Starting %s suite\n",cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=context?run_context():run_access();
+                ok=context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

@@ -1,0 +1,9 @@
+Palettium v0212 — text / graphics ownership qualification
+
+Record native v0211 reports, both 4/4 and release PASS.
+Add PALVCTX CROSS with captured BIOS 03/13 contexts, alternating
+direct register/VRAM replay, independent base register checks,
+ET extension inventory preflight before timing writes.
+Host tests exercise matched and mismatched configurations,
+dropped timing, post-reset extension mismatch and fault revocation.
+No changes to production driver or underlying context engine.

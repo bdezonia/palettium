@@ -11,7 +11,7 @@ static unsigned char seq[8],gc[9],crtc[64],attr[23],dac[768];
 static unsigned char planes[4][4UL*65536UL],latches[4],page_text[4000];
 static unsigned char rows=24;
 static unsigned si,gi,ci,ai,phase,di,mask,misc,feature;
-static unsigned dac_read,reset_count,replay_target,replay_armed;
+static unsigned dac_read,reset_count,replay_target,replay_armed,inventory_reads;
 static unsigned char pending[3];
 static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps,bank,pages=1,key,herc;
 
@@ -29,7 +29,10 @@ static void init_mode(unsigned m)
     gc[6]=(m==3?0x0e:5); gc[8]=255;
     if(m==0x13 && fault("PAL_BAD_LAYOUT")) seq[4]=6;
     crtc[0x11]=0x8e; crtc[0x36]=fault("PAL_ET_LINEAR")?0x50:0x40; crtc[0x37]=0x0f; si=3; gi=4; ci=0; ai=0x20; phase=0;
-    misc=0x63; mask=255; feature=0; di=0;
+    misc=(m==3?0x67:0x63); mask=255; feature=0; di=0;
+    crtc[0]=(unsigned char)(m==3?0x5f:m==0x13?0x4f:0x63);
+    crtc[9]=(unsigned char)(m==3?0x4f:m==0x13?0x41:0x40);
+    if(fault("PAL_SURVEY_DIFFERENT") && m==0x13) crtc[0x34]=8;
     for(i=0;i<768;++i) dac[i]=(unsigned char)(i&63u);
     if(m==3) memset(page_text,0,sizeof(page_text));
     shape=0x0607; pos=0;
@@ -123,6 +126,7 @@ int outp(unsigned p,int v)
     case 0x3c4: si=b; break;
     case 0x3c5: assert(si<8);
         if(si==0 && (b&3u)==1u) {
+            assert(!fault("PAL_SURVEY_DIFFERENT") && !fault("PAL_CROSS_PREFLIGHT_CHANGED"));
             ++reset_count; key=0; replay_armed=1; replay_target=0;
             if(fault("PAL_ACCESS_EXT_CHANGED")) crtc[0x36]^=1;
         }
@@ -131,8 +135,14 @@ int outp(unsigned p,int v)
         seq[si]=b; break;
     case 0x3ce: gi=b; break;
     case 0x3cf: assert(gi<9); gc[gi]=b; break;
-    case 0x3d4: ci=b; break;
-    case 0x3d5: assert(ci<64); if(ci>=8 || !(crtc[0x11]&128)) crtc[ci]=b; break;
+    case 0x3d4:
+        if(b==0x32u && ++inventory_reads==5u && fault("PAL_CROSS_PREFLIGHT_CHANGED"))
+            crtc[0x34]^=1;
+        ci=b; break;
+    case 0x3d5: assert(ci<64);
+        if(ci==0 && reset_count && fault("PAL_CROSS_DROP_TIMING")) break;
+        if(ci>=8 || !(crtc[0x11]&128)) crtc[ci]=b;
+        break;
     case 0x3c2: assert((seq[0]&3)==1); misc=b; break;
     case 0x3da: feature=b; break;
     case 0x3c0:

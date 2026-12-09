@@ -1,0 +1,14 @@
+PALETTIUM PALVCTX BUILD v0211
+Board=base VGA capacity=262144 bytes
+Starting context suite
+Starting context switch 1 owner=A bank=00 scratch=32768
+PASS: context switch 1 owner=A bytes=262144 clock=01 bank=00
+Starting context switch 2 owner=B bank=00 scratch=65535
+PASS: context switch 2 owner=B bytes=262144 clock=21 bank=00
+Starting context switch 3 owner=A bank=00 scratch=32768
+PASS: context switch 3 owner=A bytes=262144 clock=01 bank=00
+Starting context switch 4 owner=B bank=00 scratch=65535
+PASS: context switch 4 owner=B bytes=262144 clock=21 bank=00
+Context switches passed=4/4; release=PASS; KEY calls=0
+Text restored=03 page 0
+Result exit code=0

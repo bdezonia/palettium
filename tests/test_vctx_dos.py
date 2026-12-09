@@ -19,7 +19,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0211" in report
+        assert "stale log" not in report and "BUILD v0212" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -96,3 +96,24 @@ run(["CONTEXT","ET4K","512"],"PAL_ACCESS_EXT_CHANGED",1,"phase=restore incoming"
 run(["CONTEXT","256"],"PAL_CONTEXT_DROP_CLOCK",1,"phase=restore incoming","physical A=0 B=0")
 run(["CONTEXT","256"],"PAL_ACCESS_AC_BAD",1,"phase=palette/AC oracle")
 print("PASS: PALVCTX CONTEXT native workflow, four ownership grants and release per board/commit model, faults revoke both")
+
+for fault in (None,"PAL_ACCESS_BUFFERED"):
+    report=run(["CROSS","256"],fault,0,"Cross-mode 03/13 register and memory replay=PASS",
+               "Context switches passed=4/4; release=PASS","Text restored=03 page 0")
+    assert report.count("Verified physical BIOS image mode=03 SR04=02 GC05=10 GC06=0E")==2
+    assert report.count("Verified physical BIOS image mode=13 SR04=0E GC05=40 GC06=05")==2
+run(["CROSS","256"],"PAL_CROSS_DROP_TIMING",1,"phase=restore incoming","physical A=0 B=0")
+run(["CROSS","256"],"PAL_BAD_LAYOUT",1,"phase=prepare B BIOS mode/layout")
+run(["CROSS","256"],"PAL_WINDOWS",2,"Windows detected")
+for kib in (256,512,1024):
+    report=run(["CROSS","ET4K",str(kib)],None,0,
+               "Cross extension inventory match","Cross-mode 03/13 register and memory replay=PASS",
+               "KEY calls=10","Text restored=03 page 0")
+    assert report.count("PASS: context switch")==4
+    report=run(["CROSS","ET4K",str(kib)],"PAL_SURVEY_DIFFERENT",1,
+               "phase=cross extension eligibility","Text restored=03 page 0")
+    assert "Starting context switch" not in report
+run(["CROSS","ET4K","512"],"PAL_ET_LINEAR",1,"phase=prepare A")
+run(["CROSS","ET4K","512"],"PAL_ACCESS_EXT_CHANGED",1,"phase=restore incoming","physical A=0 B=0")
+run(["CROSS","ET4K","512"],"PAL_CROSS_PREFLIGHT_CHANGED",1,"phase=cross extension preflight","physical A=0 B=0")
+print("PASS: PALVCTX CROSS IBM and ET4K text/chain-4 replay, timing faults and strict extension eligibility")
