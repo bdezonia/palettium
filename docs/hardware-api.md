@@ -49,3 +49,12 @@ byte callbacks. The shared binary byte-row path uses these when available.
 No hardware acceleration or OS-specific pointer is required. See
 [v0131 contract](v0131-block-storage.md) for bounds, lifetime, and fallback
 requirements. Rebuild against the new device layout.
+
+
+## v0203 exclusive physical ownership
+
+`RG_Hardware` and the raster binding remain unchanged. The separate
+[video ownership policy](v0203-video-ownership.md) coordinates complete
+caller-owned snapshots and exclusive grants across clients; hardware
+capture/restore and platform serialization are adapter responsibilities.
+This is not yet part of the native DRV or VDD.

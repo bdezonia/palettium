@@ -1,0 +1,10 @@
+Palettium v0203 — shared video-context ownership policy
+
+Add independent C89 RG_VideoOwner / RG_VideoContext manager with
+caller-owned images, exclusive hardware grant, validated handoff,
+quiesce/capture/restore callbacks, fail-closed transitions and explicit
+reset recovery. No chipset or OS ABI assumptions. Tests use existing
+banked simulation, three contexts, full physical storage and fault
+injection; existing rendering and native sources unchanged.
+Do not rebuild DRV or change INI for this patch. v0202 PALPROBE native
+build and Windows startup validation still pending. See docs and handoff.

@@ -86,6 +86,10 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0203 (shared exclusive video ownership):** [portable context policy](docs/v0203-video-ownership.md). Host-tested C89 manager with independent saved images, quiesce/capture/restore, failure latch and explicit reset/recovery. No native driver or probe changes; v0202 native probe still pending.
+
+**v0202 (independent VxD loader probe):** [separate PALPROBE.386 milestone](docs/v0202-vxd-probe.md). Static, non-display, no hardware or VMM calls, no service IDs or API. Host-tested; native Watcom link and Enhanced boot pending. Existing display drivers unchanged.
+
 **v0201 (original resources default):** [VDD/grabber direction and resource acceptance](docs/v0201-vdd-direction.md). Native v0200 S3 Enhanced software original-resource smoke and one DOS round trip passed; ET4000 original-resource native validation remains pending. Same shared profile for both chipsets. No VGA.DRV required for normal complete builds. S3 Enhanced acceleration remains deferred.
 
 **v0199 (host-only resource audit):** [Win31 resource contract](docs/v0199-resource-contract.md). The metadata-only VGA reference inventory and structural audit begin the independent resource subsystem; native donor binding and VDD behavior remain unchanged.

@@ -11,7 +11,14 @@ tests/exes/banked-test: common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_ba
 	$(CC) $(CFLAGS) common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_banked.c -o $@
 tests/exes/blit-test: common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_blit.c include/rgfx.h hardware/sim_bank/sim_bank.h | tests/exes
 	$(CC) $(CFLAGS) common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_blit.c -o $@
-test: all
+tests/exes/vxd-probe-test: windows/win31/vxd/palprobe.c tests/test_vxd_probe.c | tests/exes
+	$(CC) $(CFLAGS) $^ -o $@
+tests/exes/video-owner-test: common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c include/rg_video_owner.h hardware/sim_bank/sim_bank.h | tests/exes
+	$(CC) $(CFLAGS) common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c -o $@
+test: all tests/exes/vxd-probe-test tests/exes/video-owner-test
+	./tests/exes/video-owner-test
+	./tests/exes/vxd-probe-test
+	python3 tests/test_vxd_probe.py
 	./tests/exes/raster-test
 	./tests/exes/banked-test
 	./tests/exes/blit-test
