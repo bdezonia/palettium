@@ -1,0 +1,8 @@
+mkdir -p tests/exes
+cc -std=c89 -pedantic -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/vga_planar -Ihardware/tseng/et4000ax -Itests/dos_stubs -DPAL_VCTX_HOST_MOCK hardware/vga_planar/vga_memory.c hardware/tseng/et4000ax/et4k_memory.c dos/vctx_demo.c dos/vctx_access.c hardware/vga_planar/vga_planes.c hardware/vga_planar/vga_state.c hardware/vga_planar/vga_access.c hardware/tseng/et4000ax/et4k_state.c hardware/tseng/et4000ax/et4k_planes.c hardware/vga_planar/vga_context.c hardware/tseng/et4000ax/et4k_context.c common/rg_video_owner.c tests/test_vctx_dos_mock.c -o tests/exes/vctx-dos-test
+python3 tests/test_vctx_dos.py
+PASS: PALVCTX ACCESS native workflow model, 24 cases per board/commit model and continuation faults
+PASS: PALVCTX DOS workflow, base VGA and ET4000AX physical-layout cases and refusal/fault paths (host mock)
+PASS: PALVCTX CONTEXT native workflow, four ownership grants and release per board/commit model, faults revoke both
+PASS: PALVCTX CROSS IBM and ET4K text/chain-4 replay, timing faults and strict extension eligibility
+PASS: PALVCTX MEMORY native workflow model, pipeline cases and two empirical layouts, refusal and injected faults

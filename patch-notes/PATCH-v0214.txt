@@ -1,0 +1,8 @@
+Palettium v0214 — PALVCTX physical guest-memory qualifier
+
+Accept the v0212 ET4000AX native CROSS report, completing the
+03/13 cross-mode evidence for IBM VGA and ET4K 1 MiB. Add optional
+MEMORY diagnostic for four physical write modes, two read modes,
+post-access latches and empirical text/chain4 marker placement.
+No production Windows driver, VDD, or shared pipeline changes.
+Native qualification pending. Incremental patch atop v0213.

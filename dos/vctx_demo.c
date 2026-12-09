@@ -9,6 +9,7 @@
 #include "et4k_planes.h"
 #include "vctx_access.h"
 #include "et4k_context.h"
+#include "et4k_memory.h"
 #include "rg_video_owner.h"
 
 #define N PAL_VGA_PLANE_BYTES
@@ -827,18 +828,303 @@ fail:
 }
 
 
+/* Physical qualification of the independent v0213 memory model.
+ * All operations on controlled mode-12 source/destination bytes,
+ * then a BIOS-established mode-03/13 address mapping observation.
+ * No arbitrary timing or chipset extension writes. */
+#ifdef PAL_VCTX_HOST_MOCK
+extern rg_u8 mock_vctx_guest_read(unsigned,unsigned);
+extern void mock_vctx_guest_write(unsigned,unsigned,rg_u8);
+#endif
+static rg_u8 cpu_read(unsigned seg,unsigned off)
+{
+#ifdef PAL_VCTX_HOST_MOCK
+    return mock_vctx_guest_read(seg,off);
+#else
+    const volatile rg_u8 __far *p=(const volatile rg_u8 __far *)MK_FP(seg,off);
+    return *p;
+#endif
+}
+static void cpu_write(unsigned seg,unsigned off,rg_u8 value)
+{
+#ifdef PAL_VCTX_HOST_MOCK
+    mock_vctx_guest_write(seg,off,value);
+#else
+    volatile rg_u8 __far *p=(volatile rg_u8 __far *)MK_FP(seg,off);
+    *p=value;
+#endif
+}
+
+#define MEM_SRC 0x137bu
+#define MEM_DST 0x2a6du
+#define MEM_DUMP 0x3b91u
+static const rg_u8 mem_source[4]={0x9a,0x3c,0xf0,0x67};
+static const rg_u8 mem_dest[4]={0x21,0x46,0x8b,0xd2};
+static PAL_VgaRegisterState mem_regs;
+static ET4K_ExtRegisters mem_ext;
+
+static int mem_bank(unsigned read,unsigned write)
+{
+    unsigned value=(read<<4)|write;
+    if(!et4k) return !value;
+    outp(0x3cd,value);
+    return (unsigned)inp(0x3cd)==value;
+}
+static int mem_decode(unsigned off,int writing,PAL_VgaMemAddress *a)
+{
+    if(et4k) return et4k_memory_sequential(&mem_regs,&mem_ext,store.capacity,
+                                           0xa0000UL+off,writing,a);
+    return pal_vga_memory_sequential(&mem_regs,store.capacity,0xa0000UL+off,0,a);
+}
+/* Register writes are independently checked; the model consumes a
+ * known register image, not values inferred from test results. */
+static int mem_gc(unsigned index,unsigned value)
+{
+    static const unsigned mask[9]={15,15,15,31,3,11,15,15,255};
+    value=(mem_regs.gc[index]&~mask[index])|value;
+    if(!reg_write(GC,index,value)) return 0;
+    mem_regs.gc[index]=(rg_u8)value;
+    return 1;
+}
+static int mem_mask(unsigned value)
+{
+    value=(mem_regs.seq[2]&~15u)|value;
+    if(!reg_write(SEQ,2,value)) return 0;
+    mem_regs.seq[2]=(rg_u8)value;
+    return 1;
+}
+static int mem_set_bits(unsigned port,unsigned index,unsigned mask,unsigned value)
+{
+    unsigned old=reg_read(port,index);
+    return old<=255u && reg_write(port,index,(old&~mask)|value);
+}
+static int mem_seed(const RefMap *m,unsigned read_page,unsigned write_page)
+{
+    unsigned p;
+    if(!map_enter(m) || !mem_set_bits(GC,0,15,0) || !mem_set_bits(GC,7,15,15)) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(m,0,1u<<p) || !reference_page(read_page)) return 0;
+        raw_write(MEM_SRC,mem_source[p]);
+        if(!reference_page(write_page)) return 0;
+        raw_write(MEM_DST,mem_dest[p]);
+        raw_write(MEM_DUMP,0);
+    }
+    return mem_bank(read_page,write_page) &&
+           pal_vga_register_capture(&io.ports,&mem_regs) &&
+           (!et4k || et4k_capture_extensions(&io.ports,&mem_ext,1));
+}
+static int mem_expect(const char *kind,unsigned index,unsigned want,unsigned got)
+{
+    if(want==got) return 1;
+    fprintf(logfile,"Mismatch %s index=%u expected=%02X actual=%02X\n",kind,index,want,got);
+    return 0;
+}
+static int mem_write_case(const RefMap *m,unsigned read_page,unsigned write_page,
+                          unsigned mode,unsigned op,unsigned variant)
+{
+    static const unsigned hosts[4]={0x81,0x56,0xff,0x00};
+    static const unsigned masks2[4]={0x5a,0xff,0x00,0x81};
+    static const unsigned planes2[4]={15,5,10,0};
+    static const unsigned rotations[4]={0,1,4,7};
+    PAL_VgaLatchImage latches;
+    PAL_VgaMemAddress a,src;
+    PAL_VgaWriteEffect effect;
+    PAL_VgaScratchShadow scratch;
+    unsigned p,host=hosts[variant], mask=masks2[variant], planes=planes2[variant];
+    rg_u8 got;
+    if(!mem_seed(m,read_page,write_page)) return 0;
+    if(!mem_gc(0,9u^variant) || !mem_gc(1,6u^variant) ||
+       !mem_gc(3,op*8u+rotations[variant]) || !mem_gc(5,mode) ||
+       !mem_gc(8,mask) || !mem_mask(planes) ||
+       !mem_decode(MEM_SRC,0,&src) || !mem_decode(MEM_DST,1,&a) ||
+       src.address!=read_page*N+MEM_SRC || a.address!=write_page*N+MEM_DST) return 0;
+    memcpy(latches.bytes,mem_source,4u); latches.valid=1;
+    if(!pal_vga_memory_effect(&mem_regs,&a,&latches,(rg_u8)host,&effect) ||
+       effect.affected!=planes || effect.known!=planes) return 0;
+    pal_vga_scratch_reset(&scratch,a.address);
+    pal_vga_scratch_observe(&scratch,a.address,15u,15u,mem_dest);
+    /* Exactly one real source read loads all four latches. No
+     * intermediary aperture access before the real destination write. */
+    got=cpu_read(0xa000u,MEM_SRC);
+    if(!mem_expect("source",src.read_plane,mem_source[src.read_plane],got)) return 0;
+    cpu_write(0xa000u,MEM_DST,(rg_u8)host);
+    if(!pal_vga_memory_observe_write(&scratch,&mem_regs,&a,&latches,(rg_u8)host) ||
+       scratch.known!=15u) return 0;
+    /* Independently dump the physical post-write latches before
+     * any reads, then examine both destination and source planes. */
+    if(!map_enter(m) || !reference_set(m,0,15u) || !reference_set(m,5,1u))
+        return 0;
+    raw_write(MEM_DUMP,0);
+    if(!reference_set(m,5,0) || !reference_page(write_page)) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(m,4,p) ||
+           !mem_expect("post-write latch",p,mem_source[p],raw_read(MEM_DUMP)) ||
+           !mem_expect("destination",p,scratch.bytes[p],raw_read(MEM_DST))) return 0;
+    }
+    if(!reference_page(read_page)) return 0;
+    for(p=0;p<4u;++p)
+        if(!reference_set(m,4,p) ||
+           !mem_expect("source preserved",p,mem_source[p],raw_read(MEM_SRC))) return 0;
+    return 1;
+}
+static int mem_read_cases(const RefMap *m,unsigned read_page,unsigned write_page)
+{
+    PAL_VgaMemAddress a;
+    PAL_VgaLatchImage l;
+    rg_u8 value;
+    unsigned cmp,care,p;
+    if(!mem_seed(m,read_page,write_page)) return 0;
+    memcpy(l.bytes,mem_source,4u); l.valid=1;
+    for(p=0;p<4u;++p) {
+        if(!mem_gc(4,p) || !mem_decode(MEM_SRC,0,&a) ||
+           !pal_vga_memory_read_value(&mem_regs,&a,&l,&value) ||
+           !mem_expect("read map",p,value,cpu_read(0xa000u,MEM_SRC))) return 0;
+    }
+    if(!mem_gc(5,8)) return 0;
+    for(cmp=0;cmp<16u;++cmp) for(care=0;care<16u;++care) {
+        if(!mem_gc(2,cmp) || !mem_gc(7,care) || !mem_decode(MEM_SRC,0,&a) ||
+           !pal_vga_memory_read_value(&mem_regs,&a,&l,&value) ||
+           !mem_expect("color comparison",cmp*16u+care,value,cpu_read(0xa000u,MEM_SRC)))
+            return 0;
+    }
+    /* Read mode 1 must load the same physical latches as read mode 0. */
+    if(!map_enter(m) || !reference_set(m,0,15u) ||
+       !reference_set(m,5,1u)) return 0;
+    raw_write(MEM_DUMP,0);
+    if(!reference_set(m,5,0) || !reference_page(write_page)) return 0;
+    for(p=0;p<4u;++p)
+        if(!reference_set(m,4,p) ||
+           !mem_expect("post-read latch",p,mem_source[p],raw_read(MEM_DUMP)))
+            return 0;
+    return 1;
+}
+
+/* Characterize canonical addresses empirically; do not assume the
+ * same chain4/odd-even address interpretation on all chips. Scan
+ * complete plane windows after marker writes in BIOS-native mapping.
+ * Test only ordinary byte accesses, mode 0, all bits enabled. */
+static int mem_mapping(unsigned mode)
+{
+    RefMap m;
+    unsigned p,i,seg,off,page,found=0;
+    unsigned marker_plane[4];
+    rg_offset marker_address[4],k;
+    rg_u8 dumped[4],expected[4];
+    const char *kind=mode==3u?"odd-even":"chain4";
+    seg=mode==3u?0xb800u:0xa000u;
+    off=mode==3u?0x660u:0x1234u;
+    fprintf(logfile,"Starting address mapping %s mode=%02X\n",kind,mode);
+    if(fflush(logfile)!=0 || !context_mode(mode) || (et4k && !et_inventory()) ||
+       !map_save(&m)) return 0;
+    fprintf(logfile,"%s BIOS SR02=%02X SR04=%02X GC05=%02X GC06=%02X\n",
+            kind,m.old[0],m.old[1],m.old[5],m.old[6]);
+    if(fflush(logfile)!=0 || !map_enter(&m)) return 0;
+    /* Clear all installed plane bytes; avoid assumptions about aliases. */
+    for(p=0;p<4u;++p) {
+        if(!reference_set(&m,0,1u<<p)) return 0;
+        for(page=0;(rg_offset)page*N<plane_size;++page) {
+            if(!reference_page(page)) return 0;
+            for(k=0;k<N;++k) raw_write((unsigned)k,0);
+        }
+    }
+    if(!map_exit(&m) || !mem_bank(0,0) || !mem_set_bits(SEQ,2,15,mode==3u?3u:15u) ||
+       !mem_set_bits(GC,0,15,0) || !mem_set_bits(GC,1,15,0) || !mem_set_bits(GC,3,31,0) ||
+       !reg_write(GC,5,m.old[5]&~0x0bu) || !reg_write(GC,8,255u)) return 0;
+    for(i=0;i<4u;++i) cpu_write(seg,off+i,(rg_u8)(0x91u+i));
+    for(i=0;i<4u;++i)
+        if(!mem_expect(kind,i,0x91u+i,cpu_read(seg,off+i))) return 0;
+    if(!map_enter(&m) || !reference_page(0) ||
+       !reference_set(&m,0,15u) || !reference_set(&m,5,1u)) return 0;
+    raw_write(MEM_DUMP,0);
+    if(!reference_set(&m,5,0)) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(&m,4,p)) return 0;
+        dumped[p]=raw_read(MEM_DUMP);
+    }
+    /* MEM_DUMP is a dedicated independent oracle location, not
+     * one of the ordinary candidates. Restore all zero afterwards. */
+    if(!reference_set(&m,0,15u)) return 0;
+    raw_write(MEM_DUMP,0);
+    for(p=0;p<4u;++p) {
+        if(!reference_set(&m,4,p)) return 0;
+        for(page=0;(rg_offset)page*N<plane_size;++page) {
+            if(!reference_page(page)) return 0;
+            for(k=0;k<N;++k) {
+                unsigned v=raw_read((unsigned)k);
+                if(v) {
+                    if(v<0x91u || v>0x94u || (found&(1u<<(v-0x91u)))) {
+                        fprintf(logfile,"Unexpected %s byte plane=%u address=%lu value=%02X\n",
+                                kind,p,page*N+k,v);
+                        return 0;
+                    }
+                    i=v-0x91u; found|=1u<<i;
+                    marker_plane[i]=p; marker_address[i]=page*N+k;
+                }
+            }
+        }
+    }
+    if(found!=15u) return 0;
+    memset(expected,0,sizeof(expected));
+    for(i=0;i<4u;++i) {
+        fprintf(logfile,"%s CPU=%04X:%04X marker=%02X plane=%u address=%lu\n",
+                kind,seg,off+i,0x91u+i,marker_plane[i],marker_address[i]);
+        if(marker_address[i]==marker_address[3]) expected[marker_plane[i]]=(rg_u8)(0x91u+i);
+    }
+    fprintf(logfile,"%s final read latches=%02X,%02X,%02X,%02X same-row=%s\n",
+            kind,(unsigned)dumped[0],(unsigned)dumped[1],(unsigned)dumped[2],
+            (unsigned)dumped[3],memcmp(dumped,expected,4u)?"DIFFERENT":"MATCH");
+    /* Report placement rather than force an address formula. Restore
+     * BIOS text via common recovery, not via the reference map. */
+    return 1;
+}
+static int run_memory(void)
+{
+    RefMap map;
+    unsigned mode,op,variant,passed=0;
+    unsigned read_page=(unsigned)(plane_size/N)-1u,write_page=0;
+    const char *stage="BIOS mode/layout";
+    if(!context_mode(0x12u) || (et4k && !et_inventory()) || !map_save(&map)) goto fail;
+    fprintf(logfile,"Memory pipeline source page=%u destination page=%u\n",read_page,write_page);
+    stage="write pipeline";
+    for(mode=0;mode<4u;++mode) {
+        for(op=0;op<4u;++op) for(variant=0;variant<4u;++variant) {
+            if(!mem_write_case(&map,read_page,write_page,mode,op,variant)) {
+                fprintf(logfile,"Write case mode=%u logic=%u variant=%u\n",mode,op,variant);
+                goto fail;
+            }
+            ++passed;
+        }
+        fprintf(logfile,"PASS: write mode %u (16 cases)\n",mode);
+        if(fflush(logfile)!=0) goto fail;
+    }
+    stage="read pipeline";
+    if(!mem_read_cases(&map,read_page,write_page)) goto fail;
+    fprintf(logfile,"PASS: read modes 0/1 (260 cases)\n");
+    fprintf(logfile,"Memory write cases=%u/64 read cases=260/260\n",passed);
+    stage="odd-even mapping";
+    if(fflush(logfile)!=0 || !mem_mapping(3u)) goto fail;
+    stage="chain4 mapping";
+    if(fflush(logfile)!=0 || !mem_mapping(0x13u)) goto fail;
+    fprintf(logfile,"Address mapping observations=2/2\n");
+    return 1;
+fail:
+    fprintf(logfile,"FAIL: memory phase=%s\n",stage);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0, cross=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0212\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0214\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"MEMORY")) { memory=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
         else if(!strcmp(argv[2],"512")) { et4k=1; plane_size=2UL*N; }
@@ -851,7 +1137,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT or CROSS before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS or MEMORY before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -862,11 +1148,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context || cross) {
-            fprintf(logfile,"Starting %s suite\n",cross?"cross":context?"context":"access");
+        if(access || context || cross || memory) {
+            fprintf(logfile,"Starting %s suite\n",memory?"memory":cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=context || cross?run_context(cross):run_access();
+                ok=memory?run_memory():context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;
