@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0215 (mode 3 function-select correction):** [native findings and correction](docs/v0215-mode3-function-select.md). Both reference VMs revealed the same shared mode-3 OR error; IBM reference confirms the ALU must apply in mode 3. Fixed common datapath, expanded physical cases and independently restarted diagnostic phases. Native retest pending.
+**v0216 (CPU location and latch provenance):** [PALVCTX ADDR](docs/v0216-address-provenance.md) separates candidate aligned/packed row/plane decode from fully resolved latch-aware addresses. Measures actual latch provenance using invertible whole-VRAM tags and independent prior-latch controls. Native ADDR pending.
+
+**v0215 (mode 3 function-select correction):** [native findings and correction](docs/v0215-mode3-function-select.md). Both reference VMs revealed the same shared mode-3 OR error; IBM reference confirms the ALU must apply in mode 3. Fixed common datapath, expanded physical cases and independently restarted diagnostic phases. Both native reference VMs passed 68/68 writes, 260/260 reads and both mapping observations; differing chain4 placement/latches drive v0216.
 
 **v0214 (physical guest-memory qualifier):** [PALVCTX MEMORY](docs/v0214-memory-qualification.md) compares real VGA byte writes and reads to the v0213 shared pipeline, with physical latch and empirical odd/even/chain4 address observations. Host validated; both native reports passed modes 0–2 but failed mode 3 OR; corrected in v0215.
 

@@ -1135,18 +1135,210 @@ static int run_memory(void)
     return writes && passed==68u && reads && mapping==2u;
 }
 
+/* Address provenance qualification. Every canonical row has a unique
+ * four-plane tag, including bank number. A previously loaded tagged
+ * row and a guest read can therefore be distinguished even when the
+ * guest return value is sourced elsewhere or bypasses the latches.
+ * Tags never assume a CPU address organization. */
+static rg_u8 addr_tag(unsigned plane,rg_offset row)
+{
+    rg_u8 lo=(rg_u8)row,mid=(rg_u8)(row>>8),hi=(rg_u8)(row>>16);
+    /* Invertible modulo-256 transform: every plane varies with
+     * both low and high address bytes, not one constant bank byte. */
+    if(plane==0u) return (rg_u8)((rg_u8)(lo+mid)^0xa5u);
+    if(plane==1u) return (rg_u8)((rg_u8)(lo+2u*mid+hi)^0x5au);
+    if(plane==2u) return (rg_u8)((rg_u8)(lo+mid+hi)^0xc0u);
+    return (rg_u8)(lo^mid^hi^0x3cu);
+}
+static int addr_tag_row(const rg_u8 bytes[4],rg_offset *row)
+{
+    unsigned p;
+    unsigned x=bytes[0]^0xa5u,y=bytes[1]^0x5au,z=bytes[2]^0xc0u;
+    rg_u8 hi=(rg_u8)(z-x),mid=(rg_u8)(y-z),lo=(rg_u8)(x-mid);
+    rg_offset a=(rg_offset)lo|((rg_offset)mid<<8)|((rg_offset)hi<<16);
+    if(a>=plane_size) return 0;
+    for(p=0;p<4u;++p) if(bytes[p]!=addr_tag(p,a)) return 0;
+    *row=a;
+    return 1;
+}
+static int addr_fill(const RefMap *m,int verify)
+{
+    unsigned p,page;
+    rg_offset k,row;
+    if(!map_enter(m)) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(m,verify?4u:0u,verify?p:1u<<p)) return 0;
+        for(page=0;(rg_offset)page*N<plane_size;++page) {
+            if(!reference_page(page)) return 0;
+            for(k=0;k<N;++k) {
+                row=(rg_offset)page*N+k;
+                if(verify) {
+                    if(raw_read((unsigned)k)!=addr_tag(p,row)) {
+                        fprintf(logfile,"Unexpected tag plane=%u row=%lu\n",p,row);
+                        return 0;
+                    }
+                } else raw_write((unsigned)k,addr_tag(p,row));
+            }
+        }
+    }
+    return 1;
+}
+static int addr_restore_row(const RefMap *m,rg_offset row)
+{
+    unsigned p,off=(unsigned)(row%N);
+    if(!reference_page((unsigned)(row/N))) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(m,0,1u<<p)) return 0;
+        raw_write(off,addr_tag(p,row));
+    }
+    return 1;
+}
+static int addr_guest_map(const RefMap *m,unsigned mask,unsigned read_map)
+{
+    return map_exit(m) && mem_bank(0,0) &&
+           mem_set_bits(SEQ,2,15,mask) && mem_set_bits(GC,4,3,read_map) &&
+           mem_set_bits(GC,0,15,0) && mem_set_bits(GC,1,15,0) &&
+           mem_set_bits(GC,3,31,0) && mem_set_bits(GC,5,11,0) &&
+           reg_write(GC,8,255u);
+}
+static int addr_latch_probe(const RefMap *m,unsigned seg,unsigned off,
+                            unsigned mask,unsigned read_map,rg_offset prior,
+                            const PAL_VgaMemLocation *loc,int *location_ok,int do_read)
+{
+    rg_u8 bytes[4],got=0;
+    rg_offset row;
+    unsigned p;
+    if(!map_enter(m) || !reference_page(0) || !reference_set(m,4,0) ||
+       raw_read((unsigned)prior)!=addr_tag(0,prior) ||
+       !addr_guest_map(m,mask,read_map)) return 0;
+    if(do_read) got=cpu_read(seg,off);
+    if(!map_enter(m) || !reference_page(0) ||
+       !reference_set(m,0,15) || !reference_set(m,5,1)) return 0;
+    raw_write(MEM_DUMP,0);
+    if(!reference_set(m,5,0)) return 0;
+    for(p=0;p<4u;++p) {
+        if(!reference_set(m,4,p)) return 0;
+        bytes[p]=raw_read(MEM_DUMP);
+    }
+    if(!do_read) {
+        int ok=addr_tag_row(bytes,&row) && row==prior;
+        fprintf(logfile,"Latch transition control prior=%lu %s\n",prior,ok?"PASS":"FAIL");
+        return ok && addr_restore_row(m,MEM_DUMP);
+    }
+    fprintf(logfile,"  prior=%lu read=%02X expected=%02X latches=%02X,%02X,%02X,%02X ",
+            prior,(unsigned)got,(unsigned)addr_tag(loc->read_plane,loc->row),
+            (unsigned)bytes[0],(unsigned)bytes[1],(unsigned)bytes[2],(unsigned)bytes[3]);
+    if(addr_tag_row(bytes,&row))
+        fprintf(logfile,"row=%lu %s\n",row,row==prior?"PRIOR":row==loc->row?"SAME":"OTHER");
+    else fprintf(logfile,"row=UNKNOWN\n");
+    if(got!=addr_tag(loc->read_plane,loc->row)) *location_ok=0;
+    return addr_restore_row(m,MEM_DUMP);
+}
+static int addr_write_probe(const RefMap *m,unsigned seg,unsigned off,
+                            unsigned mask,unsigned read_map,const PAL_VgaMemLocation *loc,
+                            int *location_ok)
+{
+    unsigned p,marker=0,selected=mask&loc->write_candidates;
+    /* A byte distinct from every expected plane in this row. */
+    for(p=0;p<4u;) {
+        if(marker==addr_tag(p,loc->row)) { ++marker; p=0; }
+        else ++p;
+    }
+    if(!addr_guest_map(m,mask,read_map)) return 0;
+    cpu_write(seg,off,(rg_u8)marker);
+    if(!map_enter(m) || !reference_page(0)) return 0;
+    for(p=0;p<4u;++p) {
+        unsigned want=(selected&(1u<<p))?marker:addr_tag(p,loc->row),got;
+        if(!reference_set(m,4,p)) return 0;
+        got=raw_read((unsigned)loc->row);
+        if(want!=got) {
+            fprintf(logfile,"  WRITE mismatch plane=%u expected=%02X actual=%02X\n",p,want,got);
+            *location_ok=0;
+        }
+    }
+    return addr_restore_row(m,loc->row);
+}
+static int addr_mode(unsigned mode)
+{
+    static const unsigned text_offsets[]={0,1,2,3,0x660,0x661,0x662,0x663,
+                                          0x7ffc,0x7ffd,0x7ffe,0x7fff};
+    static const unsigned chain_offsets[]={0,1,2,3,0x1234,0x1235,0x1236,0x1237,
+                                           0xfffc,0xfffd,0xfffe,0xffff};
+    static const rg_offset prior[2]={0x4c82UL,0xa9d3UL};
+    RefMap m;
+    PAL_VgaLocationLayout layout;
+    PAL_VgaMemLocation loc;
+    unsigned seg,i,j,off,mask,read_map,n=mode==3u?16u:12u,passed=0;
+    int location_ok;
+    const char *kind=mode==3u?"odd-even":"chain4";
+    layout=mode==3u?PAL_VGA_LOCATION_ODD_ALIGNED:
+                     et4k?PAL_VGA_LOCATION_CHAIN_PACKED:PAL_VGA_LOCATION_CHAIN_ALIGNED;
+    seg=mode==3u?0xb800u:0xa000u;
+    fprintf(logfile,"Starting address provenance %s profile=%s\n",kind,
+            layout==PAL_VGA_LOCATION_CHAIN_PACKED?"packed":"aligned");
+    if(fflush(logfile)!=0 || !context_mode(mode) || (et4k && !et_inventory()) ||
+       !map_save(&m) || !mem_bank(0,0) ||
+       !pal_vga_register_capture(&io.ports,&mem_regs) || !addr_fill(&m,0)) return 0;
+    /* Exactly the same register transitions and dump, no guest read.
+     * If switching mapping itself disrupts latches, don't interpret
+     * the subsequent read trace as proof of CPU latch behavior. */
+    for(j=0;j<2u;++j) {
+        if(!addr_latch_probe(&m,seg,0,mode==3u?3u:15u,0,prior[j],NULL,NULL,0))
+            return 0;
+        if(mode==3u && !addr_latch_probe(&m,seg,0,15u,2u,prior[j],NULL,NULL,0))
+            return 0;
+    }
+    for(i=0;i<n;++i) {
+        off=mode==3u?text_offsets[i<12u?i:i-8u]:chain_offsets[i];
+        /* Additional text samples exercise upper GC04 plane pair and
+         * all four map enables, beyond BIOS's usual planes 0/1. */
+        read_map=i>=12u?2u:0u;
+        mask=mode==3u && i<12u?3u:15u;
+        mem_regs.gc[4]=(rg_u8)read_map;
+        if(!pal_vga_memory_location(&mem_regs,store.capacity,
+                   (rg_offset)seg*16UL+off,layout,&loc)) return 0;
+        fprintf(logfile,"%s CPU=%04X:%04X map=%X mask=%X predicted row=%lu plane=%u candidates=%X\n",
+                kind,seg,off,read_map,mask,loc.row,loc.read_plane,loc.write_candidates);
+        location_ok=1;
+        for(j=0;j<2u;++j)
+            if(!addr_latch_probe(&m,seg,off,mask,read_map,prior[j],&loc,&location_ok,1))
+                return 0;
+        if(!addr_write_probe(&m,seg,off,mask,read_map,&loc,&location_ok)) return 0;
+        if(location_ok) ++passed;
+        if(fflush(logfile)!=0) return 0;
+    }
+    /* Whole-store independent check catches unintended aliases after
+     * restoring the intended row after each write. */
+    location_ok=addr_fill(&m,1);
+    fprintf(logfile,"%s location cases=%u/%u complete tags=%s\n",
+            kind,passed,n,location_ok?"PASS":"FAIL");
+    return passed==n && location_ok;
+}
+static int run_address(void)
+{
+    unsigned passed=0;
+    if(addr_mode(3u)) ++passed;
+    else fprintf(logfile,"FAIL: address odd-even\n");
+    if(fflush(logfile)!=0) return 0;
+    if(addr_mode(0x13u)) ++passed;
+    else fprintf(logfile,"FAIL: address chain4\n");
+    fprintf(logfile,"Address provenance suites=%u/2\n",passed);
+    return passed==2u;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0215\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0216\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"ADDR")) { address=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"MEMORY")) { memory=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
@@ -1160,7 +1352,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS or MEMORY before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY or ADDR before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -1171,11 +1363,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context || cross || memory) {
-            fprintf(logfile,"Starting %s suite\n",memory?"memory":cross?"cross":context?"context":"access");
+        if(access || context || cross || memory || address) {
+            fprintf(logfile,"Starting %s suite\n",address?"address":memory?"memory":cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=memory?run_memory():context || cross?run_context(cross):run_access();
+                ok=address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

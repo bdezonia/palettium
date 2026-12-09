@@ -22,6 +22,25 @@ typedef struct PAL_VgaMemAddress {
 int pal_vga_memory_sequential(const PAL_VgaRegisterState *, rg_offset capacity,
                                rg_offset physical, unsigned page, PAL_VgaMemAddress *);
 
+/* CPU byte location only, NOT a resolved VGA datapath address.
+ * Explicit board profile selects packing, never inferred from CPU
+ * address or chipset name. No statement about latch loading, read
+ * mode 1, write ALU or map-mask bypass. Do not pass this location
+ * to the virtual memory API until these semantics are qualified.
+ * Candidates for bank-zero BIOS 03/13 organizations only. */
+typedef enum PAL_VgaLocationLayout {
+    PAL_VGA_LOCATION_ODD_ALIGNED,
+    PAL_VGA_LOCATION_CHAIN_ALIGNED,
+    PAL_VGA_LOCATION_CHAIN_PACKED
+} PAL_VgaLocationLayout;
+typedef struct PAL_VgaMemLocation {
+    rg_offset row;
+    unsigned read_plane, write_candidates;
+} PAL_VgaMemLocation;
+int pal_vga_memory_location(const PAL_VgaRegisterState *,rg_offset capacity,
+                            rg_offset physical,PAL_VgaLocationLayout,
+                            PAL_VgaMemLocation *);
+
 /* Result of one byte write, with no hardware/backing effects.
  * Affected planes may have unknown final bytes if old latches are
  * unknown; known is a subset of affected. No read-before-write allowed:

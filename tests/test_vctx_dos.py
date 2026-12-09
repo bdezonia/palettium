@@ -19,7 +19,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0215" in report
+        assert "stale log" not in report and "BUILD v0216" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -139,3 +139,22 @@ run(["MEMORY","256"],"PAL_MEM_MODE3_NO_ALU",1,"phase=write pipeline","Write case
 run(["MEMORY","256"],"PAL_BAD_LAYOUT",1,"phase=chain4 mapping")
 run(["MEMORY","ET4K","512"],"PAL_ET_LINEAR",1,"phase=BIOS mode/layout")
 print("PASS: PALVCTX MEMORY native workflow model, pipeline cases and two empirical layouts, refusal and injected faults")
+
+# Address provenance allows distinct retained, same-row and other-row
+# latches with the same correct byte locations. Incorrect candidate
+# profiles fail location verification, not the observation of latches.
+report=run(["ADDR","256"],"PAL_ADDR_IBM",0,"odd-even location cases=16/16 complete tags=PASS",
+           "chain4 location cases=12/12 complete tags=PASS","Address provenance suites=2/2")
+assert report.count(" PRIOR")==56
+assert report.count("Latch transition control")==6
+for kib in (256,512,1024):
+    report=run(["ADDR","ET4K",str(kib)],"PAL_ADDR_ET",0,
+               "odd-even location cases=16/16 complete tags=PASS",
+               "chain4 location cases=12/12 complete tags=PASS","Address provenance suites=2/2")
+    assert report.count(" PRIOR")==32 and report.count(" SAME")==24
+report=run(["ADDR","ET4K","1024"],"PAL_ADDR_ALT_LATCH",0,"Address provenance suites=2/2")
+assert report.count(" OTHER")==32 and report.count(" SAME")==24
+run(["ADDR","256"],None,1,"FAIL: address odd-even","FAIL: address chain4")
+run(["ADDR","256"],"PAL_WINDOWS",2,"Windows detected")
+run(["ADDR","ET4K","512"],"PAL_ET_LINEAR",1,"Address provenance suites=0/2")
+print("PASS: PALVCTX ADDR tagged physical row provenance, separate byte/latch locations and wrong profile refusal")

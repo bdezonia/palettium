@@ -1,0 +1,27 @@
+PALETTIUM PALVCTX BUILD v0215
+Board=base VGA capacity=262144 bytes
+Starting memory suite
+Memory pipeline source page=0 destination page=0
+PASS: write mode 0 (16 cases)
+PASS: write mode 1 (16 cases)
+PASS: write mode 2 (16 cases)
+PASS: write mode 3 (20 cases)
+PASS: read modes 0/1 (260 cases)
+Memory write cases=68/68 read cases=260/260
+Starting address mapping odd-even mode=03
+odd-even BIOS SR02=03 SR04=03 GC05=10 GC06=0E
+odd-even CPU=B800:0660 marker=91 plane=0 address=1632
+odd-even CPU=B800:0661 marker=92 plane=1 address=1632
+odd-even CPU=B800:0662 marker=93 plane=0 address=1634
+odd-even CPU=B800:0663 marker=94 plane=1 address=1634
+odd-even final read latches=00,00,00,00 same-row=DIFFERENT
+Starting address mapping chain4 mode=13
+chain4 BIOS SR02=0F SR04=0E GC05=40 GC06=05
+chain4 CPU=A000:1234 marker=91 plane=0 address=4660
+chain4 CPU=A000:1235 marker=92 plane=1 address=4660
+chain4 CPU=A000:1236 marker=93 plane=2 address=4660
+chain4 CPU=A000:1237 marker=94 plane=3 address=4660
+chain4 final read latches=00,00,00,00 same-row=DIFFERENT
+Address mapping observations=2/2
+Text restored=03 page 0
+Result exit code=0

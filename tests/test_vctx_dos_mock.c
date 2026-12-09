@@ -224,12 +224,12 @@ static rg_offset guest_address(unsigned seg,unsigned off,int writing,
     if(seq[4]&8u) {
         assert(seg==0xa000u && (gc[6]&12u)==4u);
         *read=off&3u; *mask2&=1u<<*read;
-        off=fault("PAL_MEM_ALIGNED")?off&~3u:off>>2;
+        off=(fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM"))?off&~3u:off>>2;
     } else if(!(seq[4]&4u)) {
         assert(seg==0xb800u && (gc[6]&12u)==12u && (gc[5]&16u));
         *read=(gc[4]&2u)|(off&1u);
         *mask2&=(off&1u)?10u:5u;
-        off=fault("PAL_MEM_ALIGNED")?off&~1u:off>>1;
+        off=(fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM") || fault("PAL_ADDR_ET") || fault("PAL_ADDR_ALT_LATCH"))?off&~1u:off>>1;
     } else assert(seg==0xa000u && (gc[6]&15u)==5u);
     return (rg_offset)page*65536UL+off;
 }
@@ -237,6 +237,15 @@ rg_u8 mock_vctx_guest_read(unsigned seg,unsigned off)
 {
     unsigned p,b,color,out=0,read,mask2;
     rg_offset addr=guest_address(seg,off,0,&read,&mask2);
+    if((fault("PAL_ADDR_IBM") && ((seq[4]&8u) || !(seq[4]&4u))) ||
+       (fault("PAL_ADDR_ET") && !(seq[4]&4u))) {
+        /* Hypothesis: unchained address read bypasses latch update. */
+        return planes[read][addr];
+    }
+    if(fault("PAL_ADDR_ALT_LATCH") && !(seq[4]&4u)) {
+        for(p=0;p<4u;++p) latches[p]=planes[p][addr+1UL];
+        return planes[read][addr];
+    }
     for(p=0;p<4u;++p) latches[p]=planes[p][addr];
     if(!(gc[5]&8u)) return latches[read];
     for(b=0;b<8u;++b) {

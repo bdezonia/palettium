@@ -168,6 +168,49 @@ static void mapping(void)
     assert(!pal_vga_memory_sequential(&regs,262144UL,0xa0000UL,0,&a));
     puts("PASS: bounded sequential windows; chain/odd-even/mismatched apertures refused");
 }
+static void cpu_locations(void)
+{
+    PAL_VgaMemLocation loc;
+    PAL_VgaMemAddress a;
+    unsigned long off;
+    unsigned p;
+    init();
+    regs.seq[4]=3; regs.gc[5]=16; regs.gc[6]=14;
+    for(p=0;p<4u;++p) {
+        regs.gc[4]=(rg_u8)p;
+        for(off=0;off<32768UL;++off) {
+            assert(pal_vga_memory_location(&regs,262144UL,0xb8000UL+off,
+                       PAL_VGA_LOCATION_ODD_ALIGNED,&loc));
+            assert(loc.row==off-(off%2UL));
+            assert(loc.read_plane==(p/2u)*2u+off%2UL);
+            assert(loc.write_candidates==(off%2UL?10u:5u));
+        }
+    }
+    assert(!pal_vga_memory_location(&regs,262144UL,0xc0000UL,
+                       PAL_VGA_LOCATION_ODD_ALIGNED,&loc));
+    assert(!pal_vga_memory_location(&regs,262144UL,0xb7fffUL,
+                       PAL_VGA_LOCATION_ODD_ALIGNED,&loc));
+    regs.seq[4]=14; regs.gc[5]=0x40; regs.gc[6]=5;
+    for(off=0;off<65536UL;++off) {
+        assert(pal_vga_memory_location(&regs,262144UL,0xa0000UL+off,
+                       PAL_VGA_LOCATION_CHAIN_ALIGNED,&loc));
+        assert(loc.row==off-off%4UL && loc.read_plane==off%4UL &&
+               loc.write_candidates==1u<<(off%4UL));
+        assert(pal_vga_memory_location(&regs,1048576UL,0xa0000UL+off,
+                       PAL_VGA_LOCATION_CHAIN_PACKED,&loc));
+        assert(loc.row==off/4UL && loc.read_plane==off%4UL);
+    }
+    assert(!pal_vga_memory_location(&regs,262144UL,0xb0000UL,
+                       PAL_VGA_LOCATION_CHAIN_ALIGNED,&loc));
+    assert(!pal_vga_memory_location(&regs,262144UL,0xa0000UL,
+                       PAL_VGA_LOCATION_ODD_ALIGNED,&loc));
+    assert(!pal_vga_memory_sequential(&regs,262144UL,0xa0000UL,0,&a));
+    regs.misc&=~2u;
+    assert(!pal_vga_memory_location(&regs,262144UL,0xa0000UL,
+                       PAL_VGA_LOCATION_CHAIN_PACKED,&loc));
+    puts("PASS: candidate CPU row/plane locations across full windows; separate from latch-aware decode");
+}
+
 static void et_mapping(void)
 {
     ET4K_ExtRegisters e;
@@ -301,6 +344,6 @@ static void virtual_store(void)
 }
 int main(void)
 {
-    pipeline(); mode3_function_select(); read_modes(); mapping(); et_mapping(); provenance(); virtual_store();
+    pipeline(); mode3_function_select(); read_modes(); mapping(); cpu_locations(); et_mapping(); provenance(); virtual_store();
     return 0;
 }

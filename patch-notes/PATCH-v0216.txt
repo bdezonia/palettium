@@ -1,0 +1,9 @@
+Palettium v0216 — CPU location and independent latch provenance
+
+Accept both v0215 native MEMORY successes. IBM chain4 aligned,
+ET4K packed; both odd/even aligned in observed samples. Separate
+candidate CPU row/plane location decode from latch-aware address.
+Add ADDR diagnostic with invertible whole-VRAM tags, two distinct
+prior latches, no-read controls, ordinary byte-location checks
+and complete-tag alias oracle. No new production virtual modes.
+Incremental atop v0215. Native ADDR reports pending.

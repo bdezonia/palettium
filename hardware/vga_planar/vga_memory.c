@@ -27,6 +27,36 @@ int pal_vga_memory_sequential(const PAL_VgaRegisterState *r,rg_offset cap,
     a->write_planes=15u;
     return 1;
 }
+int pal_vga_memory_location(const PAL_VgaRegisterState *r,rg_offset cap,
+                            rg_offset phys,PAL_VgaLocationLayout layout,
+                            PAL_VgaMemLocation *loc)
+{
+    rg_offset off;
+    PAL_VgaMemLocation next;
+    if(!loc || !regs_ready(r) || !capacity_ready(cap)) return 0;
+    if(layout==PAL_VGA_LOCATION_ODD_ALIGNED) {
+        if((r->seq[4]&14u)!=2u || !(r->gc[5]&16u) ||
+           (r->gc[6]&15u)!=14u || phys<0xb8000UL || phys>=0xc0000UL)
+            return 0;
+        off=phys-0xb8000UL;
+        next.row=off&~1UL;
+        next.read_plane=(r->gc[4]&2u)|(unsigned)(off&1UL);
+        next.write_candidates=(off&1UL)?10u:5u;
+    } else if(layout==PAL_VGA_LOCATION_CHAIN_ALIGNED ||
+              layout==PAL_VGA_LOCATION_CHAIN_PACKED) {
+        if((r->seq[4]&14u)!=14u || (r->gc[5]&16u) ||
+           (r->gc[6]&15u)!=5u || phys<0xa0000UL || phys>=0xb0000UL)
+            return 0;
+        off=phys-0xa0000UL;
+        next.row=layout==PAL_VGA_LOCATION_CHAIN_PACKED?off>>2:off&~3UL;
+        next.read_plane=(unsigned)(off&3UL);
+        next.write_candidates=1u<<next.read_plane;
+    } else return 0;
+    if(next.row>=cap/4UL) return 0;
+    *loc=next;
+    return 1;
+}
+
 static rg_u8 rotate(rg_u8 b,unsigned n)
 {
     /* unsigned shifts bounded by 7; valid on 16-bit C89. */
