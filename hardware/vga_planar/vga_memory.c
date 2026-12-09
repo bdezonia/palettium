@@ -55,8 +55,10 @@ static rg_u8 plane_byte(const PAL_VgaRegisterState *r,unsigned p,rg_u8 host,rg_u
     } else {
         data=mode==2u?((host&bit)?255u:0u):
                         ((r->gc[1]&bit)?set:rotated);
-        data=logic(data,l,(r->gc[3]>>3)&3u);
     }
+    /* IBM VGA defines Function Select for modes 0, 2 and 3.
+     * Mode 3 differs in its mask and data source, not its ALU. */
+    data=logic(data,l,(r->gc[3]>>3)&3u);
     return (rg_u8)((data&mask)|(l&(rg_u8)~mask));
 }
 int pal_vga_memory_effect(const PAL_VgaRegisterState *r,const PAL_VgaMemAddress *a,

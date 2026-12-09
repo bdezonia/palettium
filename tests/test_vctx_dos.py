@@ -19,7 +19,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0214" in report
+        assert "stale log" not in report and "BUILD v0215" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -121,7 +121,7 @@ print("PASS: PALVCTX CROSS IBM and ET4K text/chain-4 replay, timing faults and s
 for board in (["256"],["ET4K","256"],["ET4K","512"],["ET4K","1024"]):
     for fault in (None,"PAL_MEM_ALIGNED"):
         report=run(["MEMORY",*board],fault,0,
-                   "Memory write cases=64/64 read cases=260/260",
+                   "Memory write cases=68/68 read cases=260/260",
                    "Address mapping observations=2/2","Text restored=03 page 0")
         assert report.count("same-row=MATCH")==2
         assert report.count("odd-even CPU=")==4 and report.count("chain4 CPU=")==4
@@ -132,9 +132,10 @@ for board in (["256"],["ET4K","256"],["ET4K","512"],["ET4K","1024"]):
 run(["MEMORY"],None,2,"usage PALVCTX")
 run(["MEMORY","256"],"PAL_WINDOWS",2,"Windows detected")
 run(["MEMORY","256"],"PAL_REFUSE",1,"phase=BIOS mode/layout","Text restored=03 page 0")
-run(["MEMORY","256"],"PAL_MEM_BAD_READ",1,"phase=read pipeline","Mismatch color comparison")
-run(["MEMORY","256"],"PAL_MEM_BAD_WRITE",1,"phase=write pipeline","Mismatch destination")
+run(["MEMORY","256"],"PAL_MEM_BAD_READ",1,"phase=read pipeline","Mismatch color comparison","Address mapping observations=2/2")
+run(["MEMORY","256"],"PAL_MEM_BAD_WRITE",1,"phase=write pipeline","Mismatch destination","Address mapping observations=2/2")
 run(["MEMORY","256"],"PAL_MEM_BAD_LATCH",1,"phase=write pipeline","Mismatch post-write latch")
+run(["MEMORY","256"],"PAL_MEM_MODE3_NO_ALU",1,"phase=write pipeline","Write case mode=3 logic=1 variant=4","read cases=260/260","Address mapping observations=2/2")
 run(["MEMORY","256"],"PAL_BAD_LAYOUT",1,"phase=chain4 mapping")
 run(["MEMORY","ET4K","512"],"PAL_ET_LINEAR",1,"phase=BIOS mode/layout")
 print("PASS: PALVCTX MEMORY native workflow model, pipeline cases and two empirical layouts, refusal and injected faults")

@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0214 (physical guest-memory qualifier):** [PALVCTX MEMORY](docs/v0214-memory-qualification.md) compares real VGA byte writes and reads to the v0213 shared pipeline, with physical latch and empirical odd/even/chain4 address observations. Host validated; native reports pending.
+**v0215 (mode 3 function-select correction):** [native findings and correction](docs/v0215-mode3-function-select.md). Both reference VMs revealed the same shared mode-3 OR error; IBM reference confirms the ALU must apply in mode 3. Fixed common datapath, expanded physical cases and independently restarted diagnostic phases. Native retest pending.
+
+**v0214 (physical guest-memory qualifier):** [PALVCTX MEMORY](docs/v0214-memory-qualification.md) compares real VGA byte writes and reads to the v0213 shared pipeline, with physical latch and empirical odd/even/chain4 address observations. Host validated; both native reports passed modes 0–2 but failed mode 3 OR; corrected in v0215.
 
 **v0213 (guest video memory):** [shared resolved VGA datapath](docs/v0213-guest-memory.md) models all four write modes and both read modes, latch-aware scratch effects, private saved-image access and guarded sequential ET4K banks. Host validated under real owner switching; other CPU address organizations/native pipeline still pending.
 

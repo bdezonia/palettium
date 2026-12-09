@@ -1,0 +1,12 @@
+PALETTIUM PALVCTX BUILD v0214
+Board=base VGA capacity=262144 bytes
+Starting memory suite
+Memory pipeline source page=0 destination page=0
+PASS: write mode 0 (16 cases)
+PASS: write mode 1 (16 cases)
+PASS: write mode 2 (16 cases)
+Mismatch destination index=0 expected=90 actual=9A
+Write case mode=3 logic=2 variant=1
+FAIL: memory phase=write pipeline
+Text restored=03 page 0
+Result exit code=1

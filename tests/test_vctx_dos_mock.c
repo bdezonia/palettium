@@ -255,14 +255,16 @@ void mock_vctx_guest_write(unsigned seg,unsigned off,rg_u8 host)
         value=0;
         for(b=0;b<8u;++b) {
             old=(latches[p]>>b)&1u; d=old;
-            if(mode2!=1u && (gc[8]&(1u<<b))) {
-                if(mode2==3u) {
-                    if(host&(1u<<((b+(gc[3]&7u))%8u))) d=(gc[0]>>p)&1u;
-                } else {
+            if(mode2!=1u && (gc[8]&(1u<<b)) &&
+               (mode2!=3u || (host&(1u<<((b+(gc[3]&7u))%8u))))) {
+                if(mode2==3u) d=(gc[0]>>p)&1u;
+                else {
                     if(mode2==2u) d=(host>>p)&1u;
                     else if(gc[1]&(1u<<p)) d=(gc[0]>>p)&1u;
                     else d=(host>>((b+(gc[3]&7u))%8u))&1u;
-                    op=(gc[3]>>3)&3u;
+                }
+                op=(gc[3]>>3)&3u;
+                if(!(mode2==3u && fault("PAL_MEM_MODE3_NO_ALU"))) {
                     if(op==1u) d=d&&old;
                     else if(op==2u) d=d||old;
                     else if(op==3u) d=d!=old;

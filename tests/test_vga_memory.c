@@ -31,9 +31,9 @@ static unsigned oracle_bit(unsigned mode,unsigned logic,unsigned rotate,
     if(!(mask&(1u<<b))) return old;
     if(mode==3u) {
         if(!(host&(1u<<((b+rotate)%8u)))) return old;
-        return (set>>p)&1u;
+        d=(set>>p)&1u;
     }
-    if(mode==2u) d=(host>>p)&1u;
+    else if(mode==2u) d=(host>>p)&1u;
     else if(enable&(1u<<p)) d=(set>>p)&1u;
     else d=(host>>((b+rotate)%8u))&1u;
     switch(logic) {
@@ -95,6 +95,30 @@ static void pipeline(void)
                         }
     printf("PASS: VGA four write modes, independent per-bit oracle (%lu known + unknown-latch cases)\n",cases);
 }
+/* Fixed vectors from v0214 native failure and IBM function select.
+ * Full-mask vectors distinguish all non-replace ops on both polarities. */
+static void mode3_function_select(void)
+{
+    static const rg_u8 expected[4][4]={
+        {255,0,255,0}, {0x9a,0,0xf0,0},
+        {255,0x3c,255,0x67}, {0x65,0x3c,0x0f,0x67}
+    };
+    unsigned op,p;
+    init();
+    regs.gc[5]=3; regs.gc[0]=8; regs.gc[1]=7;
+    regs.gc[3]=17; regs.gc[8]=255; regs.seq[2]=5;
+    assert(pal_vga_memory_effect(&regs,&addr,&latch,0x56,&effect));
+    assert(effect.known==5 && effect.bytes[0]==0x9a && effect.bytes[2]==0xf0);
+    regs.gc[0]=5; regs.seq[2]=15;
+    for(op=0;op<4u;++op) {
+        regs.gc[3]=(rg_u8)(op*8u+3u);
+        assert(pal_vga_memory_effect(&regs,&addr,&latch,255,&effect));
+        assert(effect.affected==15 && effect.known==15);
+        for(p=0;p<4u;++p) assert(effect.bytes[p]==expected[op][p]);
+    }
+    puts("PASS: VGA mode 3 function-select native regression and fixed AND/OR/XOR vectors");
+}
+
 static void read_modes(void)
 {
     unsigned cmp,care,p,b,color,expected;
@@ -277,6 +301,6 @@ static void virtual_store(void)
 }
 int main(void)
 {
-    pipeline(); read_modes(); mapping(); et_mapping(); provenance(); virtual_store();
+    pipeline(); mode3_function_select(); read_modes(); mapping(); et_mapping(); provenance(); virtual_store();
     return 0;
 }

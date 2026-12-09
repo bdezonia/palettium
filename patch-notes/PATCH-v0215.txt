@@ -1,0 +1,9 @@
+Palettium v0215 — shared VGA mode 3 function select
+
+Both native v0214 MEMORY reports independently expose the same
+mode-3 OR mismatch. IBM documentation corroborates both.
+Apply GC03 logical function to mode 3 set/reset data before
+mask/latch selection; modes 0/1/2 unchanged. Update host oracles
+and fixed regressions; add four fully discriminating native
+cases and independent diagnostic phase recovery. Preserve both
+raw reports. Incremental patch atop v0214. Native retest pending.

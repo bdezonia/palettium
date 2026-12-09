@@ -922,10 +922,10 @@ static int mem_expect(const char *kind,unsigned index,unsigned want,unsigned got
 static int mem_write_case(const RefMap *m,unsigned read_page,unsigned write_page,
                           unsigned mode,unsigned op,unsigned variant)
 {
-    static const unsigned hosts[4]={0x81,0x56,0xff,0x00};
-    static const unsigned masks2[4]={0x5a,0xff,0x00,0x81};
-    static const unsigned planes2[4]={15,5,10,0};
-    static const unsigned rotations[4]={0,1,4,7};
+    static const unsigned hosts[5]={0x81,0x56,0xff,0x00,0xff};
+    static const unsigned masks2[5]={0x5a,0xff,0x00,0x81,0xff};
+    static const unsigned planes2[5]={15,5,10,0,15};
+    static const unsigned rotations[5]={0,1,4,7,3};
     PAL_VgaLatchImage latches;
     PAL_VgaMemAddress a,src;
     PAL_VgaWriteEffect effect;
@@ -933,7 +933,7 @@ static int mem_write_case(const RefMap *m,unsigned read_page,unsigned write_page
     unsigned p,host=hosts[variant], mask=masks2[variant], planes=planes2[variant];
     rg_u8 got;
     if(!mem_seed(m,read_page,write_page)) return 0;
-    if(!mem_gc(0,9u^variant) || !mem_gc(1,6u^variant) ||
+    if(!mem_gc(0,variant==4u?5u:9u^variant) || !mem_gc(1,6u^variant) ||
        !mem_gc(3,op*8u+rotations[variant]) || !mem_gc(5,mode) ||
        !mem_gc(8,mask) || !mem_mask(planes) ||
        !mem_decode(MEM_SRC,0,&src) || !mem_decode(MEM_DST,1,&a) ||
@@ -1077,39 +1077,62 @@ static int mem_mapping(unsigned mode)
      * BIOS text via common recovery, not via the reference map. */
     return 1;
 }
+static int mem_setup(RefMap *map)
+{
+    return context_mode(0x12u) && (!et4k || et_inventory()) && map_save(map);
+}
+static int mem_write_cases(const RefMap *map,unsigned read_page,unsigned write_page,
+                           unsigned *passed)
+{
+    unsigned mode,op,variant,variants;
+    for(mode=0;mode<4u;++mode) {
+        variants=mode==3u?5u:4u;
+        for(op=0;op<4u;++op) for(variant=0;variant<variants;++variant) {
+            if(!mem_write_case(map,read_page,write_page,mode,op,variant)) {
+                fprintf(logfile,"Write case mode=%u logic=%u variant=%u\n",mode,op,variant);
+                return 0;
+            }
+            ++*passed;
+        }
+        fprintf(logfile,"PASS: write mode %u (%u cases)\n",mode,4u*variants);
+        if(fflush(logfile)!=0) return 0;
+    }
+    return 1;
+}
 static int run_memory(void)
 {
     RefMap map;
-    unsigned mode,op,variant,passed=0;
+    unsigned passed=0,mapping=0;
+    int writes,reads;
     unsigned read_page=(unsigned)(plane_size/N)-1u,write_page=0;
-    const char *stage="BIOS mode/layout";
-    if(!context_mode(0x12u) || (et4k && !et_inventory()) || !map_save(&map)) goto fail;
-    fprintf(logfile,"Memory pipeline source page=%u destination page=%u\n",read_page,write_page);
-    stage="write pipeline";
-    for(mode=0;mode<4u;++mode) {
-        for(op=0;op<4u;++op) for(variant=0;variant<4u;++variant) {
-            if(!mem_write_case(&map,read_page,write_page,mode,op,variant)) {
-                fprintf(logfile,"Write case mode=%u logic=%u variant=%u\n",mode,op,variant);
-                goto fail;
-            }
-            ++passed;
-        }
-        fprintf(logfile,"PASS: write mode %u (16 cases)\n",mode);
-        if(fflush(logfile)!=0) goto fail;
+    if(!mem_setup(&map)) {
+        fprintf(logfile,"FAIL: memory phase=BIOS mode/layout\n");
+        return 0;
     }
-    stage="read pipeline";
-    if(!mem_read_cases(&map,read_page,write_page)) goto fail;
-    fprintf(logfile,"PASS: read modes 0/1 (260 cases)\n");
-    fprintf(logfile,"Memory write cases=%u/64 read cases=260/260\n",passed);
-    stage="odd-even mapping";
-    if(fflush(logfile)!=0 || !mem_mapping(3u)) goto fail;
-    stage="chain4 mapping";
-    if(fflush(logfile)!=0 || !mem_mapping(0x13u)) goto fail;
-    fprintf(logfile,"Address mapping observations=2/2\n");
-    return 1;
-fail:
-    fprintf(logfile,"FAIL: memory phase=%s\n",stage);
-    return 0;
+    fprintf(logfile,"Memory pipeline source page=%u destination page=%u\n",read_page,write_page);
+    writes=mem_write_cases(&map,read_page,write_page,&passed);
+    if(!writes)
+        fprintf(logfile,"FAIL: memory phase=write pipeline\n");
+    /* Independent phases restart from checked BIOS layouts, so a
+     * datapath mismatch cannot suppress the address observations.
+     * A failed initial adapter/layout check still refuses all work. */
+    if(fflush(logfile)!=0) return 0;
+    reads=mem_setup(&map) && mem_read_cases(&map,read_page,write_page);
+    if(reads) {
+        fprintf(logfile,"PASS: read modes 0/1 (260 cases)\n");
+        fprintf(logfile,"Memory write cases=%u/68 read cases=260/260\n",passed);
+    } else {
+        fprintf(logfile,"FAIL: memory phase=read pipeline\n");
+        fprintf(logfile,"Memory write cases=%u/68 read cases=FAIL\n",passed);
+    }
+    if(fflush(logfile)!=0) return 0;
+    if(mem_mapping(3u)) ++mapping;
+    else fprintf(logfile,"FAIL: memory phase=odd-even mapping\n");
+    if(fflush(logfile)!=0) return 0;
+    if(mem_mapping(0x13u)) ++mapping;
+    else fprintf(logfile,"FAIL: memory phase=chain4 mapping\n");
+    fprintf(logfile,"Address mapping observations=%u/2\n",mapping);
+    return writes && passed==68u && reads && mapping==2u;
 }
 
 int main(int argc,char **argv)
@@ -1120,7 +1143,7 @@ int main(int argc,char **argv)
     int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0214\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0215\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
