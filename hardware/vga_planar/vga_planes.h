@@ -7,7 +7,7 @@
 #define PAL_VGA_PLANE_BYTES 65536UL
 #define PAL_VGA_MEMORY_BYTES (4UL * PAL_VGA_PLANE_BYTES)
 
-/* Base VGA, confirmed 256KiB = four physical 64KiB planes. These
+/* Base VGA and banked sequential plane layouts. These
  * callbacks access A000 offsets through the actual VGA CPU mapping,
  * not packed surface offsets. Return nonzero only for complete
  * synchronous transfers, 1..65535 bytes, no extra aperture access.
@@ -53,17 +53,44 @@ typedef struct PAL_VgaLatchScratch {
  * safe scratch address (original target bytes read from backing).
  * Latch replay is deliberately LAST memory operation: final mode-0
  * scratch repair has no aperture readback, since that changes latches.
- * Requires native confirmation of the exact latch/write semantics
- * and callbacks; this is a host-tested experimental component.
+ * Qualified on 86Box IBM VGA by PALVCTX v0206; banked layouts and
+ * other hardware/callbacks need their own native qualification.
  *
  * Any failure invalidates the operation, may leave partial memory/
  * altered latch or mapping state despite best-effort cleanup. Caller
- * must not grant access until verified recovery. No native caller. */
+ * must not grant access until verified recovery. No production caller. */
 int pal_vga_capture_planes(const PAL_VgaPlaneIo *, const RG_VideoStore *,
                            rg_u8 *buf, unsigned bytes,
                            const PAL_VgaLatchScratch *, PAL_VgaLatchImage *);
 int pal_vga_restore_planes(const PAL_VgaPlaneIo *, const RG_VideoStore *,
                            rg_u8 *buf, unsigned bytes,
                            rg_offset latch_address, const PAL_VgaLatchImage *);
+
+/* Optional extension of the SAME plane algorithm: 1..16 sequential
+ * 64KiB windows per plane. Caller knows the physical mapping and
+ * retains the original bank selector(s) before entry. select changes
+ * both read/write window to page, verifies it, and performs NO
+ * aperture access. finish restores original selectors, verifies them,
+ * and is called after attempted temporary VGA mapping/transfer
+ * (before VGA mapping cleanup), even on failure. No clock/other
+ * configuration changes or aperture accesses in either callback.
+ * Canonical backing is plane * (pages * 65536) + plane address;
+ * latch scratch address is relative to a whole plane (NOT window).
+ * NULL banks is the original, unbanked exactly 256KiB API. */
+typedef struct PAL_VgaPlaneBanks {
+    void *cookie;
+    unsigned pages;
+    int (*select)(void *, unsigned page);
+    int (*finish)(void *);
+} PAL_VgaPlaneBanks;
+
+int pal_vga_capture_banked_planes(const PAL_VgaPlaneIo *,
+                                  const PAL_VgaPlaneBanks *,
+                                  const RG_VideoStore *, rg_u8 *, unsigned,
+                                  const PAL_VgaLatchScratch *, PAL_VgaLatchImage *);
+int pal_vga_restore_banked_planes(const PAL_VgaPlaneIo *,
+                                  const PAL_VgaPlaneBanks *,
+                                  const RG_VideoStore *, rg_u8 *, unsigned,
+                                  rg_offset, const PAL_VgaLatchImage *);
 
 #endif

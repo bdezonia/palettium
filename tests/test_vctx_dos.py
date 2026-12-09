@@ -11,13 +11,15 @@ def run(args, fault, code, *expected):
         log = Path(tmp) / "PALVCTX.TXT"
         log.write_text("stale log")
         env = {k: v for k, v in os.environ.items() if not k.startswith("PAL_")}
+        if len(args)==2 and args[0]=="ET4K":
+            env["PAL_ET_PAGES"]=str(int(args[1])//256)
         if fault:
             env[fault] = "1"
         proc = subprocess.run([str(exe), *args], cwd=tmp, env=env,
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0206" in report
+        assert "stale log" not in report and "BUILD v0207" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -47,4 +49,14 @@ run(["256"], "PAL_RESTORE_ORACLE_BAD", 1, "phase=restore physical oracle")
 run(["256"], "PAL_RESTORE_BAD", 1, "FAIL: mode 03 phase=restore")
 run(["256"], "PAL_REG_BAD", 1, "FAIL: mode 12 phase=VGA register capture/replay")
 run(["256"], "PAL_TEXT_BAD", 1, "Text restored=FAILED")
-print("PASS: PALVCTX DOS workflow, three physical-layout cases and refusal/fault paths (host mock)")
+for kib in (256,512,1024):
+    report = run(["ET4K",str(kib)], None, 0, "Board=ET4000AX",
+                 f"Capture bytes={kib*1024} capture=1 restore=1",
+                 "ET4K CR32-37=", "PASS: mode 03", "PASS: mode 12", "PASS: mode 13")
+    assert report.count(f"Capture bytes={kib*1024} capture=1 restore=1")==4
+    assert report.count("ET4K CR32-37=")==4
+    assert report.count("Text restored=03 page 0")==4
+    assert ("PASS: mode 2F" if kib==256 else "PASS: mode 2E") in report
+run(["ET4K","512"], "PAL_ET_LINEAR", 1, "phase=ET4K extension inventory/segmented mapping")
+run(["ET4K","1024"], "PAL_ET_ALIAS", 1, "phase=capture")
+print("PASS: PALVCTX DOS workflow, base VGA and ET4000AX physical-layout cases and refusal/fault paths (host mock)")

@@ -1,0 +1,10 @@
+Palettium v0207 — shared banked VGA/ET4000AX physical plane context
+
+Record successful IBM VGA v0206 native report. Generalize the same
+VGA plane engine for optional 64KiB bank windows per plane, including
+scratch above 64KiB and bank-aware latch round trips; keep legacy APIs.
+Small ET4000AX 3CD adapter with explicit validated configuration
+preconditions. Extend PALVCTX to actual configured ET4000AX capacity
+and register inventory, including one packed BIOS mode. No Windows
+driver/rendering/VxD changes, no extension replay or S3 work.
+Host regression, native ET4000AX pending.

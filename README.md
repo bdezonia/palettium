@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0206 (standalone VGA context diagnostic):** [PALVCTX](docs/v0206-vctx-dos.md) tests independent physical plane/latch capture and restore in three BIOS modes, plus same-mode VGA register replay. Host workflow tests passed; native Watcom build/run pending. Disposable base VGA 256KiB DOS VM only.
+**v0207 (shared banked physical planes):** [ET4000AX plane context](docs/v0207-et4k-plane-context.md) extends the common engine to verified bank windows and an ET4000AX 3CD adapter, plus native PALVCTX extension inventory/qualification. IBM VGA v0206 native test passed; ET4000AX native test pending.
+
+**v0206 (standalone VGA context diagnostic):** [PALVCTX](docs/v0206-vctx-dos.md) tests independent physical plane/latch capture and restore in three BIOS modes, plus same-mode VGA register replay. Host workflow and native 86Box IBM VGA tests passed. Original diagnostic limited to disposable base VGA 256KiB DOS VM.
 
 **v0205 (full base-VGA planes and latch experiment):** [sequential plane images](docs/v0205-vga-planes.md). Full 256KiB raw plane storage across text/chain-4/planar organization, verified temporary mapping, optional latch preservation with explicitly known scratch contents. Host mocks only, not a complete VM image; native probe remains pending.
 

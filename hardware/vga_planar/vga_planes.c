@@ -125,40 +125,55 @@ static int exit_mapping(const PAL_VgaPlaneIo *io, const Mapping *m)
     return ok;
 }
 
-static int common_valid(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
-                        rg_u8 *buf, unsigned n)
+static rg_offset plane_bytes(const PAL_VgaPlaneBanks *banks)
+{
+    return PAL_VGA_PLANE_BYTES * (banks ? banks->pages : 1u);
+}
+
+static int select_page(const PAL_VgaPlaneBanks *banks, rg_offset pos)
+{
+    return !banks || banks->select(banks->cookie, (unsigned)(pos >> 16));
+}
+
+static int common_valid(const PAL_VgaPlaneIo *io, const PAL_VgaPlaneBanks *banks,
+                        const RG_VideoStore *s, rg_u8 *buf, unsigned n)
 {
     return io && io->ports.in_port && io->ports.out_port && io->read &&
-           s && s->capacity == PAL_VGA_MEMORY_BYTES && buf && n &&
+           (!banks || (banks->pages && banks->pages <= 16u &&
+                       banks->select && banks->finish)) &&
+           s && s->capacity == 4UL * plane_bytes(banks) && buf && n &&
            (rg_offset)n <= 65535UL;
 }
 
-/* Read or write exactly one plane's byte stream. Canonical store never
- * interleaves text cells/chain-4 pixels; it preserves physical bytes. */
+/* Plane-major image with explicit window selections. Never cross a
+ * 64KiB aperture boundary; each plane may span multiple windows. */
 static int copy_planes(const PAL_VgaPlaneIo *io, const Mapping *m,
-                        const RG_VideoStore *s, rg_u8 *buf, unsigned n,
-                        int restoring, int verify)
+                       const PAL_VgaPlaneBanks *banks,
+                       const RG_VideoStore *s, rg_u8 *buf, unsigned n,
+                       int restoring, int verify)
 {
-    unsigned p, count;
-    rg_offset pos, off, remain;
+    unsigned p, count, window_off;
+    rg_offset pos, off, remain, size = plane_bytes(banks);
     for (p = 0; p < 4u; ++p) {
         if (restoring && !verify) {
             if (!choose(io, m, MAP_MASK, 1u << p)) return 0;
         } else if (!choose(io, m, READ_MAP, p)) return 0;
-        for (pos = 0; pos < PAL_VGA_PLANE_BYTES; pos += count) {
-            remain = PAL_VGA_PLANE_BYTES - pos;
+        for (pos = 0; pos < size; pos += count) {
+            window_off = (unsigned)(pos & 65535UL);
+            if (!window_off && !select_page(banks, pos)) return 0;
+            remain = PAL_VGA_PLANE_BYTES - (rg_offset)window_off;
             count = remain < (rg_offset)n ? (unsigned)remain : n;
-            off = p * PAL_VGA_PLANE_BYTES + pos;
+            off = p * size + pos;
             if (!restoring) {
-                if (!io->read(io->ports.cookie, (unsigned)pos, buf, count) ||
+                if (!io->read(io->ports.cookie, window_off, buf, count) ||
                     !s->write(s->cookie, off, buf, count)) return 0;
             } else {
                 if (!s->read(s->cookie, off, buf, count)) return 0;
                 if (!verify) {
-                    if (!io->write(io->ports.cookie, (unsigned)pos, buf, count))
+                    if (!io->write(io->ports.cookie, window_off, buf, count))
                         return 0;
                 } else {
-                    if (!io->read(io->ports.cookie, (unsigned)pos, buf+n, count) ||
+                    if (!io->read(io->ports.cookie, window_off, buf+n, count) ||
                         memcmp(buf, buf+n, count)) return 0;
                 }
             }
@@ -202,7 +217,7 @@ static int read_scratch(const PAL_VgaPlaneIo *io, const Mapping *m,
 static int dump_latches(const PAL_VgaPlaneIo *io, const Mapping *m,
                          const PAL_VgaLatchScratch *scratch, rg_u8 *latches)
 {
-    unsigned address = (unsigned)scratch->address;
+    unsigned address = (unsigned)(scratch->address & 65535UL);
     rg_u8 ignored = 0, observed[4];
     int ok, repaired;
     if (!choose(io, m, MAP_MASK, 15u) ||
@@ -238,7 +253,8 @@ static int load_latches(const PAL_VgaPlaneIo *io, const Mapping *m,
     return ok;
 }
 
-int pal_vga_capture_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
+int pal_vga_capture_banked_planes(const PAL_VgaPlaneIo *io,
+                           const PAL_VgaPlaneBanks *banks, const RG_VideoStore *s,
                            rg_u8 *buf, unsigned n,
                            const PAL_VgaLatchScratch *scratch,
                            PAL_VgaLatchImage *latches)
@@ -246,26 +262,30 @@ int pal_vga_capture_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
     Mapping m;
     int ok, dumped = 0;
     if (latches) latches->valid = 0;
-    if (!common_valid(io, s, buf, n) || !s->write ||
+    if (!common_valid(io, banks, s, buf, n) || !s->write ||
         (!!scratch != !!latches) ||
-        (scratch && (!io->write || scratch->address >= PAL_VGA_PLANE_BYTES)))
+        (scratch && (!io->write || scratch->address >= plane_bytes(banks))))
         return 0;
     if (!save_mapping(io, &m)) return 0;
     ok = enter_mapping(io, &m);
     if (ok && scratch) {
-        dumped = dump_latches(io, &m, scratch, latches->bytes);
+        dumped = select_page(banks, scratch->address) &&
+                 dump_latches(io, &m, scratch, latches->bytes);
         ok = dumped;
     }
-    if (ok) ok = copy_planes(io, &m, s, buf, n, 0, 0);
+    if (ok) ok = copy_planes(io, &m, banks, s, buf, n, 0, 0);
     /* Even on backing failure, try to preserve the outgoing latches. */
-    if (dumped && !load_latches(io, &m, (unsigned)scratch->address,
-                                latches->bytes, scratch->original)) ok = 0;
+    if (dumped && !(select_page(banks, scratch->address) &&
+                    load_latches(io, &m, (unsigned)(scratch->address & 65535UL),
+                                 latches->bytes, scratch->original))) ok = 0;
+    if (banks && !banks->finish(banks->cookie)) ok = 0;
     if (!exit_mapping(io, &m)) ok = 0;
     if (latches) latches->valid = ok != 0;
     return ok;
 }
 
-int pal_vga_restore_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
+int pal_vga_restore_banked_planes(const PAL_VgaPlaneIo *io,
+                           const PAL_VgaPlaneBanks *banks, const RG_VideoStore *s,
                            rg_u8 *buf, unsigned n, rg_offset latch_address,
                            const PAL_VgaLatchImage *latches)
 {
@@ -273,23 +293,40 @@ int pal_vga_restore_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
     rg_u8 original[4];
     unsigned p;
     int ok;
-    if (!common_valid(io, s, buf, n) || n < 2u || !s->read || !io->write ||
-        (latches && (!latches->valid || latch_address >= PAL_VGA_PLANE_BYTES)))
+    if (!common_valid(io, banks, s, buf, n) || n < 2u || !s->read || !io->write ||
+        (latches && (!latches->valid || latch_address >= plane_bytes(banks))))
         return 0;
     if (latches) {
         /* Read target scratch bytes from stable private backing before
          * touching any hardware. Neither latch nor memory image mutates. */
         for (p = 0; p < 4u; ++p)
-            if (!s->read(s->cookie, p * PAL_VGA_PLANE_BYTES + latch_address,
+            if (!s->read(s->cookie, p * plane_bytes(banks) + latch_address,
                          original+p, 1u)) return 0;
     }
     if (!save_mapping(io, &m)) return 0;
     ok = enter_mapping(io, &m);
-    if (ok) ok = copy_planes(io, &m, s, buf, n/2u, 1, 0);
+    if (ok) ok = copy_planes(io, &m, banks, s, buf, n/2u, 1, 0);
     /* Post-all-writes verification, including plane aliasing. */
-    if (ok) ok = copy_planes(io, &m, s, buf, n/2u, 1, 1);
-    if (ok && latches) ok = load_latches(io, &m, (unsigned)latch_address,
-                                        latches->bytes, original);
+    if (ok) ok = copy_planes(io, &m, banks, s, buf, n/2u, 1, 1);
+    if (ok && latches) ok = select_page(banks, latch_address) &&
+                            load_latches(io, &m, (unsigned)(latch_address & 65535UL),
+                                         latches->bytes, original);
+    if (banks && !banks->finish(banks->cookie)) ok = 0;
     if (!exit_mapping(io, &m)) ok = 0;
     return ok;
+}
+
+/* Preserve the native-qualified base-VGA public interface. */
+int pal_vga_capture_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
+                           rg_u8 *buf, unsigned n,
+                           const PAL_VgaLatchScratch *scratch, PAL_VgaLatchImage *latches)
+{
+    return pal_vga_capture_banked_planes(io, NULL, s, buf, n, scratch, latches);
+}
+
+int pal_vga_restore_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
+                           rg_u8 *buf, unsigned n,
+                           rg_offset address, const PAL_VgaLatchImage *latches)
+{
+    return pal_vga_restore_banked_planes(io, NULL, s, buf, n, address, latches);
 }

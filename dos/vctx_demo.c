@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* PALVCTX: destructive TEST of base-VGA contexts in disposable real DOS.
+/* PALVCTX: destructive TEST of VGA/ET4000AX contexts in disposable real DOS.
  * No Windows/VDM use, no SVGA capacity detection, no VESA. */
 #include <stdio.h>
 #include <string.h>
 #include <conio.h>
 #include <dos.h>
 #include "vga_planes.h"
+#include "et4k_planes.h"
 
 #define N PAL_VGA_PLANE_BYTES
 #define TOTAL PAL_VGA_MEMORY_BYTES
@@ -14,6 +15,8 @@
 #define SEED_ADDR 0x2a35u
 #define ORACLE_ADDR 0x1234u
 
+static rg_offset plane_size=N;
+static int et4k;
 static rg_u8 workspace[1025];
 static rg_u8 text_page[4000];
 static unsigned cursor_shape, cursor_pos;
@@ -26,6 +29,7 @@ typedef struct Result {
     unsigned want, got, mismatch_valid;
     rg_u8 expected_latch[4], captured_latch[4], after_capture[4], after_restore[4];
     unsigned capture_ok, restore_ok, reg_ok;
+    unsigned ext_valid, cr[6], sr[2], attr16, entry_bank;
 } Result;
 static Result result;
 
@@ -175,12 +179,13 @@ static const unsigned ports[8]={SEQ,SEQ,GC,GC,GC,GC,GC,GC};
 static const unsigned indices[8]={2,4,1,3,4,5,6,8};
 static const unsigned masks[8]={15,14,15,31,3,0x1b,15,255};
 static const unsigned direct[8]={0,6,0,0,0,0,5,255};
-typedef struct RefMap { unsigned old[8],seqi,gci; } RefMap;
+typedef struct RefMap { unsigned old[8],seqi,gci,bank; } RefMap;
 
 static int map_save(RefMap *m)
 {
     unsigned i;
     m->seqi=inp(SEQ); m->gci=inp(GC);
+    m->bank=et4k?(unsigned)inp(0x3cd):0;
     for(i=0;i<8u;++i) {
         m->old[i]=reg_read(ports[i],indices[i]);
         if(m->old[i]>255u) return 0;
@@ -190,7 +195,8 @@ static int map_save(RefMap *m)
 static int map_matches(const RefMap *m)
 {
     unsigned i;
-    if((unsigned)inp(SEQ)!=m->seqi || (unsigned)inp(GC)!=m->gci) return 0;
+    if((unsigned)inp(SEQ)!=m->seqi || (unsigned)inp(GC)!=m->gci ||
+       (et4k && (unsigned)inp(0x3cd)!=m->bank)) return 0;
     for(i=0;i<8u;++i)
         if(reg_read(ports[i],indices[i])!=m->old[i]) return 0;
     return 1;
@@ -207,10 +213,19 @@ static int map_enter(const RefMap *m)
         if(!reference_set(m,i,direct[i])) return 0;
     return 1;
 }
+static int reference_page(unsigned page)
+{
+    unsigned value;
+    if(!et4k) return page==0;
+    value=(page<<4)|page;
+    outp(0x3cd,value);
+    return (unsigned)inp(0x3cd)==value;
+}
 static int map_exit(const RefMap *m)
 {
     unsigned i;
     int ok=reference_set(m,0,0);
+    if(et4k) { outp(0x3cd,m->bank); if((unsigned)inp(0x3cd)!=m->bank) ok=0; }
     for(i=1;i<8u;++i)
         if(!reg_write(ports[i],indices[i],m->old[i])) ok=0;
     if(!reg_write(SEQ,2,m->old[0])) ok=0;
@@ -218,9 +233,9 @@ static int map_exit(const RefMap *m)
     return ok && map_matches(m);
 }
 
-static rg_u8 pattern(unsigned plane,unsigned addr,unsigned variant)
+static rg_u8 pattern(unsigned plane,rg_offset addr,unsigned variant)
 {
-    return (rg_u8)(addr ^ (addr>>8) ^ (plane*0x59u) ^ (variant*0xa7u));
+    return (rg_u8)(addr ^ (addr>>8) ^ ((addr>>16)*0x37u) ^ (plane*0x59u) ^ (variant*0xa7u));
 }
 static void mismatch(rg_offset off, unsigned want,unsigned got)
 {
@@ -231,39 +246,50 @@ static void mismatch(rg_offset off, unsigned want,unsigned got)
 }
 static int store_read(void *cookie,rg_offset off,rg_u8 *out,unsigned n)
 {
-    unsigned i;
+    unsigned i,p;
+    rg_offset addr;
     (void)cookie;
-    if(!n || off>=TOTAL || (rg_offset)n>TOTAL-off) return 0;
-    for(i=0;i<n;++i,++off)
-        out[i]=pattern((unsigned)(off>>16),(unsigned)(off&65535UL),0);
+    if(!n || off>=4UL*plane_size || (rg_offset)n>4UL*plane_size-off) return 0;
+    p=(unsigned)(off/plane_size); addr=off%plane_size;
+    for(i=0;i<n;++i) {
+        out[i]=pattern(p,addr,0);
+        if(++addr==plane_size) { addr=0; ++p; }
+    }
     return 1;
 }
 static int store_check(void *cookie,rg_offset off,const rg_u8 *in,unsigned n)
 {
-    unsigned i;
+    unsigned i,p;
+    rg_offset addr;
     (void)cookie;
-    if(!n || off!=result.captured || off>=TOTAL || (rg_offset)n>TOTAL-off) return 0;
+    if(!n || off!=result.captured || off>=4UL*plane_size || (rg_offset)n>4UL*plane_size-off) return 0;
+    p=(unsigned)(off/plane_size); addr=off%plane_size;
     for(i=0;i<n;++i,++off) {
-        unsigned want=pattern((unsigned)(off>>16),(unsigned)(off&65535UL),0);
+        unsigned want=pattern(p,addr,0);
         if(in[i]!=want) { mismatch(off,want,in[i]); return 0; }
         ++result.captured;
+        if(++addr==plane_size) { addr=0; ++p; }
     }
     return 1;
 }
-static const RG_VideoStore store = {0,TOTAL,store_read,store_check};
+static RG_VideoStore store = {0,TOTAL,store_read,store_check};
 
 static int seed(unsigned variant,const RefMap *m)
 {
-    unsigned p;
-    rg_offset k;
+    unsigned p,page;
+    rg_offset k,base;
     int ok=map_enter(m);
     for(p=0;ok && p<4u;++p) {
         ok=reference_set(m,0,1u<<p);
-        if(ok)
-            for(k=0;k<N;++k) raw_write((unsigned)k,pattern(p,(unsigned)k,variant));
+        for(page=0;ok && (rg_offset)page*N<plane_size;++page) {
+            ok=reference_page(page);
+            base=(rg_offset)page*N;
+            if(ok)
+                for(k=0;k<N;++k) raw_write((unsigned)k,pattern(p,base+k,variant));
+        }
     }
     if(ok) {
-        ok=reference_set(m,4,0);
+        ok=reference_page(0) && reference_set(m,4,0);
         if(ok) (void)raw_read(SEED_ADDR); /* load all four known latches */
     }
     if(!map_exit(m)) ok=0;
@@ -276,10 +302,10 @@ static int seed(unsigned variant,const RefMap *m)
  * plane byte, including the actual diagnostic scratch address. */
 static int inspect(const RefMap *m,rg_u8 *latch)
 {
-    unsigned p;
-    rg_offset k;
+    unsigned p,page;
+    rg_offset k,base;
     int ok=map_enter(m), equal=1, dumped=0;
-    if(ok && reference_set(m,0,15u) && reference_set(m,5,1u)) {
+    if(ok && reference_page(0) && reference_set(m,0,15u) && reference_set(m,5,1u)) {
         raw_write(ORACLE_ADDR,0);
         dumped=1;
         for(p=0;p<4u;++p) {
@@ -298,9 +324,13 @@ static int inspect(const RefMap *m,rg_u8 *latch)
     }
     for(p=0;ok && p<4u;++p) {
         ok=reference_set(m,4,p);
-        for(k=0;ok && k<N;++k) {
-            unsigned v=raw_read((unsigned)k), want=pattern(p,(unsigned)k,0);
-            if(v!=want) { mismatch(p*N+k,want,v); ok=0; }
+        for(page=0;ok && (rg_offset)page*N<plane_size;++page) {
+            ok=reference_page(page);
+            base=(rg_offset)page*N;
+            for(k=0;ok && k<N;++k) {
+                unsigned v=raw_read((unsigned)k), want=pattern(p,base+k,0);
+                if(v!=want) { mismatch(p*plane_size+base+k,want,v); ok=0; }
+            }
         }
     }
     if(!map_exit(m)) ok=0;
@@ -320,23 +350,51 @@ static int supported_layout(unsigned mode)
     return (result.seq4&8u) && (result.gc5&0x40u) &&
            (result.gc6&0x0cu)==4u;
 }
-static int run_case(unsigned mode,unsigned scratch_addr)
+/* Explicit test-only KEY setup following BIOS mode set. Do not
+ * guess or replay CR36/37. BIOS mode 03 recovery, not an attempt to
+ * preserve pre-test extension KEY state. */
+static int et_inventory(void)
+{
+    unsigned i,port=(inp(0x3cc)&1u)?0x3d4u:0x3b4u;
+    outp(0x3bf,3); outp(port+4u,0xa0);
+    for(i=0;i<6u;++i) {
+        result.cr[i]=reg_read(port,0x32u+i);
+        if(result.cr[i]>255u) return 0;
+    }
+    for(i=0;i<2u;++i) {
+        result.sr[i]=reg_read(SEQ,6u+i);
+        if(result.sr[i]>255u) return 0;
+    }
+    result.attr16=pal_vga_attr_read(&io.ports,port+6u,0x16u);
+    result.entry_bank=inp(0x3cd);
+    result.ext_valid=1;
+    return !(result.cr[4]&0x30u);
+}
+static int run_case(unsigned mode,rg_offset scratch_addr)
 {
     RefMap map;
     PAL_VgaLatchScratch scratch;
     PAL_VgaLatchImage latches;
     unsigned p, clock;
+    int layout_ok;
     memset(&result,0,sizeof(result));
     result.mode=mode; result.stage="BIOS mode";
     set_mode(mode);
     result.actual=mode_query(NULL,NULL);
     if(result.actual!=mode) return 0;
     result.stage="BIOS layout";
-    if(!supported_layout(mode)) return 0;
+    layout_ok=supported_layout(mode);
+    if(!layout_ok && !et4k) return 0;
     result.stage="blank";
     clock=reg_read(SEQ,1);
     if(!(inp(0x3cc)&2u) || (reg_read(SEQ,0)&3u)!=3u || clock>255u ||
        !reg_write(SEQ,1,clock|0x20u)) return 0;
+    if(et4k) {
+        result.stage="ET4K extension inventory/segmented mapping";
+        if(!et_inventory()) return 0;
+    }
+    result.stage="BIOS layout";
+    if(!layout_ok) return 0;
     result.stage="reference mapping";
     if(!map_save(&map)) return 0;
     scratch.address=scratch_addr;
@@ -347,10 +405,13 @@ static int run_case(unsigned mode,unsigned scratch_addr)
     result.stage="reference seed";
     if(!seed(0,&map)) return 0;
     result.stage="capture";
-    if(!pal_vga_capture_planes(&io,&store,workspace,sizeof(workspace),&scratch,&latches))
-        return 0;
+    if(et4k) {
+        if(!et4k_capture_planes(&io,store.capacity,1,&store,workspace,
+                                sizeof(workspace),&scratch,&latches)) return 0;
+    } else if(!pal_vga_capture_planes(&io,&store,workspace,sizeof(workspace),
+                                      &scratch,&latches)) return 0;
     memcpy(result.captured_latch,latches.bytes,4);
-    if(!latches.valid || result.captured!=TOTAL ||
+    if(!latches.valid || result.captured!=store.capacity ||
        memcmp(latches.bytes,result.expected_latch,4) || !map_matches(&map)) return 0;
     result.stage="capture physical oracle";
     if(!inspect(&map,result.after_capture)) return 0;
@@ -358,12 +419,16 @@ static int run_case(unsigned mode,unsigned scratch_addr)
     result.stage="reference overwrite";
     if(!seed(1,&map)) return 0;
     result.stage="restore";
-    if(!pal_vga_restore_planes(&io,&store,workspace,sizeof(workspace),scratch_addr,&latches) ||
-       !map_matches(&map)) return 0;
+    if(et4k) {
+        if(!et4k_restore_planes(&io,store.capacity,1,&store,workspace,
+                                sizeof(workspace),scratch_addr,&latches)) return 0;
+    } else if(!pal_vga_restore_planes(&io,&store,workspace,sizeof(workspace),
+                                      scratch_addr,&latches)) return 0;
+    if(!map_matches(&map)) return 0;
     result.stage="restore physical oracle";
     if(!inspect(&map,result.after_restore)) return 0;
     result.restore_ok=1;
-    if(mode==0x12u) {
+    if(mode==0x12u && !et4k) {
         result.stage="VGA register capture/replay";
         if(!pal_vga_register_capture(&io.ports,&registers) ||
            !reg_write(GC,8,registers.gc[8]^0xffu)) return 0;
@@ -383,6 +448,13 @@ static void report(int ok)
 {
     fprintf(logfile,"Mode %02X actual=%02X SR04=%02X GC05=%02X GC06=%02X\n",
             result.mode,result.actual,result.seq4,result.gc5,result.gc6);
+    if(result.ext_valid) {
+        unsigned i;
+        fprintf(logfile,"ET4K CR32-37=");
+        for(i=0;i<6u;++i) fprintf(logfile,"%s%02X",i?",":"",result.cr[i]);
+        fprintf(logfile," SR06-07=%02X,%02X AC16=%02X bank=%02X\n",
+                result.sr[0],result.sr[1],result.attr16,result.entry_bank);
+    }
     fprintf(logfile,"Capture bytes=%lu capture=%u restore=%u register replay=%u\n",
             result.captured,result.capture_ok,result.restore_ok,result.reg_ok);
     dump_latch("Expected latches",result.expected_latch);
@@ -396,15 +468,26 @@ static void report(int ok)
 }
 int main(int argc,char **argv)
 {
-    static const unsigned modes[3]={3u,0x12u,0x13u};
-    static const unsigned scratch[3]={65535u,0u,32769u};
+    unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
+    rg_offset scratch[4];
     unsigned i;
     int ok, text_ok=1, code=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0206\n");
-    if(argc!=2 || strcmp(argv[1],"256")) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256; confirmed base VGA 256KiB only\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0207\n");
+    if(argc==3 && !strcmp(argv[1],"ET4K")) {
+        if(!strcmp(argv[2],"256")) et4k=1;
+        else if(!strcmp(argv[2],"512")) { et4k=1; plane_size=2UL*N; }
+        else if(!strcmp(argv[2],"1024")) { et4k=1; plane_size=4UL*N; }
+    }
+    store.capacity=4UL*plane_size;
+    scratch[0]=plane_size-1;
+    scratch[1]=et4k && plane_size>N?N:0;
+    scratch[2]=plane_size/2UL+1;
+    modes[3]=plane_size>N?0x2eu:0x2fu;
+    scratch[3]=plane_size-257UL;
+    if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -413,9 +496,10 @@ int main(int argc,char **argv)
         fprintf(logfile,"FAIL: initial BIOS mode 03 page 0 80x25 required\n");
         code=2;
     } else {
+        fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        for(i=0;i<3u;++i) {
-            fprintf(logfile,"Starting mode %02X scratch=%u\n",modes[i],scratch[i]);
+        for(i=0;i<(et4k?4u:3u);++i) {
+            fprintf(logfile,"Starting mode %02X scratch=%lu\n",modes[i],scratch[i]);
             if(fflush(logfile)!=0) { code=2; break; }
             ok=run_case(modes[i],scratch[i]);
             text_ok=restore_text();
