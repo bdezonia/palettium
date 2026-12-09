@@ -19,6 +19,17 @@ typedef struct ET4K_ExtRegisters {
 int et4k_capture_extensions(const PAL_VgaPaletteIo *, ET4K_ExtRegisters *,
                             int key_confirmed);
 
+/* Conservative restore boundary: all inventoried extension fields
+ * except 3CD must match the target. Not a complete extension image,
+ * capacity probe, or license to replay arbitrary mode/board config.
+ * Reads inventory again (KEY/running/blank/normalized AC required).
+ * Only writes and verifies saved 3CD if compatible; on failed write,
+ * attempts to restore original bank. Caller invalidates bank cache
+ * and faults ownership on failure. Run before final AC/DAC phase
+ * replay. No extension configuration writes; native test pending. */
+int et4k_restore_extension_bank(const PAL_VgaPaletteIo *,
+                                 const ET4K_ExtRegisters *, int key_confirmed);
+
 /* Full installed VRAM image for an ALREADY established and validated
  * chain-4 packed INDEX8 A000/64KiB banked mapping on genuine ET4000AX.
  * Not a mode setter, detector, planar/font saver, or ownership guard.

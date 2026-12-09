@@ -1,8 +1,8 @@
 CC = cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 INC = -Iinclude -Ihardware/vga_planar -Ihardware/tseng/et4000ax
-SRC = hardware/vga_planar/vga_state.c hardware/tseng/et4000ax/et4k_state.c tests/test_video_registers.c
-HDR = hardware/vga_planar/vga_state.h hardware/tseng/et4000ax/et4k_state.h include/rg_video_store.h
+SRC = hardware/vga_planar/vga_state.c hardware/vga_planar/vga_access.c hardware/tseng/et4000ax/et4k_state.c tests/test_video_registers.c
+HDR = hardware/vga_planar/vga_state.h hardware/vga_planar/vga_access.h hardware/tseng/et4000ax/et4k_state.h include/rg_video_store.h
 .PHONY: test clean
 test: tests/exes/video-registers-test
 	./tests/exes/video-registers-test

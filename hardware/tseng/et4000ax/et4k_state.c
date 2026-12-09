@@ -1,26 +1,79 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "et4k_state.h"
+#include <string.h>
 
 #define BANK_PORT 0x3cdu
+
+/* Inventory used as a restore guard must establish which register
+ * actually responded, not merely read plausible values. */
+static int indexed_read_checked(const PAL_VgaPaletteIo *io, unsigned port,
+                                rg_u8 index, rg_u8 *value)
+{
+    rg_u8 old=io->in_port(io->cookie,port);
+    int ok;
+    io->out_port(io->cookie,port,index);
+    ok=io->in_port(io->cookie,port)==index;
+    if(ok) *value=io->in_port(io->cookie,port+1u);
+    io->out_port(io->cookie,port,old);
+    return ok && io->in_port(io->cookie,port)==old;
+}
+static int attr_read_checked(const PAL_VgaPaletteIo *io, unsigned status,
+                             rg_u8 index, rg_u8 *value)
+{
+    rg_u8 old=(rg_u8)(io->in_port(io->cookie,0x3c0u)&63u);
+    int ok;
+    (void)io->in_port(io->cookie,status);
+    io->out_port(io->cookie,0x3c0u,index);
+    ok=(io->in_port(io->cookie,0x3c0u)&63u)==index;
+    if(ok) *value=io->in_port(io->cookie,0x3c1u);
+    (void)io->in_port(io->cookie,status);
+    io->out_port(io->cookie,0x3c0u,old);
+    (void)io->in_port(io->cookie,status);
+    return ok && (io->in_port(io->cookie,0x3c0u)&63u)==old;
+}
 
 int et4k_capture_extensions(const PAL_VgaPaletteIo *io, ET4K_ExtRegisters *s,
                             int key_confirmed)
 {
     unsigned i, crtc;
+    rg_u8 reset,clock;
     if (!s) return 0;
     s->valid = 0;
     if (!key_confirmed || !io || !io->in_port || !io->out_port) return 0;
-    if ((pal_vga_index_read(io, 0x3c4u, 0u) & 3u) != 3u ||
-        !(pal_vga_index_read(io, 0x3c4u, 1u) & 0x20u)) return 0;
+    if (!indexed_read_checked(io,0x3c4u,0,&reset) || (reset&3u)!=3u ||
+        !indexed_read_checked(io,0x3c4u,1,&clock) || !(clock&0x20u)) return 0;
     crtc = (io->in_port(io->cookie, 0x3ccu) & 1u) ? 0x3d4u : 0x3b4u;
     for (i = 0; i < 6u; ++i)
-        s->crtc32_37[i] = pal_vga_index_read(io, crtc, 0x32u + i);
+        if(!indexed_read_checked(io,crtc,(rg_u8)(0x32u+i),&s->crtc32_37[i]))
+            return 0;
     for (i = 0; i < 2u; ++i)
-        s->seq6_7[i] = pal_vga_index_read(io, 0x3c4u, 6u + i);
-    s->attr16 = pal_vga_attr_read(io, crtc + 6u, 0x16u);
+        if(!indexed_read_checked(io,0x3c4u,(rg_u8)(6u+i),&s->seq6_7[i]))
+            return 0;
+    if(!attr_read_checked(io,crtc+6u,0x16u,&s->attr16)) return 0;
     s->bank = io->in_port(io->cookie, BANK_PORT);
     s->valid = 1;
     return 1;
+}
+
+int et4k_restore_extension_bank(const PAL_VgaPaletteIo *io,
+                                 const ET4K_ExtRegisters *saved,
+                                 int key_confirmed)
+{
+    ET4K_ExtRegisters current;
+    if (!saved || !saved->valid || !key_confirmed ||
+        (saved->crtc32_37[4] & 0x30u)) return 0;
+    if (!et4k_capture_extensions(io, &current, key_confirmed) ||
+        memcmp(current.crtc32_37, saved->crtc32_37, 6u) ||
+        memcmp(current.seq6_7, saved->seq6_7, 2u) ||
+        current.attr16 != saved->attr16) return 0;
+
+    io->out_port(io->cookie, BANK_PORT, saved->bank);
+    if (io->in_port(io->cookie, BANK_PORT) == saved->bank) return 1;
+    /* No success if target selection is not established. Best effort
+     * return to entry selectors; caller retains exclusive fault state. */
+    io->out_port(io->cookie, BANK_PORT, current.bank);
+    (void)io->in_port(io->cookie, BANK_PORT);
+    return 0;
 }
 
 /* Satisfy only the simple packed memory path. More modes require a

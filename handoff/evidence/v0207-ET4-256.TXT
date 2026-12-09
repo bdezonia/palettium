@@ -1,0 +1,43 @@
+PALETTIUM PALVCTX BUILD v0207
+Board=ET4000AX capacity=262144 bytes
+Starting mode 03 scratch=65535
+Mode 03 actual=03 SR04=02 GC05=10 GC06=0E
+ET4K CR32-37=28,00,08,00,43,0E SR06-07=00,FC AC16=00 bank=00
+Capture bytes=262144 capture=1 restore=1 register replay=0
+Expected latches=1F,46,AD,14
+Captured latches=1F,46,AD,14
+Latches after capture=1F,46,AD,14
+Latches after restore=1F,46,AD,14
+PASS: mode 03 phase=PASS
+Text restored=03 page 0
+Starting mode 12 scratch=0
+Mode 12 actual=12 SR04=06 GC05=00 GC06=05
+ET4K CR32-37=28,00,08,00,43,0E SR06-07=00,FC AC16=00 bank=00
+Capture bytes=262144 capture=1 restore=1 register replay=0
+Expected latches=1F,46,AD,14
+Captured latches=1F,46,AD,14
+Latches after capture=1F,46,AD,14
+Latches after restore=1F,46,AD,14
+PASS: mode 12 phase=PASS
+Text restored=03 page 0
+Starting mode 13 scratch=32769
+Mode 13 actual=13 SR04=0E GC05=40 GC06=05
+ET4K CR32-37=28,00,08,00,43,0E SR06-07=00,FC AC16=00 bank=00
+Capture bytes=262144 capture=1 restore=1 register replay=0
+Expected latches=1F,46,AD,14
+Captured latches=1F,46,AD,14
+Latches after capture=1F,46,AD,14
+Latches after restore=1F,46,AD,14
+PASS: mode 13 phase=PASS
+Text restored=03 page 0
+Starting mode 2F scratch=65279
+Mode 2F actual=2F SR04=0E GC05=40 GC06=05
+ET4K CR32-37=28,00,08,00,43,0E SR06-07=00,FC AC16=00 bank=00
+Capture bytes=262144 capture=1 restore=1 register replay=0
+Expected latches=1F,46,AD,14
+Captured latches=1F,46,AD,14
+Latches after capture=1F,46,AD,14
+Latches after restore=1F,46,AD,14
+PASS: mode 2F phase=PASS
+Text restored=03 page 0
+Result exit code=0

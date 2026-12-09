@@ -7,8 +7,9 @@
  * excludes VRAM, latches, DAC transfer phase, AC flip-flop, IRQ/status,
  * board-specific extensions and BIOS/OS state. Only use on an explicitly
  * authorized, quiescent, known VGA-compatible board/mode, with clients
- * stopped and access phase normalized by the adapter. No arbitrary
- * state replay or hardware detection. No native caller yet.
+ * stopped and access phase normalized by the adapter, or tracked
+ * and intentionally discarded via vga_access. No arbitrary state
+ * replay or hardware detection. Native diagnostic caller only.
  * Images are from the SAME board, not user-provided timing tables. */
 typedef struct PAL_VgaRegisterState {
     rg_u8 misc, feature, seq_index, crtc_index, gc_index, attr_index;

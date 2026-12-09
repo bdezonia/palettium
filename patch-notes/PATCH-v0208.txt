@@ -1,0 +1,9 @@
+Palettium v0208 — hidden VGA access shadow and guarded ET4K bank replay
+
+Record native 12/12 ET4000AX v0207 passes across all three capacities.
+Add C89 per-client AC and DAC access-phase tracking, including pending
+RGB write prefix and experimental capture/replay at ownership boundary.
+ET4K extension inventory verifies selectors; bank-only restore requires
+matching extension state. No writes to extension configuration.
+Host tests cover 48 partial-transaction scenarios plus fault paths.
+No native driver change or new native test required for v0208.

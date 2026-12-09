@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "vga_state.h"
+#include "vga_access.h"
 #include "et4k_state.h"
 #include <assert.h>
 #include <stdio.h>
@@ -12,6 +13,8 @@ typedef struct Mock {
     rg_u8 misc, feature, seq_index, crtc_index, gc_index, attr_index;
     rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
     unsigned ac_data, dac_read, dac_pos;
+    unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
+    rg_u8 rgb[3];
     unsigned long io_count, data_writes, aperture_reads, aperture_writes;
     unsigned long bank_writes, block_reads, block_writes;
     unsigned drop_misc, drop_unlock, drop_gc, bad_dac, bank_fail, alias, drop_final_bank;
@@ -52,6 +55,8 @@ static rg_u8 mock_in(void *cookie, unsigned port)
         assert(!(v->attr_index & 0x20u));
         return v->attr[v->attr_index & 31u];
     case 0x3c6: return v->mask;
+    case 0x3c7: return (rg_u8)(v->bad_dac_state ? 1u : v->dac_read ? 3u : 0u);
+    case 0x3c8: return (rg_u8)(v->dac_pos / 3u);
     case 0x3c9: {
         rg_u8 b;
         assert(v->dac_read && (v->seq[1] & 0x20u));
@@ -71,7 +76,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     ++v->io_count;
     if (port == crtc_port()) {
         assert(value < 64u);
-        v->crtc_index = value;
+        if(!v->drop_ext_select || value!=0x36u) v->crtc_index = value;
         return;
     }
     if (port == crtc_port() + 1u) {
@@ -127,10 +132,12 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         v->ac_data = !v->ac_data;
         break;
     case 0x3c7:
+        if (v->drop_dac_address) break;
         v->dac_read = 1;
         v->dac_pos = value * 3u;
         break;
     case 0x3c8:
+        if (v->drop_dac_address) break;
         v->dac_read = 0;
         v->dac_pos = value * 3u;
         break;
@@ -142,7 +149,10 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     case 0x3c9:
         ++v->data_writes;
         assert(!v->dac_read && (v->seq[1] & 0x20u) && value < 64u);
-        v->dac[v->dac_pos] = value;
+        if(v->buffered_dac) {
+            v->rgb[v->dac_pos % 3u] = value;
+            if(v->dac_pos % 3u == 2u) memcpy(v->dac+v->dac_pos-2u,v->rgb,3);
+        } else v->dac[v->dac_pos] = value;
         v->dac_pos = (v->dac_pos + 1) % 768u;
         break;
     case 0x3cd:
@@ -269,6 +279,54 @@ static void extensions(void)
     assert(m.seq_index == 3 && m.gc_index == 6 && m.crtc_index == 0x18);
     assert(m.attr_index == 0x12 && !m.ac_data);
     puts("PASS: ET4000AX extension inventory requires explicit access and writes no configuration");
+}
+
+static void extension_bank_restore(void)
+{
+    ET4K_ExtRegisters a;
+    unsigned i;
+    unsigned long count,writes;
+    seed(2); /* mono */
+    m.seq[1]|=0x20u;
+    m.crtc[0x36]=0x43;
+    m.bank=0x11;
+    assert(et4k_capture_extensions(&io,&a,1));
+    m.bank=0x23;
+    assert(et4k_restore_extension_bank(&io,&a,1));
+    assert(m.bank==0x11 && m.bank_writes==1 && !m.data_writes);
+    count=m.io_count;
+    assert(!et4k_restore_extension_bank(&io,&a,0) && m.io_count==count);
+    a.valid=0;
+    assert(!et4k_restore_extension_bank(&io,&a,1) && m.io_count==count);
+    a.valid=1;
+    a.crtc32_37[4]=0x53;
+    assert(!et4k_restore_extension_bank(&io,&a,1) && m.io_count==count);
+    a.crtc32_37[4]=0x43;
+    m.bank=0x23;
+    writes=m.bank_writes;
+    for(i=0;i<6;++i) {
+        m.crtc[0x32+i]^=1;
+        assert(!et4k_restore_extension_bank(&io,&a,1));
+        m.crtc[0x32+i]^=1;
+    }
+    for(i=0;i<2;++i) {
+        m.seq[6+i]^=1;
+        assert(!et4k_restore_extension_bank(&io,&a,1));
+        m.seq[6+i]^=1;
+    }
+    m.attr[0x16]^=1;
+    assert(!et4k_restore_extension_bank(&io,&a,1));
+    m.attr[0x16]^=1;
+    assert(m.bank==0x23 && m.bank_writes==writes && !m.data_writes);
+    m.drop_ext_select=1;
+    assert(!et4k_restore_extension_bank(&io,&a,1));
+    assert(m.bank_writes==writes && m.crtc_index==0x18);
+    m.drop_ext_select=0;
+    m.bank_fail=1;
+    assert(!et4k_restore_extension_bank(&io,&a,1));
+    assert(m.bank==0x23 && m.bank_writes==writes+2 && !m.data_writes);
+    assert((m.seq[1]&0x20u) && !m.ac_data);
+    puts("PASS: compatible ET4000AX extension inventory gates verified bank replay; all configuration differences refused");
 }
 
 static rg_offset physical(unsigned pos, int writing)
@@ -425,10 +483,162 @@ static void vram(void)
     puts("PASS: full packed ET4000AX banked 256/512/1024KiB transfer, cache reconciliation, storage/mapping/alias failures");
 }
 
+
+/* Only guest transactions go to the shadow. The register snapshot and
+ * replay perform independent physical I/O without updating it. */
+static void guest_out(PAL_VgaAccessState *s, unsigned p, rg_u8 b)
+{
+    mock_out(&m,p,b);
+    pal_vga_access_observe(s,p,1,b);
+}
+static rg_u8 guest_in(PAL_VgaAccessState *s, unsigned p)
+{
+    rg_u8 b=mock_in(&m,p);
+    pal_vga_access_observe(s,p,0,b);
+    return b;
+}
+
+static void access_roundtrips(void)
+{
+    PAL_VgaRegisterState baseline, snapshot, verify;
+    PAL_VgaAccessState phase, retained;
+    rg_u8 palette[768], wanted[3]={7,49,23};
+    unsigned board,reading,component,ac,buffered,status,i;
+    for(buffered=0;buffered<2;++buffered)
+        for(board=0;board<2;++board)
+            for(reading=0;reading<2;++reading)
+                for(component=0;component<3;++component)
+                    for(ac=0;ac<2;++ac) {
+                        seed(board+1);
+                        m.buffered_dac=buffered;
+                        m.seq[1]|=0x20u;
+                        assert(pal_vga_register_capture(&io,&baseline));
+                        assert(pal_vga_access_seed(&phase,&baseline));
+                        status=crtc_port()+6u;
+                        (void)guest_in(&phase,status);
+                        guest_out(&phase,0x3c0,0x13);
+                        if(!ac) (void)guest_in(&phase,status);
+                        guest_out(&phase,reading?0x3c7:0x3c8,255);
+                        for(i=0;i<component;++i) {
+                            if(reading) (void)guest_in(&phase,0x3c9);
+                            else guest_out(&phase,0x3c9,wanted[i]);
+                        }
+                        assert(pal_vga_access_ready(&phase) &&
+                               phase.attr_data==ac && phase.dac_component==component &&
+                               phase.dac_index==255 && phase.dac_read==reading);
+                        memcpy(palette,m.dac,sizeof(palette));
+                        retained=phase;
+                        assert(pal_vga_access_capture(&io,&phase,&snapshot));
+                        assert(!memcmp(snapshot.dac,palette,sizeof(palette)));
+                        assert(!memcmp(&phase,&retained,sizeof(phase)));
+                        assert(!m.ac_data && !m.dac_read && !m.dac_pos);
+
+                        seed(7); /* a different owner clobbers hardware */
+                        m.buffered_dac=buffered;
+                        assert(pal_vga_register_restore(&io,&snapshot,1,&verify));
+                        assert(pal_vga_access_replay(&io,&phase,&snapshot));
+                        assert(m.ac_data==ac && m.dac_read==reading &&
+                               m.dac_pos==765u+component);
+                        assert(!memcmp(&phase,&retained,sizeof(phase)));
+                        assert(!memcmp(snapshot.dac,palette,sizeof(palette)));
+                        assert(!memcmp(m.dac,palette,sizeof(palette)));
+                        /* Resume actual transactions as the guest would.
+                         * RGB completion must preserve the original prefix,
+                         * even for a DAC committing only whole triplets. */
+                        for(i=component;i<3;++i) {
+                            if(reading) assert(guest_in(&phase,0x3c9)==palette[765+i]);
+                            else guest_out(&phase,0x3c9,wanted[i]);
+                        }
+                        assert(m.dac_pos==0 && phase.dac_index==0 && !phase.dac_component);
+                        if(!reading) assert(!memcmp(m.dac+765,wanted,3));
+                        if(!ac) guest_out(&phase,0x3c0,0x13);
+                        guest_out(&phase,0x3c0,0x05);
+                        assert(m.attr[0x13]==5 && !m.ac_data && !phase.attr_data);
+                        assert(pal_vga_access_ready(&phase));
+                    }
+    puts("PASS: tracked AC/DAC partial phases survive capture, owner change and replay (48 immediate/buffered cases, RGB wrap)");
+}
+
+static void access_failures(void)
+{
+    PAL_VgaAccessState a;
+    PAL_VgaRegisterState r, snapshot;
+    unsigned long count, writes;
+    pal_vga_access_invalidate(&a);
+    assert(!pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3c0,1,0x13);
+    pal_vga_access_observe(&a,0x3da,0,0);
+    assert(!pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3cc,0,0x62);
+    pal_vga_access_observe(&a,0x3da,0,0); /* inactive color port */
+    assert(!(a.known & PAL_VGA_KNOWN_AC));
+    pal_vga_access_observe(&a,0x3ba,0,0);
+    pal_vga_access_observe(&a,0x3c0,0,0x23);
+    pal_vga_access_observe(&a,0x3c8,1,255);
+    assert(pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3c9,1,0xfe);
+    assert(a.dac_component==1 && a.pending[0]==62);
+    pal_vga_access_observe(&a,0x3c9,0,5); /* wrong direction */
+    assert(!pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3c7,1,42);
+    assert(pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3c9,0,5);
+    pal_vga_access_observe(&a,0x3c8,0,99); /* not read cursor */
+    assert(a.dac_component==1 && a.dac_index==42);
+    pal_vga_access_observe(&a,0x3c7,0,0); /* disagrees with read cycle */
+    assert(!pal_vga_access_ready(&a));
+    pal_vga_access_observe(&a,0x3c8,1,8);
+    pal_vga_access_observe(&a,0x3c8,0,7);
+    assert(!pal_vga_access_ready(&a));
+
+    seed(1);
+    m.seq[1]|=0x20u;
+    assert(pal_vga_register_capture(&io,&r));
+    assert(pal_vga_access_seed(&a,&r));
+    count=m.io_count;
+    pal_vga_access_invalidate(&a);
+    snapshot.valid=1;
+    assert(!pal_vga_access_capture(&io,&a,&snapshot));
+    assert(!snapshot.valid && m.io_count==count);
+    assert(!pal_vga_access_replay(&io,&a,&r) && m.io_count==count);
+    assert(pal_vga_access_seed(&a,&r));
+    m.bad_dac_state=1;
+    writes=m.data_writes;
+    assert(!pal_vga_access_capture(&io,&a,&snapshot));
+    assert(!snapshot.valid && m.data_writes==writes);
+    m.bad_dac_state=0;
+    a.attr_index^=1;
+    assert(!pal_vga_access_capture(&io,&a,&snapshot));
+    assert(m.data_writes==writes);
+    assert(!pal_vga_access_replay(&io,&a,&r));
+    assert(pal_vga_access_seed(&a,&r));
+    m.seq[1]&=0xdfu;
+    assert(!pal_vga_access_replay(&io,&a,&r));
+    assert(m.data_writes==writes);
+    m.seq[1]|=0x20u;
+    guest_out(&a,0x3c7,42);
+    (void)guest_in(&a,0x3c9);
+    assert(pal_vga_access_capture(&io,&a,&snapshot));
+    assert(pal_vga_register_restore(&io,&snapshot,1,&r));
+    m.dac[42*3]^=1;
+    assert(!pal_vga_access_replay(&io,&a,&snapshot));
+    assert(m.seq[1]&0x20u);
+    assert(pal_vga_register_restore(&io,&snapshot,1,&r));
+    assert(pal_vga_access_seed(&a,&snapshot));
+    a.dac_index=53;
+    m.drop_dac_address=1;
+    assert(!pal_vga_access_replay(&io,&a,&snapshot));
+    assert(m.seq[1]&0x20u);
+    puts("PASS: unknown/lost hidden state, wrong DAC direction, active status, mismatched selectors, blank and replay faults");
+}
+
 int main(void)
 {
     registers();
     extensions();
+    extension_bank_restore();
     vram();
+    access_roundtrips();
+    access_failures();
     return 0;
 }

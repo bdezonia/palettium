@@ -75,3 +75,13 @@ uses RG_VideoStore backing with status-returning aperture callbacks.
 The experimental latch save requires authoritative original scratch bytes;
 never assume an unused offscreen address. Existing raster bindings
 unchanged, no native integration yet.
+
+
+## v0208 hidden video access phases
+
+[Tracked AC/DAC access state](v0208-hidden-video-access.md) adds a
+per-client C89 shadow of partial guest byte transactions, independent
+of both the renderer and the OS adapter. The ordinary register image
+normalizes access phase; the shadow is necessary for continuation.
+The ET4000AX extension boundary gates bank replay on exact matched
+inventory. Both are host-tested components, not a complete VM context.
