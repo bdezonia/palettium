@@ -66,3 +66,12 @@ This is not yet part of the native DRV or VDD.
 are separate hardware-side components, with exact-size status-returning
 `RG_VideoStore` backing. Existing drawing interfaces are unchanged.
 Full VM state, planar memory and hidden state are not yet covered.
+
+
+## v0205 base-VGA plane memory
+
+[Full four-plane transfer and explicit latch experiment](v0205-vga-planes.md)
+uses RG_VideoStore backing with status-returning aperture callbacks.
+The experimental latch save requires authoritative original scratch bytes;
+never assume an unused offscreen address. Existing raster bindings
+unchanged, no native integration yet.

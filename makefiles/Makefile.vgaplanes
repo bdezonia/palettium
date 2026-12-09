@@ -1,0 +1,13 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Iinclude -Ihardware/vga_planar
+SRC = hardware/vga_planar/vga_planes.c tests/test_vga_planes.c
+HDR = hardware/vga_planar/vga_planes.h hardware/vga_planar/vga_state.h include/rg_video_store.h
+.PHONY: test clean
+test: tests/exes/vga-planes-test
+	./tests/exes/vga-planes-test
+tests/exes/vga-planes-test: $(SRC) $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+clean:
+	rm -f tests/exes/vga-planes-test

@@ -1,0 +1,9 @@
+Palettium v0205 — full base-VGA physical plane transfer
+
+Add independent VGA plane capture/restore (256KiB, text/planar/chain-4
+initial organization), exact RG_VideoStore backing, verified temporary
+mapping and complete post-restore readback. Optional experimental
+latch preservation using explicitly authoritative scratch bytes,
+with no guessed free offscreen memory. Mock tests model all latches,
+fault injection and full physical bytes. No native integration,
+no additional native tests required. v0202 probe remains pending.

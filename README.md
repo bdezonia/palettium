@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0205 (full base-VGA planes and latch experiment):** [sequential plane images](docs/v0205-vga-planes.md). Full 256KiB raw plane storage across text/chain-4/planar organization, verified temporary mapping, optional latch preservation with explicitly known scratch contents. Host mocks only, not a complete VM image; native probe remains pending.
+
 **v0204 (VGA/ET4000AX context foundations):** [register images and packed memory transfer](docs/v0204-video-registers.md). Normalized VGA register/DAC capture and verified replay, read-only ET4000 extension inventory, full packed VRAM transfer with bank verification. Host mocks only; not a complete VM snapshot or native video-owner replacement.
 
 **v0203 (shared exclusive video ownership):** [portable context policy](docs/v0203-video-ownership.md). Host-tested C89 manager with independent saved images, quiesce/capture/restore, failure latch and explicit reset/recovery. No native driver or probe changes; v0202 native probe still pending.
