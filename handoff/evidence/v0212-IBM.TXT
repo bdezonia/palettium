@@ -1,0 +1,19 @@
+PALETTIUM PALVCTX BUILD v0212
+Board=base VGA capacity=262144 bytes
+Starting cross suite
+Starting context switch 1 owner=A bank=00 scratch=32768
+Verified physical BIOS image mode=03 SR04=03 GC05=10 GC06=0E
+PASS: context switch 1 owner=A bytes=262144 clock=00 bank=00
+Starting context switch 2 owner=B bank=00 scratch=65535
+Verified physical BIOS image mode=13 SR04=0E GC05=40 GC06=05
+PASS: context switch 2 owner=B bytes=262144 clock=21 bank=00
+Starting context switch 3 owner=A bank=00 scratch=32768
+Verified physical BIOS image mode=03 SR04=03 GC05=10 GC06=0E
+PASS: context switch 3 owner=A bytes=262144 clock=00 bank=00
+Starting context switch 4 owner=B bank=00 scratch=65535
+Verified physical BIOS image mode=13 SR04=0E GC05=40 GC06=05
+PASS: context switch 4 owner=B bytes=262144 clock=21 bank=00
+Context switches passed=4/4; release=PASS; KEY calls=0
+Cross-mode 03/13 register and memory replay=PASS
+Text restored=03 page 0
+Result exit code=0

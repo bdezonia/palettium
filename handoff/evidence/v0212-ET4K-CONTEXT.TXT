@@ -1,0 +1,14 @@
+PALETTIUM PALVCTX BUILD v0212
+Board=ET4000AX capacity=1048576 bytes
+Starting context suite
+Starting context switch 1 owner=A bank=32 scratch=131072
+PASS: context switch 1 owner=A bytes=1048576 clock=01 bank=32
+Starting context switch 2 owner=B bank=23 scratch=262143
+PASS: context switch 2 owner=B bytes=1048576 clock=21 bank=23
+Starting context switch 3 owner=A bank=32 scratch=131072
+PASS: context switch 3 owner=A bytes=1048576 clock=01 bank=32
+Starting context switch 4 owner=B bank=23 scratch=262143
+PASS: context switch 4 owner=B bytes=1048576 clock=21 bank=23
+Context switches passed=4/4; release=PASS; KEY calls=10
+Text restored=03 page 0
+Result exit code=0

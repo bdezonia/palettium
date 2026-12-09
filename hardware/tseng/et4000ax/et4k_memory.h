@@ -1,0 +1,16 @@
+#ifndef PAL_ET4K_MEMORY_H
+#define PAL_ET4K_MEMORY_H
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "et4k_state.h"
+#include "vga_memory.h"
+
+/* Resolve a byte in an explicitly recognized ET4000AX sequential
+ * A000 window, using authoritative (live shadow or private context)
+ * extension inventory plus separately tracked read/write 3CD bank.
+ * Never consult the physical device, never infer packed chain4
+ * address translation. Caller invalidates stale inventory on unknown
+ * extension activity. Both selectors must be in installed capacity. */
+int et4k_memory_sequential(const PAL_VgaRegisterState *, const ET4K_ExtRegisters *,
+                           rg_offset capacity, rg_offset physical, int writing,
+                           PAL_VgaMemAddress *);
+#endif

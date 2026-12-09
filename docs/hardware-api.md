@@ -97,3 +97,15 @@ needed; the ET4000AX implementation uses existing shared routines.
 The OS adapter must qualify timing transitions, maintain exact
 scratch write provenance and serialize/revoke all hardware access.
 Host-tested only; separate from the renderer and production DDI.
+
+## v0213 guest memory datapath
+
+The [resolved VGA memory model](v0213-guest-memory.md) is shared
+between physical completed-write observation (scratch provenance)
+and private saved-image read/write. Address resolution is an
+explicit chipset/platform responsibility, separate from the pure
+byte pipeline; the initial decoder supports verified sequential
+A000 windows only. ET4000AX selects the appropriate read/write
+bank without physical I/O. No renderer coupling. The OS adapter
+is responsible for serialized ownership, accurate guest state,
+and revoking saved permission on invalid backing.

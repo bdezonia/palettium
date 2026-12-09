@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0212 (cross-mode qualifier):** [PALVCTX CROSS](docs/v0212-cross-mode-qualification.md) tests direct captured BIOS 03/13 switching under the common owner manager; ET4000AX requires matching extension configuration before timing replay. Native v0211 IBM and ET4K same-mode tests passed; new cross-mode test pending.
+**v0213 (guest video memory):** [shared resolved VGA datapath](docs/v0213-guest-memory.md) models all four write modes and both read modes, latch-aware scratch effects, private saved-image access and guarded sequential ET4K banks. Host validated under real owner switching; other CPU address organizations/native pipeline still pending.
+
+**v0212 (cross-mode qualifier):** [PALVCTX CROSS](docs/v0212-cross-mode-qualification.md) tests direct captured BIOS 03/13 switching under the common owner manager; ET4000AX requires matching extension configuration before timing replay. Native IBM 03/13 cross-mode passed 4/4, ET4K supplied same-mode CONTEXT instead; ET CROSS pending.
 
 **v0211 (standalone context qualifier):** [PALVCTX CONTEXT](docs/v0211-context-qualification.md) exercises two independent deterministic same-mode video contexts through four real owner-manager grants and release, with independent full-plane/latch and interrupted AC/DAC continuation oracles. Native IBM 256 KiB and ET4000AX 1024 KiB each passed 4/4 and release; text recovered.
 

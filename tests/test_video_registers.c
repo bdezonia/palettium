@@ -3,6 +3,7 @@
 #include "vga_access.h"
 #include "et4k_state.h"
 #include "et4k_context.h"
+#include "vga_memory.h"
 #include "rg_video_owner.h"
 #include <assert.h>
 #include <limits.h>
@@ -896,6 +897,54 @@ static void context_failures(void)
     puts("PASS: composite fault boundary (wrong binding, backing read/write, final clock, ET extension mismatch)");
 }
 
+/* Actual owner manager + composite hardware replay + virtual memory
+ * path. The adapter explicitly checks grant and revokes saved flag
+ * after a backing fault, rather than letting the hardware layer own
+ * platform policy. */
+static void virtual_owner(unsigned pages,int et)
+{
+    PAL_VgaMemAddress src,dst;
+    PAL_VgaContextImage *b;
+    rg_offset size=pages*BANK_SIZE;
+    rg_u8 expected[4],value,original_mode,original_mask;
+    unsigned p;
+    unsigned long ports,reads,writes;
+    context_setup(pages,et);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    assert(rg_video_can_virtual(&clients[1].slot));
+    assert(!rg_video_can_virtual(&clients[0].slot));
+    b=&clients[1].image;
+    src.address=13u; src.read_plane=2; src.write_planes=15;
+    dst=src; dst.address=b->scratch_address;
+    for(p=0;p<4u;++p) expected[p]=clients[1].bytes[p*size+src.address];
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_vga_virtual_read(b,&src,&value) && value==expected[2]);
+    original_mode=b->regs.gc[5]; original_mask=b->regs.seq[2];
+    /* The future port trap will supply these temporary guest edits.
+     * Actual chain/odd-even address translation is not inferred here:
+     * the test passes explicit canonical addresses. */
+    b->regs.gc[5]=(rg_u8)((original_mode&~3u)|1u); b->regs.seq[2]=15;
+    assert(pal_vga_virtual_write(b,&dst,0));
+    b->regs.gc[5]=original_mode; b->regs.seq[2]=original_mask;
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    check_client(1,pages);
+    assert(!memcmp(m.latch,expected,4u));
+    for(p=0;p<4u;++p) assert(m.plane[p][dst.address]==expected[p]);
+    assert(!memcmp(live_scratch.bytes,expected,4u));
+    /* A private backing failure must not revoke the current physical
+     * owner or permit the invalid private snapshot to be restored. */
+    assert(rg_video_can_virtual(&clients[0].slot));
+    clients[0].fail_read=1;
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(!pal_vga_virtual_read(&clients[0].image,&src,&value));
+    assert(!clients[0].image.valid);
+    assert(rg_video_set_saved(&clients[0].slot,0)==RG_VIDEO_OK);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_NO_SNAPSHOT);
+    assert(rg_video_can_physical(&clients[1].slot) && !rg_video_can_virtual(&clients[0].slot));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+}
+
 int main(void)
 {
     registers();
@@ -911,5 +960,7 @@ int main(void)
     context_roundtrip(4,1);
     puts("PASS: composite ET4000AX 256/512/1024KiB two-owner switch, KEY reacquire, unequal banks, scratch and hidden phases");
     context_failures();
+    virtual_owner(1,0); virtual_owner(4,1);
+    puts("PASS: private virtual writes/latches survive actual owner grant; failed private backing revokes saved permission");
     return 0;
 }

@@ -1,0 +1,8 @@
+Palettium v0213 — shared VGA guest memory datapath
+
+Record v0212 native IBM CROSS success and ET4K CONTEXT success
+(distinct test; ET CROSS still pending). Implement pure VGA byte
+write/read logic, exact scratch provenance and private saved-image
+memory access, guarded sequential address decoding and ET read/
+write bank selection. Host bit oracle plus real owner integration.
+No Windows driver or native utility behavior changes.
