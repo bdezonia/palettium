@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0209 (native access-phase qualifier):** [PALVCTX ACCESS](docs/v0209-access-qualification.md) tests actual interrupted DAC/AC continuation and guarded ET4000 bank restoration in 24 cases per board. Host workflow passed; new native test pending.
+
 **v0208 (hidden VGA access state):** [tracked AC/DAC phases](docs/v0208-hidden-video-access.md) records successful native ET4000AX v0207 tests (12/12); adds per-client access shadow and partial-transaction replay, plus a conservative extension inventory/bank restore boundary. New code host-validated only.
 
 **v0207 (shared banked physical planes):** [ET4000AX plane context](docs/v0207-et4k-plane-context.md) extends the common engine to verified bank windows and an ET4000AX 3CD adapter, plus native PALVCTX extension inventory/qualification. IBM VGA v0206 and all 12 ET4000AX v0207 native cases passed.

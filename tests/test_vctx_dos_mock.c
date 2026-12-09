@@ -11,6 +11,8 @@ static unsigned char seq[8],gc[9],crtc[64],attr[23],dac[768];
 static unsigned char planes[4][4UL*65536UL],latches[4],page_text[4000];
 static unsigned char rows=24;
 static unsigned si,gi,ci,ai,phase,di,mask,misc,feature;
+static unsigned dac_read,reset_count,replay_target,replay_armed;
+static unsigned char pending[3];
 static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps,bank,pages=1,key,herc;
 
 static int fault(const char *name) { return getenv(name)!=NULL; }
@@ -21,7 +23,7 @@ static void init_mode(unsigned m)
     memset(seq,0,sizeof(seq)); memset(gc,0,sizeof(gc));
     memset(crtc,0,sizeof(crtc)); memset(attr,0,sizeof(attr));
     memset(planes,0,sizeof(planes)); memset(latches,0,sizeof(latches));
-    mode=m; dumps=0; key=0; herc=0; bank=0; seq[0]=3; seq[1]=1; seq[2]=15;
+    mode=m; dumps=0; reset_count=0; replay_target=0; replay_armed=0; dac_read=0; key=0; herc=0; bank=0; seq[0]=3; seq[1]=1; seq[2]=15;
     seq[4]=(m==3?2:m==0x12?6:14);
     gc[5]=(m==3?0x10:m==0x12?0:0x40);
     gc[6]=(m==3?0x0e:5); gc[8]=255;
@@ -97,7 +99,15 @@ int inp(unsigned p)
     case 0x3c0: return ai;
     case 0x3c1: assert((ai&31)<23); return attr[ai&31];
     case 0x3c6: return mask;
-    case 0x3c9: assert(seq[1]&32); return dac[(di++)%768];
+    case 0x3c7: return dac_read?3:0;
+    case 0x3c8: return di/3u;
+    case 0x3c9: {
+        unsigned b;
+        assert((seq[1]&32) && dac_read);
+        b=dac[di]; di=(di+1u)%768u;
+        if(replay_target && fault("PAL_ACCESS_DAC_BAD")) b^=1u;
+        return b;
+    }
     default: assert(0); return 0;
     }
 }
@@ -107,9 +117,16 @@ int outp(unsigned p,int v)
     switch(p) {
     case 0x3bf: herc=b; break;
     case 0x3d8: assert(herc==3 && b==0xa0); key=1; break;
-    case 0x3cd: assert(key); bank=b; break;
+    case 0x3cd: assert(key);
+        if(!(reset_count && b && fault("PAL_ACCESS_DROP_BANK"))) bank=b;
+        break;
     case 0x3c4: si=b; break;
-    case 0x3c5: assert(si<8); seq[si]=b; break;
+    case 0x3c5: assert(si<8);
+        if(si==0 && (b&3u)==1u) {
+            ++reset_count; key=0; replay_armed=1; replay_target=0;
+            if(fault("PAL_ACCESS_EXT_CHANGED")) crtc[0x36]^=1;
+        }
+        seq[si]=b; break;
     case 0x3ce: gi=b; break;
     case 0x3cf: assert(gi<9); gc[gi]=b; break;
     case 0x3d4: ci=b; break;
@@ -119,12 +136,26 @@ int outp(unsigned p,int v)
     case 0x3c0:
         if(!phase) ai=b;
         else { assert((ai&31)<23); attr[ai&31]=b; }
-        phase=!phase; break;
+        phase=!phase;
+        if(replay_target && (b==0x13 || b==0x33) &&
+           fault("PAL_ACCESS_AC_BAD")) phase=0;
+        break;
     case 0x3c6:
         if(!(fault("PAL_REG_BAD") && mode==0x12 && mask==0 && b==255)) mask=b;
         break;
-    case 0x3c7: case 0x3c8: di=(unsigned)b*3; break;
-    case 0x3c9: assert(seq[1]&32); dac[(di++)%768]=b; break;
+    case 0x3c7: case 0x3c8:
+        dac_read=(p==0x3c7); di=(unsigned)b*3;
+        replay_target=replay_armed && b==255u;
+        if(replay_target) replay_armed=0;
+        break;
+    case 0x3c9:
+        assert((seq[1]&32) && !dac_read && b<64);
+        if(fault("PAL_ACCESS_BUFFERED")) {
+            pending[di%3u]=b;
+            if(di%3u==2u) memcpy(dac+di-2u,pending,3u);
+        } else dac[di]=b;
+        di=(di+1u)%768u;
+        break;
     default: assert(0);
     }
     return b;

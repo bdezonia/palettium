@@ -11,15 +11,15 @@ def run(args, fault, code, *expected):
         log = Path(tmp) / "PALVCTX.TXT"
         log.write_text("stale log")
         env = {k: v for k, v in os.environ.items() if not k.startswith("PAL_")}
-        if len(args)==2 and args[0]=="ET4K":
-            env["PAL_ET_PAGES"]=str(int(args[1])//256)
+        if len(args)>=2 and args[-2]=="ET4K" and args[-1] in ("256","512","1024"):
+            env["PAL_ET_PAGES"]=str(int(args[-1])//256)
         if fault:
             env[fault] = "1"
         proc = subprocess.run([str(exe), *args], cwd=tmp, env=env,
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0207" in report
+        assert "stale log" not in report and "BUILD v0209" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -59,4 +59,18 @@ for kib in (256,512,1024):
     assert ("PASS: mode 2F" if kib==256 else "PASS: mode 2E") in report
 run(["ET4K","512"], "PAL_ET_LINEAR", 1, "phase=ET4K extension inventory/segmented mapping")
 run(["ET4K","1024"], "PAL_ET_ALIAS", 1, "phase=capture")
+for board in (["256"],["ET4K","256"],["ET4K","512"],["ET4K","1024"]):
+    for fault in (None,"PAL_ACCESS_BUFFERED"):
+        report=run(["ACCESS",*board],fault,0,"Access cases passed=24/24",
+                   "Text restored=03 page 0")
+        assert report.count("PASS: access")==24 and "Starting mode" not in report
+run(["ACCESS"],None,2,"usage PALVCTX")
+run(["ACCESS","256"],"PAL_WINDOWS",2,"Windows detected")
+run(["ACCESS","256"],"PAL_REFUSE",1,"FAIL: access setup BIOS mode")
+run(["ACCESS","256"],"PAL_ACCESS_DAC_BAD",1,"phase=DAC continuation")
+run(["ACCESS","256"],"PAL_ACCESS_AC_BAD",1,"phase=continuation readback")
+run(["ACCESS","ET4K","512"],"PAL_ACCESS_DROP_BANK",1,"phase=extension bank replay")
+run(["ACCESS","ET4K","512"],"PAL_ACCESS_EXT_CHANGED",1,"phase=extension bank replay")
+run(["ACCESS","ET4K","512"],"PAL_ET_LINEAR",1,"phase=extension inventory")
+print("PASS: PALVCTX ACCESS native workflow model, 24 cases per board/commit model and continuation faults")
 print("PASS: PALVCTX DOS workflow, base VGA and ET4000AX physical-layout cases and refusal/fault paths (host mock)")

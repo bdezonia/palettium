@@ -1,0 +1,9 @@
+Palettium v0209 — standalone native AC/DAC continuation qualification
+
+Extend PALVCTX with explicit ACCESS board/capacity test mode. 24
+interrupted attribute/DAC transactions, color component completion,
+palette address wrap, independent full palette and AC readback,
+same-mode register and guarded ET4K bank replay. Host workflow
+model includes immediate and buffered commit, continuation faults
+and extension configuration failures. No production driver changes.
+Native Watcom/86Box ACCESS run pending.

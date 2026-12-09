@@ -7,6 +7,7 @@
 #include <dos.h>
 #include "vga_planes.h"
 #include "et4k_planes.h"
+#include "vctx_access.h"
 
 #define N PAL_VGA_PLANE_BYTES
 #define TOTAL PAL_VGA_MEMORY_BYTES
@@ -466,15 +467,36 @@ static void report(int ok)
                 result.mismatch,result.want,result.got);
     fprintf(logfile,"%s: mode %02X phase=%s\n",ok?"PASS":"FAIL",result.mode,result.stage);
 }
+static int run_access(void)
+{
+    unsigned clock;
+    set_mode(0x12u);
+    if(mode_query(NULL,NULL)!=0x12u) {
+        fprintf(logfile,"FAIL: access setup BIOS mode\n");
+        return 0;
+    }
+    if(!supported_layout(0x12u)) {
+        fprintf(logfile,"FAIL: access setup BIOS layout\n");
+        return 0;
+    }
+    clock=reg_read(SEQ,1);
+    if(!(inp(0x3cc)&2u) || (reg_read(SEQ,0)&3u)!=3u || clock>255u ||
+       !reg_write(SEQ,1,clock|0x20u)) {
+        fprintf(logfile,"FAIL: access setup blank\n");
+        return 0;
+    }
+    return pal_vctx_access_test(&io.ports,et4k,store.capacity,logfile);
+}
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0;
+    int ok, text_ok=1, code=0, access=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0207\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0209\n");
+    if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
         else if(!strcmp(argv[2],"512")) { et4k=1; plane_size=2UL*N; }
@@ -487,7 +509,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -498,7 +520,16 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        for(i=0;i<(et4k?4u:3u);++i) {
+        if(access) {
+            fprintf(logfile,"Starting access suite\n");
+            if(fflush(logfile)!=0) code=2;
+            else {
+                ok=run_access();
+                text_ok=restore_text();
+                fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
+                if(!ok || !text_ok) code=1;
+            }
+        } else for(i=0;i<(et4k?4u:3u);++i) {
             fprintf(logfile,"Starting mode %02X scratch=%lu\n",modes[i],scratch[i]);
             if(fflush(logfile)!=0) { code=2; break; }
             ok=run_case(modes[i],scratch[i]);

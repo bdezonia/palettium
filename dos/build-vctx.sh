@@ -6,8 +6,9 @@ out=build/dos/PALVCTX.EXE
 rm -f "$out"
 trap 'rm -f "$out"' EXIT
 wcl -bt=dos -ml -zq -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax \
-    -fe="$out" dos/vctx_demo.c hardware/vga_planar/vga_planes.c \
-    hardware/vga_planar/vga_state.c hardware/tseng/et4000ax/et4k_planes.c
+    -fe="$out" dos/vctx_demo.c dos/vctx_access.c hardware/vga_planar/vga_planes.c \
+    hardware/vga_planar/vga_state.c hardware/vga_planar/vga_access.c \
+    hardware/tseng/et4000ax/et4k_planes.c hardware/tseng/et4000ax/et4k_state.c
 test -s "$out"
 trap - EXIT
 printf '%s\n' 'Built build/dos/PALVCTX.EXE (16-bit DOS, destructive test on disposable confirmed VGA/ET4000AX VM only).'
