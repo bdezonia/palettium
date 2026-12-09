@@ -1,0 +1,100 @@
+PALETTIUM PALVCTX BUILD v0216
+Board=base VGA capacity=262144 bytes
+Starting address suite
+Starting address provenance odd-even profile=aligned
+Latch transition control prior=19586 PASS
+Latch transition control prior=19586 PASS
+Latch transition control prior=43475 PASS
+Latch transition control prior=43475 PASS
+odd-even CPU=B800:0000 map=0 mask=3 predicted row=0 plane=0 candidates=5
+  prior=19586 read=A5 expected=A5 latches=A5,5A,C0,3C row=0 SAME
+  prior=43475 read=A5 expected=A5 latches=A5,5A,C0,3C row=0 SAME
+odd-even CPU=B800:0001 map=0 mask=3 predicted row=0 plane=1 candidates=A
+  prior=19586 read=5A expected=5A latches=A4,5B,C1,3D row=1 OTHER
+  prior=43475 read=5A expected=5A latches=A4,5B,C1,3D row=1 OTHER
+odd-even CPU=B800:0002 map=0 mask=3 predicted row=2 plane=0 candidates=5
+  prior=19586 read=A7 expected=A7 latches=A7,58,C2,3E row=2 SAME
+  prior=43475 read=A7 expected=A7 latches=A7,58,C2,3E row=2 SAME
+odd-even CPU=B800:0003 map=0 mask=3 predicted row=2 plane=1 candidates=A
+  prior=19586 read=58 expected=58 latches=A6,59,C3,3F row=3 OTHER
+  prior=43475 read=58 expected=58 latches=A6,59,C3,3F row=3 OTHER
+odd-even CPU=B800:0660 map=0 mask=3 predicted row=1632 plane=0 candidates=5
+  prior=19586 read=C3 expected=C3 latches=C3,36,A6,5A row=1632 SAME
+  prior=43475 read=C3 expected=C3 latches=C3,36,A6,5A row=1632 SAME
+odd-even CPU=B800:0661 map=0 mask=3 predicted row=1632 plane=1 candidates=A
+  prior=19586 read=36 expected=36 latches=C2,37,A7,5B row=1633 OTHER
+  prior=43475 read=36 expected=36 latches=C2,37,A7,5B row=1633 OTHER
+odd-even CPU=B800:0662 map=0 mask=3 predicted row=1634 plane=0 candidates=5
+  prior=19586 read=CD expected=CD latches=CD,34,A8,58 row=1634 SAME
+  prior=43475 read=CD expected=CD latches=CD,34,A8,58 row=1634 SAME
+odd-even CPU=B800:0663 map=0 mask=3 predicted row=1634 plane=1 candidates=A
+  prior=19586 read=34 expected=34 latches=CC,35,A9,59 row=1635 OTHER
+  prior=43475 read=34 expected=34 latches=CC,35,A9,59 row=1635 OTHER
+odd-even CPU=B800:7FFC map=0 mask=3 predicted row=32764 plane=0 candidates=5
+  prior=19586 read=DE expected=DE latches=DE,A0,BB,BF row=32764 SAME
+  prior=43475 read=DE expected=DE latches=DE,A0,BB,BF row=32764 SAME
+odd-even CPU=B800:7FFD map=0 mask=3 predicted row=32764 plane=1 candidates=A
+  prior=19586 read=A0 expected=A0 latches=D9,A1,BC,BE row=32765 OTHER
+  prior=43475 read=A0 expected=A0 latches=D9,A1,BC,BE row=32765 OTHER
+odd-even CPU=B800:7FFE map=0 mask=3 predicted row=32766 plane=0 candidates=5
+  prior=19586 read=D8 expected=D8 latches=D8,A6,BD,BD row=32766 SAME
+  prior=43475 read=D8 expected=D8 latches=D8,A6,BD,BD row=32766 SAME
+odd-even CPU=B800:7FFF map=0 mask=3 predicted row=32766 plane=1 candidates=A
+  prior=19586 read=A6 expected=A6 latches=DB,A7,BE,BC row=32767 OTHER
+  prior=43475 read=A6 expected=A6 latches=DB,A7,BE,BC row=32767 OTHER
+odd-even CPU=B800:0660 map=2 mask=F predicted row=1632 plane=2 candidates=5
+  prior=19586 read=A6 expected=A6 latches=C3,36,A6,5A row=1632 SAME
+  prior=43475 read=A6 expected=A6 latches=C3,36,A6,5A row=1632 SAME
+odd-even CPU=B800:0661 map=2 mask=F predicted row=1632 plane=3 candidates=A
+  prior=19586 read=5A expected=5A latches=C2,37,A7,5B row=1633 OTHER
+  prior=43475 read=5A expected=5A latches=C2,37,A7,5B row=1633 OTHER
+odd-even CPU=B800:0662 map=2 mask=F predicted row=1634 plane=2 candidates=5
+  prior=19586 read=A8 expected=A8 latches=CD,34,A8,58 row=1634 SAME
+  prior=43475 read=A8 expected=A8 latches=CD,34,A8,58 row=1634 SAME
+odd-even CPU=B800:0663 map=2 mask=F predicted row=1634 plane=3 candidates=A
+  prior=19586 read=58 expected=58 latches=CC,35,A9,59 row=1635 OTHER
+  prior=43475 read=58 expected=58 latches=CC,35,A9,59 row=1635 OTHER
+odd-even location cases=16/16 complete tags=PASS
+Starting address provenance chain4 profile=aligned
+Latch transition control prior=19586 PASS
+Latch transition control prior=43475 PASS
+chain4 CPU=A000:0000 map=0 mask=F predicted row=0 plane=0 candidates=1
+  prior=19586 read=A5 expected=A5 latches=A5,5A,C0,3C row=0 SAME
+  prior=43475 read=A5 expected=A5 latches=A5,5A,C0,3C row=0 SAME
+chain4 CPU=A000:0001 map=0 mask=F predicted row=0 plane=1 candidates=2
+  prior=19586 read=5A expected=5A latches=A4,5B,C1,3D row=1 OTHER
+  prior=43475 read=5A expected=5A latches=A4,5B,C1,3D row=1 OTHER
+chain4 CPU=A000:0002 map=0 mask=F predicted row=0 plane=2 candidates=4
+  prior=19586 read=C0 expected=C0 latches=A7,58,C2,3E row=2 OTHER
+  prior=43475 read=C0 expected=C0 latches=A7,58,C2,3E row=2 OTHER
+chain4 CPU=A000:0003 map=0 mask=F predicted row=0 plane=3 candidates=8
+  prior=19586 read=3C expected=3C latches=A6,59,C3,3F row=3 OTHER
+  prior=43475 read=3C expected=3C latches=A6,59,C3,3F row=3 OTHER
+chain4 CPU=A000:1234 map=0 mask=F predicted row=4660 plane=0 candidates=1
+  prior=19586 read=E3 expected=E3 latches=E3,02,86,1A row=4660 SAME
+  prior=43475 read=E3 expected=E3 latches=E3,02,86,1A row=4660 SAME
+chain4 CPU=A000:1235 map=0 mask=F predicted row=4660 plane=1 candidates=2
+  prior=19586 read=02 expected=02 latches=E2,03,87,1B row=4661 OTHER
+  prior=43475 read=02 expected=02 latches=E2,03,87,1B row=4661 OTHER
+chain4 CPU=A000:1236 map=0 mask=F predicted row=4660 plane=2 candidates=4
+  prior=19586 read=86 expected=86 latches=ED,00,88,18 row=4662 OTHER
+  prior=43475 read=86 expected=86 latches=ED,00,88,18 row=4662 OTHER
+chain4 CPU=A000:1237 map=0 mask=F predicted row=4660 plane=3 candidates=8
+  prior=19586 read=1A expected=1A latches=EC,01,89,19 row=4663 OTHER
+  prior=43475 read=1A expected=1A latches=EC,01,89,19 row=4663 OTHER
+chain4 CPU=A000:FFFC map=0 mask=F predicted row=65532 plane=0 candidates=1
+  prior=19586 read=5E expected=5E latches=5E,A0,3B,3F row=65532 SAME
+  prior=43475 read=5E expected=5E latches=5E,A0,3B,3F row=65532 SAME
+chain4 CPU=A000:FFFD map=0 mask=F predicted row=65532 plane=1 candidates=2
+  prior=19586 read=A0 expected=A0 latches=59,A1,3C,3E row=65533 OTHER
+  prior=43475 read=A0 expected=A0 latches=59,A1,3C,3E row=65533 OTHER
+chain4 CPU=A000:FFFE map=0 mask=F predicted row=65532 plane=2 candidates=4
+  prior=19586 read=3B expected=3B latches=58,A6,3D,3D row=65534 OTHER
+  prior=43475 read=3B expected=3B latches=58,A6,3D,3D row=65534 OTHER
+chain4 CPU=A000:FFFF map=0 mask=F predicted row=65532 plane=3 candidates=8
+  prior=19586 read=3F expected=3F latches=5B,A7,3E,3C row=65535 OTHER
+  prior=43475 read=3F expected=3F latches=5B,A7,3E,3C row=65535 OTHER
+chain4 location cases=12/12 complete tags=PASS
+Address provenance suites=2/2
+Text restored=03 page 0
+Result exit code=0

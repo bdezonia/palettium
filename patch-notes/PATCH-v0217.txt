@@ -1,0 +1,10 @@
+Palettium v0217 — routed guest memory
+
+Accept both native v0216 ADDR reports. Implement independent
+byte and latch address route, ET4K zero-bank mapping, private
+routed mode-0 reads and restricted replace writes. Add shared
+owner-gated guest access boundary with pure board decoder,
+distinct refusal/fault outcomes and automatic saved-permission
+revocation. Host integration through actual ownership manager.
+No DOS diagnostic change, native retest not required for this
+host-only step. Incremental atop v0216.

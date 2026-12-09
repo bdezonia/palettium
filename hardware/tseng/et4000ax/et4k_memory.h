@@ -13,4 +13,9 @@
 int et4k_memory_sequential(const PAL_VgaRegisterState *, const ET4K_ExtRegisters *,
                            rg_offset capacity, rg_offset physical, int writing,
                            PAL_VgaMemAddress *);
+/* Qualified BIOS-like chain4 packed/odd-even aligned routes at
+ * bank zero only. Any other selector or nonsegmented mapping refuses.
+ * No assumption of bank scaling in chained configurations. */
+int et4k_memory_route(const PAL_VgaRegisterState *,const ET4K_ExtRegisters *,
+                      rg_offset capacity,rg_offset physical,PAL_VgaCpuRoute *);
 #endif

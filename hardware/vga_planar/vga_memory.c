@@ -57,6 +57,29 @@ int pal_vga_memory_location(const PAL_VgaRegisterState *r,rg_offset cap,
     return 1;
 }
 
+int pal_vga_memory_route(const PAL_VgaRegisterState *r,rg_offset cap,
+                         rg_offset phys,PAL_VgaLocationLayout layout,PAL_VgaCpuRoute *route)
+{
+    PAL_VgaMemLocation loc;
+    PAL_VgaCpuRoute next;
+    if(!route || !pal_vga_memory_location(r,cap,phys,layout,&loc)) return 0;
+    next.byte.address=loc.row;
+    next.byte.read_plane=loc.read_plane;
+    next.byte.write_planes=loc.write_candidates;
+    if(layout==PAL_VGA_LOCATION_CHAIN_PACKED) next.latch_address=loc.row;
+    else next.latch_address=phys-(layout==PAL_VGA_LOCATION_ODD_ALIGNED?0xb8000UL:0xa0000UL);
+    if(next.latch_address>=cap/4UL) return 0;
+    *route=next;
+    return 1;
+}
+
+int pal_vga_route_write_ready(const PAL_VgaRegisterState *r,const PAL_VgaCpuRoute *route)
+{
+    return route && regs_ready(r) && address_ready(&route->byte) &&
+           !(r->gc[5]&3u) && !(r->gc[1]&15u) &&
+           !(r->gc[3]&31u) && r->gc[8]==255u;
+}
+
 static rg_u8 rotate(rg_u8 b,unsigned n)
 {
     /* unsigned shifts bounded by 7; valid on 16-bit C89. */
@@ -156,18 +179,41 @@ static int image_fault(PAL_VgaContextImage *s)
     s->valid=0; s->latches.valid=0;
     return 0;
 }
+/* A read builds the next image locally, and publishes no result
+ * until every backing read has succeeded. */
+static int load_latches(PAL_VgaContextImage *s,rg_offset row,PAL_VgaLatchImage *next)
+{
+    unsigned p;
+    rg_offset size=s->store->capacity/4UL;
+    next->valid=1;
+    for(p=0;p<4u;++p)
+        if(!s->store->read(s->store->cookie,p*size+row,next->bytes+p,1u))
+            return image_fault(s);
+    return 1;
+}
 int pal_vga_virtual_read(PAL_VgaContextImage *s,const PAL_VgaMemAddress *a,rg_u8 *out)
 {
     PAL_VgaLatchImage next;
-    unsigned p;
-    rg_offset size;
     if(!out || !image_ready(s,a) || !s->store->read) return 0;
-    size=s->store->capacity/4UL;
-    next.valid=1;
-    for(p=0;p<4u;++p)
-        if(!s->store->read(s->store->cookie,p*size+a->address,next.bytes+p,1u))
-            return image_fault(s);
+    if(!load_latches(s,a->address,&next)) return 0;
     if(!pal_vga_memory_read_value(&s->regs,a,&next,out)) return image_fault(s);
+    s->latches=next;
+    return 1;
+}
+int pal_vga_virtual_routed_read(PAL_VgaContextImage *s,const PAL_VgaCpuRoute *route,rg_u8 *out)
+{
+    PAL_VgaLatchImage next;
+    rg_u8 result;
+    rg_offset size;
+    if(!route || !out || !image_ready(s,&route->byte) || !s->store->read ||
+       (s->regs.gc[5]&8u)) return 0;
+    size=s->store->capacity/4UL;
+    if(route->latch_address>=size) return 0;
+    if(!load_latches(s,route->latch_address,&next)) return 0;
+    if(route->byte.address==route->latch_address) result=next.bytes[route->byte.read_plane];
+    else if(!s->store->read(s->store->cookie,route->byte.read_plane*size+
+                           route->byte.address,&result,1u)) return image_fault(s);
+    *out=result;
     s->latches=next;
     return 1;
 }
@@ -185,4 +231,12 @@ int pal_vga_virtual_write(PAL_VgaContextImage *s,const PAL_VgaMemAddress *a,rg_u
            !s->store->write(s->store->cookie,p*size+a->address,e.bytes+p,1u))
             return image_fault(s);
     return 1;
+}
+
+int pal_vga_virtual_routed_write(PAL_VgaContextImage *s,const PAL_VgaCpuRoute *route,rg_u8 host)
+{
+    if(!s || !route || !image_ready(s,&route->byte) ||
+       route->latch_address>=s->store->capacity/4UL ||
+       !pal_vga_route_write_ready(&s->regs,route)) return 0;
+    return pal_vga_virtual_write(s,&route->byte,host);
 }

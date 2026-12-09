@@ -4,6 +4,8 @@
 #include "et4k_state.h"
 #include "et4k_context.h"
 #include "vga_memory.h"
+#include "vga_guest_memory.h"
+#include "et4k_memory.h"
 #include "rg_video_owner.h"
 #include <assert.h>
 #include <limits.h>
@@ -945,6 +947,87 @@ static void virtual_owner(unsigned pages,int et)
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
 }
 
+static PAL_VgaGuestMap guest_decode(void *cookie,const PAL_VgaContextImage *s,
+                                   rg_offset physical,int writing,PAL_VgaCpuRoute *route)
+{
+    int et=*(int *)cookie;
+    rg_offset cap=s->store->capacity;
+    if((s->regs.seq[4]&14u)==6u) {
+        int ok=et?et4k_memory_sequential(&s->regs,s->extra,cap,physical,writing,&route->byte):
+                   pal_vga_memory_sequential(&s->regs,cap,physical,0,&route->byte);
+        if(!ok) return PAL_VGA_GUEST_UNMAPPED;
+        route->latch_address=route->byte.address;
+        return PAL_VGA_GUEST_SEQUENTIAL;
+    }
+    if(et) {
+        if(!et4k_memory_route(&s->regs,s->extra,cap,physical,route)) return PAL_VGA_GUEST_UNMAPPED;
+    } else if(!pal_vga_memory_route(&s->regs,cap,physical,(s->regs.seq[4]&8u)?
+                 PAL_VGA_LOCATION_CHAIN_ALIGNED:PAL_VGA_LOCATION_ODD_ALIGNED,route))
+        return PAL_VGA_GUEST_UNMAPPED;
+    return PAL_VGA_GUEST_ROUTED;
+}
+
+/* Real ownership transaction, but a private CPU read observes a
+ * different byte row from the latches it installs on the next grant. */
+static void routed_owner(unsigned pages,int et)
+{
+    PAL_VgaCpuRoute route;
+    PAL_VgaGuestMemory guest[2];
+    PAL_VgaContextImage *b;
+    rg_offset size=pages*BANK_SIZE;
+    rg_u8 expected[4],got,byte,seq4,gc5,gc6,gc4;
+    unsigned p;
+    unsigned long ports,reads,writes;
+    context_setup(pages,et);
+    for(p=0;p<2u;++p)
+        assert(pal_vga_guest_memory_bind(&guest[p],&clients[p].slot,&clients[p].image,guest_decode,&et));
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    assert(rg_video_can_virtual(&clients[1].slot));
+    b=&clients[1].image;
+    /* Model a guest bank-zero selection before chained access. */
+    if(et) {
+        clients[1].extra.bank=0;
+        assert(et4k_memory_route(&b->regs,&clients[1].extra,size*4UL,0xa1237UL,&route));
+    } else assert(pal_vga_memory_route(&b->regs,size*4UL,0xa1237UL,
+                     PAL_VGA_LOCATION_CHAIN_ALIGNED,&route));
+    assert(route.byte.read_plane==3u);
+    for(p=0;p<4u;++p) expected[p]=clients[1].bytes[p*size+route.latch_address];
+    byte=clients[1].bytes[3*size+route.byte.address];
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_vga_guest_memory_read(&guest[0],0xb8000UL,&got)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_memory_read(&guest[1],0xb0000UL,&got)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(clients[1].slot.saved);
+    /* Same service handles sequential mode without a second API or
+     * extra backing read. Restore the captured mode before grant. */
+    seq4=b->regs.seq[4]; gc5=b->regs.gc[5]; gc6=b->regs.gc[6]; gc4=b->regs.gc[4];
+    b->regs.seq[4]=6; b->regs.gc[5]=0; b->regs.gc[6]=5; b->regs.gc[4]=2;
+    assert(pal_vga_guest_memory_read(&guest[1],0xa2345UL,&got)==PAL_VGA_GUEST_OK);
+    assert(got==clients[1].bytes[2*size+0x2345UL]);
+    b->regs.seq[4]=seq4; b->regs.gc[5]=gc5; b->regs.gc[6]=gc6; b->regs.gc[4]=gc4;
+    assert(pal_vga_guest_memory_read(&guest[1],0xa1237UL,&got)==PAL_VGA_GUEST_OK && got==byte);
+    assert(!memcmp(b->latches.bytes,expected,4u));
+    /* This is the restricted ordinary replace write model, not a
+     * claim of general chained write-mode qualification. */
+    b->regs.gc[1]=0; b->regs.gc[3]=0; b->regs.gc[8]=255; b->regs.seq[2]=15;
+    assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0xd3u)==PAL_VGA_GUEST_OK);
+    assert(!memcmp(b->latches.bytes,expected,4u));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    check_client(1,pages);
+    assert(!memcmp(m.latch,expected,4u));
+    assert(m.plane[3][route.byte.address]==0xd3u);
+    assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0)==PAL_VGA_GUEST_DENIED);
+    /* Now A is saved. An injected private backing fault must revoke A
+     * without changing the live B owner or touching physical ports. */
+    if(et) clients[0].extra.bank=0;
+    clients[0].fail_read=1;
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_vga_guest_memory_read(&guest[0],0xb8001UL,&got)==PAL_VGA_GUEST_IMAGE_FAULT);
+    assert(!clients[0].slot.saved && !clients[0].image.valid);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_NO_SNAPSHOT);
+    assert(rg_video_can_physical(&clients[1].slot));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+}
 int main(void)
 {
     registers();
@@ -962,5 +1045,7 @@ int main(void)
     context_failures();
     virtual_owner(1,0); virtual_owner(4,1);
     puts("PASS: private virtual writes/latches survive actual owner grant; failed private backing revokes saved permission");
+    routed_owner(1,0); routed_owner(4,1);
+    puts("PASS: owner-gated split-row/packed byte service, real grant and automatic private fault revocation");
     return 0;
 }

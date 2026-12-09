@@ -172,6 +172,7 @@ static void cpu_locations(void)
 {
     PAL_VgaMemLocation loc;
     PAL_VgaMemAddress a;
+    PAL_VgaCpuRoute route;
     unsigned long off;
     unsigned p;
     init();
@@ -184,6 +185,9 @@ static void cpu_locations(void)
             assert(loc.row==off-(off%2UL));
             assert(loc.read_plane==(p/2u)*2u+off%2UL);
             assert(loc.write_candidates==(off%2UL?10u:5u));
+            assert(pal_vga_memory_route(&regs,262144UL,0xb8000UL+off,
+                       PAL_VGA_LOCATION_ODD_ALIGNED,&route));
+            assert(route.byte.address==loc.row && route.latch_address==off);
         }
     }
     assert(!pal_vga_memory_location(&regs,262144UL,0xc0000UL,
@@ -196,9 +200,15 @@ static void cpu_locations(void)
                        PAL_VGA_LOCATION_CHAIN_ALIGNED,&loc));
         assert(loc.row==off-off%4UL && loc.read_plane==off%4UL &&
                loc.write_candidates==1u<<(off%4UL));
+        assert(pal_vga_memory_route(&regs,262144UL,0xa0000UL+off,
+                       PAL_VGA_LOCATION_CHAIN_ALIGNED,&route));
+        assert(route.byte.address==loc.row && route.latch_address==off);
         assert(pal_vga_memory_location(&regs,1048576UL,0xa0000UL+off,
                        PAL_VGA_LOCATION_CHAIN_PACKED,&loc));
         assert(loc.row==off/4UL && loc.read_plane==off%4UL);
+        assert(pal_vga_memory_route(&regs,1048576UL,0xa0000UL+off,
+                       PAL_VGA_LOCATION_CHAIN_PACKED,&route));
+        assert(route.byte.address==loc.row && route.latch_address==loc.row);
     }
     assert(!pal_vga_memory_location(&regs,262144UL,0xb0000UL,
                        PAL_VGA_LOCATION_CHAIN_ALIGNED,&loc));
@@ -208,13 +218,14 @@ static void cpu_locations(void)
     regs.misc&=~2u;
     assert(!pal_vga_memory_location(&regs,262144UL,0xa0000UL,
                        PAL_VGA_LOCATION_CHAIN_PACKED,&loc));
-    puts("PASS: candidate CPU row/plane locations across full windows; separate from latch-aware decode");
+    puts("PASS: CPU byte/latch routing arithmetic across full windows, including independent aligned rows");
 }
 
 static void et_mapping(void)
 {
     ET4K_ExtRegisters e;
     PAL_VgaMemAddress a;
+    PAL_VgaCpuRoute route;
     init();
     memset(&e,0,sizeof(e)); e.valid=1; e.crtc32_37[4]=0x43; e.bank=0x32;
     assert(et4k_memory_sequential(&regs,&e,1048576UL,0xaffffUL,0,&a));
@@ -231,7 +242,17 @@ static void et_mapping(void)
     assert(!et4k_memory_sequential(&regs,&e,524288UL,0xa0000UL,0,&a));
     e.crtc32_37[4]=0x43; e.valid=0;
     assert(!et4k_memory_sequential(&regs,&e,524288UL,0xa0000UL,0,&a));
-    puts("PASS: ET4000AX independent read/write window decoding and unsupported mapping refusal");
+    e.valid=1; e.bank=0; regs.seq[4]=14; regs.gc[5]=0x40;
+    assert(et4k_memory_route(&regs,&e,1048576UL,0xa1237UL,&route));
+    assert(route.byte.address==1165UL && route.latch_address==1165UL && route.byte.read_plane==3u);
+    e.bank=1;
+    assert(!et4k_memory_route(&regs,&e,1048576UL,0xa1237UL,&route));
+    e.bank=0; e.crtc32_37[4]|=0x10u;
+    assert(!et4k_memory_route(&regs,&e,1048576UL,0xa1237UL,&route));
+    e.crtc32_37[4]=0x43; regs.seq[4]=2; regs.gc[5]=16; regs.gc[6]=14;
+    assert(et4k_memory_route(&regs,&e,1048576UL,0xb8663UL,&route));
+    assert(route.byte.address==1634UL && route.latch_address==1635UL);
+    puts("PASS: ET4000AX independent sequential banks, zero-bank packed/odd routing and refusal");
 }
 static void provenance(void)
 {
@@ -342,8 +363,78 @@ static void virtual_store(void)
     assert(!image[1].valid && !image[1].latches.valid);
     puts("PASS: isolated virtual stores, cross-window latch copy, no hidden reads, backing faults invalidate image");
 }
+static void routed_store(void)
+{
+    PAL_VgaCpuRoute route;
+    PAL_VgaContextImage *s=&image[0];
+    unsigned p,i,reads,writes;
+    rg_offset size=CAP/4UL;
+    rg_u8 got=0,prior[4],expected;
+    init();
+    memset(backend,0,sizeof(backend)); memset(image,0,sizeof(image));
+    memset(stores,0,sizeof(stores)); memset(&binding,0,sizeof(binding));
+    binding.capacity=CAP;
+    for(i=0;i<2u;++i) {
+        backend[i].id=i; store[i].cookie=&backend[i]; store[i].capacity=CAP;
+        store[i].read=read_byte; store[i].write=write_byte;
+        image[i].binding=&binding; image[i].store=&store[i]; image[i].valid=1;
+        image[i].regs=regs; image[i].latches=latch;
+    }
+    s->regs.seq[4]=14; s->regs.gc[5]=0x40;
+    assert(pal_vga_memory_route(&s->regs,CAP,0xa1237UL,
+                               PAL_VGA_LOCATION_CHAIN_ALIGNED,&route));
+    for(p=0;p<4u;++p) {
+        stores[0][p*size+0x1234UL]=(rg_u8)(0x60u+p);
+        stores[0][p*size+0x1237UL]=(rg_u8)(0x90u+p);
+        prior[p]=(rg_u8)(0x90u+p);
+    }
+    assert(pal_vga_virtual_routed_read(s,&route,&got) && got==0x63u);
+    assert(!memcmp(s->latches.bytes,prior,4u) && backend[0].reads==5);
+    assert(pal_vga_virtual_routed_write(s,&route,0xaau));
+    assert(stores[0][3*size+0x1234UL]==0xaau && stores[0][3*size+0x1237UL]==0x93u);
+    assert(backend[0].reads==5 && backend[0].writes==1 && !memcmp(s->latches.bytes,prior,4u));
+    assert(!backend[1].reads && !backend[1].writes);
+    /* Packed route returns from same row in four backing reads. */
+    assert(pal_vga_memory_route(&s->regs,CAP,0xa1237UL,
+                               PAL_VGA_LOCATION_CHAIN_PACKED,&route));
+    stores[0][3*size+1165UL]=0x42;
+    assert(pal_vga_virtual_routed_read(s,&route,&got) && got==0x42 && backend[0].reads==9);
+    /* Odd/even upper plane selection, both odd lanes but distinct latch row. */
+    s->regs.seq[4]=2; s->regs.gc[5]=16; s->regs.gc[6]=14; s->regs.gc[4]=2;
+    assert(pal_vga_memory_route(&s->regs,CAP,0xb8663UL,
+                               PAL_VGA_LOCATION_ODD_ALIGNED,&route));
+    expected=0x5b; stores[0][3*size+1634UL]=expected;
+    for(p=0;p<4u;++p) prior[p]=stores[0][p*size+1635UL]=(rg_u8)(p+0x22u);
+    assert(pal_vga_virtual_routed_read(s,&route,&got) && got==expected);
+    assert(!memcmp(s->latches.bytes,prior,4u) && backend[0].reads==14);
+    assert(pal_vga_virtual_routed_write(s,&route,0x8du));
+    assert(stores[0][size+1634UL]==0x8d && stores[0][3*size+1634UL]==0x8d);
+    assert(backend[0].writes==3 && !memcmp(s->latches.bytes,prior,4u));
+    reads=backend[0].reads; writes=backend[0].writes;
+    s->regs.gc[5]|=8u;
+    assert(!pal_vga_virtual_routed_read(s,&route,&got));
+    s->regs.gc[5]=17;
+    assert(!pal_vga_virtual_routed_write(s,&route,1));
+    s->regs.gc[5]=16; s->regs.gc[8]=0x7f;
+    assert(!pal_vga_virtual_routed_write(s,&route,1));
+    s->regs.gc[8]=255; s->regs.gc[3]=8;
+    assert(!pal_vga_virtual_routed_write(s,&route,1));
+    s->regs.gc[3]=0; s->regs.gc[1]=2;
+    assert(!pal_vga_virtual_routed_write(s,&route,1));
+    s->regs.gc[1]=0;
+    assert(backend[0].reads==reads && backend[0].writes==writes && s->valid);
+    route.latch_address=size;
+    assert(!pal_vga_virtual_routed_read(s,&route,&got));
+    assert(!pal_vga_virtual_routed_write(s,&route,1));
+    route.latch_address=1635;
+    /* Fifth (return-byte) read fails: no publication, revoke image. */
+    got=0xee; backend[0].fail_read=reads+5;
+    assert(!pal_vga_virtual_routed_read(s,&route,&got));
+    assert(got==0xee && !s->valid && !s->latches.valid && image[1].valid);
+    puts("PASS: split-row routed guest reads, ordinary plane writes, unsupported ops and fifth-read fault");
+}
 int main(void)
 {
-    pipeline(); mode3_function_select(); read_modes(); mapping(); cpu_locations(); et_mapping(); provenance(); virtual_store();
+    pipeline(); mode3_function_select(); read_modes(); mapping(); cpu_locations(); et_mapping(); provenance(); virtual_store(); routed_store();
     return 0;
 }

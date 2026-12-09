@@ -109,3 +109,15 @@ A000 windows only. ET4000AX selects the appropriate read/write
 bank without physical I/O. No renderer coupling. The OS adapter
 is responsible for serialized ownership, accurate guest state,
 and revoking saved permission on invalid backing.
+
+## v0217 routed guest access
+
+[Independent byte and latch routing](v0217-routed-guest-memory.md)
+uses the native v0216 address observations to resolve the CPU data
+row and read-latch row separately. The new private byte service
+checks the existing exclusive owner manager under caller serialization,
+dispatches a pure board decoder, and invalidates saved permission on
+a backing fault. Routed reads support mode 0; chained writes use
+a restricted ordinary replacement model pending post-write latch
+qualification. Sequential full datapath is unchanged. This is an
+OS-neutral boundary, not a VMM trap handler or production VDD.

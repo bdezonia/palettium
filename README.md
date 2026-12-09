@@ -86,7 +86,9 @@ link audits or actual VM testing.
 
 ## Roadmap
 
-**v0216 (CPU location and latch provenance):** [PALVCTX ADDR](docs/v0216-address-provenance.md) separates candidate aligned/packed row/plane decode from fully resolved latch-aware addresses. Measures actual latch provenance using invertible whole-VRAM tags and independent prior-latch controls. Native ADDR pending.
+**v0217 (routed guest memory and owner gate):** [byte/latch routing](docs/v0217-routed-guest-memory.md) uses accepted native v0216 address evidence, adds explicit private mode-0 routed reads and restricted replace-write model, and an OS-neutral owner-gated byte access service with automatic saved-permission fault revocation. Host integration validated; no new DOS utility.
+
+**v0216 (CPU location and latch provenance):** [PALVCTX ADDR](docs/v0216-address-provenance.md) separates candidate aligned/packed row/plane decode from fully resolved latch-aware addresses. Measures actual latch provenance using invertible whole-VRAM tags and independent prior-latch controls. Both native reports passed 28/28 locations and all controls: aligned layouts latch the unrounded CPU offset, packed ET chain4 latches the byte row.
 
 **v0215 (mode 3 function-select correction):** [native findings and correction](docs/v0215-mode3-function-select.md). Both reference VMs revealed the same shared mode-3 OR error; IBM reference confirms the ALU must apply in mode 3. Fixed common datapath, expanded physical cases and independently restarted diagnostic phases. Both native reference VMs passed 68/68 writes, 260/260 reads and both mapping observations; differing chain4 placement/latches drive v0216.
 
