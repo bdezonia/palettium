@@ -126,6 +126,8 @@ int outp(unsigned p,int v)
             ++reset_count; key=0; replay_armed=1; replay_target=0;
             if(fault("PAL_ACCESS_EXT_CHANGED")) crtc[0x36]^=1;
         }
+        if(si==1 && !(b&32u) && replay_armed==0 && replay_target &&
+           fault("PAL_CONTEXT_DROP_CLOCK")) break;
         seq[si]=b; break;
     case 0x3ce: gi=b; break;
     case 0x3cf: assert(gi<9); gc[gi]=b; break;

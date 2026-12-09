@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0211 (standalone context qualifier):** [PALVCTX CONTEXT](docs/v0211-context-qualification.md) exercises two independent deterministic same-mode video contexts through four real owner-manager grants and release, with independent full-plane/latch and interrupted AC/DAC continuation oracles. Host workflow passed; native DOS test pending.
+
 **v0210 (shared composite context):** [video ownership transaction](docs/v0210-video-context.md) combines register/DAC, hidden phases, full raw planes/latches and guarded extension bank state with explicit scratch provenance under the shared owner manager. IBM VGA and all three ET4000AX capacities host-tested; no production VDD integration.
 
 **v0209 (native access-phase qualifier):** [PALVCTX ACCESS](docs/v0209-access-qualification.md) tests actual interrupted DAC/AC continuation and guarded ET4000 bank restoration in 24 cases per board. Native IBM VGA 256 KiB and ET4000AX 1024 KiB passed 24/24 each; text recovery and exit zero.

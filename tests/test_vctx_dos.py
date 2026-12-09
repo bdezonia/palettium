@@ -19,7 +19,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0209" in report
+        assert "stale log" not in report and "BUILD v0211" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -74,3 +74,25 @@ run(["ACCESS","ET4K","512"],"PAL_ACCESS_EXT_CHANGED",1,"phase=extension bank rep
 run(["ACCESS","ET4K","512"],"PAL_ET_LINEAR",1,"phase=extension inventory")
 print("PASS: PALVCTX ACCESS native workflow model, 24 cases per board/commit model and continuation faults")
 print("PASS: PALVCTX DOS workflow, base VGA and ET4000AX physical-layout cases and refusal/fault paths (host mock)")
+
+for board in (["256"],["ET4K","256"],["ET4K","512"],["ET4K","1024"]):
+    for fault in (None,"PAL_ACCESS_BUFFERED"):
+        report=run(["CONTEXT",*board],fault,0,
+                   "Context switches passed=4/4; release=PASS",
+                   "Text restored=03 page 0")
+        assert report.count("PASS: context switch")==4
+        assert "clock=01" in report and "clock=21" in report
+        assert ("KEY calls=10" if board[0]=="ET4K" else "KEY calls=0") in report
+        if board[-1]=="1024":
+            assert "bank=32" in report and "bank=23" in report
+run(["CONTEXT"],None,2,"usage PALVCTX")
+run(["CONTEXT","256"],"PAL_WINDOWS",2,"Windows detected")
+run(["CONTEXT","256"],"PAL_REFUSE",1,"phase=BIOS mode/layout","Text restored=03 page 0")
+run(["CONTEXT","256"],"PAL_LATCH_BAD",1,"phase=prepare A")
+run(["CONTEXT","ET4K","1024"],"PAL_ET_ALIAS",1,"phase=prepare A")
+run(["CONTEXT","ET4K","512"],"PAL_ET_LINEAR",1,"phase=prepare A")
+run(["CONTEXT","ET4K","512"],"PAL_ACCESS_DROP_BANK",1,"phase=restore incoming","physical A=0 B=0")
+run(["CONTEXT","ET4K","512"],"PAL_ACCESS_EXT_CHANGED",1,"phase=restore incoming","physical A=0 B=0")
+run(["CONTEXT","256"],"PAL_CONTEXT_DROP_CLOCK",1,"phase=restore incoming","physical A=0 B=0")
+run(["CONTEXT","256"],"PAL_ACCESS_AC_BAD",1,"phase=palette/AC oracle")
+print("PASS: PALVCTX CONTEXT native workflow, four ownership grants and release per board/commit model, faults revoke both")

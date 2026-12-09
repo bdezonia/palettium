@@ -8,6 +8,8 @@
 #include "vga_planes.h"
 #include "et4k_planes.h"
 #include "vctx_access.h"
+#include "et4k_context.h"
+#include "rg_video_owner.h"
 
 #define N PAL_VGA_PLANE_BYTES
 #define TOTAL PAL_VGA_MEMORY_BYTES
@@ -301,7 +303,7 @@ static int seed(unsigned variant,const RefMap *m)
  * reads. The oracle address is distinct from the tested scratch and
  * known from the controlled pattern. Then independently check every
  * plane byte, including the actual diagnostic scratch address. */
-static int inspect(const RefMap *m,rg_u8 *latch)
+static int inspect(const RefMap *m,rg_u8 *latch,unsigned variant)
 {
     unsigned p,page;
     rg_offset k,base;
@@ -320,7 +322,7 @@ static int inspect(const RefMap *m,rg_u8 *latch)
         if(!reference_set(m,5,0)) ok=0;
         else for(p=0;p<4u;++p) {
             if(!reference_set(m,0,1u<<p)) ok=0;
-            else raw_write(ORACLE_ADDR,pattern(p,ORACLE_ADDR,0));
+            else raw_write(ORACLE_ADDR,pattern(p,ORACLE_ADDR,variant));
         }
     }
     for(p=0;ok && p<4u;++p) {
@@ -329,7 +331,7 @@ static int inspect(const RefMap *m,rg_u8 *latch)
             ok=reference_page(page);
             base=(rg_offset)page*N;
             for(k=0;ok && k<N;++k) {
-                unsigned v=raw_read((unsigned)k), want=pattern(p,base+k,0);
+                unsigned v=raw_read((unsigned)k), want=pattern(p,base+k,variant);
                 if(v!=want) { mismatch(p*plane_size+base+k,want,v); ok=0; }
             }
         }
@@ -415,7 +417,7 @@ static int run_case(unsigned mode,rg_offset scratch_addr)
     if(!latches.valid || result.captured!=store.capacity ||
        memcmp(latches.bytes,result.expected_latch,4) || !map_matches(&map)) return 0;
     result.stage="capture physical oracle";
-    if(!inspect(&map,result.after_capture)) return 0;
+    if(!inspect(&map,result.after_capture,0)) return 0;
     result.capture_ok=1;
     result.stage="reference overwrite";
     if(!seed(1,&map)) return 0;
@@ -427,7 +429,7 @@ static int run_case(unsigned mode,rg_offset scratch_addr)
                                       scratch_addr,&latches)) return 0;
     if(!map_matches(&map)) return 0;
     result.stage="restore physical oracle";
-    if(!inspect(&map,result.after_restore)) return 0;
+    if(!inspect(&map,result.after_restore,0)) return 0;
     result.restore_ok=1;
     if(mode==0x12u && !et4k) {
         result.stage="VGA register capture/replay";
@@ -487,16 +489,295 @@ static int run_access(void)
     }
     return pal_vctx_access_test(&io.ports,et4k,store.capacity,logfile);
 }
+/* Two independent deterministic backing images: each capture must
+ * match every byte of its own pattern in order; replay regenerates
+ * those verified bytes. No DOS file I/O or large allocation during
+ * ownership callbacks (1MiB exceeds conventional DOS memory). */
+typedef struct ContextClient {
+    RG_VideoContext slot;
+    RG_VideoStore backing;
+    PAL_VgaContextImage image;
+    ET4K_ExtRegisters extra;
+    PAL_VgaRegisterState baseline;
+    RefMap map;
+    unsigned variant,clock,bank;
+    rg_offset captured, address;
+} ContextClient;
+static ContextClient clients[2];
+static RG_VideoOwner owner;
+static PAL_VgaContextIo base_binding;
+static ET4K_ContextIo et_binding;
+static const PAL_VgaContextIo *binding;
+static PAL_VgaAccessState live_access;
+static PAL_VgaScratchShadow live_scratch;
+static unsigned key_calls;
+static const rg_u8 entry_rgb[2][3]={{11,27,43},{19,35,51}};
+static const rg_u8 new_rgb[3]={7,49,23};
+
+static int context_store_read(void *cookie,rg_offset off,rg_u8 *out,unsigned n)
+{
+    ContextClient *c=cookie;
+    unsigned i,p;
+    rg_offset addr;
+    if(!n || off>=c->backing.capacity || (rg_offset)n>c->backing.capacity-off ||
+       c->captured!=c->backing.capacity) return 0;
+    p=(unsigned)(off/plane_size); addr=off%plane_size;
+    for(i=0;i<n;++i) {
+        out[i]=pattern(p,addr,c->variant);
+        if(++addr==plane_size) { addr=0; ++p; }
+    }
+    return 1;
+}
+static int context_store_write(void *cookie,rg_offset off,const rg_u8 *in,unsigned n)
+{
+    ContextClient *c=cookie;
+    unsigned i,p,want;
+    rg_offset addr;
+    if(!n || off!=c->captured || off>=c->backing.capacity ||
+       (rg_offset)n>c->backing.capacity-off) return 0;
+    p=(unsigned)(off/plane_size); addr=off%plane_size;
+    for(i=0;i<n;++i,++off) {
+        want=pattern(p,addr,c->variant);
+        if(in[i]!=want) { mismatch(off,want,in[i]); return 0; }
+        ++c->captured;
+        if(++addr==plane_size) { addr=0; ++p; }
+    }
+    return 1;
+}
+static int context_key(void *cookie)
+{
+    unsigned port=(inp(0x3cc)&1u)?0x3d4u:0x3b4u;
+    (void)cookie;
+    if(!(reg_read(SEQ,1)&32u)) return 0;
+    outp(0x3bf,3); outp(port+4u,0xa0);
+    ++key_calls;
+    /* Actual indexed inventory and bank readback occur inside adapter. */
+    return 1;
+}
+static int all_revoked(void)
+{
+    return owner.phase==RG_VIDEO_SWITCHING &&
+           !rg_video_can_physical(&clients[0].slot) &&
+           !rg_video_can_physical(&clients[1].slot) &&
+           !rg_video_can_virtual(&clients[0].slot) &&
+           !rg_video_can_virtual(&clients[1].slot);
+}
+static int capture_image(ContextClient *c)
+{
+    unsigned p;
+    c->captured=0;
+    if(!pal_vga_context_capture(binding,&c->image,&live_access,&live_scratch,
+                                workspace,sizeof(workspace)) ||
+       c->captured!=c->backing.capacity || c->image.regs.seq[1]!=c->clock ||
+       (et4k && (!c->extra.valid || c->extra.bank!=c->bank))) return 0;
+    for(p=0;p<4u;++p)
+        if(c->image.latches.bytes[p]!=pattern(p,SEED_ADDR,c->variant)) return 0;
+    return 1;
+}
+static int context_quiesce(void *cookie,void *storage)
+{
+    (void)cookie; (void)storage;
+    return all_revoked(); /* no asynchronous producer in test */
+}
+static int context_capture(void *cookie,void *storage)
+{
+    (void)cookie;
+    result.stage="capture outgoing";
+    return all_revoked() && capture_image(storage);
+}
+static int context_restore(void *cookie,const void *storage)
+{
+    const ContextClient *c=storage;
+    (void)cookie;
+    result.stage="restore incoming";
+    if(!all_revoked() ||
+       !pal_vga_context_restore(binding,&c->image,&verification,&live_scratch,
+                                workspace,sizeof(workspace))) return 0;
+    live_access=c->image.access;
+    return 1;
+}
+static const RG_VideoOps context_ops={context_quiesce,context_capture,context_restore,0};
+
+static void tracked_out(unsigned port,rg_u8 value)
+{
+    outp(port,value);
+    pal_vga_access_observe(&live_access,port,1,value);
+}
+static rg_u8 tracked_in(unsigned port)
+{
+    rg_u8 value=(rg_u8)inp(port);
+    pal_vga_access_observe(&live_access,port,0,value);
+    return value;
+}
+/* The oracle re-arms without changing memory except for its repaired
+ * scratch; the final reference aperture read reloads known latches.
+ * No independent read of actual latch scratch before capture. */
+static int arm_prefix(ContextClient *c,int reload_latches)
+{
+    unsigned i,p,status=(inp(0x3cc)&1u)?0x3dau:0x3bau;
+    rg_u8 known[4];
+    if(reload_latches) {
+        if(!map_enter(&c->map) || !reference_page(0) ||
+           !reference_set(&c->map,4,0)) return 0;
+        (void)raw_read(SEED_ADDR);
+        if(!map_exit(&c->map)) return 0;
+    }
+    outp(0x3c8,255);
+    for(i=0;i<3u;++i) outp(0x3c9,entry_rgb[c->variant][i]);
+    (void)inp(status); outp(0x3c0,0x13); outp(0x3c0,2+c->variant);
+    if(!pal_vga_register_capture(&io.ports,&c->baseline) ||
+       !pal_vga_access_seed(&live_access,&c->baseline)) return 0;
+    if(memcmp(c->baseline.dac[255],entry_rgb[c->variant],3u) ||
+       c->baseline.attr[0x13]!=2+c->variant) return 0;
+    (void)tracked_in(status);
+    tracked_out(0x3c0,0x13); /* pending AC data on both */
+    tracked_out(c->variant?0x3c7:0x3c8,255);
+    if(c->variant) {
+        if((tracked_in(0x3c9)&63u)!=entry_rgb[1][0] ||
+           (tracked_in(0x3c9)&63u)!=entry_rgb[1][1]) return 0;
+    } else tracked_out(0x3c9,new_rgb[0]);
+    if(!reg_write(SEQ,1,c->clock)) return 0;
+    pal_vga_scratch_reset(&live_scratch,c->address);
+    for(p=0;p<4u;++p) known[p]=pattern(p,c->address,c->variant);
+    pal_vga_scratch_observe(&live_scratch,c->address,15u,15u,known);
+    return pal_vga_access_ready(&live_access);
+}
+static int prepare_context(ContextClient *c,unsigned variant)
+{
+    unsigned clock=reg_read(SEQ,1);
+    if(clock>255u || !reg_write(SEQ,1,clock|32u)) return 0;
+    c->variant=variant;
+    c->clock=variant?clock|32u:clock&~32u;
+    c->bank=et4k?(plane_size==4UL*N?(variant?0x23u:0x32u):
+                 plane_size==2UL*N?(variant?0x01u:0x10u):0):0;
+    c->address=variant?plane_size-1u:plane_size/2UL;
+    c->backing.cookie=c; c->backing.capacity=4UL*plane_size;
+    c->backing.read=context_store_read; c->backing.write=context_store_write;
+    c->image.store=&c->backing; c->image.extra=et4k?&c->extra:NULL;
+    if(et4k) {
+        if(!et_inventory()) return 0;
+        outp(0x3cd,c->bank);
+        if((unsigned)inp(0x3cd)!=c->bank) return 0;
+    }
+    /* Both are mode 12, but use distinct harmless registers/palette. */
+    if(!reg_write(GC,8,variant?0x55u:0xaau) ||
+       !map_save(&c->map) || !seed(variant,&c->map) ||
+       !arm_prefix(c,0) || !capture_image(c)) return 0;
+    return 1;
+}
+static int check_context(ContextClient *c)
+{
+    unsigned i,j;
+    rg_u8 latch[4];
+    if(!rg_video_can_physical(&c->slot) ||
+       rg_video_can_physical(&clients[1u-c->variant].slot)) return 0;
+    result.stage="restored clock/bank/scratch";
+    if(reg_read(SEQ,1)!=c->clock || !map_matches(&c->map) ||
+       live_scratch.address!=c->address || live_scratch.known!=15u) return 0;
+    for(i=0;i<4u;++i)
+        if(live_scratch.bytes[i]!=pattern(i,c->address,c->variant)) return 0;
+    /* Only SEQ/indexed mapping and bank reads above. No AC status
+     * or aperture access before actual guest continuation. */
+    result.stage="guest continuation";
+    if(!reg_write(SEQ,1,c->clock|32u)) return 0;
+    if(c->variant) {
+        if((tracked_in(0x3c9)&63u)!=entry_rgb[1][2]) return 0;
+        for(i=0;i<3u;++i)
+            if((tracked_in(0x3c9)&63u)!=c->baseline.dac[0][i]) return 0;
+    } else {
+        tracked_out(0x3c9,new_rgb[1]); tracked_out(0x3c9,new_rgb[2]);
+    }
+    tracked_out(0x3c0,5);
+    result.stage="palette/AC oracle";
+    if(!pal_vga_register_capture(&io.ports,&registers)) return 0;
+    for(i=0;i<256u;++i)
+        for(j=0;j<3u;++j) {
+            unsigned want=(!c->variant && i==255u)?new_rgb[j]:c->baseline.dac[i][j];
+            if(registers.dac[i][j]!=want) return 0;
+        }
+    for(i=0;i<21u;++i)
+        if(registers.attr[i]!=(i==0x13u?5u:c->baseline.attr[i])) return 0;
+    result.stage="physical plane/latch oracle";
+    for(i=0;i<4u;++i) result.expected_latch[i]=pattern(i,SEED_ADDR,c->variant);
+    if(!inspect(&c->map,latch,c->variant)) return 0;
+    return 1;
+}
+static int run_context(void)
+{
+    unsigned step,which,clock;
+    RG_VideoResult rc;
+    static const unsigned order[4]={0,1,0,1};
+    memset(&result,0,sizeof(result));
+    result.stage="BIOS mode/layout";
+    set_mode(0x12);
+    if(mode_query(NULL,NULL)!=0x12u || !supported_layout(0x12u)) goto fail;
+    clock=reg_read(SEQ,1);
+    if(!(inp(0x3cc)&2u) || (reg_read(SEQ,0)&3u)!=3u || clock>255u ||
+       !reg_write(SEQ,1,clock|32u)) goto fail;
+    result.stage="adapter";
+    if(et4k) {
+        if(!et4k_context_init(&et_binding,&io,store.capacity,NULL,context_key)) goto fail;
+        binding=&et_binding.base;
+    } else {
+        base_binding.io=&io; base_binding.capacity=store.capacity; binding=&base_binding;
+    }
+    result.stage="prepare A";
+    if(!prepare_context(&clients[0],0)) goto fail;
+    result.stage="prepare B";
+    if(!prepare_context(&clients[1],1)) goto fail;
+    result.stage="owner initialization";
+    if(rg_video_owner_init(&owner,&context_ops,NULL)!=RG_VIDEO_OK) goto fail;
+    for(which=0;which<2u;++which)
+        if(rg_video_attach(&owner,&clients[which].slot,&clients[which])!=RG_VIDEO_OK ||
+           rg_video_set_saved(&clients[which].slot,1)!=RG_VIDEO_OK) goto fail;
+    for(step=0;step<4u;++step) {
+        which=order[step];
+        fprintf(logfile,"Starting context switch %u owner=%c bank=%02X scratch=%lu\n",
+                step+1u,'A'+which,clients[which].bank,clients[which].address);
+        if(fflush(logfile)!=0) goto fail;
+        /* Logging occurs only with normalized phases, before re-arming
+         * the outgoing client. No DOS call inside the live prefix. */
+        result.stage="re-arm outgoing";
+        if(step && !arm_prefix(&clients[order[step-1u]],1)) goto fail;
+        result.stage="ownership switch";
+        rc=rg_video_switch(&owner,&clients[which].slot);
+        if(rc!=RG_VIDEO_OK) {
+            fprintf(logfile,"Owner result=%u phase=%u physical A=%u B=%u\n",
+                    (unsigned)rc,(unsigned)owner.phase,
+                    (unsigned)rg_video_can_physical(&clients[0].slot),
+                    (unsigned)rg_video_can_physical(&clients[1].slot));
+            goto fail;
+        }
+        if(!check_context(&clients[which])) goto fail;
+        fprintf(logfile,"PASS: context switch %u owner=%c bytes=%lu clock=%02X bank=%02X\n",
+                step+1u,'A'+which,clients[which].captured,clients[which].clock,clients[which].bank);
+    }
+    result.stage="re-arm final";
+    if(!arm_prefix(&clients[order[3]],1)) goto fail;
+    result.stage="release";
+    if(rg_video_switch(&owner,NULL)!=RG_VIDEO_OK || owner.phase!=RG_VIDEO_IDLE ||
+       !rg_video_can_virtual(&clients[0].slot) || !rg_video_can_virtual(&clients[1].slot)) goto fail;
+    fprintf(logfile,"Context switches passed=4/4; release=PASS; KEY calls=%u\n",key_calls);
+    return 1;
+fail:
+    if(result.mismatch_valid)
+        fprintf(logfile,"Mismatch plane-major offset=%lu expected=%02X actual=%02X\n",
+                result.mismatch,result.want,result.got);
+    fprintf(logfile,"FAIL: context phase=%s\n",result.stage);
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0;
+    int ok, text_ok=1, code=0, access=0, context=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0209\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0211\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
         else if(!strcmp(argv[2],"512")) { et4k=1; plane_size=2UL*N; }
@@ -509,7 +790,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS or CONTEXT before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -520,11 +801,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access) {
-            fprintf(logfile,"Starting access suite\n");
+        if(access || context) {
+            fprintf(logfile,"Starting %s suite\n",context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=run_access();
+                ok=context?run_context():run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

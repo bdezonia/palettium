@@ -1,0 +1,8 @@
+Palettium v0211 — standalone complete ownership qualification
+
+Add explicit PALVCTX CONTEXT mode using shared owner and composite
+APIs, two deterministic verified memory images, alternating ownership,
+full independent plane/latch and AC/DAC continuation checks, blanking,
+bank restoration and idle release, existing DOS safety/text recovery.
+Keep previous modes and Windows driver behavior unchanged.
+Native qualification pending.
