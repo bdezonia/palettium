@@ -1,0 +1,13 @@
+# Host-only diagnostic orchestration; not native DOS or VGA evidence.
+CC ?= cc
+CFLAGS = -std=c89 -pedantic -O2 -Wall -Wextra -Werror
+INC = -Iinclude -Ihardware/vga_planar -Itests/dos_stubs
+SRC = dos/vctx_demo.c hardware/vga_planar/vga_planes.c hardware/vga_planar/vga_state.c tests/test_vctx_dos_mock.c
+.PHONY: test clean
+test: tests/exes/vctx-dos-test
+	python3 tests/test_vctx_dos.py
+tests/exes/vctx-dos-test: $(SRC) hardware/vga_planar/vga_planes.h hardware/vga_planar/vga_state.h include/rg_video_store.h tests/dos_stubs/dos.h tests/dos_stubs/conio.h makefiles/Makefile.vctxdos
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) -DPAL_VCTX_HOST_MOCK $(SRC) -o $@
+clean:
+	rm -f tests/exes/vctx-dos-test

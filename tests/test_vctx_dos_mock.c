@@ -1,0 +1,158 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Host orchestration double. This is not a hardware/BIOS emulator. */
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include "dos.h"
+#include "conio.h"
+#include "vga_planes.h"
+
+static unsigned char seq[5],gc[9],crtc[25],attr[21],dac[768];
+static unsigned char planes[4][65536],latches[4],page_text[4000];
+static unsigned char rows=24;
+static unsigned si,gi,ci,ai,phase,di,mask,misc,feature;
+static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps;
+
+static int fault(const char *name) { return getenv(name)!=NULL; }
+static unsigned char text_value(unsigned i) { return (unsigned char)(i*13u+7u); }
+static void init_mode(unsigned m)
+{
+    unsigned i;
+    memset(seq,0,sizeof(seq)); memset(gc,0,sizeof(gc));
+    memset(crtc,0,sizeof(crtc)); memset(attr,0,sizeof(attr));
+    memset(planes,0,sizeof(planes)); memset(latches,0,sizeof(latches));
+    mode=m; dumps=0; seq[0]=3; seq[1]=1; seq[2]=15;
+    seq[4]=(m==3?2:m==0x12?6:14);
+    gc[5]=(m==3?0x10:m==0x12?0:0x40);
+    gc[6]=(m==3?0x0e:5); gc[8]=255;
+    if(m==0x13 && fault("PAL_BAD_LAYOUT")) seq[4]=6;
+    crtc[0x11]=0x8e; si=3; gi=4; ci=0; ai=0x20; phase=0;
+    misc=0x63; mask=255; feature=0; di=0;
+    for(i=0;i<768;++i) dac[i]=(unsigned char)(i&63u);
+    if(m==3) memset(page_text,0,sizeof(page_text));
+    shape=0x0607; pos=0;
+}
+static void check_end(void)
+{
+    unsigned i;
+    if(!mode_sets || fault("PAL_TEXT_BAD")) return;
+    assert(mode==3 && shape==0x0607 && pos==0x0a11);
+    for(i=0;i<sizeof(page_text);++i) assert(page_text[i]==text_value(i));
+}
+static void initialize(void)
+{
+    unsigned i;
+    if(initialized) return;
+    initialized=1; init_mode(3);
+    for(i=0;i<sizeof(page_text);++i) page_text[i]=text_value(i);
+    pos=0x0a11; if(fault("PAL_BAD_INITIAL")) rows=49;
+    assert(atexit(check_end)==0);
+}
+int int86(int number,union REGS *in,union REGS *out)
+{
+    unsigned ah=in->h.ah,al=in->h.al;
+    initialize();
+    if(number==0x2f) {
+        assert(!mode_sets);
+        if(in->x.ax==0x160a && fault("PAL_WINDOWS")) out->x.ax=0;
+        else if(in->x.ax==0x1600) out->h.al=fault("PAL_ENH")?3:0;
+        return 0;
+    }
+    assert(number==0x10);
+    switch(ah) {
+    case 0: ++mode_sets;
+        if(al==0x12 && fault("PAL_REFUSE")) break;
+        init_mode(al); break;
+    case 0x0f: out->h.al=(unsigned char)mode; out->h.ah=80; out->h.bh=0; break;
+    case 1: assert(mode==3); shape=in->x.cx; break;
+    case 2: assert(mode==3); pos=in->x.dx; break;
+    case 3: out->x.cx=(unsigned short)shape;
+        out->x.dx=(unsigned short)(pos+(mode_sets && fault("PAL_TEXT_BAD")?1:0)); break;
+    default: assert(0);
+    }
+    return 0;
+}
+void *mock_dos_fp(unsigned seg,unsigned off)
+{
+    assert(initialized);
+    if(seg==0x40 && off==0x84) return &rows;
+    assert(seg==0xb800 && off==0 && mode==3); return page_text;
+}
+int inp(unsigned p)
+{
+    switch(p) {
+    case 0x3c4: return si;
+    case 0x3c5: assert(si<5); return seq[si];
+    case 0x3ce: return gi;
+    case 0x3cf: assert(gi<9); return gc[gi];
+    case 0x3d4: return ci;
+    case 0x3d5: assert(ci<25); return crtc[ci];
+    case 0x3cc: return misc;
+    case 0x3ca: return feature;
+    case 0x3da: phase=0; return 0;
+    case 0x3c0: return ai;
+    case 0x3c1: assert((ai&31)<21); return attr[ai&31];
+    case 0x3c6: return mask;
+    case 0x3c9: assert(seq[1]&32); return dac[(di++)%768];
+    default: assert(0); return 0;
+    }
+}
+int outp(unsigned p,int v)
+{
+    unsigned char b=(unsigned char)v;
+    switch(p) {
+    case 0x3c4: si=b; break;
+    case 0x3c5: assert(si<5); seq[si]=b; break;
+    case 0x3ce: gi=b; break;
+    case 0x3cf: assert(gi<9); gc[gi]=b; break;
+    case 0x3d4: ci=b; break;
+    case 0x3d5: assert(ci<25); if(ci>=8 || !(crtc[0x11]&128)) crtc[ci]=b; break;
+    case 0x3c2: assert((seq[0]&3)==1); misc=b; break;
+    case 0x3da: feature=b; break;
+    case 0x3c0:
+        if(!phase) ai=b;
+        else { assert((ai&31)<21); attr[ai&31]=b; }
+        phase=!phase; break;
+    case 0x3c6:
+        if(!(fault("PAL_REG_BAD") && mode==0x12 && mask==0 && b==255)) mask=b;
+        break;
+    case 0x3c7: case 0x3c8: di=(unsigned)b*3; break;
+    case 0x3c9: assert(seq[1]&32); dac[(di++)%768]=b; break;
+    default: assert(0);
+    }
+    return b;
+}
+static unsigned plane(unsigned p)
+{
+    return fault("PAL_ALIAS") && p==3?1:p;
+}
+static void mapping(unsigned off)
+{
+    assert(off<65536UL && (seq[1]&32) && (seq[0]&3)==3);
+    assert((seq[4]&14)==6 && (gc[6]&15)==5 && !(gc[5]&0x18));
+    assert(!(gc[1]&15) && !(gc[3]&31) && gc[8]==255);
+}
+rg_u8 mock_vctx_ap_read(unsigned off)
+{
+    unsigned p;
+    mapping(off);
+    for(p=0;p<4;++p) latches[p]=planes[plane(p)][off];
+    return latches[gc[4]&3];
+}
+void mock_vctx_ap_write(unsigned off,rg_u8 b)
+{
+    unsigned p;
+    mapping(off);
+    assert((gc[5]&3)<=1);
+    if(gc[5]&3) ++dumps;
+    for(p=0;p<4;++p) if(seq[2]&(1u<<p)) {
+        unsigned char value=(gc[5]&3)?latches[p]:b;
+        if((gc[5]&3) && p==2 &&
+           (fault("PAL_LATCH_BAD") ||
+            (dumps==2 && fault("PAL_CAPTURE_ORACLE_BAD")) ||
+            (dumps==3 && fault("PAL_RESTORE_ORACLE_BAD")))) value^=1;
+        if(!(gc[5]&3) && dumps==2 && p==0 && off==111 && b==111 &&
+           fault("PAL_RESTORE_BAD")) value^=1;
+        planes[plane(p)][off]=value;
+    }
+}

@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0206 (standalone VGA context diagnostic):** [PALVCTX](docs/v0206-vctx-dos.md) tests independent physical plane/latch capture and restore in three BIOS modes, plus same-mode VGA register replay. Host workflow tests passed; native Watcom build/run pending. Disposable base VGA 256KiB DOS VM only.
+
 **v0205 (full base-VGA planes and latch experiment):** [sequential plane images](docs/v0205-vga-planes.md). Full 256KiB raw plane storage across text/chain-4/planar organization, verified temporary mapping, optional latch preservation with explicitly known scratch contents. Host mocks only, not a complete VM image; native probe remains pending.
 
 **v0204 (VGA/ET4000AX context foundations):** [register images and packed memory transfer](docs/v0204-video-registers.md). Normalized VGA register/DAC capture and verified replay, read-only ET4000 extension inventory, full packed VRAM transfer with bank verification. Host mocks only; not a complete VM snapshot or native video-owner replacement.

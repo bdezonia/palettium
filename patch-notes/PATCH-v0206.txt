@@ -1,0 +1,10 @@
+Palettium v0206 — standalone DOS physical VGA context diagnostic
+
+Add PALVCTX source/build, strict C89 host workflow/fault regression,
+and qualification instructions. Three BIOS mapping organizations,
+four full 64KiB physical planes, known scratch and independent latch
+observation during capture and restoration. Same-mode VGA register
+replay check. No native driver, VxD, original resource, renderer or
+chipset backend changes. Native Watcom build/run pending. Requires
+disposable confirmed base VGA 256KiB VM outside Windows; destroys
+offscreen VRAM/fonts/other pages, checks active text/cursor recovery.
