@@ -38,6 +38,10 @@ typedef struct PAL_VgaGuestMemory {
  * owner changes. Unsupported requests do not consume a guest event. */
 int pal_vga_guest_memory_bind(PAL_VgaGuestMemory *,RG_VideoContext *,
                              PAL_VgaContextImage *,PAL_VgaGuestDecode,void *);
+/* Shared gate for private services; no I/O. Fault may only be
+ * called after a successful gate in the same serialized interval. */
+PAL_VgaGuestResult pal_vga_guest_memory_check(PAL_VgaGuestMemory *);
+PAL_VgaGuestResult pal_vga_guest_memory_fault(PAL_VgaGuestMemory *);
 PAL_VgaGuestResult pal_vga_guest_memory_read(PAL_VgaGuestMemory *,rg_offset,rg_u8 *);
 PAL_VgaGuestResult pal_vga_guest_memory_write(PAL_VgaGuestMemory *,rg_offset,rg_u8);
 #endif

@@ -12,7 +12,7 @@ int pal_vga_guest_memory_bind(PAL_VgaGuestMemory *g,RG_VideoContext *slot,
     g->image=image; g->decode=decode; g->cookie=cookie;
     return 1;
 }
-static PAL_VgaGuestResult image_fault(PAL_VgaGuestMemory *g)
+PAL_VgaGuestResult pal_vga_guest_memory_fault(PAL_VgaGuestMemory *g)
 {
     /* Same serialized interval as the failed private I/O. No physical
      * owner change or retry; a partially modified private image must
@@ -21,19 +21,28 @@ static PAL_VgaGuestResult image_fault(PAL_VgaGuestMemory *g)
     (void)rg_video_set_saved(g->slot,0);
     return PAL_VGA_GUEST_IMAGE_FAULT;
 }
+PAL_VgaGuestResult pal_vga_guest_memory_check(PAL_VgaGuestMemory *g)
+{
+    if(!g || !g->slot || !g->image || !g->decode ||
+       g->slot->owner!=g->owner || g->slot->storage!=g->storage_identity ||
+       !rg_video_can_virtual(g->slot)) return PAL_VGA_GUEST_DENIED;
+    if(!g->image->valid || !g->image->latches.valid || !g->image->regs.valid ||
+       !pal_vga_access_ready(&g->image->access) ||
+       (g->image->regs.misc&1u)!=g->image->access.color_io ||
+       g->image->regs.attr_index!=g->image->access.attr_index ||
+       !g->image->binding || !g->image->store ||
+       g->image->store->capacity!=g->image->binding->capacity ||
+       !g->image->store->read || !g->image->store->write) return pal_vga_guest_memory_fault(g);
+    return PAL_VGA_GUEST_OK;
+}
 static PAL_VgaGuestResult access_byte(PAL_VgaGuestMemory *g,rg_offset physical,
                                       int writing,rg_u8 *value)
 {
     PAL_VgaCpuRoute route;
     PAL_VgaGuestMap map;
+    PAL_VgaGuestResult rc=pal_vga_guest_memory_check(g);
     int ok;
-    if(!g || !g->slot || !g->image || !g->decode ||
-       g->slot->owner!=g->owner || g->slot->storage!=g->storage_identity ||
-       !rg_video_can_virtual(g->slot)) return PAL_VGA_GUEST_DENIED;
-    if(!g->image->valid || !g->image->latches.valid || !g->image->regs.valid ||
-       !g->image->binding || !g->image->store ||
-       g->image->store->capacity!=g->image->binding->capacity ||
-       !g->image->store->read || !g->image->store->write) return image_fault(g);
+    if(rc!=PAL_VGA_GUEST_OK) return rc;
     if(!value) return PAL_VGA_GUEST_UNSUPPORTED;
     memset(&route,0,sizeof(route));
     map=g->decode(g->cookie,g->image,physical,writing,&route);
@@ -44,10 +53,8 @@ static PAL_VgaGuestResult access_byte(PAL_VgaGuestMemory *g,rg_offset physical,
         ok=writing?pal_vga_virtual_routed_write(g->image,&route,*value):
                    pal_vga_virtual_routed_read(g->image,&route,value);
     else return PAL_VGA_GUEST_UNSUPPORTED;
-    if(!g->image->valid || !g->image->latches.valid || !g->image->regs.valid ||
-       !g->image->binding || !g->image->store ||
-       g->image->store->capacity!=g->image->binding->capacity ||
-       !g->image->store->read || !g->image->store->write) return image_fault(g);
+    rc=pal_vga_guest_memory_check(g);
+    if(rc!=PAL_VGA_GUEST_OK) return rc;
     return ok?PAL_VGA_GUEST_OK:PAL_VGA_GUEST_UNSUPPORTED;
 }
 PAL_VgaGuestResult pal_vga_guest_memory_read(PAL_VgaGuestMemory *g,rg_offset physical,rg_u8 *value)

@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0218 (private VGA ports):** [per-VM indexed port state](docs/v0218-guest-port-state.md) adds conservative guest register, AC/DAC and indexed-word I/O using existing saved images and owner gate. Connects port changes directly to guest memory decoding; host integration validated, native port qualification pending.
+
 **v0217 (routed guest memory and owner gate):** [byte/latch routing](docs/v0217-routed-guest-memory.md) uses accepted native v0216 address evidence, adds explicit private mode-0 routed reads and restricted replace-write model, and an OS-neutral owner-gated byte access service with automatic saved-permission fault revocation. Host integration validated; no new DOS utility.
 
 **v0216 (CPU location and latch provenance):** [PALVCTX ADDR](docs/v0216-address-provenance.md) separates candidate aligned/packed row/plane decode from fully resolved latch-aware addresses. Measures actual latch provenance using invertible whole-VRAM tags and independent prior-latch controls. Both native reports passed 28/28 locations and all controls: aligned layouts latch the unrounded CPU offset, packed ET chain4 latches the byte row.

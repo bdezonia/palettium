@@ -5,6 +5,7 @@
 #include "et4k_context.h"
 #include "vga_memory.h"
 #include "vga_guest_memory.h"
+#include "vga_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
 #include <assert.h>
@@ -947,6 +948,118 @@ static void virtual_owner(unsigned pages,int et)
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
 }
 
+static unsigned status_calls;
+static int private_status(void *cookie,unsigned port,rg_u8 *out)
+{
+    unsigned *count=cookie;
+    assert(port==0x3dau || port==0x3bau);
+    ++*count; *out=9u;
+    return 1;
+}
+static void port_refuse(PAL_VgaRegisterState *r,PAL_VgaAccessState *s,
+                         const PAL_VgaPortModel *model,unsigned port,int writing,rg_u8 value)
+{
+    PAL_VgaRegisterState before=*r;
+    PAL_VgaAccessState phase=*s;
+    rg_u8 result=0xacu;
+    assert(!(writing?pal_vga_port_write(r,s,model,port,value):
+                     pal_vga_port_read(r,s,model,port,&result)));
+    assert(result==0xacu && !memcmp(&before,r,sizeof(*r)) && !memcmp(&phase,s,sizeof(*s)));
+}
+static void port_model(void)
+{
+    PAL_VgaRegisterState r;
+    PAL_VgaAccessState s;
+    PAL_VgaPortModel model;
+    rg_u8 v;
+    unsigned policy;
+    memset(&r,0,sizeof(r)); r.valid=1; r.misc=0x63; r.seq[0]=3;
+    r.seq[4]=3; r.gc[8]=255; r.pel_mask=255;
+    assert(pal_vga_access_seed(&s,&r));
+    model.dac_commit=PAL_VGA_DAC_UNKNOWN; model.status=private_status; model.cookie=&status_calls;
+    status_calls=0;
+    assert(pal_vga_port_write(&r,&s,&model,0x3c4u,4));
+    assert(pal_vga_port_write(&r,&s,&model,0x3c5u,6));
+    assert(pal_vga_port_read(&r,&s,&model,0x3c5u,&v) && v==7u); /* preserve reserved bit */
+    assert(pal_vga_port_write(&r,&s,&model,0x3ceu,4));
+    assert(pal_vga_port_write(&r,&s,&model,0x3cfu,0xffu));
+    assert(pal_vga_port_read(&r,&s,&model,0x3cfu,&v) && v==3u);
+    port_refuse(&r,&s,&model,0x3ceu,1,9);
+    port_refuse(&r,&s,&model,0x3c4u,1,6);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c4u,0));
+    port_refuse(&r,&s,&model,0x3c5u,1,1);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c4u,1));
+    assert(pal_vga_port_write(&r,&s,&model,0x3c5u,32));
+    port_refuse(&r,&s,&model,0x3c5u,1,33);
+    assert(!pal_vga_port_write_indexed(&r,&s,&model,0x3c4u,0x0100UL));
+    assert(r.seq_index==1 && r.seq[0]==3);
+    assert(!pal_vga_port_write_indexed(&r,&s,&model,0x3c0u,0x0513UL));
+    assert(pal_vga_port_write_indexed(&r,&s,&model,0x3c4u,0x0502UL));
+    assert(r.seq_index==2 && r.seq[2]==5);
+    assert(pal_vga_port_write(&r,&s,&model,0x3d4u,14));
+    assert(pal_vga_port_write(&r,&s,&model,0x3d5u,0x55));
+    assert(r.crtc[14]==0x55);
+    assert(pal_vga_port_write(&r,&s,&model,0x3d4u,0));
+    port_refuse(&r,&s,&model,0x3d5u,1,22);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c2u,0x62));
+    port_refuse(&r,&s,&model,0x3d4u,0,0);
+    assert(pal_vga_port_read(&r,&s,&model,0x3b4u,&v) && v==0u);
+    port_refuse(&r,&s,&model,0x3c2u,1,0x66);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0x13));
+    assert(s.attr_data && r.attr_index==0x13);
+    port_refuse(&r,&s,&model,0x3dau,0,0);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0x0f));
+    assert(!s.attr_data && r.attr[19]==15);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0x22));
+    port_refuse(&r,&s,&model,0x3c0u,1,0x3f); /* PAS blocks palette */
+    assert(pal_vga_port_read(&r,&s,&model,0x3bau,&v) && v==9 && !s.attr_data);
+    assert(status_calls==1);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,2));
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0xff));
+    assert(r.attr[2]==63);
+    model.status=0;
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0x13));
+    port_refuse(&r,&s,&model,0x3bau,0,0);
+    assert(pal_vga_port_write(&r,&s,&model,0x3c0u,0));
+    port_refuse(&r,&s,&model,0x3c9u,1,5);
+    port_refuse(&r,&s,&model,0x3c6u,1,0);
+    port_refuse(&r,&s,&model,0x3cdu,1,0x32);
+    for(policy=1;policy<=2u;++policy) {
+        model.dac_commit=(PAL_VgaDacCommit)policy;
+        r.dac[255][0]=1; r.dac[255][1]=2; r.dac[255][2]=3;
+        assert(pal_vga_port_write(&r,&s,&model,0x3c8u,255));
+        assert(pal_vga_port_write(&r,&s,&model,0x3c9u,0xf1));
+        assert(r.dac[255][0]==(policy==1?49:1) && s.pending[0]==49);
+        port_refuse(&r,&s,&model,0x3c8u,0,0);
+        port_refuse(&r,&s,&model,0x3c9u,0,0);
+        /* Readdress before completing: buffered prefix discarded. */
+        assert(pal_vga_port_write(&r,&s,&model,0x3c7u,255));
+        assert(pal_vga_port_read(&r,&s,&model,0x3c9u,&v) && v==(policy==1?49:1));
+        port_refuse(&r,&s,&model,0x3c9u,1,0);
+        assert(pal_vga_port_write(&r,&s,&model,0x3c8u,255));
+        assert(pal_vga_port_write(&r,&s,&model,0x3c9u,10));
+        assert(pal_vga_port_write(&r,&s,&model,0x3c9u,20));
+        assert(pal_vga_port_write(&r,&s,&model,0x3c9u,30));
+        assert(s.dac_index==0 && s.dac_component==0);
+        assert(r.dac[255][0]==10 && r.dac[255][1]==20 && r.dac[255][2]==30);
+        assert(pal_vga_port_read(&r,&s,&model,0x3c8u,&v) && v==0);
+        assert(pal_vga_port_write(&r,&s,&model,0x3c7u,255));
+        assert(pal_vga_port_read(&r,&s,&model,0x3c7u,&v) && v==3);
+        assert(pal_vga_port_read(&r,&s,&model,0x3c9u,&v) && v==10);
+        assert(pal_vga_port_read(&r,&s,&model,0x3c9u,&v) && v==20);
+        assert(pal_vga_port_read(&r,&s,&model,0x3c9u,&v) && v==30);
+        assert(s.dac_index==0 && !s.dac_component);
+    }
+    puts("PASS: private indexed VGA ports, conservative writes, AC phase, both DAC commit models and atomic refusals");
+}
+
+static void guest_reg_write(PAL_VgaGuestMemory *g,const PAL_VgaPortModel *model,
+                             unsigned port,unsigned index,rg_u8 value)
+{
+    assert(pal_vga_guest_port_write_indexed(g,model,port,
+                           ((unsigned long)value<<8)|index)==PAL_VGA_GUEST_OK);
+}
+
 static PAL_VgaGuestMap guest_decode(void *cookie,const PAL_VgaContextImage *s,
                                    rg_offset physical,int writing,PAL_VgaCpuRoute *route)
 {
@@ -973,6 +1086,7 @@ static void routed_owner(unsigned pages,int et)
 {
     PAL_VgaCpuRoute route;
     PAL_VgaGuestMemory guest[2];
+    PAL_VgaPortModel model={PAL_VGA_DAC_COMPONENT,private_status,&status_calls};
     PAL_VgaContextImage *b;
     rg_offset size=pages*BANK_SIZE;
     rg_u8 expected[4],got,byte,seq4,gc5,gc6,gc4;
@@ -995,20 +1109,36 @@ static void routed_owner(unsigned pages,int et)
     byte=clients[1].bytes[3*size+route.byte.address];
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
     assert(pal_vga_guest_memory_read(&guest[0],0xb8000UL,&got)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_port_write(&guest[0],&model,0x3c4u,2)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_port_write(&guest[1],&model,0x3cdu,0)==PAL_VGA_GUEST_UNSUPPORTED);
     assert(pal_vga_guest_memory_read(&guest[1],0xb0000UL,&got)==PAL_VGA_GUEST_UNSUPPORTED);
     assert(clients[1].slot.saved);
     /* Same service handles sequential mode without a second API or
      * extra backing read. Restore the captured mode before grant. */
     seq4=b->regs.seq[4]; gc5=b->regs.gc[5]; gc6=b->regs.gc[6]; gc4=b->regs.gc[4];
-    b->regs.seq[4]=6; b->regs.gc[5]=0; b->regs.gc[6]=5; b->regs.gc[4]=2;
+    guest_reg_write(&guest[1],&model,0x3c4u,4,6);
+    guest_reg_write(&guest[1],&model,0x3ceu,5,0);
+    guest_reg_write(&guest[1],&model,0x3ceu,6,5);
+    guest_reg_write(&guest[1],&model,0x3ceu,4,2);
     assert(pal_vga_guest_memory_read(&guest[1],0xa2345UL,&got)==PAL_VGA_GUEST_OK);
     assert(got==clients[1].bytes[2*size+0x2345UL]);
-    b->regs.seq[4]=seq4; b->regs.gc[5]=gc5; b->regs.gc[6]=gc6; b->regs.gc[4]=gc4;
+    guest_reg_write(&guest[1],&model,0x3c4u,4,seq4);
+    guest_reg_write(&guest[1],&model,0x3ceu,5,gc5);
+    guest_reg_write(&guest[1],&model,0x3ceu,6,gc6);
+    guest_reg_write(&guest[1],&model,0x3ceu,4,gc4);
     assert(pal_vga_guest_memory_read(&guest[1],0xa1237UL,&got)==PAL_VGA_GUEST_OK && got==byte);
     assert(!memcmp(b->latches.bytes,expected,4u));
     /* This is the restricted ordinary replace write model, not a
      * claim of general chained write-mode qualification. */
-    b->regs.gc[1]=0; b->regs.gc[3]=0; b->regs.gc[8]=255; b->regs.seq[2]=15;
+    guest_reg_write(&guest[1],&model,0x3ceu,1,0);
+    guest_reg_write(&guest[1],&model,0x3ceu,3,0);
+    guest_reg_write(&guest[1],&model,0x3ceu,8,255);
+    guest_reg_write(&guest[1],&model,0x3c4u,2,15);
+    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c8u,255)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c9u,17)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c9u,18)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_port_read(&guest[1],&model,0x3dau,&got)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c0u,0x13)==PAL_VGA_GUEST_OK);
     assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0xd3u)==PAL_VGA_GUEST_OK);
     assert(!memcmp(b->latches.bytes,expected,4u));
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
@@ -1016,6 +1146,11 @@ static void routed_owner(unsigned pages,int et)
     check_client(1,pages);
     assert(!memcmp(m.latch,expected,4u));
     assert(m.plane[3][route.byte.address]==0xd3u);
+    assert(m.dac[765]==17 && m.dac[766]==18 && live_access.dac_component==2u);
+    assert(live_access.attr_data && live_access.attr_index==0x13u);
+    guest_out(&live_access,0x3c9u,19);
+    guest_out(&live_access,0x3c0u,5);
+    assert(m.dac[767]==19 && m.attr[0x13]==5);
     assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0)==PAL_VGA_GUEST_DENIED);
     /* Now A is saved. An injected private backing fault must revoke A
      * without changing the live B owner or touching physical ports. */
@@ -1045,7 +1180,8 @@ int main(void)
     context_failures();
     virtual_owner(1,0); virtual_owner(4,1);
     puts("PASS: private virtual writes/latches survive actual owner grant; failed private backing revokes saved permission");
+    port_model();
     routed_owner(1,0); routed_owner(4,1);
-    puts("PASS: owner-gated split-row/packed byte service, real grant and automatic private fault revocation");
+    puts("PASS: owner-gated port and memory service, private register-driven routing, real grant and AC/DAC continuation");
     return 0;
 }

@@ -121,3 +121,13 @@ a backing fault. Routed reads support mode 0; chained writes use
 a restricted ordinary replacement model pending post-write latch
 qualification. Sequential full datapath is unchanged. This is an
 OS-neutral boundary, not a VMM trap handler or production VDD.
+
+## v0218 guest port state
+
+[Private VGA ports](v0218-guest-port-state.md) operate directly on
+the saved register and hidden AC/DAC state using the same owner
+permission gate as private memory. Accepted guest register edits
+feed the existing byte/latch decoder; a caller supplies a virtual
+status source and explicit DAC commit capability. Refused events
+do not consume an access, including atomic indexed word writes.
+No physical I/O, timing/IRQ/extension emulation or VMM hooks.

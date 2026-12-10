@@ -1,0 +1,10 @@
+Palettium v0218 — per-VM VGA port state
+
+Add shared private VGA indexed register and AC/DAC port service
+on existing captured state and hidden-phase tracker. Explicit
+DAC write-commit policy, virtual status provider, atomic indexed
+word writes. Restrict unsupported timing, reset and extensions.
+Reuse owner gate and connect virtual register changes to actual
+guest memory routing and AC/DAC continuation across owner grant.
+Host-only incremental patch atop v0217; PALVCTX unchanged.
+Validation: 272 host PASS lines; ASan/UBSan video-register suite PASS.
