@@ -4,6 +4,10 @@
 #include "et4k_state.h"
 #include "vga_memory.h"
 
+/* Both nibbles name installed sequential plane pages. Not the
+ * independent packed rendering-bank capacity. */
+int et4k_memory_bank_valid(rg_offset capacity,rg_u8 bank);
+
 /* Resolve a byte in an explicitly recognized ET4000AX sequential
  * A000 window, using authoritative (live shadow or private context)
  * extension inventory plus separately tracked read/write 3CD bank.

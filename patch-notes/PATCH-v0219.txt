@@ -1,0 +1,11 @@
+Palettium v0219 — ET4000AX private bank ports
+
+Adds chipset-bound owner-gated port dispatch for segmented 3CD.
+Existing base VGA model, extension image and memory decoder are
+reused. Capacity validation shared; unsupported bank mappings,
+KEY/mode-control and arbitrary extension events refuse.
+Actual private unequal read/write page owner-grant tests at
+all supported capacities. Host-only patch atop v0218.
+PALVCTX and production drivers unchanged.
+Validation: 273 host PASS lines; focused ASan/UBSan PASS
+(leak detection unavailable in sandbox).

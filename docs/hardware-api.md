@@ -131,3 +131,13 @@ feed the existing byte/latch decoder; a caller supplies a virtual
 status source and explicit DAC commit capability. Refused events
 do not consume an access, including atomic indexed word writes.
 No physical I/O, timing/IRQ/extension emulation or VMM hooks.
+
+## v0219 chipset-specific private port boundary
+
+[ET4000AX guest ports](v0219-et4k-guest-ports.md) use the same
+private VGA grant and image binding, with base events delegated
+to the baseline service. Bank state lives exclusively in the
+existing extension inventory. The segmented capacity guard is
+shared with the memory decoder. KEY/mode-control transitions
+are refused because the current replay cannot preserve arbitrary
+lock or incomplete KEY state; no generic VGA dependency on ET4K.

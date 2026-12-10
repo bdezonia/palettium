@@ -1,0 +1,13 @@
+PASS: VGA normalized register/DAC images, CRTC protection, color/mono, blanked replay and verification failures
+PASS: ET4000AX extension inventory requires explicit access and writes no configuration
+PASS: compatible ET4000AX extension inventory gates verified bank replay; all configuration differences refused
+PASS: full packed ET4000AX banked 256/512/1024KiB transfer, cache reconciliation, storage/mapping/alias failures
+PASS: tracked AC/DAC partial phases survive capture, owner change and replay (48 immediate/buffered cases, RGB wrap)
+PASS: unknown/lost hidden state, wrong DAC direction, active status, mismatched selectors, blank and replay faults
+PASS: composite IBM VGA two-owner switch, scratch and hidden phases
+PASS: composite ET4000AX 256/512/1024KiB two-owner switch, KEY reacquire, unequal banks, scratch and hidden phases
+PASS: composite fault boundary (wrong binding, backing read/write, final clock, ET extension mismatch)
+PASS: private virtual writes/latches survive actual owner grant; failed private backing revokes saved permission
+PASS: private indexed VGA ports, conservative writes, AC phase, both DAC commit models and atomic refusals
+PASS: owner-gated port and memory service, private register-driven routing, real grant and AC/DAC continuation
+PASS: private ET4K banks at every capacity, independent read/write, actual grant, KEY refusal and fault isolation

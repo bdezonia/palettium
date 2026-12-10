@@ -6,6 +6,7 @@
 #include "vga_memory.h"
 #include "vga_guest_memory.h"
 #include "vga_guest_ports.h"
+#include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
 #include <assert.h>
@@ -1100,7 +1101,7 @@ static void routed_owner(unsigned pages,int et)
     b=&clients[1].image;
     /* Model a guest bank-zero selection before chained access. */
     if(et) {
-        clients[1].extra.bank=0;
+        assert(et4k_guest_port_write(&guest[1],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_OK);
         assert(et4k_memory_route(&b->regs,&clients[1].extra,size*4UL,0xa1237UL,&route));
     } else assert(pal_vga_memory_route(&b->regs,size*4UL,0xa1237UL,
                      PAL_VGA_LOCATION_CHAIN_ALIGNED,&route));
@@ -1154,7 +1155,7 @@ static void routed_owner(unsigned pages,int et)
     assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0)==PAL_VGA_GUEST_DENIED);
     /* Now A is saved. An injected private backing fault must revoke A
      * without changing the live B owner or touching physical ports. */
-    if(et) clients[0].extra.bank=0;
+    if(et) assert(et4k_guest_port_write(&guest[0],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_OK);
     clients[0].fail_read=1;
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
     assert(pal_vga_guest_memory_read(&guest[0],0xb8001UL,&got)==PAL_VGA_GUEST_IMAGE_FAULT);
@@ -1163,6 +1164,88 @@ static void routed_owner(unsigned pages,int et)
     assert(rg_video_can_physical(&clients[1].slot));
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
 }
+/* Exercise every supported capacity, actual independent read/write
+ * pages, byte readback, unsupported KEY/extension event atomicity,
+ * adapter identity and owner switch without a physical port access. */
+static void et_guest_banks(unsigned pages)
+{
+    PAL_VgaGuestMemory g[2];
+    PAL_VgaPortModel model={PAL_VGA_DAC_COMPONENT,private_status,&status_calls};
+    ET4K_ExtRegisters before;
+    PAL_VgaRegisterState regs;
+    PAL_VgaAccessState access;
+    ET4K_ContextIo wrong;
+    rg_u8 bank,got,expected;
+    unsigned i,p,read_page=pages-1u,write_page=0;
+    unsigned long ports,reads,writes;
+    rg_offset size=pages*BANK_SIZE,off=0x1234UL;
+    int et=1;
+    context_setup(pages,1);
+    for(i=0;i<2u;++i)
+        assert(pal_vga_guest_memory_bind(&g[i],&clients[i].slot,&clients[i].image,guest_decode,&et));
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    wrong=extended;
+    assert(et4k_guest_port_write(&g[1],&wrong,&model,0x3cdu,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write(&g[0],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_DENIED);
+    before=clients[1].extra;
+    regs=clients[1].image.regs; access=clients[1].image.access;
+    got=0x5a;
+    assert(et4k_guest_port_read(&g[1],&extended,&model,0x3bfu,&got)==PAL_VGA_GUEST_UNSUPPORTED && got==0x5a);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3bfu,3)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3d8u,0xa0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3b8u,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3cdu,(rg_u8)(pages<<4))==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3cdu,(rg_u8)pages)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write_indexed(&g[1],&extended,&model,0x3cdu,0x1234UL)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write_indexed(&g[1],&extended,&model,0x3d4u,0x0036UL)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(!memcmp(&before,&clients[1].extra,sizeof(before)));
+    assert(!memcmp(&regs,&clients[1].image.regs,sizeof(regs)));
+    assert(!memcmp(&access,&clients[1].image.access,sizeof(access)));
+    assert(clients[1].slot.saved);
+    /* All 256 selector bytes; reject any outside the plane-page
+     * bound without aliasing, clamping, or changing readback. */
+    for(i=0;i<256u;++i) {
+        rg_u8 old=clients[1].extra.bank;
+        int valid=(i>>4)<pages && (i&15u)<pages;
+        assert(et4k_guest_port_write(&g[1],&extended,&model,0x3cdu,(rg_u8)i)==
+               (valid?PAL_VGA_GUEST_OK:PAL_VGA_GUEST_UNSUPPORTED));
+        assert(et4k_guest_port_read(&g[1],&extended,&model,0x3cdu,&got)==PAL_VGA_GUEST_OK);
+        assert(got==(valid?(rg_u8)i:old));
+    }
+    bank=(rg_u8)(read_page<<4|write_page);
+    assert(et4k_guest_port_write(&g[1],&extended,&model,0x3cdu,bank)==PAL_VGA_GUEST_OK);
+    assert(et4k_guest_port_read(&g[1],&extended,&model,0x3cdu,&got)==PAL_VGA_GUEST_OK && got==bank);
+    assert(et4k_guest_port_read(&g[1],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    if(bank) assert(pal_vga_guest_memory_read(&g[1],0xa1234UL,&got)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(et4k_guest_port_write_indexed(&g[1],&extended,&model,0x3c4u,0x0604UL)==PAL_VGA_GUEST_OK);
+    guest_reg_write(&g[1],&model,0x3ceu,5,0);
+    guest_reg_write(&g[1],&model,0x3ceu,6,5);
+    guest_reg_write(&g[1],&model,0x3ceu,4,2);
+    guest_reg_write(&g[1],&model,0x3ceu,1,0);
+    guest_reg_write(&g[1],&model,0x3ceu,3,0);
+    guest_reg_write(&g[1],&model,0x3ceu,8,255);
+    guest_reg_write(&g[1],&model,0x3c4u,2,15);
+    expected=clients[1].bytes[2*size+read_page*BANK_SIZE+off];
+    assert(pal_vga_guest_memory_read(&g[1],0xa0000UL+off,&got)==PAL_VGA_GUEST_OK && got==expected);
+    assert(pal_vga_guest_memory_write(&g[1],0xa0000UL+off,0xe7)==PAL_VGA_GUEST_OK);
+    for(p=0;p<4u;++p)
+        assert(clients[1].bytes[p*size+write_page*BANK_SIZE+off]==0xe7);
+    if(pages>1u) assert(clients[1].bytes[2*size+read_page*BANK_SIZE+off]==expected);
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    check_client(1,pages);
+    assert(m.bank==bank);
+    for(p=0;p<4u;++p) assert(m.plane[p][off]==0xe7);
+    /* Invalid extension image revokes only the saved slot. */
+    clients[0].extra.valid=0;
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(et4k_guest_port_read(&g[0],&extended,&model,0x3cdu,&got)==PAL_VGA_GUEST_IMAGE_FAULT);
+    assert(!clients[0].slot.saved && !clients[0].image.valid);
+    assert(rg_video_can_physical(&clients[1].slot));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+}
+
 int main(void)
 {
     registers();
@@ -1183,5 +1266,7 @@ int main(void)
     port_model();
     routed_owner(1,0); routed_owner(4,1);
     puts("PASS: owner-gated port and memory service, private register-driven routing, real grant and AC/DAC continuation");
+    et_guest_banks(1); et_guest_banks(2); et_guest_banks(4);
+    puts("PASS: private ET4K banks at every capacity, independent read/write, actual grant, KEY refusal and fault isolation");
     return 0;
 }
