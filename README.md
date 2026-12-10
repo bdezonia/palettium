@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0228 (observable native VM lifecycle):** [PALLIFE.386](docs/v0228-native-lifecycle-probe.md) is a separate one-shot diagnostic for system and guest VM startup, with a public SHELL message on successful sequence. v0227 native builds/loader accepted; actual callback evidence pending. No display or video hook changes.
+
 **v0227 (native system VM probe):** [PALSYSVM.386](docs/v0227-native-system-vm.md) independently checks Device_Init EBX against the public Get_Sys_VM_Handle service; no video hooks, mappings, or DRV changes. The original PALPROBE remains a loader-only control. Native Enhanced qualification pending.
 
 **v0226 (mapping and page boundary):** [mapping transaction coordinator](docs/v0226-video-mapping.md) fences before ownership change and arms trapped routes after success, quarantines failures, and separates V86 page classification from exact decoded-byte emulation. No raw mapping or native hooks yet.

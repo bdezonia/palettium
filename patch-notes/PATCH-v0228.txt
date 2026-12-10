@@ -1,0 +1,7 @@
+Palettium v0228 — observable static VM lifecycle diagnostic
+
+v0227 native build and loader evidence accepted, BOOTLOG inconclusive
+for control callbacks. New independent PALLIFE.386 with resident C89
+state and one positive ordinary SHELL_Message for exact system/guest
+initialization sequence. No device API, hooks, video hardware, VDD
+replacement or display driver changes. Native qualification pending.

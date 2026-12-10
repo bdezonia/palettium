@@ -1,0 +1,14 @@
+User supplied native Open Watcom build output:
+bdz@cheeto:~/dev/palettium$ sh windows/win31/vxd/build-probe.sh
+sh windows/win31/vxd/build-sysprobe.sh
+PASS: PALPROBE static LE, resident DDB and control fixup, no imports/API/services
+Built build/vxd/PALPROBE.386 (experimental; not a display driver)
+PASS: PALSYSVM static LE, resident DDB/control and gated VMM service site, no exported API/services
+Built build/vxd/PALSYSVM.386 (read-only system VM probe; not a display driver)
+
+User verification: the active SYSTEM.INI contains the .386 entry, the file
+was in the right spot, and changing the name slightly prevented Windows
+from booting. The supplied BOOTLOG shows normal Win16 startup, PET4K31.DRV
+loaded, USER and Program Manager reached. No VxD-level records exist in
+the log. Treat startup with PALSYSVM as positive loader/configuration
+evidence; no independently observable proof of its callback execution.

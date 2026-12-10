@@ -55,6 +55,22 @@ def sys_fixture(version=0x030a):
     return b
 
 
+def life_fixture(version=0x030a):
+    b = fixture(version) + bytes(16)
+    # Host-assembled structural fixture: placeholder state and C fixups.
+    code = bytes.fromhex(
+        '9c60fc5383f801750fcd200300010089dab801000000eb0231d28b1c2452535068'
+        '00000000fce80000000083c4105b83f801744d83f802754431c031d231f631ffe8'
+        '3000000050414c4c4946452076303232383a2073797374656d20616e6420444f53'
+        '20564d206c6966656379636c6520504153530059cd2004001700619df8c3619df9c3')
+    struct.pack_into('<I', b, LE+0xc4, len(code))
+    struct.pack_into('<I', b, LE+0xdc, 72)
+    struct.pack_into('<I', b, LE+0x2c, 72)
+    b[0x400:0x400+len(code)] = code
+    b[DDB+12:DDB+20] = b'PALLIFE '
+    return b
+
+
 class AuditTest(unittest.TestCase):
     def test_valid(self):
         b = fixture()
@@ -160,6 +176,60 @@ class AuditTest(unittest.TestCase):
             self.assertNotEqual(run().returncode, 0)
             self.assertFalse(out.exists())
             (root / 'fixture.bin').write_bytes(sys_fixture())
+            self.assertEqual(run().returncode, 0)
+            (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_lifecycle_probe_shape(self):
+        b = life_fixture()
+        self.assertEqual(probe.audit(b, lifecycle=True), bytes(b))
+        self.assertEqual(probe.audit(life_fixture(0), True, lifecycle=True), bytes(b))
+        with self.assertRaises(probe.AuditError):
+            probe.audit(b, system_vm=True)
+        with self.assertRaises(probe.AuditError):
+            probe.audit(sys_fixture(), lifecycle=True)
+        # Perturb every byte of the wrapper except two relocatable operands.
+        size = struct.unpack_from('<I', b, LE+0xc4)[0]
+        skipped = set(range(33,37)) | set(range(39,43))
+        for off in range(size):
+            if off in skipped:
+                continue
+            with self.subTest(off=off):
+                bad = bytearray(b)
+                bad[0x400+off] ^= 1
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(bad, lifecycle=True)
+        bad = bytearray(b)
+        bad[DDB+56] = 1
+        with self.assertRaises(probe.AuditError):
+            probe.audit(bad, lifecycle=True)
+
+    def test_lifecycle_build_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').mkdir()
+            (root / 'tools').mkdir()
+            (root / 'tools/check_vxd_probe.py').write_bytes(
+                (ROOT / 'tools/check_vxd_probe.py').read_bytes())
+            (root / 'fixture.bin').write_bytes(life_fixture(0))
+            for name, body in [('wasm', 'exit 0'), ('wcc386', 'exit 0'),
+                               ('wlink', 'cp fixture.bin build/vxd/PALLIFE.386')]:
+                path = root / 'bin' / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH'])
+            cmd = ['sh', str(ROOT / 'windows/win31/vxd/build-lifeprobe.sh')]
+            def run():
+                return subprocess.run(cmd, cwd=root, env=env, capture_output=True)
+            out = root / 'build/vxd/PALLIFE.386'
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_bytes(), bytes(life_fixture()))
+            (root / 'fixture.bin').write_bytes(sys_fixture())
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+            (root / 'fixture.bin').write_bytes(life_fixture())
             self.assertEqual(run().returncode, 0)
             (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
             self.assertNotEqual(run().returncode, 0)

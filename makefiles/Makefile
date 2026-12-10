@@ -13,11 +13,14 @@ tests/exes/blit-test: common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_blit
 	$(CC) $(CFLAGS) common/rgfx.c hardware/sim_bank/sim_bank.c tests/test_blit.c -o $@
 tests/exes/vxd-probe-test: windows/win31/vxd/palprobe.c windows/win31/vxd/palsys.c tests/test_vxd_probe.c | tests/exes
 	$(CC) $(CFLAGS) $^ -o $@
+tests/exes/vxd-life-test: windows/win31/vxd/pallife.c tests/test_vxd_life.c windows/win31/vxd/pallife.h | tests/exes
+	$(CC) $(CFLAGS) windows/win31/vxd/pallife.c tests/test_vxd_life.c -o $@
 tests/exes/video-owner-test: common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c include/rg_video_owner.h hardware/sim_bank/sim_bank.h | tests/exes
 	$(CC) $(CFLAGS) common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c -o $@
-test: all tests/exes/vxd-probe-test tests/exes/video-owner-test
+test: all tests/exes/vxd-probe-test tests/exes/vxd-life-test tests/exes/video-owner-test
 	./tests/exes/video-owner-test
 	./tests/exes/vxd-probe-test
+	./tests/exes/vxd-life-test
 	python3 tests/test_vxd_probe.py
 	./tests/exes/raster-test
 	./tests/exes/banked-test
