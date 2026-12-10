@@ -1,8 +1,7 @@
 #ifndef PAL_VMM_IO_H
 #define PAL_VMM_IO_H
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "rg_video_vm.h"
-#include "vga_guest_vm.h"
+#include "pal_vmm_guest.h"
 
 /* Host-testable Win3.1 VMM I/O callback boundary. These are scalar
  * copies of the native register arguments, NOT the client register
@@ -30,27 +29,16 @@ typedef enum PAL_Win31IoResult {
     PAL_WIN31_IO_BAD_FRAME
 } PAL_Win31IoResult;
 
-/* Caller-owned association, valid only for the exact registry ref
- * lifetime. Lookup is a pure, synchronous association lookup, not a
- * scheduler or permission callback; no allocation, reentry, mutation
- * or I/O. Entries and dispatchers live through the serialized call.
- * Returned ref, slot, owner and storage identity must all match. */
-typedef struct PAL_Win31IoBinding {
-    RG_VideoVmRef ref;
-    PAL_VgaGuestVm *guest;
-} PAL_Win31IoBinding;
-typedef const PAL_Win31IoBinding *(*PAL_Win31IoLookup)(void *,RG_VideoVmRef);
-
 /* Deliver only a CURRENT VMM trap, synchronously with the entire
  * registry/owner/mapping domain serialized. Never queue a raw handle
- * or frame for replay after lifecycle changes. Caller already fenced
- * hardware access. No EIP/flags manipulation, Simulate_IO, hardware
+ * or frame for replay after lifecycle changes. Mapping coordinator must
+ * be READY. No EIP/flags manipulation, Simulate_IO, hardware
  * fallback, implicit clock sampling or native instruction retirement.
  * Only HANDLED consumes the private event. NEEDS_PHYSICAL identifies
  * the live owner but grants no physical access and consumes nothing.
  * For IN only, HANDLED replaces AL in the supplied EAX scalar; other
  * bytes preserved. On OUT and every refusal/fault frame is unchanged.
  * IMAGE_FAULT may invalidate the private snapshot, not consume I/O. */
-PAL_Win31IoResult pal_win31_io_dispatch(const RG_VideoVmRegistry *,
-                          PAL_Win31IoLookup,void *,PAL_Win31IoTrap *);
+PAL_Win31IoResult pal_win31_io_dispatch(const RG_VideoMap *,
+                          PAL_Win31GuestLookup,void *,PAL_Win31IoTrap *);
 #endif

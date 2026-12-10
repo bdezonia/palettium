@@ -198,3 +198,15 @@ Only a completed private operation is handled. Foreground actions,
 unsupported I/O, bad frames and faults are distinct unconsumed
 outcomes. No actual VMM hooks, mapping changes or instruction
 retirement; native services and synchronization remain OS duties.
+
+## v0226 mapping and page boundary
+
+[Mapping policy](v0226-video-mapping.md) wraps registry/owner
+transitions with platform-supplied fence and arm callbacks and
+closes both physical and private dispatch gates during transactions
+or mapping faults. Actual OS fences and scheduler exclusion are
+platform duties. Win3.1 I/O and page adapters share one exact guest
+binding check; page-hook classification does not consume a byte or
+map RAM. A separately qualified decoded-byte request uses the
+existing VGA memory pipeline. No native hook, mapping or instruction
+retirement is performed.

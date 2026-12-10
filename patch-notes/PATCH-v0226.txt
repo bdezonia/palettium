@@ -1,0 +1,9 @@
+Palettium v0226 — mapping transaction and Win3.1 page boundary
+
+Shared C89 mapping coordinator wraps select/suspend/stop with
+platform fence and arm callbacks; fault quarantine, explicit
+re-fence/release/reset and no automatic regrant. No raw mappings.
+I/O and page paths share mapping gate and binding validation.
+Page-only faults classify; qualified decoded byte read/write
+uses existing VGA pipeline, no instruction retirement. Host-only.
+No native binary or configuration change; no native test required.

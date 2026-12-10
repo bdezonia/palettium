@@ -11,6 +11,7 @@
 #include "et4k_guest_vm.h"
 #include "rg_video_vm.h"
 #include "pal_vmm_io.h"
+#include "pal_vmm_page.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -1606,30 +1607,48 @@ static void lifecycle_dispatch(unsigned pages,int et)
 }
 
 typedef struct IoLookup {
-    PAL_Win31IoBinding selected;
+    PAL_Win31GuestBinding selected;
     unsigned calls;
     int absent;
 } IoLookup;
 
-static const PAL_Win31IoBinding *io_lookup(void *cookie,RG_VideoVmRef ref)
+static const PAL_Win31GuestBinding *io_lookup(void *cookie,RG_VideoVmRef ref)
 {
     IoLookup *map=cookie;
     assert(ref.handle==101UL);
     ++map->calls;
     return map->absent?0:&map->selected;
 }
-static void io_event(const RG_VideoVmRegistry *registry,IoLookup *map,
+static int test_map_fence(void *cookie)
+{
+    RG_VideoMap *map=cookie;
+    PAL_Win31IoTrap trap={0,101,4,0x3c8};
+    assert(!rg_video_map_ready(map));
+    assert(pal_win31_page_fault(map,101,0xa0)==PAL_WIN31_PAGE_DENIED);
+    assert(pal_win31_io_dispatch(map,io_lookup,0,&trap)==PAL_WIN31_IO_DENIED);
+    return 1;
+}
+static int test_map_arm(void *cookie,const RG_VideoVmRef *ref)
+{
+    RG_VideoMap *map=cookie;
+    assert(!rg_video_map_ready(map));
+    if(ref) assert(rg_video_vm_physical(map->registry,*ref));
+    return 1;
+}
+static const RG_VideoMapOps test_map_ops={test_map_fence,test_map_arm};
+static void io_event(const RG_VideoMap *mapping,IoLookup *map,
                      unsigned long handle,unsigned long kind,unsigned long port,
                      unsigned long eax,PAL_Win31IoResult result,unsigned long after)
 {
     PAL_Win31IoTrap trap;
     trap.eax=eax; trap.ebx=handle; trap.ecx=kind; trap.edx=port;
-    assert(pal_win31_io_dispatch(registry,io_lookup,map,&trap)==result);
+    assert(pal_win31_io_dispatch(mapping,io_lookup,map,&trap)==result);
     assert(trap.ebx==handle && trap.ecx==kind && trap.edx==port && trap.eax==after);
 }
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
+    RG_VideoMap mapping={0};
     RG_VideoVm entry[2];
     RG_VideoVmRef a,b,stale;
     PAL_VgaGuestVm vm[2];
@@ -1651,11 +1670,12 @@ static void win31_io_dispatch(unsigned pages,int et)
         assert(rg_video_vm_publish(&registry,entry[i].ref,1)==RG_VIDEO_OK);
         if(i==0) assert(rg_video_vm_ready(&registry,entry[i].ref)==RG_VIDEO_OK);
     }
+    assert(rg_video_map_init(&mapping,&registry,&test_map_ops,&mapping)==RG_MAP_OK);
     a=entry[0].ref; b=entry[1].ref;
     map.selected.ref=b; map.selected.guest=&vm[1];
-    assert(rg_video_vm_select(&registry,&a)==RG_VIDEO_OK);
+    assert(rg_video_map_select(&mapping,&a)==RG_MAP_OK);
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
-    io_event(&registry,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     assert(!map.calls);
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     memcpy(&prior,&clients[1].image,sizeof(prior));
@@ -1663,90 +1683,127 @@ static void win31_io_dispatch(unsigned pages,int et)
      * reserved, string and width combinations, is entirely unconsumed. */
     for(kind=0;kind<65536UL;++kind)
         if(kind!=0 && kind!=4 && kind!=12)
-            io_event(&registry,&map,101,kind,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,0x10000UL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,0xffff0004UL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,0x8000000cUL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,12,65535UL,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,4,65536UL,reg,PAL_WIN31_IO_BAD_FRAME,reg);
-    io_event(&registry,&map,0,4,0x3c8,reg,PAL_WIN31_IO_BAD_FRAME,reg);
+            io_event(&mapping,&map,101,kind,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,0x10000UL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,0xffff0004UL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,0x8000000cUL,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,12,65535UL,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,4,65536UL,reg,PAL_WIN31_IO_BAD_FRAME,reg);
+    io_event(&mapping,&map,0,4,0x3c8,reg,PAL_WIN31_IO_BAD_FRAME,reg);
 #if ULONG_MAX > 0xffffffffUL
-    io_event(&registry,&map,101,4,0x3c8,0xffffffffUL+1UL,
+    io_event(&mapping,&map,101,4,0x3c8,0xffffffffUL+1UL,
              PAL_WIN31_IO_BAD_FRAME,0xffffffffUL+1UL);
 #endif
-    io_event(&registry,&map,999,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
-    io_event(&registry,&map,100,4,0x3c8,reg,PAL_WIN31_IO_NEEDS_PHYSICAL,reg);
+    io_event(&mapping,&map,999,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,100,4,0x3c8,reg,PAL_WIN31_IO_NEEDS_PHYSICAL,reg);
     assert(!map.calls);
     assert(!memcmp(&prior,&clients[1].image,sizeof(prior)));
     map.absent=1;
-    io_event(&registry,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     map.absent=0; map.selected.ref=a;
-    io_event(&registry,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     map.selected.ref=b; map.selected.guest=&vm[0];
-    io_event(&registry,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     map.selected.guest=&vm[1];
     assert(!memcmp(&prior,&clients[1].image,sizeof(prior)));
     /* Upper accumulator bits ignored on OUT, retained on IN. Atomic
      * word writes go straight to VGA's indexed operation (not split). */
-    io_event(&registry,&map,101,12,0x3ce,0xfedc0204UL,PAL_WIN31_IO_HANDLED,0xfedc0204UL);
+    io_event(&mapping,&map,101,12,0x3ce,0xfedc0204UL,PAL_WIN31_IO_HANDLED,0xfedc0204UL);
     assert(clients[1].image.regs.gc_index==4u && (clients[1].image.regs.gc[4]&3u)==2u);
-    io_event(&registry,&map,101,0,0x3ce,reg,PAL_WIN31_IO_HANDLED,0x89abcd04UL);
+    io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_HANDLED,0x89abcd04UL);
     old_index=clients[1].image.regs.seq_index;
-    io_event(&registry,&map,101,12,0x3c4,0x12340000UL,PAL_WIN31_IO_UNSUPPORTED,0x12340000UL);
+    io_event(&mapping,&map,101,12,0x3c4,0x12340000UL,PAL_WIN31_IO_UNSUPPORTED,0x12340000UL);
     assert(clients[1].image.regs.seq_index==old_index);
-    io_event(&registry,&map,101,12,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,4,0x3bf,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,12,0x3c8,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,4,0x3bf,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
     if(et) {
-        io_event(&registry,&map,101,4,0x3cd,0xa1230000UL,PAL_WIN31_IO_HANDLED,0xa1230000UL);
-        io_event(&registry,&map,101,0,0x3cd,reg,PAL_WIN31_IO_HANDLED,0x89abcd00UL);
-    } else io_event(&registry,&map,101,4,0x3cd,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
-    io_event(&registry,&map,101,0,0x3da,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+        io_event(&mapping,&map,101,4,0x3cd,0xa1230000UL,PAL_WIN31_IO_HANDLED,0xa1230000UL);
+        io_event(&mapping,&map,101,0,0x3cd,reg,PAL_WIN31_IO_HANDLED,0x89abcd00UL);
+    } else io_event(&mapping,&map,101,4,0x3cd,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
+    io_event(&mapping,&map,101,0,0x3da,reg,PAL_WIN31_IO_UNSUPPORTED,reg);
     assert(pal_vga_guest_vm_rebase(&vm[1],&shape,0,1,1)==PAL_VGA_GUEST_OK);
-    io_event(&registry,&map,101,0,0x3da,reg,PAL_WIN31_IO_HANDLED,
+    io_event(&mapping,&map,101,0,0x3da,reg,PAL_WIN31_IO_HANDLED,
              et?0x89abcd80UL:0x89abcd00UL);
-    io_event(&registry,&map,101,4,0x3c8,0xaabbcc7bUL,PAL_WIN31_IO_HANDLED,0xaabbcc7bUL);
-    io_event(&registry,&map,101,4,0x3c9,0xdead0016UL,PAL_WIN31_IO_HANDLED,0xdead0016UL);
+    io_event(&mapping,&map,101,4,0x3c8,0xaabbcc7bUL,PAL_WIN31_IO_HANDLED,0xaabbcc7bUL);
+    io_event(&mapping,&map,101,4,0x3c9,0xdead0016UL,PAL_WIN31_IO_HANDLED,0xdead0016UL);
     calls=map.calls;
-    assert(rg_video_vm_suspend(&registry,b)==RG_VIDEO_OK);
-    io_event(&registry,&map,101,4,0x3c9,reg,PAL_WIN31_IO_DENIED,reg);
+    assert(rg_video_map_suspend(&mapping,b)==RG_MAP_OK);
+    io_event(&mapping,&map,101,4,0x3c9,reg,PAL_WIN31_IO_DENIED,reg);
     assert(map.calls==calls);
     assert(rg_video_vm_resume(&registry,b)==RG_VIDEO_OK);
-    io_event(&registry,&map,101,4,0x3c9,0xdead0017UL,PAL_WIN31_IO_HANDLED,0xdead0017UL);
+    io_event(&mapping,&map,101,4,0x3c9,0xdead0017UL,PAL_WIN31_IO_HANDLED,0xdead0017UL);
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
-    assert(rg_video_vm_select(&registry,&b)==RG_VIDEO_OK);
+    {
+        rg_u8 byte=0x5a,expected;
+        PAL_VgaLatchImage before;
+        memcpy(&before,&clients[1].image.latches,sizeof(before));
+        assert(pal_win31_page_fault(&mapping,101,0xa1)==PAL_WIN31_PAGE_NEEDS_DECODE);
+        assert(pal_win31_page_fault(&mapping,100,0xbf)==PAL_WIN31_PAGE_NEEDS_PHYSICAL);
+        assert(pal_win31_page_fault(&mapping,101,0xc0)==PAL_WIN31_PAGE_OUTSIDE);
+        assert(pal_win31_page_fault(&mapping,101,0x100)==PAL_WIN31_PAGE_BAD_FRAME);
+        assert(pal_win31_page_fault(&mapping,999,0xa0)==PAL_WIN31_PAGE_DENIED);
+        assert(!memcmp(&before,&clients[1].image.latches,sizeof(before)));
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa0,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_BAD_FRAME);
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa1,0xa1237UL,2,0,&byte)==PAL_WIN31_PAGE_UNSUPPORTED);
+        assert(byte==0x5a && !memcmp(&before,&clients[1].image.latches,sizeof(before)));
+        expected=clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)];
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa1,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_HANDLED);
+        assert(byte==expected);
+        memcpy(&before,&clients[1].image.latches,sizeof(before));
+        /* Qualify ordinary replace using the shared indexed port path. */
+        io_event(&mapping,&map,101,12,0x3ce,0x0001UL,PAL_WIN31_IO_HANDLED,0x0001UL);
+        io_event(&mapping,&map,101,12,0x3ce,0x0003UL,PAL_WIN31_IO_HANDLED,0x0003UL);
+        io_event(&mapping,&map,101,12,0x3ce,0xff08UL,PAL_WIN31_IO_HANDLED,0xff08UL);
+        io_event(&mapping,&map,101,12,0x3c4,0x0f02UL,PAL_WIN31_IO_HANDLED,0x0f02UL);
+        byte=0xd3;
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa1,0xa1237UL,1,1,&byte)==PAL_WIN31_PAGE_HANDLED);
+        assert(byte==0xd3 && clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)]==0xd3);
+        assert(!memcmp(&before,&clients[1].image.latches,sizeof(before)));
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,100,0xa1,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_NEEDS_PHYSICAL);
+        assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    }
+    assert(rg_video_map_select(&mapping,&b)==RG_MAP_OK);
     assert(m.dac_pos==123u*3u+2u);
-    io_event(&registry,&map,101,4,0x3c9,reg,PAL_WIN31_IO_NEEDS_PHYSICAL,reg);
+    assert(m.plane[3][et?0x48dUL:0x1234UL]==0xd3);
+    io_event(&mapping,&map,101,4,0x3c9,reg,PAL_WIN31_IO_NEEDS_PHYSICAL,reg);
     /* Explicit qualified foreground action occurs in test harness,
      * NOT in the adapter. Private DAC prefix survives actual restore. */
     guest_out(&live_access,0x3c9u,24);
     assert(m.dac[123*3]==22 && m.dac[123*3+1]==23 && m.dac[123*3+2]==24);
-    assert(rg_video_vm_stop(&registry,b)==RG_VIDEO_OK);
-    io_event(&registry,&map,101,0,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    assert(rg_video_map_stop(&mapping,b)==RG_MAP_OK);
+    io_event(&mapping,&map,101,0,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     assert(rg_video_vm_view(&registry,b));
     pal_vga_guest_vm_unbind(&vm[1]); stale=b;
     assert(rg_video_vm_destroy(&registry,b)==RG_VIDEO_OK);
-    io_event(&registry,&map,101,0,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,0,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     assert(rg_video_vm_create(&registry,&entry[1],&clients[1].slot,&clients[1],101,0)==RG_VIDEO_OK);
     b=entry[1].ref;
     assert(bind_guest(&vm[1],1,et));
     assert(rg_video_vm_publish(&registry,b,1)==RG_VIDEO_OK);
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     assert(map.selected.ref.generation==stale.generation);
-    io_event(&registry,&map,101,0,0x3ce,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_DENIED,reg);
     map.selected.ref=b;
-    io_event(&registry,&map,101,0,0x3ce,reg,PAL_WIN31_IO_HANDLED,0x89abcd04UL);
+    io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_HANDLED,0x89abcd08UL);
     /* Fresh binding is legitimate but deliberately damaged image
      * must be revoked, not interpreted as an ordinary refusal. */
-    clients[1].image.valid=0;
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
-    io_event(&registry,&map,101,0,0x3ce,reg,PAL_WIN31_IO_IMAGE_FAULT,reg);
+    if(et) {
+        rg_u8 byte=0x7a;
+        clients[1].fail_read=1;
+        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa1,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_IMAGE_FAULT);
+        assert(byte==0x7a);
+    } else {
+        clients[1].image.valid=0;
+        io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_IMAGE_FAULT,reg);
+    }
     assert(!rg_video_vm_guest(&registry,b) && !rg_video_vm_view(&registry,b));
-    io_event(&registry,&map,101,0,0x3ce,reg,PAL_WIN31_IO_DENIED,reg);
+    io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_DENIED,reg);
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
-    assert(rg_video_vm_stop(&registry,b)==RG_VIDEO_OK);
+    assert(rg_video_map_stop(&mapping,b)==RG_MAP_OK);
     pal_vga_guest_vm_unbind(&vm[1]);
     assert(rg_video_vm_destroy(&registry,b)==RG_VIDEO_OK);
-    assert(rg_video_vm_stop(&registry,a)==RG_VIDEO_OK);
+    assert(rg_video_map_stop(&mapping,a)==RG_MAP_OK);
     pal_vga_guest_vm_unbind(&vm[0]);
     assert(rg_video_vm_destroy(&registry,a)==RG_VIDEO_OK);
 }
@@ -1783,5 +1840,6 @@ int main(void)
     puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
+    puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");
     return 0;
 }
