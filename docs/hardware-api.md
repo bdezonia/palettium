@@ -176,3 +176,14 @@ requiring an explicit new raster profile/rate after physical capture.
 Rational clock conversion retains fractional character clocks without
 64-bit arithmetic. OS VM-handle lifecycle, mapping/trap delivery and
 serialization remain the platform adapter's responsibility.
+
+## v0224 VM lifecycle
+
+[VM handle association](v0224-vm-lifecycle.md) is independent of VGA
+and the OS ABI. Caller-allocated registry entries associate opaque
+32-bit handles and nonrecycled generations with actual owner slots.
+The lifecycle gates distinguish runnable guest execution, physical
+ownership and read-only saved presentation. Creation, ready,
+suspend/resume, stop and destroy are explicit. Actual trap/mapping
+revocation and dispatcher binding are serialized platform duties;
+never bypass the registry or treat a logical grant as an OS mapping.

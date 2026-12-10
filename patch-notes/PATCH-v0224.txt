@@ -1,0 +1,8 @@
+Palettium v0224 — OS-neutral VM lifecycle and handle association
+
+New caller-owned registry on the v0223 owner/dispatcher foundation.
+Opaque handle + generation, explicit creation/ready/suspend/resume/
+stop/destroy, separate physical selection and saved read-only view.
+Faults revoke eligibility without inventing lost snapshots.
+Win3.1 lifecycle and trap/mapping ABI research documented; no native
+hooks or changes to binaries/configuration. No native test requested.

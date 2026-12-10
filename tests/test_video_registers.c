@@ -9,6 +9,7 @@
 #include "vga_timing.h"
 #include "vga_guest_profile.h"
 #include "et4k_guest_vm.h"
+#include "rg_video_vm.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -1533,6 +1534,76 @@ static void vm_dispatch(unsigned pages,int et)
     assert(rg_video_detach(&clients[1].slot)==RG_VIDEO_OK);
     pal_vga_guest_vm_unbind(&a);
 }
+/* Use the registry's real slot association with the same saved image
+ * and VGA dispatcher as earlier tests. No native callback or I/O trap
+ * is installed; every guest dispatch must first pass the life gate. */
+static void lifecycle_dispatch(unsigned pages,int et)
+{
+    RG_VideoVmRegistry registry;
+    RG_VideoVm entry[2];
+    RG_VideoVmRef a,b,stale;
+    PAL_VgaGuestVm vm[2];
+    PAL_VgaTimingProfile shape={100u,80u,449u,400u,412u,414u};
+    unsigned i;
+    unsigned long value,ports,reads,writes;
+    rg_u8 byte;
+    context_setup_policy(pages,et,1);
+    memset(&registry,0,sizeof(registry)); memset(entry,0,sizeof(entry));
+    assert(rg_video_vm_init(&registry,&owner)==RG_VIDEO_OK);
+    for(i=0;i<2u;++i) {
+        assert(rg_video_detach(&clients[i].slot)==RG_VIDEO_OK);
+        assert(rg_video_vm_create(&registry,&entry[i],&clients[i].slot,
+                                  &clients[i],100UL+i,i==0)==RG_VIDEO_OK);
+        assert(bind_guest(&vm[i],i,et));
+        assert(rg_video_vm_publish(&registry,entry[i].ref,1)==RG_VIDEO_OK);
+        assert(rg_video_vm_ready(&registry,entry[i].ref)==RG_VIDEO_OK);
+    }
+    a=entry[0].ref; b=entry[1].ref;
+    assert(rg_video_vm_select(&registry,&a)==RG_VIDEO_OK);
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(rg_video_vm_guest(&registry,b)==vm[1].memory.slot);
+    assert(pal_vga_guest_vm_rebase(&vm[1],&shape,0,1,1)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&vm[1],0x3c8u,1,123)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&vm[1],0x3c9u,1,22)==PAL_VGA_GUEST_OK);
+    assert(rg_video_vm_suspend(&registry,b)==RG_VIDEO_OK);
+    assert(!rg_video_vm_guest(&registry,b) && rg_video_vm_view(&registry,b));
+    assert(rg_video_vm_resume(&registry,b)==RG_VIDEO_OK);
+    assert(rg_video_vm_guest(&registry,b)==vm[1].memory.slot);
+    assert(pal_vga_guest_vm_out(&vm[1],0x3c9u,1,23)==PAL_VGA_GUEST_OK);
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(rg_video_vm_select(&registry,&b)==RG_VIDEO_OK);
+    assert(rg_video_vm_physical(&registry,b)==vm[1].memory.slot);
+    assert(m.dac_pos==123u*3u+2u);
+    guest_out(&live_access,0x3c9u,24);
+    assert(m.dac[123*3]==22 && m.dac[123*3+1]==23 && m.dac[123*3+2]==24);
+    assert(rg_video_vm_stop(&registry,b)==RG_VIDEO_OK);
+    assert(!rg_video_vm_physical(&registry,b) && !rg_video_vm_guest(&registry,b));
+    assert(rg_video_vm_view(&registry,b)==&clients[1].slot);
+    assert(clients[1].image.regs.dac[123][2]==24);
+    pal_vga_guest_vm_unbind(&vm[1]);
+    stale=b;
+    assert(rg_video_vm_destroy(&registry,b)==RG_VIDEO_OK);
+    assert(!rg_video_vm_resolve(&registry,stale));
+    assert(rg_video_vm_create(&registry,&entry[1],&clients[1].slot,&clients[1],101UL,0)==RG_VIDEO_OK);
+    b=entry[1].ref;
+    assert(bind_guest(&vm[1],1,et));
+    assert(!rg_video_vm_guest(&registry,stale) && !rg_video_vm_view(&registry,b));
+    /* Fresh image preparation is the adapter's responsibility; reuse
+     * here is deliberate fixture setup, not an implicit registry copy. */
+    assert(rg_video_vm_publish(&registry,b,1)==RG_VIDEO_OK);
+    assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
+    assert(rg_video_vm_guest(&registry,b)==vm[1].memory.slot);
+    assert(pal_vga_guest_vm_in(&vm[1],0x3da,1,&value)==PAL_VGA_GUEST_UNSUPPORTED);
+    if(et) assert(pal_vga_guest_vm_out(&vm[1],0x3cd,1,0)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_read(&vm[1],0xa1237UL,&byte)==PAL_VGA_GUEST_OK);
+    assert(rg_video_vm_stop(&registry,b)==RG_VIDEO_OK);
+    pal_vga_guest_vm_unbind(&vm[1]);
+    assert(rg_video_vm_destroy(&registry,b)==RG_VIDEO_OK);
+    assert(rg_video_vm_stop(&registry,a)==RG_VIDEO_OK);
+    pal_vga_guest_vm_unbind(&vm[0]);
+    assert(rg_video_vm_destroy(&registry,a)==RG_VIDEO_OK);
+}
+
 int main(void)
 {
     registers();
@@ -1561,5 +1632,7 @@ int main(void)
     puts("PASS: virtual raster status through IBM and ET4K ownership gates, AC reset, wrong VM refusal and physical isolation");
     vm_dispatch(1,0); vm_dispatch(4,1);
     puts("PASS: per-VM dispatch, width refusals, fractional clock conversion, ownership epoch and extension fault isolation");
+    lifecycle_dispatch(1,0); lifecycle_dispatch(4,1);
+    puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
     return 0;
 }

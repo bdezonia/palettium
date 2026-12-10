@@ -1,0 +1,12 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+SRC = common/rg_video_owner.c common/rg_video_vm.c tests/test_video_vm.c
+HDR = include/rg_video_owner.h include/rg_video_vm.h
+.PHONY: test clean
+test: tests/exes/video-vm-test
+	./tests/exes/video-vm-test
+tests/exes/video-vm-test: $(SRC) $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) -Iinclude $(SRC) -o $@
+clean:
+	rm -f tests/exes/video-vm-test

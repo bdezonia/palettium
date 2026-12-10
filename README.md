@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0224 (VM lifecycle):** [OS-neutral handle association](docs/v0224-vm-lifecycle.md) binds VM generations to independent owner slots, separates execution eligibility from saved presentation and permits explicit physical selection. No native VMM hooks yet.
+
 **v0223 (per-VM guest dispatch):** [OS-neutral dispatch](docs/v0223-guest-vm-dispatch.md) connects the qualified IBM and ET4000AX profiles to owner-gated memory, ports and per-VM rational clock conversion. Recapture requires timing rebase; no physical fallback or VMM hooks yet.
 
 **v0222 (native capability profiles):** [accepted v0221 evidence](docs/v0222-native-capability-profiles.md) confirms buffered DAC triplets, sampled register masks and routed replace latch retention on both tested 86Box boards, with explicit ET inverse-VR status bit7. Shared profile selection and owner integration validated; KEY remains unsupported.
