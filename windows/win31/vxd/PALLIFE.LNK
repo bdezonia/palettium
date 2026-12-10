@@ -6,4 +6,3 @@ file build/vxd/pallent.obj,build/vxd/pallcore.obj
 export PAL_DDB.1
 segment class 'CODE' preload resident nondiscardable
 segment class 'DATA' preload resident nondiscardable
-segment class 'CONST' preload resident nondiscardable

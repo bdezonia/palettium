@@ -1,0 +1,18 @@
+PASS: native query gate, lifecycle bitmap, exact signature and reply boundaries
+PASS: DOS report replacement, guarded query and result decoding
+test_build_guard (__main__.AuditTest.test_build_guard) ... ok
+test_lifecycle_build_guard (__main__.AuditTest.test_lifecycle_build_guard) ... ok
+test_lifecycle_probe_shape (__main__.AuditTest.test_lifecycle_probe_shape) ... ok
+test_query_build_guard (__main__.AuditTest.test_query_build_guard) ... ok
+test_query_probe_shape (__main__.AuditTest.test_query_probe_shape) ... ok
+test_reject_malformed (__main__.AuditTest.test_reject_malformed) ... ok
+test_stamp_only_sdk_word (__main__.AuditTest.test_stamp_only_sdk_word) ... ok
+test_system_build_guard (__main__.AuditTest.test_system_build_guard) ... ok
+test_system_probe_shape (__main__.AuditTest.test_system_probe_shape) ... ok
+test_truncated (__main__.AuditTest.test_truncated) ... ok
+test_valid (__main__.AuditTest.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.489s
+
+OK

@@ -468,3 +468,14 @@ Native DOS return pending before Enhanced hardware acceleration.
 ### v0198 — S3 callback-local rearm
 
 [Details](docs/v0198-s3-callback-engine.md). Prepare engine before private VDD capture, publish after verified replay and use callback-local software fallback on invalid mapping. Native switching still failed; deferred.
+
+### v0229 — explicit native lifecycle query
+
+The v0228 native build passed its static audit, but no message box was
+observed. An independent optional PALQUERY.386 and DOS PALVMM.EXE now
+provide an on-demand PALVMM.TXT report rather than a queued popup.
+The probe observes lifecycle/control messages using a narrowly gated
+non-video V86 multiplex interrupt, not an independent VDD yet.
+See [native query probe](docs/v0229-native-query-probe.md) and
+[handoff](handoff/HANDOFF-v0229.md). Keep current display/VDD/grabber
+unchanged while qualifying the native boundary.

@@ -1,0 +1,10 @@
+Maintainer-reported native build:
+bdz@cheeto:~/dev/palettium$ sh windows/win31/vxd/build-lifeprobe.sh
+Warning! W1047: class name CONST not found
+PASS: PALLIFE resident LE, zero state and gated system/SHELL service bridge
+Built build/vxd/PALLIFE.386 (experimental one-shot lifecycle message; not a display driver)
+
+Maintainer noted DOS startup fills the DOS window, and then reported:
+no message box
+
+Interpretation: no observed SHELL message; lifecycle not established.

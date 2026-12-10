@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Narrow LE audit for PALPROBE/PALSYSVM/PALLIFE, not a general VxD validator."""
+"""Narrow LE audit for PALPROBE/PALSYSVM/PALLIFE/PALQUERY, not a general VxD validator."""
 # SPDX-License-Identifier: Apache-2.0
 import argparse
 import struct
@@ -18,7 +18,7 @@ def need(ok, message):
 LIFE_TEXT = b'PALLIFE v0228: system and DOS VM lifecycle PASS\0'
 
 
-def audit_life_control(read):
+def audit_life_control(read, query=False):
     """Audit the small wrapper's instruction shape, not C relocations."""
     cursor = 0
 
@@ -43,6 +43,14 @@ def audit_life_control(read):
         else:
             raise AuditError('wrong lifecycle message/result compare')
 
+    def add_esp(value):
+        add = take(1)
+        if add == b'\x81':
+            exact(bytes((0xc4, value, 0, 0, 0)))
+        else:
+            need(add == b'\x83', 'wrong lifecycle stack adjustment')
+            exact(bytes((0xc4, value)))
+
     def branch(op):
         b = take(2)
         need(b[0] == op and b[1] < 128, 'wrong lifecycle branch')
@@ -62,32 +70,54 @@ def audit_life_control(read):
     take(4)  # PAL_STATE linear address loader relocation
     exact(b'\xfc\xe8')
     take(4)  # near C call displacement/fixup
-    add = take(1)
-    if add == b'\x81':
-        exact(b'\xc4\x10\0\0\0')
-    else:
-        need(add == b'\x83', 'wrong lifecycle stack adjustment')
-        exact(b'\xc4\x10')
+    add_esp(16)
     exact(b'\x5b')
     cmp_eax(1)
     fail = branch(0x74)
     cmp_eax(2)
     ok = branch(0x75)
-    for reg in (0xc0, 0xd2, 0xf6, 0xff):
-        exact(bytes((0x31, reg)), bytes((0x33, reg)))
-    exact(b'\xe8')
-    need(int.from_bytes(take(4), 'little') == len(LIFE_TEXT),
-         'wrong lifecycle message pointer')
-    exact(LIFE_TEXT)
-    exact(b'\x59\xcd\x20\x04\x00\x17\x00')
+    if query:
+        exact(b'\xb8\x2f\x00\x00\x00\xe8\0\0\0\0')
+        base = cursor
+        exact(b'\x5e')
+        add = take(1)
+        if add == b'\x83':
+            exact(b'\xc6')
+            delta = int.from_bytes(take(1), 'little', signed=True)
+        else:
+            need(add == b'\x81', 'missing relative query callback address')
+            exact(b'\xc6')
+            delta = int.from_bytes(take(4), 'little', signed=True)
+        exact(b'\xcd\x20\x41\x00\x01\x00')
+        need(branch(0x72) == fail, 'hook failure must use init failure return')
+    else:
+        for reg in (0xc0, 0xd2, 0xf6, 0xff):
+            exact(bytes((0x31, reg)), bytes((0x33, reg)))
+        exact(b'\xe8')
+        need(int.from_bytes(take(4), 'little') == len(LIFE_TEXT),
+             'wrong lifecycle message pointer')
+        exact(LIFE_TEXT)
+        exact(b'\x59\xcd\x20\x04\x00\x17\x00')
     need(cursor == ok, 'wrong lifecycle success target')
     exact(b'\x61\x9d\xf8\xc3')
     need(cursor == fail, 'wrong lifecycle failure target')
     exact(b'\x61\x9d\xf9\xc3')
+    if query:
+        need(cursor == base + delta, 'hook target is not audited callback')
+        exact(b'\x9c\x60\xfc\x55\x53\x68')
+        take(4) # state pointer
+        exact(b'\xe8')
+        take(4) # C reply displacement/fixup
+        add_esp(12)
+        exact(b'\x85\xc0')
+        chain = branch(0x74)
+        exact(b'\x61\x9d\xf8\xc3')
+        need(cursor == chain, 'wrong query chain target')
+        exact(b'\x61\x9d\xf9\xc3')
 
 
-def audit(image, stamp=False, system_vm=False, lifecycle=False):
-    need(not (system_vm and lifecycle), "conflicting probe types")
+def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
+    need(sum((system_vm,lifecycle,query)) <= 1, "conflicting probe types")
     data = bytearray(image)
 
     def take(pos, size):
@@ -121,7 +151,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False):
         need(1 <= index <= object_count, 'bad object index')
         return struct.unpack('<6I', take(le + h(0x40) + 24 * (index - 1), 24))
 
-    if system_vm or lifecycle:
+    if system_vm or lifecycle or query:
         # The C callee may live in a different CODE object. No executable
         # object in this tiny static probe may be discardable or pageable.
         for i in range(1, object_count + 1):
@@ -129,7 +159,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False):
             if size and flags & 4:
                 need(flags & 0x2205 == 0x2205 and not flags & 0x10,
                      'nonresident executable object in service probe')
-            if lifecycle and size:
+            if (lifecycle or query) and size:
                 need(flags & 0x2201 == 0x2201 and not flags & 0x10,
                      'nonresident lifecycle data object')
 
@@ -161,10 +191,11 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False):
     need(flags & 0x2203 == 0x2203 and not flags & 0x14,
          'DDB must be resident writable 32-bit data, not code')
     need(ddb[:24] == struct.pack('<IHHBBH8sI', 0, 0x030a, 0, 1, 0, 0,
-                                 (b'PALLIFE ' if lifecycle else b'PALSYSVM' if system_vm else b'PALPROBE'), 0x7fffffff), 'incorrect probe DDB')
+                                 (b'PALQUERY' if query else b'PALLIFE ' if lifecycle else b'PALSYSVM' if system_vm else b'PALPROBE'), 0x7fffffff), 'incorrect probe DDB')
     need(ddb[28:] == bytes(28), 'unexpected DDB API or service fields')
-    if lifecycle:
-        need(mapped(index, offset+56, 16)[0] == bytes(16),
+    if lifecycle or query:
+        state_size = 28 if query else 16
+        need(mapped(index, offset+56, state_size)[0] == bytes(state_size),
              'lifecycle state is not initially zero')
 
     # Verify the control slot has a genuine loader relocation. A zero in the
@@ -226,9 +257,9 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False):
             need(cursor == success, 'non-Device_Init branch enters service path')
             need(control(8) == b'\x61\x9d\xf8\xc3\x61\x9d\xf9\xc3',
                  'wrong control restoration/return')
-        if lifecycle:
+        if lifecycle or query:
             audit_life_control(lambda off, length:
-                               mapped(dest, destoff + off, length)[0])
+                               mapped(dest, destoff + off, length)[0],query)
         found.append((dest, destoff))
     need(pos == records + end and len(found) == 1, 'missing/duplicate control fixup')
 
@@ -245,6 +276,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--query', action='store_true', help='audit PALQUERY')
     parser.add_argument('--lifecycle', action='store_true', help='audit PALLIFE')
     parser.add_argument('--system-vm', action='store_true', help='audit PALSYSVM instead of PALPROBE')
     parser.add_argument('--stamp', action='store_true', help='fill omitted DDK header word')
@@ -252,14 +284,16 @@ def main():
     args = parser.parse_args()
     try:
         before = args.file.read_bytes()
-        after = audit(before, args.stamp, args.system_vm, args.lifecycle)
-        audit(after, system_vm=args.system_vm, lifecycle=args.lifecycle)
+        after = audit(before, args.stamp, args.system_vm, args.lifecycle, args.query)
+        audit(after, system_vm=args.system_vm, lifecycle=args.lifecycle, query=args.query)
         if before != after:
             args.file.write_bytes(after)
             print('Filled omitted LE SDK word with 030Ah')
     except (OSError, AuditError) as error:
         parser.exit(1, 'VxD audit failed: %s\n' % error)
-    if args.lifecycle:
+    if args.query:
+        print("PASS: PALQUERY resident LE, gated single hook and callback return shape")
+    elif args.lifecycle:
         print('PASS: PALLIFE resident LE, zero state and gated system/SHELL service bridge')
     elif args.system_vm:
         print('PASS: PALSYSVM static LE, resident DDB/control and gated VMM service site, no exported API/services')

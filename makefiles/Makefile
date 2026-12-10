@@ -17,10 +17,18 @@ tests/exes/vxd-life-test: windows/win31/vxd/pallife.c tests/test_vxd_life.c wind
 	$(CC) $(CFLAGS) windows/win31/vxd/pallife.c tests/test_vxd_life.c -o $@
 tests/exes/video-owner-test: common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c include/rg_video_owner.h hardware/sim_bank/sim_bank.h | tests/exes
 	$(CC) $(CFLAGS) common/rg_video_owner.c tests/test_video_owner.c hardware/sim_bank/sim_bank.c -o $@
-test: all tests/exes/vxd-probe-test tests/exes/vxd-life-test tests/exes/video-owner-test
+QUERY_SRC = windows/win31/vxd/palquery.c windows/win31/vxd/pallife.c
+QUERY_HDR = windows/win31/vxd/palquery.h windows/win31/vxd/pallife.h
+tests/exes/vxd-query-test: $(QUERY_SRC) $(QUERY_HDR) tests/test_vxd_query.c | tests/exes
+	$(CC) $(CFLAGS) $(QUERY_SRC) tests/test_vxd_query.c -o $@
+tests/exes/vmm-query-mock: $(QUERY_SRC) $(QUERY_HDR) dos/palvmm.c tests/test_vmm_query_mock.c tests/dos_stubs/dos.h | tests/exes
+	$(CC) $(CFLAGS) -Itests/dos_stubs $(QUERY_SRC) dos/palvmm.c tests/test_vmm_query_mock.c -o $@
+test: all tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-probe-test tests/exes/vxd-life-test tests/exes/video-owner-test
 	./tests/exes/video-owner-test
 	./tests/exes/vxd-probe-test
 	./tests/exes/vxd-life-test
+	./tests/exes/vxd-query-test
+	python3 tests/test_vmm_query.py
 	python3 tests/test_vxd_probe.py
 	./tests/exes/raster-test
 	./tests/exes/banked-test

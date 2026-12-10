@@ -71,6 +71,23 @@ def life_fixture(version=0x030a):
     return b
 
 
+def query_fixture(version=0x030a):
+    b = fixture(version) + bytes(28)
+    # Independently GNU-assembled wrapper, with placeholder C fixups.
+    code = bytes.fromhex(
+        '9c60fc5383f801750fcd200300010089dab801000000eb0231d28b1c24525350'
+        '6800000000fce80000000083c4105b83f801741f83f8027516b82f000000e800'
+        '0000005e83c614cd20410001007204619df8c3619df9c39c60fc555368000000'
+        '00e80000000083c40c85c07404619df8c3619df9c3'
+    )
+    struct.pack_into('<I', b, LE+0xc4, len(code))
+    struct.pack_into('<I', b, LE+0xdc, 84)
+    struct.pack_into('<I', b, LE+0x2c, 84)
+    b[0x400:0x400+len(code)] = code
+    b[DDB+12:DDB+20] = b'PALQUERY'
+    return b
+
+
 class AuditTest(unittest.TestCase):
     def test_valid(self):
         b = fixture()
@@ -230,6 +247,67 @@ class AuditTest(unittest.TestCase):
             self.assertNotEqual(run().returncode, 0)
             self.assertFalse(out.exists())
             (root / 'fixture.bin').write_bytes(life_fixture())
+            self.assertEqual(run().returncode, 0)
+            (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_query_probe_shape(self):
+        b = query_fixture()
+        self.assertEqual(probe.audit(b, query=True), bytes(b))
+        self.assertEqual(probe.audit(query_fixture(0), True, query=True), bytes(b))
+        with self.assertRaises(probe.AuditError):
+            probe.audit(b, lifecycle=True)
+        with self.assertRaises(probe.AuditError):
+            probe.audit(life_fixture(), query=True)
+        size = struct.unpack_from('<I', b, LE+0xc4)[0]
+        code = b[0x400:0x400+size]
+        # Only state and external C call operands are opaque to this audit.
+        skipped = set()
+        for prefix in (b'\x68', b'\xe8'):
+            for off in range(size-4):
+                if code[off:off+5] == prefix+bytes(4):
+                    if prefix == b'\xe8' and code[off+5] == 0x5e:
+                        continue  # callback-relative call must be audited
+                    skipped.update(range(off+1, off+5))
+        for off in range(size):
+            if off in skipped:
+                continue
+            with self.subTest(off=off):
+                bad = bytearray(b)
+                bad[0x400+off] ^= 1
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(bad, query=True)
+        bad = bytearray(b)
+        bad[DDB+83] = 1
+        with self.assertRaises(probe.AuditError):
+            probe.audit(bad, query=True)
+
+    def test_query_build_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').mkdir()
+            (root / 'tools').mkdir()
+            (root / 'tools/check_vxd_probe.py').write_bytes(
+                (ROOT / 'tools/check_vxd_probe.py').read_bytes())
+            (root / 'fixture.bin').write_bytes(query_fixture(0))
+            for name, body in [('wasm', 'exit 0'), ('wcc386', 'exit 0'),
+                               ('wlink', 'cp fixture.bin build/vxd/PALQUERY.386')]:
+                path = root / 'bin' / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH'])
+            cmd = ['sh', str(ROOT / 'windows/win31/vxd/build-queryprobe.sh')]
+            def run():
+                return subprocess.run(cmd, cwd=root, env=env, capture_output=True)
+            out = root / 'build/vxd/PALQUERY.386'
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_bytes(), bytes(query_fixture()))
+            (root / 'fixture.bin').write_bytes(sys_fixture())
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+            (root / 'fixture.bin').write_bytes(query_fixture())
             self.assertEqual(run().returncode, 0)
             (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
             self.assertNotEqual(run().returncode, 0)

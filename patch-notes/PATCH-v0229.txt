@@ -1,0 +1,8 @@
+v0229: replace inconclusive SHELL notification with an explicit
+opt-in resident native lifecycle query and DOS-side report writer.
+C89 state records raw notifications independently of qualified sequence.
+A tightly gated V86 INT 2Fh request only, no actual video ownership.
+Remove obsolete CONST class directive in PALLIFE.LNK.
+Extend LE wrapper audit, C89 and DOS-report mock tests; preserve
+reported v0228 native build and no-message result.
+No DRV, grabber, VDD or hardware backend changes.
