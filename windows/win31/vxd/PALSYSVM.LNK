@@ -1,0 +1,8 @@
+system win_vxd
+option nodefaultlibs
+option quiet
+name build/vxd/PALSYSVM.386
+file build/vxd/palsent.obj,build/vxd/palscore.obj
+export PAL_DDB.1
+segment class 'CODE' preload resident nondiscardable
+segment class 'DATA' preload resident nondiscardable

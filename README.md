@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0227 (native system VM probe):** [PALSYSVM.386](docs/v0227-native-system-vm.md) independently checks Device_Init EBX against the public Get_Sys_VM_Handle service; no video hooks, mappings, or DRV changes. The original PALPROBE remains a loader-only control. Native Enhanced qualification pending.
+
 **v0226 (mapping and page boundary):** [mapping transaction coordinator](docs/v0226-video-mapping.md) fences before ownership change and arms trapped routes after success, quarantines failures, and separates V86 page classification from exact decoded-byte emulation. No raw mapping or native hooks yet.
 
 **v0225 (Win3.1 I/O boundary):** [host-tested VMM scalar adapter](docs/v0225-win31-io-adapter.md) resolves current VM bindings and dispatches byte IN/OUT and atomic indexed word OUT; other encodings and live physical actions remain explicitly unconsumed. No native hook yet.

@@ -1,0 +1,17 @@
+make: 'tests/exes/vxd-probe-test' is up to date.
+PASS: stateless probe control accepts notifications without side effects
+PASS: system VM probe accepts exact nonzero DWORD equality only
+test_build_guard (__main__.AuditTest.test_build_guard) ... ok
+test_reject_malformed (__main__.AuditTest.test_reject_malformed) ... ok
+test_stamp_only_sdk_word (__main__.AuditTest.test_stamp_only_sdk_word) ... ok
+test_system_build_guard (__main__.AuditTest.test_system_build_guard) ... ok
+test_system_probe_shape (__main__.AuditTest.test_system_probe_shape) ... ok
+test_truncated (__main__.AuditTest.test_truncated) ... ok
+test_valid (__main__.AuditTest.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.267s
+
+OK
+PASS: stateless probe control accepts notifications without side effects
+PASS: system VM probe accepts exact nonzero DWORD equality only

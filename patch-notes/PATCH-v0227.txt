@@ -1,0 +1,8 @@
+Palettium v0227 — native static system VM service probe
+
+New PALSYSVM.386 source/build, separate from unchanged PALPROBE.
+Checks public Get_Sys_VM_Handle against Device_Init handle with
+a no-state C89 checker. Narrow LE audit checks gated native service
+site and restoration, synthetic mutation and stale-output tests.
+No hooks, hardware access, display driver or INI configuration changes.
+One disposable Enhanced VM qualification recommended; see docs.

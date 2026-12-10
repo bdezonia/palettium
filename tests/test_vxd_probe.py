@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Synthetic LE layout checks; no claim of a native link or boot."""
+import importlib.util
+import struct
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('probe', ROOT / 'tools/check_vxd_probe.py')
+probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(probe)
+LE = 0x80
+PAGE = 4096
+DDB = 0x400 + PAGE
+FIX = LE + 0x120
+
+
+def fixture(version=0x030a):
+    b = bytearray(DDB + 56)
+    b[:2] = b'MZ'
+    struct.pack_into('<I', b, 0x3c, LE)
+    b[LE:LE+2] = b'LE'
+    struct.pack_into('<HH', b, LE+8, 2, 4)
+    for off, value in {0x10: 0x8020, 0x14: 2, 0x28: PAGE, 0x2c: 56,
+                       0x40: 0xc4, 0x44: 2, 0x48: 0xf4, 0x5c: 0xfc,
+                       0x68: 0x110, 0x6c: 0x120, 0x70: 0x127,
+                       0x80: 0x400}.items():
+        struct.pack_into('<I', b, LE+off, value)
+    struct.pack_into('<H', b, LE+0xc2, version)
+    struct.pack_into('<6I', b, LE+0xc4, 16, 0, 0x2245, 1, 1, 0)
+    struct.pack_into('<6I', b, LE+0xdc, 56, PAGE, 0x2243, 2, 1, 0)
+    b[LE+0xf4:LE+0xfc] = b'\0\0\1\0\0\0\2\0'
+    struct.pack_into('<BBHBI', b, LE+0xfc, 1, 3, 2, 1, 0)
+    struct.pack_into('<3I', b, LE+0x110, 0, 0, 7)
+    struct.pack_into('<BBHBH', b, FIX, 7, 0, 24, 1, 0)
+    b[0x400:0x403] = b'\x9c\x60\xfc'
+    struct.pack_into('<IHHBBH8sI', b, DDB, 0, 0x030a, 0, 1, 0, 0,
+                     b'PALPROBE', 0x7fffffff)
+    return b
+
+
+def sys_fixture(version=0x030a):
+    b = fixture(version)
+    # Structural fixture only: arbitrary rel32 call placeholder.
+    code = bytes.fromhex('9c 60 fc 83 f8 01 75 15 53 cd 20 03 00 01 00 '
+                         '53 fc e8 00 00 00 00 83 c4 08 85 c0 75 04 '
+                         '61 9d f8 c3 61 9d f9 c3')
+    struct.pack_into('<I', b, LE+0xc4, len(code))
+    b[0x400:0x400+len(code)] = code
+    b[DDB+12:DDB+20] = b'PALSYSVM'
+    return b
+
+
+class AuditTest(unittest.TestCase):
+    def test_valid(self):
+        b = fixture()
+        self.assertEqual(probe.audit(b), bytes(b))
+
+    def test_stamp_only_sdk_word(self):
+        b = fixture(0)
+        with self.assertRaises(probe.AuditError):
+            probe.audit(b)
+        self.assertEqual(probe.audit(b, True), bytes(fixture()))
+        self.assertEqual(b[LE+0xc2:LE+0xc4], b'\0\0')
+
+    def test_reject_malformed(self):
+        mutations = [(LE, 0x4e), (LE+0x12, 3), (LE+0x74, 1),
+                     (LE+0xf4+6, 0), (LE+0xfc, 2), (LE+0xdc+8, 0x45),
+                     (LE+0xdc+9, 0x20), (DDB+6, 1), (DDB+28, 1),
+                     (DDB+52, 1), (FIX+2, 23), (FIX+4, 2), (FIX, 5),
+                     (LE+0x118, 0), (0x400, 0xcc), (LE+0xc2, 0xb)]
+        for off, value in mutations:
+            with self.subTest(off=hex(off), value=value):
+                b = fixture()
+                b[off] = value
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(b, True)
+
+    def test_build_guard(self):
+        # Fake tools exercise only shell orchestration; fixture is NOT a VxD.
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').mkdir()
+            (root / 'tools').mkdir()
+            (root / 'tools/check_vxd_probe.py').write_bytes(
+                (ROOT / 'tools/check_vxd_probe.py').read_bytes())
+            (root / 'fixture.bin').write_bytes(fixture(0))
+            for name, body in [('wasm', 'exit 0'), ('wcc386', 'exit 0'),
+                               ('wlink', 'cp fixture.bin build/vxd/PALPROBE.386')]:
+                path = root / 'bin' / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH'])
+            cmd = ['sh', str(ROOT / 'windows/win31/vxd/build-probe.sh')]
+            def run():
+                return subprocess.run(cmd, cwd=root, env=env, capture_output=True)
+            out = root / 'build/vxd/PALPROBE.386'
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_bytes(), bytes(fixture()))
+            (root / 'fixture.bin').write_bytes(b'MZ')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+            (root / 'fixture.bin').write_bytes(fixture())
+            self.assertEqual(run().returncode, 0)
+            (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_system_probe_shape(self):
+        b = sys_fixture()
+        self.assertEqual(probe.audit(b, system_vm=True), bytes(b))
+        self.assertEqual(probe.audit(sys_fixture(0), True, True), bytes(b))
+        with self.assertRaises(probe.AuditError):
+            probe.audit(b)
+        with self.assertRaises(probe.AuditError):
+            probe.audit(fixture(), system_vm=True)
+        # Every byte of wrapper except the rel32 placeholder is audited.
+        for off in list(range(18)) + list(range(22, 37)):
+            with self.subTest(off=off):
+                bad = bytearray(b)
+                bad[0x400+off] ^= 1
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(bad, system_vm=True)
+        # Alternate immediate encodings emitted by some assemblers.
+        code = bytes.fromhex('9c 60 fc 3d 01 00 00 00 75 18 53 cd 20 03 00 01 00 '
+                             '53 fc e8 00 00 00 00 81 c4 08 00 00 00 85 c0 75 04 '
+                             '61 9d f8 c3 61 9d f9 c3')
+        struct.pack_into('<I', b, LE+0xc4, len(code))
+        b[0x400:0x400+len(code)] = code
+        self.assertEqual(probe.audit(b, system_vm=True), bytes(b))
+
+    def test_system_build_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').mkdir()
+            (root / 'tools').mkdir()
+            (root / 'tools/check_vxd_probe.py').write_bytes(
+                (ROOT / 'tools/check_vxd_probe.py').read_bytes())
+            (root / 'fixture.bin').write_bytes(sys_fixture(0))
+            for name, body in [('wasm', 'exit 0'), ('wcc386', 'exit 0'),
+                               ('wlink', 'cp fixture.bin build/vxd/PALSYSVM.386')]:
+                path = root / 'bin' / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH'])
+            cmd = ['sh', str(ROOT / 'windows/win31/vxd/build-sysprobe.sh')]
+            def run():
+                return subprocess.run(cmd, cwd=root, env=env, capture_output=True)
+            out = root / 'build/vxd/PALSYSVM.386'
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_bytes(), bytes(sys_fixture()))
+            # A stale loader-only file is not a valid service probe.
+            (root / 'fixture.bin').write_bytes(fixture())
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+            (root / 'fixture.bin').write_bytes(sys_fixture())
+            self.assertEqual(run().returncode, 0)
+            (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_truncated(self):
+        for length in (0, 2, 64, LE+0xc3, DDB+55):
+            with self.subTest(length=length):
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(fixture()[:length])
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)
