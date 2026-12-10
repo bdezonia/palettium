@@ -101,7 +101,8 @@ int pal_vga_virtual_write(PAL_VgaContextImage *, const PAL_VgaMemAddress *, rg_u
  * return selected byte from byte.address; a different row requires
  * one additional backing byte read, never changes the saved latches.
  * Write limited to ordinary replace; modeled to preserve latches
- * (chained post-write retention still needs physical qualification).
+ * (v0221 samples confirm bank-zero BIOS 03/13 replace writes
+ * on tested IBM VGA and ET4000AX; adapter qualifies the subset).
  * Route must be freshly decoded from the current guest state. */
 int pal_vga_virtual_routed_read(PAL_VgaContextImage *,const PAL_VgaCpuRoute *,rg_u8 *);
 int pal_vga_virtual_routed_write(PAL_VgaContextImage *,const PAL_VgaCpuRoute *,rg_u8);

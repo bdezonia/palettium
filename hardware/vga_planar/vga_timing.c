@@ -40,14 +40,16 @@ int pal_vga_timing_vga_profile(const PAL_VgaRegisterState *r,PAL_VgaTimingProfil
     return 1;
 }
 int pal_vga_timing_init(PAL_VgaTiming *t,const PAL_VgaRegisterState *r,
-                         const PAL_VgaTimingProfile *p,rg_offset phase)
+                         const PAL_VgaTimingProfile *p,rg_offset phase,PAL_VgaStatusBit7 status7)
 {
     if(!t) return 0;
     t->valid=0;
     if(!r || !r->valid || (r->seq[0]&3u)!=3u || !profile_valid(p) ||
-       phase>=frame_ticks(p)) return 0;
+       phase>=frame_ticks(p) ||
+       (status7!=PAL_VGA_STATUS7_ZERO && status7!=PAL_VGA_STATUS7_INVERSE_VR)) return 0;
     t->regs=r;
     t->profile=*p;
+    t->status7=status7;
     t->phase=phase;
     t->valid=1;
     return 1;
@@ -60,7 +62,8 @@ static int ready(const PAL_VgaTiming *t)
 {
     return t && t->valid && t->regs && t->regs->valid &&
            (t->regs->seq[0]&3u)==3u && profile_valid(&t->profile) &&
-           t->phase<frame_ticks(&t->profile);
+           t->phase<frame_ticks(&t->profile) &&
+           (t->status7==PAL_VGA_STATUS7_ZERO || t->status7==PAL_VGA_STATUS7_INVERSE_VR);
 }
 int pal_vga_timing_advance(PAL_VgaTiming *t,rg_offset elapsed)
 {
@@ -81,6 +84,7 @@ int pal_vga_timing_status(void *cookie,const PAL_VgaRegisterState *r,unsigned po
     y=(unsigned)(t->phase/t->profile.h_total);
     if(x>=t->profile.h_active || y>=t->profile.v_active) value|=1u;
     if(y>=t->profile.v_retrace_start && y<t->profile.v_retrace_end) value|=8u;
+    if(t->status7==PAL_VGA_STATUS7_INVERSE_VR && !(value&8u)) value|=128u;
     *out=value;
     return 1;
 }

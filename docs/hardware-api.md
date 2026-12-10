@@ -153,3 +153,13 @@ retains responsibility for AC phase reset. OS adapters must
 establish timing/profile eligibility, rebase on mode change,
 convert elapsed time and ensure polling progress. No physical
 raster phase restoration or IRQ emulation.
+
+## v0222 observed guest capability profiles
+
+[Native profiles](v0222-native-capability-profiles.md) combine
+measured DAC commit, status7, address layout and restricted routed
+write capability. Selection is explicit and capacity-checked, not
+a detector. Timing init takes a bit7 policy. The generic DAC model
+retains both commit policies, and the generic raster generator
+provides optional inverse VR. The board adapter still owns banking
+and mapping eligibility. KEY semantics remain unqualified.

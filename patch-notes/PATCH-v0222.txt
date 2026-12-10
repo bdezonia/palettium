@@ -1,0 +1,10 @@
+Palettium v0222 — qualified shared port/timing profiles
+
+Accept both v0221 QUAL native reports, retain original files.
+Explicit 86Box IBM VGA 256 KiB and ET4000AX 1024 KiB capability
+presets, triplet DAC for both; configurable shared status7
+inverse VR on ET4K only. Route ordinary replace qualification
+and buffered RGB ownership integration tests. Unknown/other
+boards not implicitly qualified; KEY remains unsupported.
+Host-only patch atop v0221; no new native test.
+Validation: full host 277 PASS lines; final focused + ASan/UBSan PASS.
