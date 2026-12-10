@@ -1,0 +1,36 @@
+User-supplied PALQUERY.386, 4627 bytes
+SHA256 d625a1c8f087ee6a02a0174f4f650f98df2a27226f31a76ddd96e84504c15278
+file: MS-DOS executable, LE for MS Windows 3.10 (VxD 386)
+Existing v0229 audit PASS; rerun with v0230 auditor PASS.
+
+LE header offset 0x80; flags 0x8020; CPU 386, target Windows 4;
+SDK word 0x030a, device ID zero; two objects, 4096-byte pages;
+object 1 CODE size 0x3d1, flags 0x2245, base 0x10000;
+object 2 DATA size 0x54, flags 0x2243, base 0x11000.
+Ordinal 1 exported DATA object 2 offset 0, DDB PALQUERY.
+DDB control offset 0x35c; 28 bytes state at DATA offset 0x38, all zero.
+Fixup page table: 000000000e00000015000000
+Fixup records: 07007d030238000700b90302380007001800015c03
+Decoded:
+ - CODE+037d -> DATA+0038 (control state argument)
+ - CODE+03b9 -> DATA+0038 (query state argument)
+ - DATA+0018 -> CODE+035c (DDB control pointer)
+No imports or exported API/services.
+
+GNU objdump i386 disassembly of object 1:
+ - control at 035c, handles Device_Init using 00010003h
+ - call rel32 at 0382 -> 017b, pal_query_control, cdecl stack args
+ - hook installation at 03a3, ordinal 00010041h, EAX=2Fh;
+   call/pop local base 039f + 14h = actual callback 03b3
+ - callback push EBP/EBX/state; call at 03bd -> 0213,
+   pal_query_reply, cdecl stack args, six 16-bit comparisons at
+   correct frame offsets 1c,10,18,14,04,00; transforms low words.
+ - control and callback save/restore registers, stack, flags (except CF).
+ - C helpers call only same-object code, no external runtime calls.
+No evidence of incorrect relocation, compiled C ABI, or service ordinal.
+These are static checks, not evidence of live VMM dispatch.
+
+Native DOS report separately: AX=0A03 (Windows 3.1 enhanced);
+all six query request words unchanged, no response.
+No evidence which control and hook callbacks actually ran.
+Do not distribute user-uploaded binary in patch.

@@ -1,0 +1,7 @@
+v0230: inspect actual native PALQUERY binary and preserve no-response
+report. All inspected native relocations, C arguments and hook
+address match intended source; no live dispatch evidence.
+Add standalone PALMARK.386 for explicit Device_Init DOS marker
+via documented orderly startup termination, not normal driver.
+No C state, SHELL, V86 hook, hardware, VDD or display changes.
+Extend static auditor and synthetic fixture/mutation/build tests.

@@ -1,0 +1,4 @@
+Palettium v0229 native lifecycle query
+Windows enhanced-mode detection AX=0A03
+Reply AX=E7A9 BX=5041 CX=4C56 DX=4D4D SI=0229 DI=A55A
+Result: NO RESPONSE

@@ -88,6 +88,21 @@ def query_fixture(version=0x030a):
     return b
 
 
+def marker_fixture(version=0x030a):
+    b = fixture(version)
+    # Independently GNU-assembled marker with literal/local operands only.
+    code = bytes.fromhex(
+        '9c60fc83f8017404619df8c353cd20030001003b1c245a752b85db7427e81f00'
+        '000050414c4d41524b2076303233303a2073797374656d20564d206d61746368'
+        '005eeb28e82200000050414c4d41524b2076303233303a2073797374656d2056'
+        '4d206d69736d61746368005e31c0cd20be000100619df9c3'
+    )
+    struct.pack_into('<I', b, LE+0xc4, len(code))
+    b[0x400:0x400+len(code)] = code
+    b[DDB+12:DDB+20] = b'PALMARK '
+    return b
+
+
 class AuditTest(unittest.TestCase):
     def test_valid(self):
         b = fixture()
@@ -308,6 +323,63 @@ class AuditTest(unittest.TestCase):
             self.assertNotEqual(run().returncode, 0)
             self.assertFalse(out.exists())
             (root / 'fixture.bin').write_bytes(query_fixture())
+            self.assertEqual(run().returncode, 0)
+            (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+
+    def test_marker_probe_shape(self):
+        b = marker_fixture()
+        self.assertEqual(probe.audit(b, marker=True), bytes(b))
+        self.assertEqual(probe.audit(marker_fixture(0), True, marker=True), bytes(b))
+        with self.assertRaises(probe.AuditError):
+            probe.audit(b, query=True)
+        with self.assertRaises(probe.AuditError):
+            probe.audit(query_fixture(), marker=True)
+        size = struct.unpack_from('<I', b, LE+0xc4)[0]
+        # Unlike earlier probes, every instruction/data byte is audited.
+        for off in range(size):
+            with self.subTest(off=off):
+                bad = bytearray(b)
+                bad[0x400+off] ^= 1
+                with self.assertRaises(probe.AuditError):
+                    probe.audit(bad, marker=True)
+
+        # Insert an extra plausible code-page fixup before the DDB one.
+        # The page-table end and fixup record extent must move with it.
+        extra = bytearray(b)
+        old = bytes(extra[FIX:FIX+7])
+        extra[FIX:FIX+14] = struct.pack('<BBHBH', 7, 0, 4, 2, 0) + old
+        struct.pack_into('<3I', extra, LE+0x110, 0, 7, 14)
+        struct.pack_into('<I', extra, LE+0x70, 0x12e)
+        with self.assertRaisesRegex(probe.AuditError, 'marker code/page relocation'):
+            probe.audit(extra, marker=True)
+
+    def test_marker_build_guard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / 'bin').mkdir()
+            (root / 'tools').mkdir()
+            (root / 'tools/check_vxd_probe.py').write_bytes(
+                (ROOT / 'tools/check_vxd_probe.py').read_bytes())
+            (root / 'fixture.bin').write_bytes(marker_fixture(0))
+            for name, body in [('wasm', 'exit 0'), ('wcc386', 'exit 0'),
+                               ('wlink', 'cp fixture.bin build/vxd/PALMARK.386')]:
+                path = root / 'bin' / name
+                path.write_text('#!/bin/sh\n' + body + '\n')
+                path.chmod(0o755)
+            env = dict(os.environ, PATH=str(root / 'bin') + ':' + os.environ['PATH'])
+            cmd = ['sh', str(ROOT / 'windows/win31/vxd/build-markprobe.sh')]
+            def run():
+                return subprocess.run(cmd, cwd=root, env=env, capture_output=True)
+            out = root / 'build/vxd/PALMARK.386'
+            result = run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(out.read_bytes(), bytes(marker_fixture()))
+            (root / 'fixture.bin').write_bytes(sys_fixture())
+            self.assertNotEqual(run().returncode, 0)
+            self.assertFalse(out.exists())
+            (root / 'fixture.bin').write_bytes(marker_fixture())
             self.assertEqual(run().returncode, 0)
             (root / 'bin/wlink').write_text('#!/bin/sh\nexit 1\n')
             self.assertNotEqual(run().returncode, 0)

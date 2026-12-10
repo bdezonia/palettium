@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Narrow LE audit for PALPROBE/PALSYSVM/PALLIFE/PALQUERY, not a general VxD validator."""
+"""Narrow LE audit for PALPROBE/PALSYSVM/PALLIFE/PALQUERY/PALMARK, not a general VxD validator."""
 # SPDX-License-Identifier: Apache-2.0
 import argparse
 import struct
@@ -116,8 +116,66 @@ def audit_life_control(read, query=False):
         exact(b'\x61\x9d\xf9\xc3')
 
 
-def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
-    need(sum((system_vm,lifecycle,query)) <= 1, "conflicting probe types")
+
+MARK_GOOD = b'PALMARK v0230: system VM match\0'
+MARK_BAD = b'PALMARK v0230: system VM mismatch\0'
+
+
+def audit_marker_control(read):
+    """All operands are literal or local; verify the two DOS markers."""
+    cursor = 0
+
+    def take(n):
+        nonlocal cursor
+        value = read(cursor, n)
+        cursor += n
+        return value
+
+    def exact(*options):
+        need(take(len(options[0])) in options, 'unexpected marker instruction')
+
+    def branch(op):
+        b = take(2)
+        need(b[0] == op and b[1] < 128, 'wrong marker branch')
+        return cursor + b[1]
+
+    def local_text(expected):
+        exact(b'\xe8')
+        need(int.from_bytes(take(4), 'little') == len(expected),
+             'bad marker text pointer')
+        exact(expected)
+        exact(b'\x5e')
+
+    exact(b'\x9c\x60\xfc')
+    cmp = take(1)
+    if cmp == b'\x83':
+        exact(b'\xf8\x01')
+    elif cmp == b'\x3d':
+        exact(b'\x01\0\0\0')
+    else:
+        need(cmp == b'\x81', 'wrong marker control gate')
+        exact(b'\xf8\x01\0\0\0')
+    run = branch(0x74)
+    exact(b'\x61\x9d\xf8\xc3')
+    need(cursor == run, 'non-Device_Init enters marker path')
+    exact(b'\x53\xcd\x20\x03\x00\x01\x00')
+    exact(b'\x3b\x1c\x24')
+    exact(b'\x5a')
+    bad = branch(0x75)
+    exact(b'\x85\xdb')
+    need(branch(0x74) == bad, 'zero system handle must fail')
+    local_text(MARK_GOOD)
+    end = branch(0xeb)
+    need(cursor == bad, 'wrong mismatch marker target')
+    local_text(MARK_BAD)
+    need(cursor == end, 'wrong termination target')
+    exact(b'\x31\xc0', b'\x33\xc0')
+    exact(b'\xcd\x20\xbe\x00\x01\x00')
+    exact(b'\x61\x9d\xf9\xc3')
+
+
+def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False, marker=False):
+    need(sum((system_vm,lifecycle,query,marker)) <= 1, "conflicting probe types")
     data = bytearray(image)
 
     def take(pos, size):
@@ -151,7 +209,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
         need(1 <= index <= object_count, 'bad object index')
         return struct.unpack('<6I', take(le + h(0x40) + 24 * (index - 1), 24))
 
-    if system_vm or lifecycle or query:
+    if system_vm or lifecycle or query or marker:
         # The C callee may live in a different CODE object. No executable
         # object in this tiny static probe may be discardable or pageable.
         for i in range(1, object_count + 1):
@@ -159,7 +217,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
             if size and flags & 4:
                 need(flags & 0x2205 == 0x2205 and not flags & 0x10,
                      'nonresident executable object in service probe')
-            if (lifecycle or query) and size:
+            if (lifecycle or query or marker) and size:
                 need(flags & 0x2201 == 0x2201 and not flags & 0x10,
                      'nonresident lifecycle data object')
 
@@ -191,7 +249,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
     need(flags & 0x2203 == 0x2203 and not flags & 0x14,
          'DDB must be resident writable 32-bit data, not code')
     need(ddb[:24] == struct.pack('<IHHBBH8sI', 0, 0x030a, 0, 1, 0, 0,
-                                 (b'PALQUERY' if query else b'PALLIFE ' if lifecycle else b'PALSYSVM' if system_vm else b'PALPROBE'), 0x7fffffff), 'incorrect probe DDB')
+                                 (b'PALMARK ' if marker else b'PALQUERY' if query else b'PALLIFE ' if lifecycle else b'PALSYSVM' if system_vm else b'PALPROBE'), 0x7fffffff), 'incorrect probe DDB')
     need(ddb[28:] == bytes(28), 'unexpected DDB API or service fields')
     if lifecycle or query:
         state_size = 28 if query else 16
@@ -204,6 +262,14 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
     records = le + h(0x6c)
     start, end = num(table + 4 * (page - 1), 4), num(table + 4 * page, 4)
     need(start <= end and records + end <= le + h(0x70), 'bad fixup bounds')
+    if marker:
+        # The whole marker uses local branches and literal operands; the
+        # DDB control pointer is the only permitted loader relocation.
+        for logical in range(1, page_count + 1):
+            if logical != page:
+                need(num(table + 4 * (logical - 1), 4) ==
+                     num(table + 4 * logical, 4),
+                     'unexpected marker code/page relocation')
     pos = records + start
     found = []
     while pos < records + end:
@@ -260,6 +326,9 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
         if lifecycle or query:
             audit_life_control(lambda off, length:
                                mapped(dest, destoff + off, length)[0],query)
+        if marker:
+            audit_marker_control(lambda off, length:
+                                 mapped(dest, destoff + off, length)[0])
         found.append((dest, destoff))
     need(pos == records + end and len(found) == 1, 'missing/duplicate control fixup')
 
@@ -276,6 +345,7 @@ def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--marker', action='store_true', help='audit intentional PALMARK startup stop')
     parser.add_argument('--query', action='store_true', help='audit PALQUERY')
     parser.add_argument('--lifecycle', action='store_true', help='audit PALLIFE')
     parser.add_argument('--system-vm', action='store_true', help='audit PALSYSVM instead of PALPROBE')
@@ -284,14 +354,16 @@ def main():
     args = parser.parse_args()
     try:
         before = args.file.read_bytes()
-        after = audit(before, args.stamp, args.system_vm, args.lifecycle, args.query)
-        audit(after, system_vm=args.system_vm, lifecycle=args.lifecycle, query=args.query)
+        after = audit(before, args.stamp, args.system_vm, args.lifecycle, args.query, args.marker)
+        audit(after, system_vm=args.system_vm, lifecycle=args.lifecycle, query=args.query, marker=args.marker)
         if before != after:
             args.file.write_bytes(after)
             print('Filled omitted LE SDK word with 030Ah')
     except (OSError, AuditError) as error:
         parser.exit(1, 'VxD audit failed: %s\n' % error)
-    if args.query:
+    if args.marker:
+        print("PASS: PALMARK resident LE and gated intentional DOS startup-stop marker")
+    elif args.query:
         print("PASS: PALQUERY resident LE, gated single hook and callback return shape")
     elif args.lifecycle:
         print('PASS: PALLIFE resident LE, zero state and gated system/SHELL service bridge')

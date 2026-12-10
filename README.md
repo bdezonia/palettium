@@ -479,3 +479,12 @@ non-video V86 multiplex interrupt, not an independent VDD yet.
 See [native query probe](docs/v0229-native-query-probe.md) and
 [handoff](handoff/HANDOFF-v0229.md). Keep current display/VDD/grabber
 unchanged while qualifying the native boundary.
+
+### v0230 — independent Device_Init startup marker
+
+Native PALQUERY returned no response despite a statically correct
+linked binary. PALMARK.386 is a separate, intentionally startup-stopping
+diagnostic which tests native Device_Init and a direct system-handle
+service without SHELL delivery or interrupt hooks. **Never keep
+PALMARK installed for normal Windows use.** See
+[procedure and evidence](docs/v0230-native-startup-marker.md).
