@@ -8,6 +8,7 @@
 #include "vga_planes.h"
 #include "et4k_planes.h"
 #include "vctx_access.h"
+#include "vctx_qual.h"
 #include "et4k_context.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -1326,19 +1327,120 @@ static int run_address(void)
     return passed==2u;
 }
 
+/* Bounded post-write latch observation in BIOS odd/even and chain4.
+ * Seed only independently located prior/target rows; dump latches
+ * using raw mode-1 write BEFORE any physical VRAM read. Controls
+ * perform identical map transitions with no guest CPU write. */
+static int qual_latch_mode(unsigned mode)
+{
+    RefMap map;
+    PAL_VgaMemLocation loc;
+    PAL_VgaLocationLayout layout=mode==3u?PAL_VGA_LOCATION_ODD_ALIGNED:
+          et4k?PAL_VGA_LOCATION_CHAIN_PACKED:PAL_VGA_LOCATION_CHAIN_ALIGNED;
+    unsigned seg=mode==3u?0xb800u:0xa000u;
+    unsigned i,j,p,off,mask,retained=0,completed=0;
+    rg_offset prior,row;
+    rg_u8 got[4],want[4],marker;
+    if(!context_mode(mode) || (et4k && !et_inventory()) ||
+       !map_save(&map) || !mem_bank(0,0) ||
+       !pal_vga_register_capture(&io.ports,&mem_regs)) return 0;
+    for(i=0;i<2u;++i) {
+        off=mode==3u?0x660u+i:0x1234u+3u*i;
+        mask=mode==3u?3u:15u;
+        if(!pal_vga_memory_location(&mem_regs,store.capacity,
+                      (rg_offset)seg*16UL+off,layout,&loc)) return 0;
+        for(j=0;j<2u;++j) {
+            prior=j?0xa9d3UL:0x4c82UL;
+            if(!map_enter(&map) || !addr_restore_row(&map,prior) ||
+               !addr_restore_row(&map,loc.row) ||
+               !addr_latch_probe(&map,seg,off,mask,0,prior,NULL,NULL,0)) return 0;
+            /* Distinct marker for each destination plane. */
+            marker=0;
+            for(p=0;p<4u;) {
+                if(marker==addr_tag(p,loc.row)) { ++marker; p=0; }
+                else ++p;
+            }
+            if(!map_enter(&map) || !reference_page(0) ||
+               !reference_set(&map,4,0) ||
+               raw_read((unsigned)prior)!=addr_tag(0,prior) ||
+               !addr_guest_map(&map,mask,0)) return 0;
+            cpu_write(seg,off,marker);
+            if(!map_enter(&map) || !reference_page(0) ||
+               !reference_set(&map,0,15u) || !reference_set(&map,5,1u)) return 0;
+            raw_write(MEM_DUMP,0);
+            if(!reference_set(&map,5,0)) return 0;
+            for(p=0;p<4u;++p) {
+                if(!reference_set(&map,4,p)) return 0;
+                got[p]=raw_read(MEM_DUMP);
+                want[p]=addr_tag(p,prior);
+            }
+            fprintf(logfile,"WRITE-LATCH mode=%02X CPU=%04X:%04X prior=%lu observed=%02X,%02X,%02X,%02X ",
+                    mode,seg,off,prior,(unsigned)got[0],(unsigned)got[1],(unsigned)got[2],(unsigned)got[3]);
+            if(addr_tag_row(got,&row)) fprintf(logfile,"row=%lu ",row);
+            else fprintf(logfile,"row=UNKNOWN ");
+            fprintf(logfile,"retained=%s\n",!memcmp(got,want,4u)?"YES":"NO");
+            retained+=!memcmp(got,want,4u);
+            for(p=0;p<4u;++p) {
+                unsigned expected=(mask&loc.write_candidates&(1u<<p))?marker:addr_tag(p,loc.row);
+                if(!reference_set(&map,4,p) ||
+                   !mem_expect("qualified destination",p,expected,raw_read((unsigned)loc.row))) return 0;
+            }
+            if(!addr_restore_row(&map,loc.row)) return 0;
+            ++completed;
+        }
+    }
+    fprintf(logfile,"WRITE-LATCH mode=%02X completed=%u/4 retained=%u/4\n",mode,completed,retained);
+    return completed==4u;
+}
+static int qual_setup(void)
+{
+    return context_mode(0x12u) && (!et4k || et_inventory());
+}
+static int run_qual(void)
+{
+    unsigned completed=0,expected=et4k?6u:5u;
+    if(!qual_setup()) {
+        fprintf(logfile,"FAIL: QUAL initial BIOS mode/layout\n");
+        return 0;
+    }
+    fprintf(logfile,"QUAL observations, not an assertion of universal hardware semantics\n");
+    if(pal_vctx_qual_dac(&io.ports,logfile)) ++completed;
+    else fprintf(logfile,"FAIL: QUAL DAC controls\n");
+    if(fflush(logfile)!=0) return 0;
+    if(qual_setup() && pal_vctx_qual_masks(&io.ports,logfile)) ++completed;
+    else fprintf(logfile,"FAIL: QUAL mask controls\n");
+    if(fflush(logfile)!=0) return 0;
+    if(qual_setup() && pal_vctx_qual_status(&io.ports,logfile)) ++completed;
+    else fprintf(logfile,"FAIL: QUAL status controls\n");
+    if(fflush(logfile)!=0) return 0;
+    if(qual_latch_mode(3u)) ++completed;
+    else fprintf(logfile,"FAIL: QUAL odd-even write latch\n");
+    if(fflush(logfile)!=0) return 0;
+    if(qual_latch_mode(0x13u)) ++completed;
+    else fprintf(logfile,"FAIL: QUAL chain4 write latch\n");
+    if(fflush(logfile)!=0) return 0;
+    if(et4k) {
+        if(qual_setup() && pal_vctx_qual_key(&io.ports,store.capacity,logfile)) ++completed;
+        else fprintf(logfile,"FAIL: QUAL KEY controls\n");
+    }
+    fprintf(logfile,"QUAL completed sections=%u/%u\n",completed,expected);
+    return completed==expected;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0216\n");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD v0221\n");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"ADDR")) { address=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"QUAL")) { qual=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"MEMORY")) { memory=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
         if(!strcmp(argv[2],"256")) et4k=1;
@@ -1352,7 +1454,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY or ADDR before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY, ADDR or QUAL before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -1363,11 +1465,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context || cross || memory || address) {
-            fprintf(logfile,"Starting %s suite\n",address?"address":memory?"memory":cross?"cross":context?"context":"access");
+        if(access || context || cross || memory || address || qual) {
+            fprintf(logfile,"Starting %s suite\n",qual?"qualification":address?"address":memory?"memory":cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
+                ok=qual?run_qual():address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

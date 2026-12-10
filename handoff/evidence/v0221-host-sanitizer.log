@@ -1,0 +1,243 @@
+PALVCTX result=0. See PALVCTX.TXT
+  PALETTIUM PALVCTX BUILD v0221
+Board=base VGA capacity=262144 bytes
+Starting qualification suite
+QUAL observations, not an assertion of universal hardware semantics
+DAC prefix=1 observed=07,1B,2B neighbor=PASS
+DAC prefix=2 observed=07,31,2B neighbor=PASS
+DAC prefix=3 observed=07,31,17 neighbor=PASS
+DAC write-readdress prefix=1 observed=07,1B,2B
+DAC write-readdress prefix=2 observed=07,31,2B
+DAC controls=PASS policy=COMPONENT
+MASK port=03CE index=00 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=01 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=02 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=03 mask=1F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=04 mask=03 old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=05 mask=7B old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=06 mask=0F old=05 wrote=04 got=04 restored=05
+MASK port=03CE index=07 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=08 mask=FF old=FF wrote=FE got=FE restored=FF
+MASK port=03C4 index=02 mask=0F old=0F wrote=0E got=0E restored=0F
+MASK port=03C4 index=03 mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03C4 index=04 mask=0E old=06 wrote=02 got=02 restored=06
+MASK port=03D4 index=0A mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03D4 index=0B mask=7F old=00 wrote=01 got=01 restored=00
+MASK AC index=02 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=11 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=12 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=13 mask=0F old=00 wrote=01 got=01 restored=00
+MASK AC index=14 mask=0F old=00 wrote=01 got=01 restored=00
+MASK preservation matches=19/19
+STATUS blank=0 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=25000 VR-without-DE=0
+STATUS blank=1 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=25000 VR-without-DE=0
+STATUS AC reset=PASS
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=03 completed=4/4 retained=4/4
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=13 completed=4/4 retained=4/4
+QUAL completed sections=5/5
+Text restored=03 page 0
+Result exit code=0
+
+PALVCTX result=0. See PALVCTX.TXT
+  PALETTIUM PALVCTX BUILD v0221
+Board=ET4000AX capacity=1048576 bytes
+Starting qualification suite
+QUAL observations, not an assertion of universal hardware semantics
+DAC prefix=1 observed=07,1B,2B neighbor=PASS
+DAC prefix=2 observed=07,31,2B neighbor=PASS
+DAC prefix=3 observed=07,31,17 neighbor=PASS
+DAC write-readdress prefix=1 observed=07,1B,2B
+DAC write-readdress prefix=2 observed=07,31,2B
+DAC controls=PASS policy=COMPONENT
+MASK port=03CE index=00 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=01 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=02 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=03 mask=1F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=04 mask=03 old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=05 mask=7B old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=06 mask=0F old=05 wrote=04 got=04 restored=05
+MASK port=03CE index=07 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=08 mask=FF old=FF wrote=FE got=FE restored=FF
+MASK port=03C4 index=02 mask=0F old=0F wrote=0E got=0E restored=0F
+MASK port=03C4 index=03 mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03C4 index=04 mask=0E old=06 wrote=02 got=02 restored=06
+MASK port=03D4 index=0A mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03D4 index=0B mask=7F old=00 wrote=01 got=01 restored=00
+MASK AC index=02 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=11 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=12 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=13 mask=0F old=00 wrote=01 got=01 restored=00
+MASK AC index=14 mask=0F old=00 wrote=01 got=01 restored=00
+MASK preservation matches=19/19
+STATUS blank=0 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=200000 VR-without-DE=0
+STATUS blank=1 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=200000 VR-without-DE=0
+STATUS AC reset=PASS
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=03 completed=4/4 retained=4/4
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=13 completed=4/4 retained=4/4
+KEY enabled status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY mode29-only status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY full-disable status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY 3BF03-only status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY A0-only status0=00 mode=A0 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY enable-interrupted status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY enable-passive status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY reenabled status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY observation controls=PASS baseline AC16=00 bank=00
+QUAL completed sections=6/6
+Text restored=03 page 0
+Result exit code=0
+
+PALVCTX result=0. See PALVCTX.TXT
+  PALETTIUM PALVCTX BUILD v0221
+Board=ET4000AX capacity=1048576 bytes
+Starting qualification suite
+QUAL observations, not an assertion of universal hardware semantics
+DAC prefix=1 observed=0B,1B,2B neighbor=PASS
+DAC prefix=2 observed=0B,1B,2B neighbor=PASS
+DAC prefix=3 observed=07,31,17 neighbor=PASS
+DAC write-readdress prefix=1 observed=0B,1B,2B
+DAC write-readdress prefix=2 observed=0B,1B,2B
+DAC controls=PASS policy=TRIPLET
+MASK port=03CE index=00 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=01 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=02 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=03 mask=1F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=04 mask=03 old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=05 mask=7B old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=06 mask=0F old=05 wrote=04 got=04 restored=05
+MASK port=03CE index=07 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=08 mask=FF old=FF wrote=FE got=FE restored=FF
+MASK port=03C4 index=02 mask=0F old=0F wrote=0E got=0E restored=0F
+MASK port=03C4 index=03 mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03C4 index=04 mask=0E old=06 wrote=02 got=02 restored=06
+MASK port=03D4 index=0A mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03D4 index=0B mask=7F old=00 wrote=01 got=01 restored=00
+MASK AC index=02 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=11 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=12 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=13 mask=0F old=00 wrote=01 got=01 restored=00
+MASK AC index=14 mask=0F old=00 wrote=01 got=01 restored=00
+MASK preservation matches=19/19
+STATUS blank=0 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=200000 VR-without-DE=0
+STATUS blank=1 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=200000 VR-without-DE=0
+STATUS AC reset=PASS
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=03 completed=4/4 retained=4/4
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=19586 observed=6B,40,0E,F2 row=19586 retained=YES
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=43475 observed=D9,7F,BC,46 row=43475 retained=YES
+WRITE-LATCH mode=13 completed=4/4 retained=4/4
+KEY enabled status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY mode29-only status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY full-disable status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY 3BF03-only status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY A0-only status0=00 mode=A0 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY enable-interrupted status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY enable-passive status0=00 mode=29 AC16=00/00 reenabled=00 protection=BLOCKED bank=10->10
+KEY reenabled status0=60 mode=A0 AC16=00/80 reenabled=80 protection=WRITABLE bank=10->10
+KEY observation controls=PASS baseline AC16=00 bank=00
+QUAL completed sections=6/6
+Text restored=03 page 0
+Result exit code=0
+
+PALVCTX result=0. See PALVCTX.TXT
+  PALETTIUM PALVCTX BUILD v0221
+Board=base VGA capacity=262144 bytes
+Starting qualification suite
+QUAL observations, not an assertion of universal hardware semantics
+DAC prefix=1 observed=07,1B,2B neighbor=PASS
+DAC prefix=2 observed=07,31,2B neighbor=PASS
+DAC prefix=3 observed=07,31,17 neighbor=PASS
+DAC write-readdress prefix=1 observed=07,1B,2B
+DAC write-readdress prefix=2 observed=07,31,2B
+DAC controls=PASS policy=COMPONENT
+MASK port=03CE index=00 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=01 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=02 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=03 mask=1F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=04 mask=03 old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=05 mask=7B old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=06 mask=0F old=05 wrote=04 got=04 restored=05
+MASK port=03CE index=07 mask=0F old=00 wrote=01 got=01 restored=00
+MASK port=03CE index=08 mask=FF old=FF wrote=FE got=FE restored=FF
+MASK port=03C4 index=02 mask=0F old=0F wrote=0E got=0E restored=0F
+MASK port=03C4 index=03 mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03C4 index=04 mask=0E old=06 wrote=02 got=02 restored=06
+MASK port=03D4 index=0A mask=3F old=00 wrote=01 got=01 restored=00
+MASK port=03D4 index=0B mask=7F old=00 wrote=01 got=01 restored=00
+MASK AC index=02 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=11 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=12 mask=3F old=00 wrote=01 got=01 restored=00
+MASK AC index=13 mask=0F old=00 wrote=01 got=01 restored=00
+MASK AC index=14 mask=0F old=00 wrote=01 got=01 restored=00
+MASK preservation matches=19/19
+STATUS blank=0 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=25000 VR-without-DE=0
+STATUS blank=1 samples=200000 states(00,01,08,09)=131250,43750,0,25000 DE-transitions=87500 VR-transitions=12500 bit7-complement=25000 VR-without-DE=0
+STATUS AC reset=PASS
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=19586 observed=6A,40,0E,F2 row=UNKNOWN retained=NO
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0660 prior=43475 observed=D8,7F,BC,46 row=UNKNOWN retained=NO
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=19586 observed=6A,40,0E,F2 row=UNKNOWN retained=NO
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=03 CPU=B800:0661 prior=43475 observed=D8,7F,BC,46 row=UNKNOWN retained=NO
+WRITE-LATCH mode=03 completed=4/4 retained=0/4
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=19586 observed=6A,40,0E,F2 row=UNKNOWN retained=NO
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1234 prior=43475 observed=D8,7F,BC,46 row=UNKNOWN retained=NO
+Latch transition control prior=19586 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=19586 observed=6A,40,0E,F2 row=UNKNOWN retained=NO
+Latch transition control prior=43475 PASS
+WRITE-LATCH mode=13 CPU=A000:1237 prior=43475 observed=D8,7F,BC,46 row=UNKNOWN retained=NO
+WRITE-LATCH mode=13 completed=4/4 retained=0/4
+QUAL completed sections=5/5
+Text restored=03 page 0
+Result exit code=0
+
+PASS: ASan/UBSan QUAL cases, no diagnostics (leak detection disabled)

@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0221 (consolidated native qualifier):** [PALVCTX QUAL](docs/v0221-native-qualification.md) groups DAC commit, sampled mask preservation, bounded status/AC, routed post-write latch and ET4000AX KEY observations into one real-DOS command per board. Native evidence pending; production driver unchanged.
+
 **v0220 (virtual raster status):** [per-VM timing provider](docs/v0220-virtual-vga-timing.md) supplies normalized VGA status polling from elapsed virtual character clocks, exact VM binding, ordinary CRTC profile conversion and owner-gated AC reset. No hardware polling; scheduler conversion and native qualification pending.
 
 **v0219 (private ET4000AX bank ports):** [chipset-bound guest ports](docs/v0219-et4k-guest-ports.md) add qualified 3CD byte I/O over the existing extension image with shared sequential bank validation and real owner-grant tests at all capacities. KEY transitions remain explicitly unsupported pending lifecycle qualification; no new native test.

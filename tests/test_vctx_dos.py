@@ -13,13 +13,15 @@ def run(args, fault, code, *expected):
         env = {k: v for k, v in os.environ.items() if not k.startswith("PAL_")}
         if len(args)>=2 and args[-2]=="ET4K" and args[-1] in ("256","512","1024"):
             env["PAL_ET_PAGES"]=str(int(args[-1])//256)
+        if len(args)>1 and args[0]=="QUAL":
+            env["PAL_ADDR_ET" if args[1]=="ET4K" else "PAL_ADDR_IBM"]="1"
         if fault:
             env[fault] = "1"
         proc = subprocess.run([str(exe), *args], cwd=tmp, env=env,
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0216" in report
+        assert "stale log" not in report and "BUILD v0221" in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -158,3 +160,30 @@ run(["ADDR","256"],None,1,"FAIL: address odd-even","FAIL: address chain4")
 run(["ADDR","256"],"PAL_WINDOWS",2,"Windows detected")
 run(["ADDR","ET4K","512"],"PAL_ET_LINEAR",1,"Address provenance suites=0/2")
 print("PASS: PALVCTX ADDR tagged physical row provenance, separate byte/latch locations and wrong profile refusal")
+
+
+# Qualification is observational: a changed post-write latch or a
+# stuck status signal is evidence, not a control failure. Both DAC
+# policies and different KEY outcomes stay distinguishable.
+for board,layout in ((["256"],"PAL_ADDR_IBM"),(["ET4K","1024"],"PAL_ADDR_ET")):
+    report=run(["QUAL",*board],layout,0,"DAC controls=PASS policy=COMPONENT",
+               "MASK preservation matches=19/19","STATUS AC reset=PASS",
+               "WRITE-LATCH mode=03 completed=4/4 retained=4/4",
+               "WRITE-LATCH mode=13 completed=4/4 retained=4/4",
+               "Text restored=03 page 0")
+    assert ("QUAL completed sections=5/5" if board[0]=="256" else "QUAL completed sections=6/6") in report
+    if board[0]=="ET4K":
+        assert "KEY full-disable" in report and "protection=BLOCKED" in report and "KEY observation controls=PASS" in report
+report=run(["QUAL","ET4K","1024"],"PAL_ACCESS_BUFFERED",0,
+           "DAC controls=PASS policy=TRIPLET","QUAL completed sections=6/6")
+report=run(["QUAL","256"],"PAL_MEM_BAD_LATCH",0,
+           "WRITE-LATCH mode=03 completed=4/4 retained=0/4",
+           "WRITE-LATCH mode=13 completed=4/4 retained=0/4","QUAL completed sections=5/5")
+report=run(["QUAL","ET4K","1024"],"PAL_QUAL_KEY_ALWAYS",0,"KEY full-disable","protection=WRITABLE")
+assert "protection=WRITABLE" in next(line for line in report.splitlines() if line.startswith("KEY full-disable"))
+run(["QUAL","256"],"PAL_QUAL_STATUS_STUCK",0,"VR-transitions=0","QUAL completed sections=5/5")
+run(["QUAL"],None,2,"usage PALVCTX")
+run(["QUAL","256"],"PAL_WINDOWS",2,"Windows detected")
+run(["QUAL","256"],"PAL_REFUSE",1,"FAIL: QUAL initial BIOS mode/layout")
+run(["QUAL","ET4K","512"],"PAL_ET_LINEAR",1,"FAIL: QUAL initial BIOS mode/layout")
+print("PASS: PALVCTX QUAL grouped DAC masks status routed write-latches and KEY observations, recovery and refusal")

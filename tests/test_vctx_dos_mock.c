@@ -14,6 +14,7 @@ static unsigned si,gi,ci,ai,phase,di,mask,misc,feature;
 static unsigned dac_read,reset_count,replay_target,replay_armed,inventory_reads;
 static unsigned char pending[3];
 static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps,bank,pages=1,key,herc;
+static unsigned qual_key,mode_control,status_reads,board_et;
 
 static int fault(const char *name) { return getenv(name)!=NULL; }
 static unsigned char text_value(unsigned i) { return (unsigned char)(i*13u+7u); }
@@ -23,7 +24,7 @@ static void init_mode(unsigned m)
     memset(seq,0,sizeof(seq)); memset(gc,0,sizeof(gc));
     memset(crtc,0,sizeof(crtc)); memset(attr,0,sizeof(attr));
     memset(planes,0,sizeof(planes)); memset(latches,0,sizeof(latches));
-    mode=m; dumps=0; reset_count=0; replay_target=0; replay_armed=0; dac_read=0; key=0; herc=0; bank=0; seq[0]=3; seq[1]=1; seq[2]=15;
+    mode=m; dumps=0; reset_count=0; replay_target=0; replay_armed=0; dac_read=0; key=0; herc=0; bank=0; qual_key=0; mode_control=0; status_reads=0; seq[0]=3; seq[1]=1; seq[2]=15;
     seq[4]=(m==3?2:m==0x12?6:14);
     gc[5]=(m==3?0x10:m==0x12?0:0x40);
     gc[6]=(m==3?0x0e:5); gc[8]=255;
@@ -49,7 +50,7 @@ static void initialize(void)
     unsigned i;
     if(initialized) return;
     initialized=1;
-    if(getenv("PAL_ET_PAGES")) pages=(unsigned)atoi(getenv("PAL_ET_PAGES"));
+    if(getenv("PAL_ET_PAGES")) { board_et=1; pages=(unsigned)atoi(getenv("PAL_ET_PAGES")); }
     assert(pages==1 || pages==2 || pages==4);
     init_mode(3);
     for(i=0;i<sizeof(page_text);++i) page_text[i]=text_value(i);
@@ -96,9 +97,18 @@ int inp(unsigned p)
     case 0x3d4: return ci;
     case 0x3d5: assert(ci<64); return crtc[ci];
     case 0x3cc: return misc;
-    case 0x3cd: assert(key); return bank;
+    case 0x3cd: assert(key || qual_key); return bank;
+    case 0x3c2: return key?0x60:0;
+    case 0x3d8: return mode_control;
     case 0x3ca: return feature;
-    case 0x3da: phase=0; return 0;
+    case 0x3da: {
+        unsigned v;
+        phase=0;
+        v=(status_reads++%32u>=28u?9u:status_reads%4u==0?1u:0u);
+        if(fault("PAL_QUAL_STATUS_STUCK")) v=0;
+        if(board_et && !(v&8u)) v|=128u;
+        return v;
+    }
     case 0x3c0: return ai;
     case 0x3c1: assert((ai&31)<23); return attr[ai&31];
     case 0x3c6: return mask;
@@ -119,8 +129,14 @@ int outp(unsigned p,int v)
     unsigned char b=(unsigned char)v;
     switch(p) {
     case 0x3bf: herc=b; break;
-    case 0x3d8: assert(herc==3 && b==0xa0); key=1; break;
-    case 0x3cd: assert(key);
+    case 0x3d8:
+        mode_control=b;
+        if(b==0x29) { qual_key=1; key=0; }
+        else if(b==0xa0 && herc==3) key=1;
+        else assert(qual_key);
+        break;
+    case 0x3b8: assert(qual_key); break;
+    case 0x3cd: assert(key || qual_key);
         if(!(reset_count && b && fault("PAL_ACCESS_DROP_BANK"))) bank=b;
         break;
     case 0x3c4: si=b; break;
@@ -147,7 +163,7 @@ int outp(unsigned p,int v)
     case 0x3da: feature=b; break;
     case 0x3c0:
         if(!phase) ai=b;
-        else { assert((ai&31)<23); attr[ai&31]=b; }
+        else { assert((ai&31)<23); if((ai&31)!=22u || !qual_key || key || fault("PAL_QUAL_KEY_ALWAYS")) attr[ai&31]=b; }
         phase=!phase;
         if(replay_target && (b==0x13 || b==0x33) &&
            fault("PAL_ACCESS_AC_BAD")) phase=0;

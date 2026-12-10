@@ -1,0 +1,11 @@
+Palettium v0221 — PALVCTX QUAL native diagnostic
+
+Consolidates remaining VGA/ET4K port qualification into one
+real-DOS command per board; DAC component/triplet classification,
+sampled mask preservation, bounded status reads and AC reset,
+mode-03/13 post-write latch oracle, ET4K KEY lifecycle observations.
+Preserves existing safety gates and text recovery. Reports
+measurements separately from control failures.
+Incremental patch atop v0220. Native qualification pending.
+Validation: 276 host PASS lines; ASan/UBSan QUAL mock PASS.
+Native build/run pending on user's Watcom/86Box environment.
