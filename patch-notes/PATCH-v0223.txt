@@ -1,0 +1,9 @@
+Palettium v0223 — qualified per-VM guest dispatch
+
+Promote the qualified VGA guest decoder into production C89 code.
+Shared per-VM port/memory dispatch with IBM and small ET adapters,
+explicit no-fallback outcomes, independently rebased normalized clock
+with fractional elapsed tick conversion, snapshot publication marker
+to invalidate stale timing after physical owner changes. Existing
+hardware qualification limits preserved. Host-only patch atop v0222.
+No native test or Windows installation change requested.

@@ -163,3 +163,16 @@ a detector. Timing init takes a bit7 policy. The generic DAC model
 retains both commit policies, and the generic raster generator
 provides optional inverse VR. The board adapter still owns banking
 and mapping eligibility. KEY semantics remain unqualified.
+
+## v0223 per-VM dispatch
+
+[Guest dispatch](v0223-guest-vm-dispatch.md) gives OS adapters a
+stable per-VM object with explicit port width, byte memory, timing
+rebase and advance operations. IBM uses generic baseline decode;
+ET4000AX supplies board checks, bank decode and extension port
+handling. The common dispatcher never falls through to hardware.
+The owner snapshot serial changes when a snapshot is republished,
+requiring an explicit new raster profile/rate after physical capture.
+Rational clock conversion retains fractional character clocks without
+64-bit arithmetic. OS VM-handle lifecycle, mapping/trap delivery and
+serialization remain the platform adapter's responsibility.

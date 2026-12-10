@@ -57,6 +57,7 @@ RG_VideoResult rg_video_set_saved(RG_VideoContext *ctx, int valid)
     if (owner->phase == RG_VIDEO_SWITCHING || owner->current == ctx)
         return RG_VIDEO_BUSY;
     ctx->saved = valid != 0;
+    ++ctx->snapshot_serial;
     return RG_VIDEO_OK;
 }
 
@@ -106,6 +107,7 @@ RG_VideoResult rg_video_switch(RG_VideoOwner *owner, RG_VideoContext *next)
         if (!owner->ops.capture(owner->hardware, old->storage))
             return fail(owner, RG_VIDEO_CAPTURE_FAILED);
         old->saved = 1;
+        ++old->snapshot_serial;
     }
     if (next) {
         if (!owner->ops.restore(owner->hardware, next->storage))

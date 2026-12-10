@@ -31,6 +31,7 @@ typedef struct RG_VideoContext {
     struct RG_VideoOwner *owner;
     void *storage;                  /* caller-owned complete saved image */
     unsigned saved;                 /* valid only when not physically owned */
+    unsigned long snapshot_serial;  /* changes when saved image is republished */
 } RG_VideoContext;
 
 /* All callbacks return nonzero on success. Invoked only with ordinary

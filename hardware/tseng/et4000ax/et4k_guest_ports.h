@@ -12,6 +12,7 @@
  * transactions are not consumed. No hardware I/O. Base VGA accesses
  * use the shared port model; unknown indexed words remain atomic.
  * Nonzero bank values do NOT qualify chained CPU memory routing. */
+PAL_VgaGuestResult et4k_guest_check(PAL_VgaGuestMemory *,const ET4K_ContextIo *);
 PAL_VgaGuestResult et4k_guest_port_read(PAL_VgaGuestMemory *,const ET4K_ContextIo *,
                                         const PAL_VgaPortModel *,unsigned,rg_u8 *);
 PAL_VgaGuestResult et4k_guest_port_write(PAL_VgaGuestMemory *,const ET4K_ContextIo *,

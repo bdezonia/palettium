@@ -8,6 +8,7 @@
 #include "vga_guest_ports.h"
 #include "vga_timing.h"
 #include "vga_guest_profile.h"
+#include "et4k_guest_vm.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -1178,22 +1179,14 @@ static PAL_VgaGuestMap guest_decode(void *cookie,const PAL_VgaContextImage *s,
     return PAL_VGA_GUEST_ROUTED;
 }
 
-typedef struct QualifiedDecode {
-    const PAL_VgaGuestProfile *profile;
-    int et;
-} QualifiedDecode;
-static PAL_VgaGuestMap qualified_decode(void *cookie,const PAL_VgaContextImage *s,
-                                   rg_offset physical,int writing,PAL_VgaCpuRoute *route)
+static int bind_guest(PAL_VgaGuestVm *vm,unsigned p,int et)
 {
-    QualifiedDecode *d=cookie;
-    const ET4K_ExtRegisters *ext=s->extra;
-    rg_offset cap=s->store->capacity;
-    if(!d->profile || cap!=d->profile->capacity) return PAL_VGA_GUEST_UNMAPPED;
-    if((s->regs.seq[4]&14u)==6u) return guest_decode(&d->et,s,physical,writing,route);
-    if(d->et && (!ext || !ext->valid || ext->bank || (ext->crtc32_37[4]&0x30u)))
-        return PAL_VGA_GUEST_UNMAPPED;
-    return pal_vga_guest_profile_route(d->profile,&s->regs,cap,physical,writing,route)?
-           PAL_VGA_GUEST_ROUTED:PAL_VGA_GUEST_UNMAPPED;
+    return et?et4k_guest_vm_bind(vm,&clients[p].slot,&clients[p].image,&extended):
+              pal_vga_guest_vm_bind_ibm(vm,&clients[p].slot,&clients[p].image,&base);
+}
+static void vm_reg_write(PAL_VgaGuestVm *vm,unsigned port,unsigned index,rg_u8 value)
+{
+    assert(pal_vga_guest_vm_out(vm,port,2,((unsigned long)value<<8)|index)==PAL_VGA_GUEST_OK);
 }
 
 /* Real ownership transaction, but a private CPU read observes a
@@ -1201,33 +1194,25 @@ static PAL_VgaGuestMap qualified_decode(void *cookie,const PAL_VgaContextImage *
 static void routed_owner(unsigned pages,int et)
 {
     PAL_VgaCpuRoute route;
-    PAL_VgaGuestMemory guest[2];
-    PAL_VgaPortModel model;
-    PAL_VgaTiming timing;
+    PAL_VgaGuestVm guest[2];
     PAL_VgaTimingProfile shape={100u,80u,449u,400u,412u,414u};
-    QualifiedDecode decoder;
     rg_u8 old_rgb[3];
     PAL_VgaContextImage *b;
     rg_offset size=pages*BANK_SIZE;
     rg_u8 expected[4],got,byte,seq4,gc5,gc6,gc4;
     unsigned p;
-    unsigned long ports,reads,writes;
-    decoder.et=et;
-    decoder.profile=pal_vga_guest_profile(et?PAL_VGA_QUALIFIED_86BOX_ET4K_1024:
-                         PAL_VGA_QUALIFIED_86BOX_IBM_256,size*4UL);
-    assert(decoder.profile);
+    unsigned long ports,reads,writes,port_value;
     context_setup_policy(pages,et,1);
-    for(p=0;p<2u;++p)
-        assert(pal_vga_guest_memory_bind(&guest[p],&clients[p].slot,&clients[p].image,qualified_decode,&decoder));
+    for(p=0;p<2u;++p) assert(bind_guest(&guest[p],p,et));
     assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
     assert(rg_video_can_virtual(&clients[1].slot));
     b=&clients[1].image;
-    assert(pal_vga_guest_profile_ports(decoder.profile,&timing,&model,&b->regs,&shape,0));
-    assert(model.dac_commit==PAL_VGA_DAC_TRIPLET);
+    assert(pal_vga_guest_vm_rebase(&guest[1],&shape,0,1,1)==PAL_VGA_GUEST_OK);
+    assert(guest[1].ports.dac_commit==PAL_VGA_DAC_TRIPLET);
     memcpy(old_rgb,b->regs.dac[255],3);
     /* Model a guest bank-zero selection before chained access. */
     if(et) {
-        assert(et4k_guest_port_write(&guest[1],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_OK);
+        assert(pal_vga_guest_vm_out(&guest[1],0x3cdu,1,0)==PAL_VGA_GUEST_OK);
         assert(et4k_memory_route(&b->regs,&clients[1].extra,size*4UL,0xa1237UL,&route));
     } else assert(pal_vga_memory_route(&b->regs,size*4UL,0xa1237UL,
                      PAL_VGA_LOCATION_CHAIN_ALIGNED,&route));
@@ -1235,39 +1220,40 @@ static void routed_owner(unsigned pages,int et)
     for(p=0;p<4u;++p) expected[p]=clients[1].bytes[p*size+route.latch_address];
     byte=clients[1].bytes[3*size+route.byte.address];
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
-    assert(pal_vga_guest_memory_read(&guest[0],0xb8000UL,&got)==PAL_VGA_GUEST_DENIED);
-    assert(pal_vga_guest_port_write(&guest[0],&model,0x3c4u,2)==PAL_VGA_GUEST_DENIED);
-    assert(pal_vga_guest_port_write(&guest[1],&model,0x3cdu,0)==PAL_VGA_GUEST_UNSUPPORTED);
-    assert(pal_vga_guest_memory_read(&guest[1],0xb0000UL,&got)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_read(&guest[0],0xb8000UL,&got)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_vm_out(&guest[0],0x3c4u,1,2)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_vm_out(&guest[1],0x3cdu,1,0)==
+           (et?PAL_VGA_GUEST_OK:PAL_VGA_GUEST_UNSUPPORTED));
+    assert(pal_vga_guest_vm_read(&guest[1],0xb0000UL,&got)==PAL_VGA_GUEST_UNSUPPORTED);
     assert(clients[1].slot.saved);
     /* Same service handles sequential mode without a second API or
      * extra backing read. Restore the captured mode before grant. */
     seq4=b->regs.seq[4]; gc5=b->regs.gc[5]; gc6=b->regs.gc[6]; gc4=b->regs.gc[4];
-    guest_reg_write(&guest[1],&model,0x3c4u,4,6);
-    guest_reg_write(&guest[1],&model,0x3ceu,5,0);
-    guest_reg_write(&guest[1],&model,0x3ceu,6,5);
-    guest_reg_write(&guest[1],&model,0x3ceu,4,2);
-    assert(pal_vga_guest_memory_read(&guest[1],0xa2345UL,&got)==PAL_VGA_GUEST_OK);
+    vm_reg_write(&guest[1],0x3c4u,4,6);
+    vm_reg_write(&guest[1],0x3ceu,5,0);
+    vm_reg_write(&guest[1],0x3ceu,6,5);
+    vm_reg_write(&guest[1],0x3ceu,4,2);
+    assert(pal_vga_guest_vm_read(&guest[1],0xa2345UL,&got)==PAL_VGA_GUEST_OK);
     assert(got==clients[1].bytes[2*size+0x2345UL]);
-    guest_reg_write(&guest[1],&model,0x3c4u,4,seq4);
-    guest_reg_write(&guest[1],&model,0x3ceu,5,gc5);
-    guest_reg_write(&guest[1],&model,0x3ceu,6,gc6);
-    guest_reg_write(&guest[1],&model,0x3ceu,4,gc4);
-    assert(pal_vga_guest_memory_read(&guest[1],0xa1237UL,&got)==PAL_VGA_GUEST_OK && got==byte);
+    vm_reg_write(&guest[1],0x3c4u,4,seq4);
+    vm_reg_write(&guest[1],0x3ceu,5,gc5);
+    vm_reg_write(&guest[1],0x3ceu,6,gc6);
+    vm_reg_write(&guest[1],0x3ceu,4,gc4);
+    assert(pal_vga_guest_vm_read(&guest[1],0xa1237UL,&got)==PAL_VGA_GUEST_OK && got==byte);
     assert(!memcmp(b->latches.bytes,expected,4u));
     /* This is the restricted ordinary replace write model, not a
      * claim of general chained write-mode qualification. */
-    guest_reg_write(&guest[1],&model,0x3ceu,1,0);
-    guest_reg_write(&guest[1],&model,0x3ceu,3,0);
-    guest_reg_write(&guest[1],&model,0x3ceu,8,255);
-    guest_reg_write(&guest[1],&model,0x3c4u,2,15);
-    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c8u,255)==PAL_VGA_GUEST_OK);
-    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c9u,17)==PAL_VGA_GUEST_OK);
-    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c9u,18)==PAL_VGA_GUEST_OK);
+    vm_reg_write(&guest[1],0x3ceu,1,0);
+    vm_reg_write(&guest[1],0x3ceu,3,0);
+    vm_reg_write(&guest[1],0x3ceu,8,255);
+    vm_reg_write(&guest[1],0x3c4u,2,15);
+    assert(pal_vga_guest_vm_out(&guest[1],0x3c8u,1,255)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&guest[1],0x3c9u,1,17)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&guest[1],0x3c9u,1,18)==PAL_VGA_GUEST_OK);
     assert(!memcmp(b->regs.dac[255],old_rgb,3));
-    assert(pal_vga_guest_port_read(&guest[1],&model,0x3dau,&got)==PAL_VGA_GUEST_OK);
-    assert(pal_vga_guest_port_write(&guest[1],&model,0x3c0u,0x13)==PAL_VGA_GUEST_OK);
-    assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0xd3u)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_in(&guest[1],0x3dau,1,&port_value)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&guest[1],0x3c0u,1,0x13)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_write(&guest[1],0xa1237UL,0xd3u)==PAL_VGA_GUEST_OK);
     assert(!memcmp(b->latches.bytes,expected,4u));
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
     assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
@@ -1279,13 +1265,13 @@ static void routed_owner(unsigned pages,int et)
     guest_out(&live_access,0x3c9u,19);
     guest_out(&live_access,0x3c0u,5);
     assert(m.dac[765]==17 && m.dac[766]==18 && m.dac[767]==19 && m.attr[0x13]==5);
-    assert(pal_vga_guest_memory_write(&guest[1],0xa1237UL,0)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_vm_write(&guest[1],0xa1237UL,0)==PAL_VGA_GUEST_DENIED);
     /* Now A is saved. An injected private backing fault must revoke A
      * without changing the live B owner or touching physical ports. */
-    if(et) assert(et4k_guest_port_write(&guest[0],&extended,&model,0x3cdu,0)==PAL_VGA_GUEST_OK);
+    if(et) assert(pal_vga_guest_vm_out(&guest[0],0x3cdu,1,0)==PAL_VGA_GUEST_OK);
     clients[0].fail_read=1;
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
-    assert(pal_vga_guest_memory_read(&guest[0],0xb8001UL,&got)==PAL_VGA_GUEST_IMAGE_FAULT);
+    assert(pal_vga_guest_vm_read(&guest[0],0xb8001UL,&got)==PAL_VGA_GUEST_IMAGE_FAULT);
     assert(!clients[0].slot.saved && !clients[0].image.valid);
     assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_NO_SNAPSHOT);
     assert(rg_video_can_physical(&clients[1].slot));
@@ -1473,6 +1459,80 @@ static void qualified_profiles(void)
     assert(!pal_vga_guest_profile_route(et,&r,1048576UL,0xa1237UL,0,&route));
     puts("PASS: explicit v0216/v0221 board profiles, triplet DAC, status bit7 polarity and restricted routed writes");
 }
+static void vm_dispatch(unsigned pages,int et)
+{
+    PAL_VgaGuestVm a,b,wrong;
+    PAL_VgaTimingProfile shape={100u,80u,449u,400u,412u,414u};
+    PAL_VgaAccessState access;
+    PAL_VgaRegisterState regs;
+    unsigned long value,ports,reads,writes,elapsed=~0UL,expected,part;
+    rg_u8 byte;
+    unsigned i;
+    context_setup_policy(pages,et,1);
+    assert(bind_guest(&a,0,et) && bind_guest(&b,1,et));
+    assert(!(et?pal_vga_guest_vm_bind_ibm(&wrong,&clients[0].slot,&clients[0].image,&extended.base):
+                et4k_guest_vm_bind(&wrong,&clients[0].slot,&clients[0].image,&extended)));
+    assert(pal_vga_guest_vm_in(&wrong,0x3da,1,&value)==PAL_VGA_GUEST_DENIED);
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    value=0xdeadUL;
+    access=clients[1].image.access; regs=clients[1].image.regs;
+    assert(pal_vga_guest_vm_in(&b,0x3da,1,&value)==PAL_VGA_GUEST_UNSUPPORTED && value==0xdeadUL);
+    assert(pal_vga_guest_vm_advance(&b,1)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_in(&b,0x3da,2,&value)==PAL_VGA_GUEST_UNSUPPORTED && value==0xdeadUL);
+    assert(pal_vga_guest_vm_out(&b,0x3c0,2,0x1234)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_out(&b,0x3c4,1,256)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_out(&b,0x3c4,2,65536UL)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_out(&b,0x3c4,4,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_out(&b,0x3bf,1,3)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(!memcmp(&access,&clients[1].image.access,sizeof(access)));
+    assert(!memcmp(&regs,&clients[1].image.regs,sizeof(regs)));
+    assert(pal_vga_guest_vm_rebase(&a,&shape,41200UL,3,2)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_rebase(&b,&shape,0,3,2)==PAL_VGA_GUEST_OK);
+    for(i=1;i<=1000u;++i) {
+        assert(pal_vga_guest_vm_advance(&b,1)==PAL_VGA_GUEST_OK);
+        assert(b.timing.phase==(rg_offset)i*3UL/2UL && b.fraction==i%2u);
+    }
+    assert(pal_vga_guest_vm_in(&a,0x3da,1,&value)==PAL_VGA_GUEST_OK && value==9UL);
+    assert(pal_vga_guest_vm_in(&b,0x3da,1,&value)==PAL_VGA_GUEST_OK && value==(et?128UL:0UL));
+    assert(a.timing.phase==41200UL && b.timing.phase==1500UL);
+    assert(pal_vga_guest_vm_rebase(&b,&shape,0,65535u,65534u)==PAL_VGA_GUEST_OK);
+    part=(elapsed%65534UL)*65535UL;
+    expected=((elapsed/65534UL%44900UL)*65535UL+part/65534UL)%44900UL;
+    assert(pal_vga_guest_vm_advance(&b,elapsed)==PAL_VGA_GUEST_OK);
+    assert(b.timing.phase==expected && b.fraction==part%65534UL);
+    assert(pal_vga_guest_vm_rebase(&b,&shape,0,1,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_advance(&b,0)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_rebase(&b,&shape,0,1,1)==PAL_VGA_GUEST_OK);
+    if(et) {
+        assert(pal_vga_guest_vm_out(&b,0x3cd,1,0x23)==PAL_VGA_GUEST_OK);
+        assert(pal_vga_guest_vm_in(&b,0x3cd,1,&value)==PAL_VGA_GUEST_OK && value==0x23);
+        assert(pal_vga_guest_vm_read(&b,0xa1237UL,&byte)==PAL_VGA_GUEST_UNSUPPORTED);
+        assert(pal_vga_guest_vm_out(&b,0x3cd,1,0)==PAL_VGA_GUEST_OK);
+    }
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    /* A complete physical round trip with no intervening VM calls
+     * invalidates the prior timing snapshot via the owner serial. */
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    value=0xdeadUL;
+    assert(pal_vga_guest_vm_in(&b,0x3da,1,&value)==PAL_VGA_GUEST_UNSUPPORTED && value==0xdeadUL);
+    assert(pal_vga_guest_vm_advance(&b,1)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_vm_rebase(&b,&shape,0,1,1)==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_in(&a,0x3da,1,&value)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_vm_out(&a,0x3c4,1,2)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_vm_read(&a,0xa0000UL,&byte)==PAL_VGA_GUEST_DENIED);
+    assert(rg_video_set_saved(&clients[1].slot,1)==RG_VIDEO_OK);
+    assert(pal_vga_guest_vm_advance(&b,1)==PAL_VGA_GUEST_UNSUPPORTED);
+    if(et) {
+        clients[1].extra.valid=0;
+        assert(pal_vga_guest_vm_read(&b,0xa0000UL,&byte)==PAL_VGA_GUEST_IMAGE_FAULT);
+        assert(!clients[1].slot.saved && rg_video_can_physical(&clients[0].slot));
+    }
+    pal_vga_guest_vm_unbind(&b);
+    assert(pal_vga_guest_vm_in(&b,0x3da,1,&value)==PAL_VGA_GUEST_DENIED);
+    assert(rg_video_detach(&clients[1].slot)==RG_VIDEO_OK);
+    pal_vga_guest_vm_unbind(&a);
+}
 int main(void)
 {
     registers();
@@ -1499,5 +1559,7 @@ int main(void)
     qualified_profiles();
     timing_owner(1,0); timing_owner(4,1);
     puts("PASS: virtual raster status through IBM and ET4K ownership gates, AC reset, wrong VM refusal and physical isolation");
+    vm_dispatch(1,0); vm_dispatch(4,1);
+    puts("PASS: per-VM dispatch, width refusals, fractional clock conversion, ownership epoch and extension fault isolation");
     return 0;
 }

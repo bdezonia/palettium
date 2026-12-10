@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0223 (per-VM guest dispatch):** [OS-neutral dispatch](docs/v0223-guest-vm-dispatch.md) connects the qualified IBM and ET4000AX profiles to owner-gated memory, ports and per-VM rational clock conversion. Recapture requires timing rebase; no physical fallback or VMM hooks yet.
+
 **v0222 (native capability profiles):** [accepted v0221 evidence](docs/v0222-native-capability-profiles.md) confirms buffered DAC triplets, sampled register masks and routed replace latch retention on both tested 86Box boards, with explicit ET inverse-VR status bit7. Shared profile selection and owner integration validated; KEY remains unsupported.
 
 **v0221 (consolidated native qualifier):** [PALVCTX QUAL](docs/v0221-native-qualification.md) groups DAC commit, sampled mask preservation, bounded status/AC, routed post-write latch and ET4000AX KEY observations into one real-DOS command per board. Native evidence pending; production driver unchanged.

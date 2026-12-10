@@ -4,7 +4,7 @@
 
 #define BANK_PORT 0x3cdu
 
-static PAL_VgaGuestResult check(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b)
+PAL_VgaGuestResult et4k_guest_check(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b)
 {
     PAL_VgaGuestResult rc=pal_vga_guest_memory_check(g);
     const ET4K_ExtRegisters *e;
@@ -22,7 +22,7 @@ static PAL_VgaGuestResult check(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b)
 PAL_VgaGuestResult et4k_guest_port_read(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b,
                                         const PAL_VgaPortModel *model,unsigned port,rg_u8 *out)
 {
-    PAL_VgaGuestResult rc=check(g,b);
+    PAL_VgaGuestResult rc=et4k_guest_check(g,b);
     const ET4K_ExtRegisters *e;
     if(rc!=PAL_VGA_GUEST_OK) return rc;
     if(port!=BANK_PORT) return pal_vga_guest_port_read(g,model,port,out);
@@ -34,7 +34,7 @@ PAL_VgaGuestResult et4k_guest_port_read(PAL_VgaGuestMemory *g,const ET4K_Context
 PAL_VgaGuestResult et4k_guest_port_write(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b,
                                          const PAL_VgaPortModel *model,unsigned port,rg_u8 value)
 {
-    PAL_VgaGuestResult rc=check(g,b);
+    PAL_VgaGuestResult rc=et4k_guest_check(g,b);
     ET4K_ExtRegisters *e;
     if(rc!=PAL_VGA_GUEST_OK) return rc;
     if(port!=BANK_PORT) return pal_vga_guest_port_write(g,model,port,value);
@@ -50,7 +50,7 @@ PAL_VgaGuestResult et4k_guest_port_write(PAL_VgaGuestMemory *g,const ET4K_Contex
 PAL_VgaGuestResult et4k_guest_port_write_indexed(PAL_VgaGuestMemory *g,const ET4K_ContextIo *b,
                                       const PAL_VgaPortModel *model,unsigned port,unsigned long word)
 {
-    PAL_VgaGuestResult rc=check(g,b);
+    PAL_VgaGuestResult rc=et4k_guest_check(g,b);
     if(rc!=PAL_VGA_GUEST_OK) return rc;
     return pal_vga_guest_port_write_indexed(g,model,port,word);
 }
