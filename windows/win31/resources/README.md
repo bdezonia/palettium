@@ -21,3 +21,8 @@ See [v0200 design and native trial](../../../docs/v0200-original-resources.md).
 As of v0201 original resources are the default; omit --original.
 The legacy donor route remains available as an explicit comparison. No third-party images or physical font resources
 are required by the generator.
+
+The maintainer's STRINGS dump confirmed that private donor IDs 1000
+and 1010 are console-mode initialization/unsupported-adapter errors,
+not required Palettium resources. Omit permanently from original builds;
+no donor message payload is copied (see v0202 probe notes).

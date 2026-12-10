@@ -48,6 +48,13 @@ Enable detailed tracing only when needed; it can change timing. Native driver li
 check expected exports, module name, KERNEL-only imports, resident
 segments and the code reserve for every build.
 
+## Independent VxD experiment (v0202)
+
+`sh windows/win31/vxd/build-probe.sh` builds the optional non-display
+loader probe into `build/vxd/PALPROBE.386`. No display driver rebuild,
+VDD replacement or donor resources needed. See [test and rollback](../../docs/v0202-vxd-probe.md).
+Native linking and startup are pending.
+
 ## Original startup resources (default since v0201)
 
 Build and bind the independent shared resources without VGA.DRV:

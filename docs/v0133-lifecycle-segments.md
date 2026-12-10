@@ -45,3 +45,14 @@ ordinary drawing and clean shutdown. Send map and boot log. If still unable
 to link, send exact WLINK error and overflow amount. Keep last native-tested
 v0131 driver/source as fallback. v0132 mask performance and missing outline
 remain pending native validation.
+
+## Native follow-up (December 2, 2026)
+
+Native link and Enhanced startup/shutdown passed. `_TEXT` 63613 bytes
+(1923 free), secondary 8957 bytes, DGROUP 24434; KERNEL-only imports.
+Build marker v0133 verified. Lasso selection and placement now usable,
+actual dragged pixels still lag behind cursor. Microsoft VGA comparison
+shows no maintained dashed outline either; drag responsiveness remains
+a future performance target. See the final v0133 validation section and
+current handoff. Historical pending-validation statements above are
+superseded.

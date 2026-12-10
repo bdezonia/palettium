@@ -1,0 +1,9 @@
+Palettium v0202 — independent Win3.1 VxD loader probe (experimental)
+
+Add windows/win31/vxd, freestanding C89 control and 32-bit WASM adapter,
+static LE WLINK recipe, narrow DDB/relocation/SDK header auditor, host
+tests and reversible native boot smoke instructions. No DRV, hardware,
+VDD, grabber or configuration changes. No VGA.DRV resources added.
+Record decision to omit unnecessary private donor STRINGS 1000/1010.
+Native build and boot not performed here; one Enhanced VM smoke only.
+See docs/v0202-vxd-probe.md and handoff/HANDOFF-v0202.md.

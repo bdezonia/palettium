@@ -1068,3 +1068,11 @@ Enhanced DIR/EXIT round trip pending, using unchanged INI.
 - Native trial pending, unchanged S3Accel=1 and RenderTrace=0.
   If recovery falls back to software, correctness does not prove
   engine works after return. Restore S3Accel=0 on corruption.
+
+### Final v0198 native outcome
+
+User reports v0198 still fails; no additional log/screenshot supplied.
+Exact stage unknown. User agrees to stop S3 OEM-specific accelerated
+switching work and move to resource/VDD/grabber independence and simpler
+installation. Safe native baseline remains v0195/v0196 S3Accel=0.
+No further native trial requested at this point.

@@ -17,3 +17,12 @@ sanitizers. Native pending, same INI S3Accel=1 RenderTrace=0.
 One DOS DIR/EXIT, then Alt+Enter if clean, log. Recover S3Accel=0.
 No map or ET4000 test. After trial consolidate chat and address .RES,
 VDD/grabber and install simplification; no new dependency work yet.
+
+## Final native result and change of direction
+
+User reports v0198 still fails native accelerated DOS switching; no
+additional log supplied. Stop this OEM-specific repair series per
+user. Restore known-good v0195/v0196 software configuration with
+S3Accel=0. Retain latest source and notes for future cleanup during
+the independent VDD effort; no native success claim. See
+NEXT-PHASE.md and revised START-NEW-CHAT.txt for new objectives.
