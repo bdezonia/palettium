@@ -27,7 +27,7 @@ int pal_vga_port_read(PAL_VgaRegisterState *r,PAL_VgaAccessState *s,
         if(r->crtc_index>=25u) return 0;
         value=r->crtc[r->crtc_index];
     } else if(port==cp+6u) {
-        if(!model->status || !model->status(model->cookie,port,&value)) return 0;
+        if(!model->status || !model->status(model->cookie,r,port,&value)) return 0;
     } else switch(port) {
     case 0x3ccu: value=r->misc; break;
     case 0x3cau: value=r->feature; break;

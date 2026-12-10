@@ -1,0 +1,11 @@
+Palettium v0220 — shared virtual VGA timing
+
+Adds per-VM normalized raster profile and elapsed character
+clock phase, ordinary baseline CRTC profile conversion, pure
+Input Status 1 polling callback. Callback receives exact saved
+register image to reject cross-VM timing selection. Tests
+raster transitions and real owner/AC reset behavior on VGA and
+ET4000AX. OS scheduling/conversion not yet connected.
+Host-only incremental patch atop v0219. PALVCTX unchanged.
+Validation: 275 host PASS lines; focused ASan/UBSan PASS
+(leak detection unavailable in this environment).

@@ -6,6 +6,7 @@
 #include "vga_memory.h"
 #include "vga_guest_memory.h"
 #include "vga_guest_ports.h"
+#include "vga_timing.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -950,9 +951,10 @@ static void virtual_owner(unsigned pages,int et)
 }
 
 static unsigned status_calls;
-static int private_status(void *cookie,unsigned port,rg_u8 *out)
+static int private_status(void *cookie,const PAL_VgaRegisterState *regs,unsigned port,rg_u8 *out)
 {
     unsigned *count=cookie;
+    assert(regs && regs->valid);
     assert(port==0x3dau || port==0x3bau);
     ++*count; *out=9u;
     return 1;
@@ -1052,6 +1054,95 @@ static void port_model(void)
         assert(s.dac_index==0 && !s.dac_component);
     }
     puts("PASS: private indexed VGA ports, conservative writes, AC phase, both DAC commit models and atomic refusals");
+}
+
+/* Independent expected mode intervals, not derived from the
+ * implementation. Exercise both high vertical bits, wrapped low
+ * retrace comparator, all character-clock positions and long jumps. */
+static void timing_profile(void)
+{
+    PAL_VgaRegisterState r,other;
+    PAL_VgaTimingProfile p,bad;
+    PAL_VgaTiming a,b;
+    rg_offset k,frame,old;
+    unsigned mode,x,y;
+    rg_u8 got,want;
+    static const unsigned vt[3]={449u,525u,806u};
+    static const unsigned va[3]={400u,480u,768u};
+    static const unsigned rs[3]={412u,490u,771u};
+    static const unsigned re[3]={414u,492u,773u};
+    memset(&r,0,sizeof(r)); r.valid=1; r.misc=1; r.seq[0]=3;
+    r.crtc[0]=0x5f; r.crtc[1]=0x4f; r.crtc[0x17]=0x80;
+    for(mode=0;mode<3u;++mode) {
+        /* VGA-like 400/480-line timing and a high-bit exercise. */
+        r.crtc[6]=(rg_u8)(vt[mode]-2u);
+        r.crtc[0x12]=(rg_u8)(va[mode]-1u);
+        r.crtc[0x10]=(rg_u8)rs[mode];
+        r.crtc[0x11]=(rg_u8)(re[mode]&15u);
+        r.crtc[7]=(rg_u8)(mode==0?0x07u:mode==1?0x26u:0xe5u);
+        assert(pal_vga_timing_vga_profile(&r,&p));
+        assert(p.h_total==100u && p.h_active==80u &&
+               p.v_total==vt[mode] && p.v_active==va[mode] &&
+               p.v_retrace_start==rs[mode] && p.v_retrace_end==re[mode]);
+        assert(pal_vga_timing_init(&a,&r,&p,0));
+        other=r; other.misc=0;
+        assert(pal_vga_timing_init(&b,&other,&p,100UL*rs[mode]));
+        frame=100UL*vt[mode];
+        for(k=0;k<frame;++k) {
+            x=(unsigned)(k%100UL); y=(unsigned)(k/100UL);
+            want=(rg_u8)((x>=80u || y>=va[mode]?1u:0u) |
+                         (y>=rs[mode] && y<re[mode]?8u:0u));
+            assert(pal_vga_timing_status(&a,&r,0x3dau,&got) && got==want);
+            assert(pal_vga_timing_status(&a,&r,0x3dau,&got) && got==want && a.phase==k);
+            assert(pal_vga_timing_advance(&a,1));
+        }
+        assert(!a.phase && b.phase==100UL*rs[mode]);
+        assert(pal_vga_timing_status(&b,&other,0x3bau,&got) && got==9u);
+        assert(pal_vga_timing_advance(&a,~0UL));
+        assert(a.phase==~0UL%frame);
+        old=a.phase;
+        assert(pal_vga_timing_advance(&a,frame*19UL+17UL));
+        assert(a.phase==(old+17UL)%frame);
+        got=0xab;
+        assert(!pal_vga_timing_status(&a,&other,0x3bau,&got) && got==0xab);
+        assert(!pal_vga_timing_status(&a,&r,0x3bau,&got) && got==0xab);
+        r.misc=0;
+        assert(pal_vga_timing_status(&a,&r,0x3bau,&got));
+        r.misc=1;
+    }
+    /* Retrace end comparator wraps low four bits but not full frame. */
+    r.crtc[0x10]=0x0e; r.crtc[0x11]=1;
+    assert(pal_vga_timing_vga_profile(&r,&p) && p.v_retrace_start==782u && p.v_retrace_end==785u);
+    bad=p;
+    r.crtc[0x11]=14;
+    assert(!pal_vga_timing_vga_profile(&r,&p) && !memcmp(&p,&bad,sizeof(p)));
+    r.crtc[0x11]=1; r.crtc[0x17]|=4u;
+    assert(!pal_vga_timing_vga_profile(&r,&p)); r.crtc[0x17]&=0xfbu;
+    r.crtc[9]|=128u; assert(!pal_vga_timing_vga_profile(&r,&p)); r.crtc[9]=0;
+    r.crtc[3]|=32u; assert(!pal_vga_timing_vga_profile(&r,&p)); r.crtc[3]=0;
+    bad=p; bad.h_active=bad.h_total;
+    assert(!pal_vga_timing_init(&a,&r,&bad,0) && !a.valid);
+    bad=p; bad.v_retrace_end=bad.v_total+1u;
+    assert(!pal_vga_timing_init(&a,&r,&bad,0));
+    assert(!pal_vga_timing_init(&a,&r,&p,(rg_offset)p.h_total*p.v_total));
+    assert(pal_vga_timing_init(&a,&r,&p,0));
+    pal_vga_timing_forget(&a);
+    got=0xee;
+    assert(!pal_vga_timing_advance(&a,1) &&
+           !pal_vga_timing_status(&a,&r,0x3dau,&got) && got==0xee);
+    /* Maximum admitted profile keeps phase + remainder well within
+     * 32-bit unsigned long, even when a native elapsed tick wraps. */
+    bad.h_total=8192u; bad.h_active=8191u;
+    bad.v_total=8192u; bad.v_active=8190u;
+    bad.v_retrace_start=8190u; bad.v_retrace_end=8192u;
+    frame=8192UL*8192UL;
+    assert(pal_vga_timing_init(&a,&r,&bad,frame-1UL));
+    assert(pal_vga_timing_status(&a,&r,0x3dau,&got) && got==9);
+    assert(pal_vga_timing_advance(&a,~0UL) && a.phase==frame-2UL);
+    assert(pal_vga_timing_advance(&a,2) && !a.phase);
+    bad.h_total=8193u;
+    assert(!pal_vga_timing_init(&a,&r,&bad,0));
+    puts("PASS: normalized VGA raster timing, all frame positions, overflow fields, modular clock and independent VM phase");
 }
 
 static void guest_reg_write(PAL_VgaGuestMemory *g,const PAL_VgaPortModel *model,
@@ -1246,6 +1337,58 @@ static void et_guest_banks(unsigned pages)
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
 }
 
+static void timing_owner(unsigned pages,int et)
+{
+    PAL_VgaTiming timing[2];
+    PAL_VgaTimingProfile profile={100u,80u,449u,400u,412u,414u};
+    PAL_VgaPortModel model[2];
+    PAL_VgaGuestMemory guest[2];
+    PAL_VgaAccessState old;
+    PAL_VgaContextImage *image;
+    unsigned i;
+    rg_u8 got;
+    unsigned long ports,reads,writes;
+    context_setup(pages,et);
+    for(i=0;i<2u;++i) {
+        assert(pal_vga_guest_memory_bind(&guest[i],&clients[i].slot,&clients[i].image,guest_decode,&et));
+        assert(pal_vga_timing_init(&timing[i],&clients[i].image.regs,&profile,i?0:41200UL));
+        model[i].dac_commit=PAL_VGA_DAC_COMPONENT;
+        model[i].status=pal_vga_timing_status; model[i].cookie=&timing[i];
+    }
+    assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+    image=&clients[1].image;
+    assert(image->access.attr_data); /* captured AC data phase */
+    old=image->access; got=0x55;
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_vga_guest_port_read(&guest[0],&model[0],0x3dau,&got)==PAL_VGA_GUEST_DENIED);
+    assert(pal_vga_guest_port_read(&guest[1],&model[0],0x3dau,&got)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3bau,&got)==PAL_VGA_GUEST_UNSUPPORTED);
+    assert(got==0x55 && !memcmp(&old,&image->access,sizeof(old)));
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_OK && got==0);
+    assert(!image->access.attr_data);
+    assert(pal_vga_timing_advance(&timing[1],80));
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_OK && got==1);
+    assert(pal_vga_timing_advance(&timing[1],41120UL));
+    if(et) assert(et4k_guest_port_read(&guest[1],&extended,&model[1],0x3dau,&got)==PAL_VGA_GUEST_OK && got==9);
+    else assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_OK && got==9);
+    assert(pal_vga_guest_port_write(&guest[1],&model[1],0x3c0u,0x13)==PAL_VGA_GUEST_OK);
+    assert(image->access.attr_data);
+    pal_vga_timing_forget(&timing[1]); got=0x55;
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_UNSUPPORTED &&
+           got==0x55 && image->access.attr_data && clients[1].slot.saved);
+    assert(pal_vga_timing_init(&timing[1],&image->regs,&profile,41400UL));
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_OK && got==1);
+    assert(!image->access.attr_data);
+    assert(timing[0].phase==41200UL && timing[1].phase==41400UL);
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(rg_video_switch(&owner,&clients[1].slot)==RG_VIDEO_OK);
+    check_client(1,pages);
+    assert(!live_access.attr_data);
+    assert(pal_vga_guest_port_read(&guest[1],&model[1],0x3dau,&got)==PAL_VGA_GUEST_DENIED);
+    /* Timing is logical VM scheduling state, not restored on the
+     * physical raster. Policy explicitly rebases when required. */
+    assert(timing[1].phase==41400UL);
+}
 int main(void)
 {
     registers();
@@ -1268,5 +1411,8 @@ int main(void)
     puts("PASS: owner-gated port and memory service, private register-driven routing, real grant and AC/DAC continuation");
     et_guest_banks(1); et_guest_banks(2); et_guest_banks(4);
     puts("PASS: private ET4K banks at every capacity, independent read/write, actual grant, KEY refusal and fault isolation");
+    timing_profile();
+    timing_owner(1,0); timing_owner(4,1);
+    puts("PASS: virtual raster status through IBM and ET4K ownership gates, AC reset, wrong VM refusal and physical isolation");
     return 0;
 }

@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0220 (virtual raster status):** [per-VM timing provider](docs/v0220-virtual-vga-timing.md) supplies normalized VGA status polling from elapsed virtual character clocks, exact VM binding, ordinary CRTC profile conversion and owner-gated AC reset. No hardware polling; scheduler conversion and native qualification pending.
+
 **v0219 (private ET4000AX bank ports):** [chipset-bound guest ports](docs/v0219-et4k-guest-ports.md) add qualified 3CD byte I/O over the existing extension image with shared sequential bank validation and real owner-grant tests at all capacities. KEY transitions remain explicitly unsupported pending lifecycle qualification; no new native test.
 
 **v0218 (private VGA ports):** [per-VM indexed port state](docs/v0218-guest-port-state.md) adds conservative guest register, AC/DAC and indexed-word I/O using existing saved images and owner gate. Connects port changes directly to guest memory decoding; host integration validated, native port qualification pending.

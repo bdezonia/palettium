@@ -15,7 +15,7 @@ typedef enum PAL_VgaDacCommit {
 } PAL_VgaDacCommit;
 typedef struct PAL_VgaPortModel {
     PAL_VgaDacCommit dac_commit;
-    int (*status)(void *,unsigned,rg_u8 *);
+    int (*status)(void *,const PAL_VgaRegisterState *,unsigned,rg_u8 *);
     void *cookie;
 } PAL_VgaPortModel;
 
@@ -24,7 +24,8 @@ typedef struct PAL_VgaPortModel {
  * establishes serialization and image ownership. Return nonzero
  * only if event consumed. Timing changes, reset, hidden DAC modes,
  * undefined ports/directions and extension registers refused.
- * Pure status callback must not mutate image or consult hardware. */
+ * Pure status callback receives the exact guest register image;
+ * must not mutate image or consult hardware. */
 int pal_vga_port_read(PAL_VgaRegisterState *,PAL_VgaAccessState *,
                       const PAL_VgaPortModel *,unsigned,rg_u8 *);
 int pal_vga_port_write(PAL_VgaRegisterState *,PAL_VgaAccessState *,

@@ -141,3 +141,15 @@ existing extension inventory. The segmented capacity guard is
 shared with the memory decoder. KEY/mode-control transitions
 are refused because the current replay cannot preserve arbitrary
 lock or incomplete KEY state; no generic VGA dependency on ET4K.
+
+## v0220 virtual VGA timing
+
+[Virtual raster status](v0220-virtual-vga-timing.md) is a shared
+per-VM provider with explicit elapsed character clocks and
+normalized timing. The PAL_VgaPortModel status callback now
+receives the exact saved register image. The provider rejects
+cross-VM use and never advances on read; the guest-port service
+retains responsibility for AC phase reset. OS adapters must
+establish timing/profile eligibility, rebase on mode change,
+convert elapsed time and ensure polling progress. No physical
+raster phase restoration or IRQ emulation.
