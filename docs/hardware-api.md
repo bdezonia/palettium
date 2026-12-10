@@ -187,3 +187,14 @@ ownership and read-only saved presentation. Creation, ready,
 suspend/resume, stop and destroy are explicit. Actual trap/mapping
 revocation and dispatcher binding are serialized platform duties;
 never bypass the registry or treat a logical grant as an OS mapping.
+
+## v0225 Windows 3.1 I/O boundary
+
+[Win3.1 scalar I/O adapter](v0225-win31-io-adapter.md) translates
+the native register argument values into byte IN/OUT and atomic
+indexed-word OUT calls. It resolves the VM handle through the
+registry and validates generation/slot/owner/backing identity.
+Only a completed private operation is handled. Foreground actions,
+unsupported I/O, bad frames and faults are distinct unconsumed
+outcomes. No actual VMM hooks, mapping changes or instruction
+retirement; native services and synchronization remain OS duties.

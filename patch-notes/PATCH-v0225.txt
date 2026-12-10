@@ -1,0 +1,10 @@
+Palettium v0225 — Windows 3.1 scalar VMM I/O adapter
+
+Original Win3.1-specific scalar decode and lifecycle-qualified
+private VGA I/O dispatch. Exact ECX 0/4/0Ch, byte input accumulator
+merge, byte/atomic word output masking, no instruction splitting.
+Synchronous handle lookup validates generation, slot, backing;
+foreground requires explicit later physical handling. Tested
+with IBM and ET4000AX shared services and real mock ownership
+switches, exhaustive low-word IOType refusal. Host-only; no new
+native binaries or tests. Next video aperture/mapping policy.

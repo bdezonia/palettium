@@ -86,6 +86,8 @@ link audits or actual VM testing.
 
 ## Roadmap
 
+**v0225 (Win3.1 I/O boundary):** [host-tested VMM scalar adapter](docs/v0225-win31-io-adapter.md) resolves current VM bindings and dispatches byte IN/OUT and atomic indexed word OUT; other encodings and live physical actions remain explicitly unconsumed. No native hook yet.
+
 **v0224 (VM lifecycle):** [OS-neutral handle association](docs/v0224-vm-lifecycle.md) binds VM generations to independent owner slots, separates execution eligibility from saved presentation and permits explicit physical selection. No native VMM hooks yet.
 
 **v0223 (per-VM guest dispatch):** [OS-neutral dispatch](docs/v0223-guest-vm-dispatch.md) connects the qualified IBM and ET4000AX profiles to owner-gated memory, ports and per-VM rational clock conversion. Recapture requires timing rebase; no physical fallback or VMM hooks yet.
