@@ -1,0 +1,7 @@
+v0231: compare installed PALMARK against three real reference VxDs.
+Add original one-object LE package of audited PALMARK code with
+sector-aligned page, correct preload count, DDB export metadata,
+zero-based image and complete MZ file extent. No proprietary
+reference bytes used or shipped. PALCOMP.386 remains experimental
+intentional startup-stop diagnostic; existing marker text unchanged.
+Test packer structure, code identity, mutation and stale-output guard.

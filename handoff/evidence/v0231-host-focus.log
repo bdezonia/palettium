@@ -1,0 +1,31 @@
+test_build_guard (__main__.AuditTest.test_build_guard) ... ok
+test_lifecycle_build_guard (__main__.AuditTest.test_lifecycle_build_guard) ... ok
+test_lifecycle_probe_shape (__main__.AuditTest.test_lifecycle_probe_shape) ... ok
+test_marker_build_guard (__main__.AuditTest.test_marker_build_guard) ... ok
+test_marker_probe_shape (__main__.AuditTest.test_marker_probe_shape) ... ok
+test_query_build_guard (__main__.AuditTest.test_query_build_guard) ... ok
+test_query_probe_shape (__main__.AuditTest.test_query_probe_shape) ... ok
+test_reject_malformed (__main__.AuditTest.test_reject_malformed) ... ok
+test_stamp_only_sdk_word (__main__.AuditTest.test_stamp_only_sdk_word) ... ok
+test_system_build_guard (__main__.AuditTest.test_system_build_guard) ... ok
+test_system_probe_shape (__main__.AuditTest.test_system_probe_shape) ... ok
+test_truncated (__main__.AuditTest.test_truncated) ... ok
+test_valid (__main__.AuditTest.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.783s
+
+OK
+test_layout_and_identity (__main__.PackTest.test_layout_and_identity) ... ok
+test_mutations (__main__.PackTest.test_mutations) ... ok
+test_refuse_foreign_or_bad_inputs_and_stale (__main__.PackTest.test_refuse_foreign_or_bad_inputs_and_stale) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.063s
+
+OK
+PASS: PALCOMP Win3.1 compatibility LE, identical original marker code
+Built build/vxd/PALCOMP.386 (intentional startup-stop diagnostic)
+build/vxd/PALCOMP.386: MS-DOS executable, LE for MS Windows 3.10 (VxD 386)
+bd54d458e1bf95394be0fdca41ae750cc22e1fe2079acbb243f748882db6f4c7  ../upload/PALMARK.386
+7758c7ca4232f60e8e80ecefd3619f8333f5ab9b0907e518150d32456a1e609e  build/vxd/PALCOMP.386

@@ -488,3 +488,12 @@ diagnostic which tests native Device_Init and a direct system-handle
 service without SHELL delivery or interrupt hooks. **Never keep
 PALMARK installed for normal Windows use.** See
 [procedure and evidence](docs/v0230-native-startup-marker.md).
+
+### v0231 — controlled Win3.1 VxD packaging comparison
+
+v0230 PALMARK was silent despite a verified installed binary and
+correct SYSTEM.INI. Compare reference VxD structural metadata only,
+and generate PALCOMP.386 from our exact original PALMARK code with
+a one-object, sector-aligned Win3.x LE layout. This intentional
+startup-stop experiment is not a display driver. See
+[format comparison and native procedure](docs/v0231-win31-compatibility-pack.md).

@@ -30,6 +30,7 @@ test: all tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-pro
 	./tests/exes/vxd-query-test
 	python3 tests/test_vmm_query.py
 	python3 tests/test_vxd_probe.py
+	python3 tests/test_win31_marker_pack.py
 	./tests/exes/raster-test
 	./tests/exes/banked-test
 	./tests/exes/blit-test

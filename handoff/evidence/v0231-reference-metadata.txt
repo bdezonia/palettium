@@ -1,0 +1,31 @@
+User supplied SYSTEM.INI, PALMARK.386, VDDTLI4.386 (active
+ET4000AX display VDD), VTDAPI.386 (configured non-display VxD)
+and VDDS3764.386 (previous S3 VDD; not active in current VM).
+Active [386Enh] device=c:\windows\system\palmark.386
+and display=VDDTLI4.386. User reports Windows starts normally;
+no PALMARK text, DOS prompt works. Installed PALMARK passed audit.
+No proprietary code or file bytes are redistributed by v0231.
+
+Structural comparison (hexadecimal except count)
+                  PALMARK   VTDAPI    VDDTLI4   VDDS3764
+LE target         0004      0004      0004      0004
+module flags      8020      8020      8020      8020
+SDK hdr           030A      030A      0300      030A
+object count      2         2         3         3
+first obj base    10000     0         0         0
+first obj flags   2245      2045      2045      2045
+first page file   1A8       400       C00       1200
+preload count     0         1         8         7
+DDB object        2         1         1         1
+entry flags       01        03        03        03
+DDB SDK           030A      0300      0300      030A
+DDB init order    7FFFFFFF  80000000  28000000  28000000
+MZ length         128       full      full      full
+real-mode entry   none      none      obj 3     obj 3
+
+The matching LE target/module flags refute the idea that 8020 is
+itself a wrong static VxD module type. VTDAPI lacks a real-mode
+entry, so one is not a necessary feature of all reference files.
+Foreign IDs, control functions, API entry pointers, service tables
+and code are not imported. The VDDs inform structural observations
+only; no attempt to reproduce their internal logic.

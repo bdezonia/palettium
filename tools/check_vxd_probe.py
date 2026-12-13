@@ -172,6 +172,7 @@ def audit_marker_control(read):
     exact(b'\x31\xc0', b'\x33\xc0')
     exact(b'\xcd\x20\xbe\x00\x01\x00')
     exact(b'\x61\x9d\xf9\xc3')
+    return cursor
 
 
 def audit(image, stamp=False, system_vm=False, lifecycle=False, query=False, marker=False):
