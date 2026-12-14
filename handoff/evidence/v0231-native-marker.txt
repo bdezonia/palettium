@@ -1,0 +1,15 @@
+Maintainer report, v0231 PALCOMP test:
+"start win and splash screen and then prints to console (PALMARK v0230: system VM match) and windows has terminated."
+
+This is the exact success branch of our v0230 machine code, repackaged
+in v0231's independent Win3.1 LE format. Positive native evidence:
+ - static VxD loader recognizes the canonical output;
+ - VMM calls Device_Init in protected mode;
+ - incoming system VM handle is nonzero and matches Get_Sys_VM_Handle;
+ - Fatal_Error_Handler receives and prints the intended resident message;
+ - Windows returns to DOS as intended by the test.
+
+The previous Watcom packaging was silent on the same VM. The bundled
+format changes are sufficient to resolve the initial dispatch issue.
+This does not establish which individual fields are necessary, nor
+does it validate the C89 lifecycle or V86 hook.

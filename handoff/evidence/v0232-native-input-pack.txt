@@ -1,0 +1,7 @@
+Input code bytes=977; control offset=0x035c
+Original absolute state operand positions=('0x37d', '0x3b9')
+Packed DDB offset=0x03d4, state offset=0x040c
+Changed code-byte offsets=('0x37d', '0x37e', '0x3b9', '0x3ba') (only two state dwords)
+Packed ordinary offset fixups=[(7, 0, 893, 1, 1036), (7, 0, 953, 1, 1036), (7, 0, 1004, 1, 860)]
+Original and packed code SHA256: 75f04ad58b6ebd690fd50ad43f843a2ab3d34b3b2be0c2773caf60e306ad050b 7b0b1a67810a311af1b354082482e6c14fa7dcd5a5e80b33c255b118e8fc269e
+PASS: all other actual linked code bytes and call displacements unchanged

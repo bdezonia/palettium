@@ -1,0 +1,45 @@
+test_build_guard (__main__.AuditTest.test_build_guard) ... ok
+test_lifecycle_build_guard (__main__.AuditTest.test_lifecycle_build_guard) ... ok
+test_lifecycle_probe_shape (__main__.AuditTest.test_lifecycle_probe_shape) ... ok
+test_marker_build_guard (__main__.AuditTest.test_marker_build_guard) ... ok
+test_marker_probe_shape (__main__.AuditTest.test_marker_probe_shape) ... ok
+test_query_build_guard (__main__.AuditTest.test_query_build_guard) ... ok
+test_query_probe_shape (__main__.AuditTest.test_query_probe_shape) ... ok
+test_reject_malformed (__main__.AuditTest.test_reject_malformed) ... ok
+test_stamp_only_sdk_word (__main__.AuditTest.test_stamp_only_sdk_word) ... ok
+test_system_build_guard (__main__.AuditTest.test_system_build_guard) ... ok
+test_system_probe_shape (__main__.AuditTest.test_system_probe_shape) ... ok
+test_truncated (__main__.AuditTest.test_truncated) ... ok
+test_valid (__main__.AuditTest.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 1.100s
+
+OK
+test_layout_and_identity (__main__.PackTest.test_layout_and_identity) ... ok
+test_mutations (__main__.PackTest.test_mutations) ... ok
+test_refuse_foreign_or_bad_inputs_and_stale (__main__.PackTest.test_refuse_foreign_or_bad_inputs_and_stale) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.127s
+
+OK
+test_build_wrapper (__main__.QueryPackTest.test_build_wrapper) ... ok
+test_cli_stale (__main__.QueryPackTest.test_cli_stale) ... ok
+test_exact_code_and_loader_model (__main__.QueryPackTest.test_exact_code_and_loader_model) ... ok
+test_input_fixup_rejection (__main__.QueryPackTest.test_input_fixup_rejection) ... ok
+test_output_fixup_rejection (__main__.QueryPackTest.test_output_fixup_rejection) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.319s
+
+OK
+PASS: PALCOMP Win3.1 compatibility LE, identical original marker code
+Built /tmp/PALCOMP.386 (intentional startup-stop diagnostic)
+7758c7ca4232f60e8e80ecefd3619f8333f5ab9b0907e518150d32456a1e609e  /tmp/PALCOMP.386
+7758c7ca4232f60e8e80ecefd3619f8333f5ab9b0907e518150d32456a1e609e  build/vxd/PALCOMP.386
+PASS: PALQ32 Win3.1 compatibility LE, verified three relocations
+Built build/vxd/PALQ32.386 (opt-in query, not a display driver)
+build/vxd/PALQ32.386: MS-DOS executable, LE for MS Windows 3.10 (VxD 386)
+d625a1c8f087ee6a02a0174f4f650f98df2a27226f31a76ddd96e84504c15278  ../upload/PALQUERY.386
+cdeed4575e63e93d9889de6d6ffa7e86ca988f2d162d2191e3e89ce2dad8e575  build/vxd/PALQ32.386

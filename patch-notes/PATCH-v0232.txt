@@ -1,0 +1,6 @@
+v0232: native PALCOMP startup marker matched, system VM identity
+and VMM control dispatch proven. Preserve original successful
+marker format. Extend narrow self-contained packer for existing
+C89 PALQUERY and state fixups, producing PALQ32.386, same v0229
+DOS query protocol. No VDD/chipset code touched. Model ordinary
+LE relocation and reject unknown fixups. Native lifecycle pending.

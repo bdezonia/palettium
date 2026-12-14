@@ -21,6 +21,8 @@ LIFE_TEXT = b'PALLIFE v0228: system and DOS VM lifecycle PASS\0'
 def audit_life_control(read, query=False):
     """Audit the small wrapper's instruction shape, not C relocations."""
     cursor = 0
+    state_operands = []
+    call_operands = []
 
     def take(n):
         nonlocal cursor
@@ -67,8 +69,10 @@ def audit_life_control(read, query=False):
     exact(b'\x31\xd2', b'\x33\xd2')
     need(cursor == args, 'bad lifecycle argument path')
     exact(b'\x8b\x1c\x24\x52\x53\x50\x68')
+    state_operands.append(cursor)
     take(4)  # PAL_STATE linear address loader relocation
     exact(b'\xfc\xe8')
+    call_operands.append(cursor)
     take(4)  # near C call displacement/fixup
     add_esp(16)
     exact(b'\x5b')
@@ -105,8 +109,10 @@ def audit_life_control(read, query=False):
     if query:
         need(cursor == base + delta, 'hook target is not audited callback')
         exact(b'\x9c\x60\xfc\x55\x53\x68')
+        state_operands.append(cursor)
         take(4) # state pointer
         exact(b'\xe8')
+        call_operands.append(cursor)
         take(4) # C reply displacement/fixup
         add_esp(12)
         exact(b'\x85\xc0')
@@ -114,6 +120,7 @@ def audit_life_control(read, query=False):
         exact(b'\x61\x9d\xf8\xc3')
         need(cursor == chain, 'wrong query chain target')
         exact(b'\x61\x9d\xf9\xc3')
+    return cursor, tuple(state_operands), tuple(call_operands)
 
 
 

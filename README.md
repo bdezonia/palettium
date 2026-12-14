@@ -497,3 +497,12 @@ and generate PALCOMP.386 from our exact original PALMARK code with
 a one-object, sector-aligned Win3.x LE layout. This intentional
 startup-stop experiment is not a display driver. See
 [format comparison and native procedure](docs/v0231-win31-compatibility-pack.md).
+
+### v0232 — native loader boundary validated; C89 query packaging
+
+The v0231 PALCOMP diagnostic produced the expected system VM match
+marker and orderly return to DOS, establishing native VMM control
+dispatch and system VM identity. Reuse its proven LE format with the
+original C89 lifecycle query code and verified state relocations
+(PALQ32.386). See
+[native query packaging](docs/v0232-native-query-pack.md).
