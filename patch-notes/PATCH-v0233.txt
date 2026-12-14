@@ -1,0 +1,8 @@
+v0233: native PALQ32 PASS confirmed with corrected report; preserve
+native-proven binary and protocol. New C89 Win3.1 lifecycle observation
+adapter uses real shared video VM registry for identities and lifetime,
+without asserting saved images or granting video access. Host tests
+exercise multiple guests, delayed/abnormal destroy, handle reuse,
+capacity and partial boot/shutdown. Native observer build deferred
+until its real Watcom LE relocation shape is validated. No new native
+test required. No chipset/backend or installed driver changes.

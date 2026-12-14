@@ -1,0 +1,12 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+SRC = common/rg_video_owner.c common/rg_video_vm.c windows/win31/vxd/pal_vm_observe.c tests/test_win31_observe.c
+HDR = include/rg_video_owner.h include/rg_video_vm.h windows/win31/vxd/pal_vm_observe.h
+.PHONY: test clean
+test: tests/exes/win31-observe-test
+	./tests/exes/win31-observe-test
+tests/exes/win31-observe-test: $(SRC) $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) -Iinclude -Iwindows/win31/vxd $(SRC) -o $@
+clean:
+	rm -f tests/exes/win31-observe-test

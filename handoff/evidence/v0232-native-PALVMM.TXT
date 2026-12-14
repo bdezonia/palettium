@@ -1,0 +1,24 @@
+Palettium v0229 native lifecycle query
+Windows enhanced-mode detection AX=0A03
+Reply AX=504C BX=0229 CX=C38F DX=0007 SI=0004 DI=0002
+System handle validated: yes
+Qualified sequence: yes
+This is recorded guest: yes
+Lifecycle stage=4 Guest stage=2
+00 Sys_Critical_Init      seen
+01 Device_Init            seen
+02 Init_Complete          seen
+03 Sys_VM_Init            seen
+04 Sys_VM_Terminate       not seen
+05 System_Exit            not seen
+06 Sys_Critical_Exit      not seen
+07 Create_VM              seen
+08 VM_Critical_Init       seen
+09 VM_Init                seen
+10 VM_Terminate           not seen
+11 VM_Not_Executable      not seen
+12 Destroy_VM             not seen
+13 Message 0Dh            not seen
+14 Message 0Eh            seen
+15 Message 0Fh            seen
+Result: PASS: QUALIFIED NATIVE LIFECYCLE

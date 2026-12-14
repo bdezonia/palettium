@@ -506,3 +506,12 @@ dispatch and system VM identity. Reuse its proven LE format with the
 original C89 lifecycle query code and verified state relocations
 (PALQ32.386). See
 [native query packaging](docs/v0232-native-query-pack.md).
+
+### v0233 — native lifecycle qualified; observe shared VM registry
+
+Corrected PALQ32 native report is PASS, including system VM identity,
+DOS VM initialization, resident C89 state and V86 query. The host-only
+Win3.1 observation adapter now exercises the real generation-based
+VM registry across multiple guest lifetimes without publishing video
+images, installing traps or granting any video access. See
+[native evidence and next boundary](docs/v0233-native-lifecycle-registry.md).

@@ -1,0 +1,4 @@
+PASS: native v0232 lifecycle bitmap registers real identities without any video grant
+PASS: concurrent guests, delayed destruction, abnormal cleanup and handle reuse
+PASS: invalid sequencing, partial create, capacity loss, no eviction or phantom handles
+PASS: normal and abnormal observer teardown, no invented Destroy_VM evidence

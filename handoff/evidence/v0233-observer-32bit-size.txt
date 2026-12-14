@@ -1,0 +1,17 @@
+Host GCC 14, -m32 -Os -ffreestanding, C89, -fno-pic -fno-pie
+-fno-stack-protector -fno-asynchronous-unwind-tables.
+GCC compiler-only standard headers; system multilib libc headers
+are absent, so compiler limits used with -D_LIBC_LIMITS_H_.
+This is a host size estimate, not an Open Watcom build or VxD.
+ELF relocatable link of common/rg_video_owner.c, common/rg_video_vm.c
+and windows/win31/vxd/pal_vm_observe.c:
+   text	   data	    bss	    dec	    hex	filename
+   1419	      0	      0	   1419	    58b	/tmp/pal_vm_observe-pal233.o
+    810	      0	      0	    810	    32a	/tmp/rg_video_owner-pal233.o
+   1344	      0	      0	   1344	    540	/tmp/rg_video_vm-pal233.o
+   3573	      0	      0	   3573	    df5	/tmp/pal233-combined.o
+
+Undefined symbols (none expected):
+
+32-bit observer instance size (0x154 = 340 bytes):
+00000000 00000154 B instance
