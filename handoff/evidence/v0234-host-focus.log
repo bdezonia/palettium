@@ -1,0 +1,20 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd common/rg_video_owner.c common/rg_video_vm.c windows/win31/vxd/pal_vm_observe.c windows/win31/vxd/pal_observe_query.c tests/test_vxd_observe_query.c -o tests/exes/vxd-observe-query-test
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd -Itests/dos_stubs common/rg_video_owner.c common/rg_video_vm.c windows/win31/vxd/pal_vm_observe.c windows/win31/vxd/pal_observe_query.c tests/test_vmm_observe_mock.c dos/palobs.c -o tests/exes/vmm-observe-mock
+./tests/exes/vxd-observe-query-test
+PASS: seven versioned banks, strict chain, full generations, coherent epoch and observational failures
+python3 tests/test_vmm_observe.py
+PASS: DOS bank report, alternate filename, consistent epoch, partial/missing/invalid/overflow refusal
+python3 tests/test_win31_observe_pack.py
+test_const_and_nonzero_ddb (__main__.TestPack.test_const_and_nonzero_ddb) ... ok
+test_fake_build (__main__.TestPack.test_fake_build) ... ok
+test_reject_input (__main__.TestPack.test_reject_input) ... ok
+test_reject_output (__main__.TestPack.test_reject_output) ... ok
+test_relocation_model (__main__.TestPack.test_relocation_model) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.148s
+
+OK
+PASS: seven versioned banks, strict chain, full generations, coherent epoch and observational failures

@@ -158,25 +158,28 @@ int pal_vm_observe_control(PAL_Observe *o,unsigned long msg,
     s=find(o,h);
     if(!s) return miss(o);
     system=&s->vm==o->registry.system;
-    switch(msg) {
-    case PAL_VM_SYS_VM_INIT:
+    /* Direct conditions keep the small native adapter free of explicit
+     * dispatch-table data and preserve the per-notification checks. */
+    if(msg==PAL_VM_SYS_VM_INIT) {
         if(!system || !o->init_complete || o->closing ||
            s->stage!=PAL_OBS_ATTACHED) return refuse(o);
         s->stage=PAL_OBS_INITIALIZED;
         return 1;
-    case PAL_VM_CRITICAL_INIT:
+    }
+    if(msg==PAL_VM_CRITICAL_INIT) {
         if(system || o->closing || s->stage!=PAL_OBS_ATTACHED)
             return refuse(o);
         s->stage=PAL_OBS_CRITICAL;
         return 1;
-    case PAL_VM_INIT:
+    }
+    if(msg==PAL_VM_INIT) {
         if(system || o->closing || s->stage!=PAL_OBS_CRITICAL)
             return refuse(o);
         s->stage=PAL_OBS_INITIALIZED;
         ++o->initialized;
         return 1;
-    case PAL_VM_SYS_VM_TERMINATE:
-    case PAL_VM_TERMINATE:
+    }
+    if(msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_TERMINATE) {
         if(system!=(msg==PAL_VM_SYS_VM_TERMINATE) ||
            s->stage!=PAL_OBS_INITIALIZED) return refuse(o);
         s->stage=PAL_OBS_TERMINATING;
@@ -185,24 +188,25 @@ int pal_vm_observe_control(PAL_Observe *o,unsigned long msg,
         /* VM_Terminate can still execute real-mode code. Critical stop
          * on Not_Executable (or Destroy fallback), not here. */
         return 1;
-    case PAL_VM_NOT_EXECUTABLE:
+    }
+    if(msg==PAL_VM_NOT_EXECUTABLE)
         return system?refuse(o):stop(o,s);
-    case PAL_VM_DESTROY:
+    if(msg==PAL_VM_DESTROY)
         return system?refuse(o):detach(o,s,1);
-    case PAL_VM_SUSPEND:
+    if(msg==PAL_VM_SUSPEND) {
         if(s->stage!=PAL_OBS_INITIALIZED || s->suspended)
             return refuse(o);
         s->suspended=1;
         ++o->suspends;
         return 1;
-    case PAL_VM_RESUME:
+    }
+    if(msg==PAL_VM_RESUME) {
         if(s->stage!=PAL_OBS_INITIALIZED) return refuse(o);
         /* Native v0232 saw Resume without a preceding Suspend bit.
          * Observe initial/idempotent resume; do not infer a grant. */
         s->suspended=0;
         ++o->resumes;
         return 1;
-    default:
-        return 1;
     }
+    return 1;
 }

@@ -1,0 +1,14 @@
+
+Freestanding 32-bit host GCC measurement / independent ELF relocation model:
+   text	   data	    bss	    dec	    hex	filename
+    884	      0	      0	    884	    374	/tmp/pal_observe_query-pal234.o
+   1429	      0	      0	   1429	    595	/tmp/pal_vm_observe-pal234.o
+    810	      0	      0	    810	    32a	/tmp/rg_video_owner-pal234.o
+   1344	      0	      0	   1344	    540	/tmp/rg_video_vm-pal234.o
+   4467	      0	      0	   4467	   1173	/tmp/pal234-combined.o
+00000000 0000015c B observer
+PASS: actual GCC i386 linked observer, GNU wrapper and constant table -> host WLINK-shaped fixture -> audited LE
+ELF code=4523, const=64, DDB/state=404, pages=4
+Absolute internal ELF relocations=24, same-code PC-relative=26
+Packed bytes=13756; all absolute destinations match independent ELF relocation model
+Host compiler evidence ONLY; fixture not Watcom or Windows execution.

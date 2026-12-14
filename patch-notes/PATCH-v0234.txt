@@ -1,0 +1,8 @@
+v0234: new native-opt-in PALOBS shared VM registry observer and DOS
+PALOBS.EXE reporter. Retain PALQ32/PALVMM native-proven baseline.
+Seven epoch-consistent banks expose multi-guest generations,
+lifetime counts and diagnostic losses, never actual video ownership.
+New bounded multi-page resident Win3.1 LE compatibility packer
+audits all supported internal relocations; preserve raw Watcom
+output on rejection. Host validated, one native Enhanced multi-VM
+test pending. No VDD replacement, chipset or rendering changes.

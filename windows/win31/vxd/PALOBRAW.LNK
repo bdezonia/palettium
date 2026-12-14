@@ -1,0 +1,8 @@
+system win_vxd
+option nodefaultlibs
+option quiet
+name build/vxd/PALOBRAW.386
+file build/vxd/palobent.obj,build/vxd/palobcore.obj,build/vxd/palobquery.obj,build/vxd/palobvm.obj,build/vxd/palobowner.obj
+export PAL_DDB.1
+segment class 'CODE' preload resident nondiscardable
+segment class 'DATA' preload resident nondiscardable

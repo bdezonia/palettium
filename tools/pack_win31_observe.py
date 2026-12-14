@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Fail-closed Win3.1 LE compatibility packer for PALOBRAW -> PALOBS.
+
+Accept only ordinary resident Watcom CODE and CONST/DATA (DDB/zero state), internal
+32-bit offset (and near-relative) fixups, bounded pages. Flatten at page
+boundaries, keeping existing C relative code and the native-proven LE
+metadata. Unknown object layouts, imports and fixup types are errors.
+The verified v0231/v0232 packer is deliberately left untouched.
+"""
+import argparse
+from pathlib import Path
+import struct
+from collections import namedtuple
+from check_vxd_probe import AuditError, need, audit_life_control
+from pack_win31_marker import LE, HEADER, PAGE, SECTOR, align, u16, u32, p32
+
+RAW_NAME=b'PALOBRAW'
+NAME=b'PALOBS'
+DESC=b'Palettium v0234 VM registry observer'
+STATE=348
+DATA=56+STATE
+MAX_PAGES=16
+Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
+
+
+def take(b,p,n):
+    need(0<=p<=len(b) and 0<=n<=len(b)-p,'truncated LE extent')
+    return b[p:p+n]
+
+
+def ddb(name,control,order):
+    return struct.pack('<IHHBBH8s9I',0,0x030a,0,1,0,0,
+                       name.ljust(8),order,control,0,0,0,0,0,0,0)
+
+
+def header(image):
+    need(take(image,0,2)==b'MZ' and u32(image,0x3c)==LE and
+         take(image,LE,4)==b'LE\0\0','not a direct little-endian Watcom LE')
+    take(image,LE,HEADER)
+    h=lambda off:u32(image,LE+off)
+    need(h(8)==0x40002 and h(0x10)==0x8020 and h(0x28)==PAGE and
+         2<=h(0x14)<=MAX_PAGES,'not a bounded static Win3.1 LE')
+    for k in (4,0xc,0x18,0x1c,0x20,0x24,0x34,0x3c,0x4c,0x54,
+              0x60,0x64,0x74,0x7c,0x90,0x98,0x9c,0xa0,0xa4,
+              0xa8,0xac,0xb0,0xb4,0xb8,0xbc):
+        need(h(k)==0,'unsupported optional LE header field %02x'%k)
+    need(h(0xc0) in (0,0x030a0000),'wrong SDK or assigned device ID')
+    need(h(0x40)==HEADER and 1<=h(0x44)<=4,'unexpected object table')
+    need(h(0x48)==HEADER+24*h(0x44),'unexpected page map offset')
+    endmap=h(0x48)+4*h(0x14)
+    need(h(0x50) in (0,endmap) and h(0x58)==endmap,
+         'unexpected resource/name table')
+    need(h(0x58)<h(0x5c)<h(0x68)<h(0x6c)<=h(0x70)<=h(0x78),
+         'invalid LE table order')
+    need(h(0x6c)==h(0x68)+4*(h(0x14)+1),'wrong fixup page index extent')
+    need(h(0x38)==h(0x68)-HEADER and h(0x30)==h(0x78)+1-h(0x68),
+         'wrong loader/fixup extents')
+    need(h(0x78)==h(0x70) or h(0x78)==h(0x70)+1,'unexpected import table')
+    need(LE+h(0x78)+1<=h(0x80) and 0<=h(0x2c)<=PAGE,
+         'bad file page extent')
+    need(h(0x88)==h(0x80)+PAGE*(h(0x14)-1)+(h(0x2c) or PAGE) and
+         h(0x88)+h(0x8c)==len(image),'unexpected trailing content')
+    for i in range(h(0x14)):
+        need(take(image,LE+h(0x48)+4*i,4)==(i+1).to_bytes(3,'big')+b'\0',
+             'nonsequential or non-file-backed page')
+    return h
+
+
+def records(image,h,objects):
+    """Parse exact logical page relocations. Coalesce paired cross-page
+    records only when both halves refer to exactly the same target."""
+    pcount=h(0x14)
+    index=struct.unpack_from('<%dI'%(pcount+1),image,LE+h(0x68))
+    need(index[0]==0 and index[-1]==h(0x70)-h(0x6c) and
+         all(a<=b for a,b in zip(index,index[1:])), 'bad fixup page index')
+    table=LE+h(0x6c)
+    seen={}
+    for page in range(pcount):
+        obj=next((i for i,o in enumerate(objects)
+                  if o[3]-1<=page<o[3]-1+o[4]),None)
+        need(obj is not None,'page without object')
+        local=page-(objects[obj][3]-1)
+        data=take(image,table+index[page],index[page+1]-index[page])
+        p=0
+        while p<len(data):
+            src,flags=take(data,p,2); p+=2
+            need(src in (7,8,0x27,0x28) and flags in (0,0x10,0x40,0x50),
+                 'unsupported fixup encoding src=%02x target=%02x'%(src,flags))
+            listed=bool(src&0x20); kind=src&15
+            if listed:
+                count=take(data,p,1)[0]; p+=1
+                need(count>0,'empty source list')
+            else:
+                offsets=[struct.unpack('<h',take(data,p,2))[0]]; p+=2
+            width=2 if flags&0x40 else 1
+            dest=int.from_bytes(take(data,p,width),'little')-1; p+=width
+            width=4 if flags&0x10 else 2
+            target=int.from_bytes(take(data,p,width),'little'); p+=width
+            need(0<=dest<len(objects) and target<objects[dest][0],
+                 'fixup target outside initialized object')
+            if listed:
+                offsets=struct.unpack('<%dh'%count,take(data,p,2*count)); p+=2*count
+            for offset in offsets:
+                pos=local*PAGE+offset
+                need(-3<=offset<PAGE and 0<=pos<=objects[obj][0]-4,
+                     'fixup source outside initialized object')
+                key=(obj,pos,kind,dest,target)
+                pages=seen.setdefault(key,set())
+                need(page not in pages,'duplicate fixup in logical page')
+                pages.add(page)
+        need(p==len(data),'truncated fixup record')
+    # Reject overlapping fixup sources, ambiguous targets and partial
+    # straddling records. A 4-byte source touching two pages needs both.
+    occupied=set()
+    for (obj,pos,kind,dest,target),pages in seen.items():
+        first=objects[obj][3]-1
+        need(pages=={first+pos//PAGE,first+(pos+3)//PAGE},
+             'missing or extraneous cross-page fixup half')
+        bytekeys={(obj,pos+i) for i in range(4)}
+        need(not occupied&bytekeys,'overlapping relocations')
+        occupied.update(bytekeys)
+    return sorted(seen)
+
+
+def wrapper(code,control):
+    need(0<=control<len(code),'control outside code')
+    used, states, calls=audit_life_control(
+        lambda off,n:take(code,control+off,n),query=True)
+    return (control,control+used),tuple(control+s for s in states),tuple(control+c for c in calls)
+
+
+def components(image):
+    h=header(image)
+    need(2<=h(0x44)<=4 and h(0x84)==0 and h(0x94) in (0,2),
+         'expected direct resident Watcom link (send PALOBRAW.386)')
+    objs=[struct.unpack_from('<6I',image,LE+h(0x40)+24*i)
+          for i in range(h(0x44))]
+    bases=[]; pieces=[]; pages=0
+    for i,obj in enumerate(objs):
+        size,base,flags,first,count,reserved=obj
+        need(size>0 and count==align(size,PAGE)//PAGE and
+             base==0x10000+pages*PAGE and first==pages+1 and not reserved,
+             'unexpected Watcom object extent/base')
+        need(flags==0x2245 if i==0 else flags in (0x2241,0x2243),
+             'unexpected resident CODE/CONST/DATA flags')
+        bases.append(pages*PAGE)
+        pieces.append(bytearray(take(image,h(0x80)+pages*PAGE,size)))
+        pages+=count
+    need(pages==h(0x14) and (h(0x2c) or PAGE)==
+         (objs[-1][0]-PAGE*(objs[-1][4]-1)), 'inconsistent raw page extent')
+    need(take(image,LE+h(0x58),h(0x5c)-h(0x58))==
+         bytes([len(RAW_NAME)])+RAW_NAME+b'\0\0\0','unexpected raw resident name')
+    entry=take(image,LE+h(0x5c),h(0x68)-h(0x5c))
+    need(len(entry)==10 and entry[:2]==b'\x01\x03' and
+         entry[4]==1 and entry[9]==0,'unexpected raw export table')
+    ddbobj=u16(entry,2)-1
+    ddboff=u32(entry,5)
+    need(0<ddbobj<len(objs) and objs[ddbobj][2]==0x2243 and
+         ddboff%4==0 and ddboff%PAGE+DATA<=PAGE,
+         'raw DDB/state not in resident writable data')
+    data=take(pieces[ddbobj],ddboff,DATA)
+    control=u32(data,24)
+    need(data==ddb(RAW_NAME,control,0x7fffffff)+bytes(STATE),'wrong raw DDB/state')
+    fix=records(image,h,objs)
+    protected=lambda o,pos: o==ddbobj and pos<ddboff+DATA and pos+4>ddboff
+    datafix=[r for r in fix if protected(r[0],r[1])]
+    need(len(datafix)==1 and datafix[0][:4]==(ddbobj,ddboff+24,7,0),
+         'unexpected DDB or state relocation')
+    realcontrol=datafix[0][4]
+    need(control in (0,realcontrol),'unexpected raw DDB operand')
+    control=realcontrol
+    code=pieces[0]
+    (start,end),states,calls=wrapper(code,control)
+    bypos={r[1]:r for r in fix if r[0]==0}
+    for pos in states:
+        need(bypos.get(pos)==(0,pos,7,ddbobj,ddboff+56) and
+             u32(code,pos) in (0,ddboff+56),'missing/wrong wrapper state relocation')
+    for pos in calls:
+        r=bypos.get(pos)
+        if r is None:
+            target=pos+4+struct.unpack_from('<i',code,pos)[0]
+        else:
+            need(r[:4]==(0,pos,8,0),'bad wrapper call relocation')
+            target=r[4]
+        need(0<=target<len(code) and not start<=target<end,
+             'wrapper call escapes compiler code')
+    need(len({(bypos[p][4] if p in bypos else
+               p+4+struct.unpack_from('<i',code,p)[0]) for p in calls})==2,
+         'wrapper calls must reach distinct code')
+    outfix=[]
+    for obj,pos,kind,dest,target in fix:
+        if protected(obj,pos):
+            continue # recreate sole DDB fixup
+        need(obj!=0 or not (pos<end and pos+4>start) or
+             pos in states or pos in calls,'unrecognized relocation in wrapper')
+        need(not (dest==ddbobj and ddboff<=target<ddboff+DATA) or
+             (obj==0 and pos in states),'unexpected reference to DDB/state')
+        piece=pieces[obj]
+        if kind==7:
+            need(u32(piece,pos) in (0,target),'unexpected source operand')
+            target+=bases[dest]
+            p32(piece,pos,target)
+            outfix.append((bases[obj]+pos,target))
+        else:
+            need(obj==dest==0 and pos>0 and (code[pos-1] in (0xe8,0xe9) or
+                 (pos>1 and code[pos-2]==0x0f and 0x80<=code[pos-1]<=0x8f)),
+                 'unsupported self-relative instruction')
+            disp=target-pos-4
+            need(struct.unpack_from('<i',code,pos)[0] in (0,disp),
+                 'unexpected relative operand')
+            struct.pack_into('<i',code,pos,disp)
+    pieces[ddbobj][ddboff:ddboff+DATA]=ddb(NAME,control,0x80000000)+bytes(STATE)
+    off=bases[ddbobj]+ddboff
+    outfix.append((off+24,control))
+    payload=b''.join(bytes(piece)+(bytes(align(len(piece),PAGE)-len(piece))
+                      if i<len(pieces)-1 else b'') for i,piece in enumerate(pieces))
+    return Parts(payload,off,control,sorted(outfix),len(code))
+
+
+def encode_fixups(fixes,pages):
+    groups=[bytearray() for _ in range(pages)]
+    for pos,dest in fixes:
+        need(0<=pos<=pages*PAGE-4 and 0<=dest<pages*PAGE,
+             'packed relocation out of range')
+        for page in sorted({pos//PAGE,(pos+3)//PAGE}):
+            # Bound ensures a two-byte target is sufficient.
+            groups[page].extend(struct.pack('<BBhBH',7,0,pos-page*PAGE,1,dest))
+    index=[0]
+    for g in groups:
+        index.append(index[-1]+len(g))
+    return struct.pack('<%dI'%len(index),*index),b''.join(groups)
+
+
+def emit(image,parts):
+    payload,off,control,fixes,_=parts
+    pages=align(len(payload),PAGE)//PAGE
+    last=len(payload)-(pages-1)*PAGE
+    index,fix=encode_fixups(fixes,pages)
+    hdr=bytearray(HEADER); hdr[:4]=b'LE\0\0'
+    struct.pack_into('<HH',hdr,8,2,4)
+    tables=bytearray()
+    def append(field,data):
+        p32(hdr,field,HEADER+len(tables))
+        tables.extend(data)
+    append(0x40,struct.pack('<6I',len(payload),0,0x2045,1,pages,0))
+    append(0x48,b''.join((i+1).to_bytes(3,'big')+b'\0' for i in range(pages)))
+    append(0x58,bytes([len(NAME)])+NAME+b'\0\0\0')
+    append(0x5c,struct.pack('<BBHBI',1,3,1,3,off)+b'\0\0')
+    fixstart=HEADER+len(tables)
+    append(0x68,index); append(0x6c,fix)
+    append(0x70,b'\0'); append(0x78,b'\0')
+    data_start=align(LE+HEADER+len(tables),SECTOR)
+    desc=bytes([len(DESC)])+DESC+b'\0\0\0'
+    for field,value in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:last,
+            0x30:HEADER+len(tables)-fixstart,0x38:fixstart-HEADER,
+            0x44:1,0x80:data_start,0x84:pages,0x88:data_start+len(payload),
+            0x8c:len(desc),0xc0:0x030a0000}.items():
+        p32(hdr,field,value)
+    stub=bytearray(image[:LE])
+    length=data_start+len(payload)+len(desc)
+    struct.pack_into('<HH',stub,2,length%SECTOR,align(length,SECTOR)//SECTOR)
+    prefix=stub+hdr+tables
+    return bytes(prefix+bytes(data_start-len(prefix))+payload+desc)
+
+
+def audit_packed(image,parts):
+    # Reparse emitted metadata and all fixups (not just serialization
+    # equality), verify precise payload, loader destinations and wrapper.
+    payload,off,control,fixes,code_size=parts
+    h=header(image)
+    n=align(len(payload),PAGE)//PAGE
+    last=len(payload)-(n-1)*PAGE
+    obj=struct.unpack_from('<6I',image,LE+h(0x40))
+    need(h(0x44)==1 and h(0x14)==h(0x84)==n and h(0xc0)==0x030a0000
+         and h(0x94)==0 and h(0x2c)==last and
+         obj==(len(payload),0,0x2045,1,n,0),'wrong packed resident object')
+    need(h(0x50)==0 and h(0x80)==align(LE+h(0x78)+1,SECTOR) and
+         take(image,LE+h(0x70),h(0x80)-LE-h(0x70))==
+         bytes(h(0x80)-LE-h(0x70)), 'wrong packed import/padding')
+    need(u16(image,4)*SECTOR-((SECTOR-u16(image,2))%SECTOR)==len(image),
+         'wrong MZ file size')
+    need(take(image,LE+h(0x58),h(0x5c)-h(0x58))==
+         bytes([len(NAME)])+NAME+b'\0\0\0','wrong packed name')
+    need(take(image,LE+h(0x5c),h(0x68)-h(0x5c))==
+         struct.pack('<BBHBI',1,3,1,3,off)+b'\0\0','wrong packed export')
+    need(take(image,h(0x80),obj[0])==payload,
+         'unexpected packed payload')
+    need(take(payload,off,DATA)==ddb(NAME,control,0x80000000)+bytes(STATE),
+         'wrong packed DDB/state')
+    need(take(image,h(0x88),h(0x8c))==bytes([len(DESC)])+DESC+b'\0\0\0',
+         'wrong packed description')
+    parsed=records(image,h,[obj])
+    need(parsed==[(0,p,7,0,t) for p,t in fixes],'wrong packed relocation model')
+    for p,t in fixes:
+        need(u32(image,h(0x80)+p)==t,'wrong packed operand')
+    _,states,_=wrapper(payload[:code_size],control)
+    need(all((p,off+56) in fixes for p in states),'wrong packed state pointers')
+    return len(parsed)
+
+
+def pack(image):
+    parts=components(image)
+    result=emit(image,parts)
+    audit_packed(result,parts)
+    return result
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('input',type=Path)
+    parser.add_argument('output',type=Path)
+    args=parser.parse_args()
+    if args.input.resolve()==args.output.resolve():
+        parser.error('input and output must differ')
+    try:
+        args.output.unlink(missing_ok=True)
+        image=args.input.read_bytes()
+        parts=components(image)
+        packed=emit(image,parts)
+        count=audit_packed(packed,parts)
+        args.output.parent.mkdir(parents=True,exist_ok=True)
+        args.output.write_bytes(packed)
+        audit_packed(args.output.read_bytes(),parts)
+    except (AuditError,OSError,struct.error) as error:
+        args.output.unlink(missing_ok=True)
+        parser.exit(1,'Observer pack failed: %s; preserve raw linked file for inspection\n'%error)
+    print('PASS: PALOBS resident LE, %d pages, %d audited 32-bit relocations'%
+          (align(len(parts.payload),PAGE)//PAGE,count))
+    print('Built %s (opt-in observer; not a display driver)'%args.output)
+
+
+if __name__=='__main__':
+    main()

@@ -1,0 +1,18 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+CORE = common/rg_video_owner.c common/rg_video_vm.c windows/win31/vxd/pal_vm_observe.c windows/win31/vxd/pal_observe_query.c
+HDR = include/rg_video_owner.h include/rg_video_vm.h windows/win31/vxd/pal_vm_observe.h windows/win31/vxd/pal_observe_query.h windows/win31/vxd/pal_observe_protocol.h windows/win31/vxd/palquery.h windows/win31/vxd/pallife.h
+INCLUDES = -Iinclude -Iwindows/win31/vxd
+.PHONY: test clean
+test: tests/exes/vxd-observe-query-test tests/exes/vmm-observe-mock
+	./tests/exes/vxd-observe-query-test
+	python3 tests/test_vmm_observe.py
+	python3 tests/test_win31_observe_pack.py
+tests/exes/vxd-observe-query-test: $(CORE) $(HDR) tests/test_vxd_observe_query.c
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INCLUDES) $(CORE) tests/test_vxd_observe_query.c -o $@
+tests/exes/vmm-observe-mock: $(CORE) $(HDR) tests/test_vmm_observe_mock.c dos/palobs.c tests/dos_stubs/dos.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INCLUDES) -Itests/dos_stubs $(CORE) tests/test_vmm_observe_mock.c dos/palobs.c -o $@
+clean:
+	rm -f tests/exes/vxd-observe-query-test tests/exes/vmm-observe-mock

@@ -515,3 +515,12 @@ Win3.1 observation adapter now exercises the real generation-based
 VM registry across multiple guest lifetimes without publishing video
 images, installing traps or granting any video access. See
 [native evidence and next boundary](docs/v0233-native-lifecycle-registry.md).
+
+### v0234 — native registry observer and multi-page LE
+
+A separate opt-in PALOBS.386/PALOBS.EXE experiment connects the
+real C89 registry to the native-proven Win3.1 VMM wrapper and
+reports multiple guests, generations and teardown without video
+grants. A bounded multi-page compatibility packer preserves the
+proven LE layout. Actual Watcom build and native run pending.
+See [native test and architecture](docs/v0234-native-registry-observer.md).
