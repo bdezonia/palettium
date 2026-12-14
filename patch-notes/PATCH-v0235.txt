@@ -1,0 +1,9 @@
+v0235: preserve native v0234 reports confirming two independent DOS VM
+lifetimes and one normal destruction, with surviving generation stable,
+all query banks coherent, zero missed/hardware events. Strict incomplete
+due refused counters, not registry failure. Record known-identity
+scheduling notices separately from native init and video readiness;
+stopped remains stopped. Add eight-note chronological trace of unusual
+scheduling, true misses/refusals, including exact message, prior stage,
+generation and handle. Update PALOBS protocol/state only; packer layout
+unchanged. One final focused native report requested, no new hardware.

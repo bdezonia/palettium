@@ -22,20 +22,79 @@ static unsigned long join(unsigned lo,unsigned hi)
 {
     return ((unsigned long)hi<<16)|(unsigned long)lo;
 }
+static int notes(FILE *f,const Bank *b,unsigned long last)
+{
+    static const char *const messages[]={
+        "Sys_Critical_Init","Device_Init","Init_Complete","Sys_VM_Init",
+        "Sys_VM_Terminate","System_Exit","Sys_Critical_Exit","Create_VM",
+        "VM_Critical_Init","VM_Init","VM_Terminate","VM_Not_Executable",
+        "Destroy_VM","VM_Suspend","VM_Resume","Set_Device_Focus"
+    };
+    static const char *const stages[]={
+        "none","attached","critical","initialized","terminating","stopped"
+    };
+    unsigned total=b[7].b,stored=b[7].c,previous=0,i;
+    unsigned sched=0,refused=0,missed=0;
+    int ok=1;
+    fprintf(f,"Scheduling notices outside v0234 check=%u\n",b[7].a);
+    fprintf(f,"Diagnostic notes total=%u retained=%u\n",total,stored);
+    if(stored>PAL_O_NOTE_SLOTS ||
+       stored!=(total>PAL_O_NOTE_SLOTS?PAL_O_NOTE_SLOTS:total) ||
+       (unsigned long)total!=(unsigned long)b[7].a+b[4].a+b[4].b)
+        return 0;
+    if(total>stored) fprintf(f,"Earlier notes not retained: %u\n",total-stored);
+    for(i=0;i<PAL_O_NOTE_SLOTS;++i) {
+        const Bank *a=&b[PAL_O_NOTE_FIRST+2*i],*h=a+1;
+        unsigned tag=a->a,msg=tag&0xffu,
+                 stage=(tag>>PAL_O_NOTE_STAGE_SHIFT)&7u,
+                 reason=(tag>>PAL_O_NOTE_REASON_SHIFT)&3u;
+        unsigned long gen=join(a->b,a->c),handle=join(h->a,h->b);
+        if(i>=stored) {
+            if(tag || gen || handle || h->c) ok=0;
+            continue;
+        }
+        if((tag&0x8000u) || msg>15 || stage>5 || !reason ||
+           gen>last || (!!gen!=!!stage) || (gen&&!handle) ||
+           (!!(tag&PAL_O_NOTE_SYSTEM)!=(gen==1)) ||
+           !h->c || h->c> b[0].epoch || (i&&h->c<=previous))
+            ok=0;
+        if(reason==PAL_O_NOTE_SCHEDULE &&
+           (!gen || (msg!=13 && msg!=14) ||
+            (stage==3 && !(msg==13 && (tag&PAL_O_NOTE_SUSPENDED)))))
+            ok=0;
+        if(reason==PAL_O_NOTE_SCHEDULE) ++sched;
+        else if(reason==PAL_O_NOTE_REFUSED) ++refused;
+        else if(reason==PAL_O_NOTE_MISSED) ++missed;
+        previous=h->c;
+        fprintf(f,"Note %u epoch=%u %s msg=%02X (%s) stage=%s suspended=%s%s\n",
+                total-stored+i+1,h->c,
+                reason==PAL_O_NOTE_SCHEDULE?"SCHEDULING":
+                reason==PAL_O_NOTE_REFUSED?"REFUSED":
+                reason==PAL_O_NOTE_MISSED?"MISSED":"INVALID",
+                msg,msg<16?messages[msg]:"unknown",stage<=5?stages[stage]:"invalid",
+                tag&PAL_O_NOTE_SUSPENDED?"yes":"no",
+                tag&PAL_O_NOTE_SYSTEM?" system":"");
+        fprintf(f,"  handle=%08lX generation=%lu\n",handle,gen);
+    }
+    if(sched>b[7].a || refused>b[4].b || missed>b[4].a ||
+       (total==stored && (sched!=b[7].a || refused!=b[4].b || missed!=b[4].a)))
+        ok=0;
+    return ok;
+}
 int main(int argc,char **argv)
 {
     Bank b[PAL_O_BANKS];
     union REGS r;
     unsigned count=0,attempt=0,i,flags,consistent=0;
     unsigned long gen,handle,last,seen;
-    int result=2;
+    int result=2,notes_ok;
     const char *status="NO RESPONSE";
     const char *name=argc==2?argv[1]:"PALOBS.TXT";
     FILE *f;
     if(argc>2) { puts("Usage: PALOBS [report.txt]"); return 3; }
     f=fopen(name,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0234 native VM registry observer\n",f);
+    fputs("Palettium v0235 native VM registry observer\n",f);
     memset(&r,0,sizeof(r));
     r.x.ax=0x1600;
     int86(0x2f,&r,&r);
@@ -83,9 +142,10 @@ int main(int argc,char **argv)
             fprintf(f,"Last generation=%lu\nSuspends=%u resumes=%u\n",last,b[5].c,b[6].c);
             fprintf(f,"Missed=%u refused=%u unexpected hardware=%u\n",
                     b[4].a,b[4].b,b[4].c);
+            notes_ok=notes(f,b,last);
             result=1;
             status="RESPONSE, REGISTRY INCOMPLETE";
-            if(!b[0].epoch || b[0].epoch==0xffffu ||
+            if(!notes_ok || !b[0].epoch || b[0].epoch==0xffffu ||
                (flags&~PAL_O_FLAGS) || (flags&PAL_O_OVERFLOW) ||
                b[1].b>b[1].a || b[1].c>b[1].a ||
                b[2].a>b[1].c || b[2].b>b[1].b ||

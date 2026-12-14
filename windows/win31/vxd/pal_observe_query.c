@@ -4,25 +4,67 @@
 
 #ifdef __WATCOMC__
 typedef char pal_obs_layout[(sizeof(PAL_Observe)==340 &&
-    sizeof(PAL_ObserveQuery)==348 && offsetof(PAL_ObserveQuery,epoch)==340)?1:-1];
+    sizeof(PAL_ObserveQuery)==484 && offsetof(PAL_ObserveQuery,epoch)==340 &&
+    sizeof(PAL_ObserveNote)==16 && offsetof(PAL_ObserveQuery,notes)==356)?1:-1];
 typedef char pal_obs_frame[(sizeof(PAL_QueryFrame)==32 &&
     offsetof(PAL_QueryFrame,eax)==28 && offsetof(PAL_QueryFrame,ebx)==16 &&
     offsetof(PAL_QueryFrame,ecx)==24 && offsetof(PAL_QueryFrame,edx)==20 &&
     offsetof(PAL_QueryFrame,esi)==4 && offsetof(PAL_QueryFrame,edi)==0)?1:-1];
 #endif
 
+static void note(PAL_ObserveQuery *q,unsigned long tag,unsigned reason,
+                 unsigned long gen,unsigned long h)
+{
+    PAL_ObserveNote *n;
+    if(q->notes_total==0xffffffffUL) return; /* epoch already saturated */
+    n=&q->notes[q->notes_total%PAL_O_NOTE_SLOTS];
+    n->tag=tag|((unsigned long)reason<<PAL_O_NOTE_REASON_SHIFT);
+    n->generation=gen;
+    n->handle=h;
+    n->epoch=q->epoch;
+    ++q->notes_total;
+}
+
 int PAL_LIFE_CALL pal_observe_query_control(PAL_ObserveQuery *q,
                          unsigned long msg,unsigned long h,unsigned long queried)
 {
-    unsigned long seen;
+    unsigned long seen,missed,gen=0,tag;
+    unsigned stage=0,suspended=0,reason=0;
+    int ok,atypical=0;
+    const PAL_ObserveSlot *s;
     if(!q) return PAL_Q_OK;
     seen=q->obs.seen;
-    (void)pal_vm_observe_control(&q->obs,msg,h,queried);
-    /* Every VM lifecycle event can change a bank. Unknown/focus
-     * notifications change only the seen bitmap, so don't spoil a
-     * multi-bank report on repeated unrelated focus notifications. */
+    missed=q->obs.missed;
+    tag=msg&0xffUL;
+    /* Take scalar identity/stage evidence before mutation, never retain
+     * a registry pointer across a destroy. Only VM-specific messages
+     * have EBX identity; ignore unrelated control-register contents. */
+    if(msg==PAL_VM_SYS_VM_INIT || msg==PAL_VM_SYS_VM_TERMINATE ||
+       (msg>=PAL_VM_CREATE && msg<=PAL_VM_RESUME)) {
+        s=pal_vm_observe_find(&q->obs,h);
+        if(s) {
+            gen=s->vm.ref.generation;
+            stage=(unsigned)s->stage;
+            suspended=s->suspended!=0;
+            if(&s->vm==q->obs.registry.system) tag|=PAL_O_NOTE_SYSTEM;
+        }
+        if(s && (msg==PAL_VM_SUSPEND || msg==PAL_VM_RESUME))
+            atypical=stage!=PAL_OBS_INITIALIZED ||
+                      (msg==PAL_VM_SUSPEND && suspended);
+    } else if(msg!=PAL_VM_DEVICE_INIT) h=0;
+    tag|=(unsigned long)stage<<PAL_O_NOTE_STAGE_SHIFT;
+    if(suspended) tag|=PAL_O_NOTE_SUSPENDED;
+    /* h is used above only for messages with documented EBX identity;
+     * the core ignores it for other messages. */
+    ok=pal_vm_observe_control(&q->obs,msg,h,queried);
     if((msg<PAL_VM_SET_DEVICE_FOCUS || q->obs.seen!=seen) &&
        q->epoch<0xffffUL) ++q->epoch;
+    if(!ok) reason=q->obs.missed!=missed?PAL_O_NOTE_MISSED:PAL_O_NOTE_REFUSED;
+    else if(atypical) {
+        reason=PAL_O_NOTE_SCHEDULE;
+        if(q->schedule_notes<0xffffffffUL) ++q->schedule_notes;
+    }
+    if(reason) note(q,tag,reason,gen,h);
     /* Observe even bootstrap refusal: the DOS report can expose it.
      * Never fail a VM creation/termination for diagnostic loss.
      * Request exactly one installation, only in Device_Init. */
@@ -95,7 +137,8 @@ int PAL_LIFE_CALL pal_observe_query_reply(const PAL_ObserveQuery *q,
      * no initialized globals and no pointer supplied by the caller. */
     if(bank==0) {
         a=flags(o,s);
-        if(q->epoch>=0xffffUL) a|=PAL_O_OVERFLOW;
+        if(q->epoch>=0xffffUL || q->notes_total>0xffffUL ||
+           q->schedule_notes>0xffffUL) a|=PAL_O_OVERFLOW;
         b=low(o->seen); c=low(o->seen>>16);
     } else if(bank==1) {
         a=clamp(o->created); b=clamp(o->initialized); c=clamp(o->stopped);
@@ -110,9 +153,25 @@ int PAL_LIFE_CALL pal_observe_query_reply(const PAL_ObserveQuery *q,
         a=clamp(o->missed); b=clamp(o->refused); c=clamp(o->unexpected_hardware);
     } else if(bank==5) {
         a=low(handle); b=low(handle>>16); c=clamp(o->suspends);
-    } else {
+    } else if(bank==6) {
         a=low(o->registry.last_generation); b=low(o->registry.last_generation>>16);
         c=clamp(o->resumes);
+    } else if(bank==7) {
+        a=clamp(q->schedule_notes); b=clamp(q->notes_total);
+        c=q->notes_total>PAL_O_NOTE_SLOTS?PAL_O_NOTE_SLOTS:low(q->notes_total);
+    } else {
+        unsigned stored=q->notes_total>PAL_O_NOTE_SLOTS?
+                        PAL_O_NOTE_SLOTS:low(q->notes_total);
+        unsigned index=(bank-PAL_O_NOTE_FIRST)/2;
+        if(index<stored) {
+            const PAL_ObserveNote *n=&q->notes[
+                (q->notes_total-stored+index)%PAL_O_NOTE_SLOTS];
+            if((bank-PAL_O_NOTE_FIRST)%2==0) {
+                a=low(n->tag); b=low(n->generation); c=low(n->generation>>16);
+            } else {
+                a=low(n->handle); b=low(n->handle>>16); c=low(n->epoch);
+            }
+        }
     }
     put(&f->eax,PAL_O_REPLY); put(&f->ebx,PAL_O_VERSION);
     put(&f->ecx,low(q->epoch)); put(&f->edx,a); put(&f->esi,b); put(&f->edi,c);

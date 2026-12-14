@@ -193,19 +193,18 @@ int pal_vm_observe_control(PAL_Observe *o,unsigned long msg,
         return system?refuse(o):stop(o,s);
     if(msg==PAL_VM_DESTROY)
         return system?refuse(o):detach(o,s,1);
-    if(msg==PAL_VM_SUSPEND) {
-        if(s->stage!=PAL_OBS_INITIALIZED || s->suspended)
-            return refuse(o);
-        s->suspended=1;
-        ++o->suspends;
-        return 1;
-    }
-    if(msg==PAL_VM_RESUME) {
-        if(s->stage!=PAL_OBS_INITIALIZED) return refuse(o);
-        /* Native v0232 saw Resume without a preceding Suspend bit.
-         * Observe initial/idempotent resume; do not infer a grant. */
-        s->suspended=0;
-        ++o->resumes;
+    if(msg==PAL_VM_SUSPEND || msg==PAL_VM_RESUME) {
+        /* Scheduling notices identify a known VM; they do not prove
+         * the native initialization handshake or a video grant.
+         * Count notifications, not unique scheduling transitions.
+         * Record a hint even during creation/termination. A stopped VM
+         * stays stopped, including its cleared hint; a late resume
+         * can never make it executable or republish an image. The
+         * query adapter separately records unusual phases/duplicates. */
+        if(msg==PAL_VM_SUSPEND) ++o->suspends;
+        else ++o->resumes;
+        if(s->stage!=PAL_OBS_STOPPED)
+            s->suspended=msg==PAL_VM_SUSPEND;
         return 1;
     }
     return 1;

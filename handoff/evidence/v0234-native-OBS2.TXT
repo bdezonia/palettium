@@ -1,0 +1,22 @@
+Palettium v0234 native VM registry observer
+Windows enhanced-mode detection AX=0A03
+Read attempts: 1
+Bank 0 AX=504F BX=0234 CX=0017 DX=0007 SI=E38F DI=0020
+Bank 1 AX=504F BX=0234 CX=0017 DX=0002 SI=0002 DI=0000
+Bank 2 AX=504F BX=0234 CX=0017 DX=0000 SI=0000 DI=0002
+Bank 3 AX=504F BX=0234 CX=0017 DX=0003 SI=0000 DI=0003
+Bank 4 AX=504F BX=0234 CX=0017 DX=0000 SI=0002 DI=0000
+Bank 5 AX=504F BX=0234 CX=0017 DX=0000 SI=8080 DI=0005
+Bank 6 AX=504F BX=0234 CX=0017 DX=0003 SI=0000 DI=0004
+Epoch: 23
+Seen messages: 0020E38F
+System initialized: yes
+Current initialized guest: yes
+No video grants: yes
+Guests created=2 initialized=2 stopped=0 destroyed=0
+Normal terminations=0 registered guests=2
+Current handle=80800000 generation=3 native stage=3
+Last generation=3
+Suspends=5 resumes=4
+Missed=0 refused=2 unexpected hardware=0
+Result: RESPONSE, REGISTRY INCOMPLETE

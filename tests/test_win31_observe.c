@@ -127,10 +127,40 @@ static void refusal(void)
     event(PAL_VM_DESTROY,1,0,0);
     event(PAL_VM_RESUME,100,0,1);
     event(PAL_VM_SUSPEND,100,0,1);
-    event(PAL_VM_SUSPEND,100,0,0);
+    event(PAL_VM_SUSPEND,100,0,1);
     event(PAL_VM_RESUME,100,0,1);
-    assert(obs.missed==4 && obs.refused>=8);
+    assert(obs.missed==4 && obs.refused>=7);
     puts("PASS: invalid sequencing, partial create, capacity loss, no eviction or phantom handles");
+}
+static void scheduling(void)
+{
+    RG_VideoVmRef ref;
+    const PAL_ObserveSlot *p;
+    boot();
+    event(PAL_VM_CREATE,55,0,1);
+    ref=pal_vm_observe_find(&obs,55)->vm.ref;
+    event(PAL_VM_SUSPEND,55,0,1);
+    event(PAL_VM_CRITICAL_INIT,55,0,1);
+    event(PAL_VM_RESUME,55,0,1);
+    assert(pal_vm_observe_find(&obs,55)->stage==PAL_OBS_CRITICAL);
+    event(PAL_VM_INIT,55,0,1);
+    event(PAL_VM_SUSPEND,55,0,1);
+    event(PAL_VM_SUSPEND,55,0,1);
+    event(PAL_VM_RESUME,55,0,1);
+    event(PAL_VM_TERMINATE,55,0,1);
+    event(PAL_VM_SUSPEND,55,0,1);
+    event(PAL_VM_NOT_EXECUTABLE,55,0,1);
+    event(PAL_VM_RESUME,55,0,1);
+    event(PAL_VM_SUSPEND,55,0,1);
+    p=pal_vm_observe_find(&obs,55);
+    assert(p->stage==PAL_OBS_STOPPED && !p->suspended &&
+           p->vm.state==RG_VM_STOPPED);
+    assert(rg_video_vm_resolve(&obs.registry,ref)==&p->vm);
+    event(PAL_VM_DESTROY,55,0,1);
+    event(PAL_VM_RESUME,55,0,0);
+    assert(obs.missed==1 && !obs.refused &&
+           obs.suspends==5 && obs.resumes==3);
+    puts("PASS: scheduling evidence orthogonal to native init/stop and all video readiness");
 }
 static void shutdown(void)
 {
@@ -157,6 +187,6 @@ static void shutdown(void)
 }
 int main(void)
 {
-    native_prefix(); lifetimes(); refusal(); shutdown();
+    native_prefix(); lifetimes(); refusal(); scheduling(); shutdown();
     return 0;
 }

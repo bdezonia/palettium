@@ -524,3 +524,13 @@ reports multiple guests, generations and teardown without video
 grants. A bounded multi-page compatibility packer preserves the
 proven LE layout. Actual Watcom build and native run pending.
 See [native test and architecture](docs/v0234-native-registry-observer.md).
+
+### v0235 — native multi-VM registry confirmed; scheduling notes
+
+Native PALOBS v0234 reports proved two concurrently registered
+DOS VMs, distinct generations, normal teardown and unchanged
+surviving identity, with no missed or hardware events. Three
+strict diagnostic refusals remain unexplained. v0235 separates
+known-identity scheduling notices from registry readiness and adds
+bounded exact event notes. See
+[native evidence and focused follow-up](docs/v0235-native-scheduling-observation.md).

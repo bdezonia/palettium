@@ -68,7 +68,7 @@ def raw_fixture(extra=False):
     objtab=struct.pack('<6I',len(code),0x10000,0x2245,1,2,0)
     if extra:
         objtab+=struct.pack('<6I',len(const),0x12000,0x2241,3,1,0)
-    objtab+=struct.pack('<6I',404+dpos,0x10000+PAGE*(pages-1),
+    objtab+=struct.pack('<6I',p.DATA+dpos,0x10000+PAGE*(pages-1),
                         0x2243,pages,1,0)
     add(0x40,objtab)
     add(0x48,b''.join((i+1).to_bytes(3,'big')+b'\0' for i in range(pages)))
@@ -81,16 +81,16 @@ def raw_fixture(extra=False):
     add(0x78,b'\0')
     datastart=LE+0xc4+len(table)
     desc=b'\x08PALOBRAW\0\0\0'
-    for k,v in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:404+dpos,0x44:dobj,
+    for k,v in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:p.DATA+dpos,0x44:dobj,
                 0x30:0xc4+len(table)-start,0x38:start-0xc4,
-                0x80:datastart,0x88:datastart+PAGE*(pages-1)+404+dpos,0x8c:len(desc),
+                0x80:datastart,0x88:datastart+PAGE*(pages-1)+p.DATA+dpos,0x8c:len(desc),
                 0x94:2,0xc0:0x030a0000}.items():
         struct.pack_into('<I',hdr,k,v)
     stub=bytearray(LE);stub[:2]=b'MZ';struct.pack_into('<I',stub,0x3c,LE)
     ddb=struct.pack('<IHHBBH8s9I',0,0x030a,0,1,0,0,b'PALOBRAW',
                     0x7fffffff,CONTROL,0,0,0,0,0,0,0)
     if extra: const+=bytes(PAGE-len(const))
-    return bytes(stub+hdr+table+code+bytes(OFF-len(code))+const+prefix+ddb+bytes(348)+desc)
+    return bytes(stub+hdr+table+code+bytes(OFF-len(code))+const+prefix+ddb+bytes(p.STATE)+desc)
 
 
 class TestPack(unittest.TestCase):
@@ -104,12 +104,12 @@ class TestPack(unittest.TestCase):
         self.assertEqual(h(0x14),3)
         self.assertEqual(h(0x84),3)
         self.assertEqual(h(0x80)%512,0)
-        self.assertEqual(h(0x2c),404)
+        self.assertEqual(h(0x2c),p.DATA)
         self.assertEqual(h(0x44),1)
         self.assertEqual(h(0xc0),0x030a0000)
         payload=out[h(0x80):h(0x88)]
         self.assertEqual(payload[OFF+12:OFF+20],b'PALOBS  ')
-        self.assertEqual(payload[OFF+56:],bytes(348))
+        self.assertEqual(payload[OFF+56:],bytes(p.STATE))
         self.assertEqual(struct.unpack_from('<i',payload,80)[0],32-84)
         index=struct.unpack_from('<4I',out,LE+h(0x68))
         self.assertEqual(index,(0,21,42,49))
@@ -146,7 +146,7 @@ class TestPack(unittest.TestCase):
                         (3*PAGE,16),(STATES[0],off+56),(off+24,CONTROL)):
             self.assertEqual(p.u32(out,data+src),dst)
         self.assertEqual(out[data+2*PAGE+4:data+2*PAGE+17],b'constant data')
-        self.assertEqual(out[data+off+56:data+off+404],bytes(348))
+        self.assertEqual(out[data+off+56:data+off+p.DATA],bytes(p.STATE))
         # State target from compiler C (rather than audited wrapper) refused.
         rawbad=bytearray(raw)
         f=LE+p.u32(raw,LE+0x6c)

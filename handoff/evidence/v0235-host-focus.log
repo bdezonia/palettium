@@ -1,0 +1,35 @@
+./tests/exes/win31-observe-test
+PASS: native v0232 lifecycle bitmap registers real identities without any video grant
+PASS: concurrent guests, delayed destruction, abnormal cleanup and handle reuse
+PASS: invalid sequencing, partial create, capacity loss, no eviction or phantom handles
+PASS: scheduling evidence orthogonal to native init/stop and all video readiness
+PASS: normal and abnormal observer teardown, no invented Destroy_VM evidence
+./tests/exes/vxd-observe-query-test
+PASS: versioned banks, strict chain, full generations, coherent epoch and observational failures
+PASS: exact scheduling/refusal/miss tags, pre-event stage, generations and chronological ring wrap
+python3 tests/test_vmm_observe.py
+PASS: DOS bank report, alternate filename, consistent epoch, partial/missing/invalid/overflow refusal and decoded lifecycle notes
+python3 tests/test_win31_observe_pack.py
+test_const_and_nonzero_ddb (__main__.TestPack.test_const_and_nonzero_ddb) ... ok
+test_fake_build (__main__.TestPack.test_fake_build) ... ok
+test_reject_input (__main__.TestPack.test_reject_input) ... ok
+test_reject_output (__main__.TestPack.test_reject_output) ... ok
+test_relocation_model (__main__.TestPack.test_relocation_model) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.134s
+
+OK
+PASS: versioned banks, strict chain, full generations, coherent epoch and observational failures
+PASS: exact scheduling/refusal/miss tags, pre-event stage, generations and chronological ring wrap
+
+32-bit freestanding GCC size/undefined symbol/layout checks (not Watcom):
+   text	   data	    bss	    dec	    hex	filename
+   1404	      0	      0	   1404	    57c	/tmp/pal_observe_query-pal235.o
+   1405	      0	      0	   1405	    57d	/tmp/pal_vm_observe-pal235.o
+    810	      0	      0	    810	    32a	/tmp/rg_video_owner-pal235.o
+   1344	      0	      0	   1344	    540	/tmp/rg_video_vm-pal235.o
+   4963	      0	      0	   4963	   1363	/tmp/pal235-combined.o
+00000000 000001e4 B observer
+
+PASS: independently decoded native evidence: coherent banks, distinct guest generations, one destroyed and survivor unchanged

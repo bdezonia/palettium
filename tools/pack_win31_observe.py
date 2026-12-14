@@ -17,8 +17,8 @@ from pack_win31_marker import LE, HEADER, PAGE, SECTOR, align, u16, u32, p32
 
 RAW_NAME=b'PALOBRAW'
 NAME=b'PALOBS'
-DESC=b'Palettium v0234 VM registry observer'
-STATE=348
+DESC=b'Palettium v0235 VM registry observer'
+STATE=484
 DATA=56+STATE
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")

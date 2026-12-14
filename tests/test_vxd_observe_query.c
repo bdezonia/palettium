@@ -43,6 +43,66 @@ static void guest(unsigned long h)
     control(PAL_VM_INIT,h,0);
 }
 #define LO(x) ((x)&0xffffUL)
+static void note_test(void)
+{
+    PAL_QueryFrame f;
+    unsigned i;
+    unsigned long first_epoch;
+    memset(&q,0,sizeof(q));
+    control(1,1,1); control(2,0,0); control(3,1,0);
+    control(7,0x12345678UL,0);
+    control(13,0x12345678UL,0);
+    first_epoch=q.epoch;
+    control(8,0x12345678UL,0);
+    control(14,0x12345678UL,0);
+    control(9,0x12345678UL,0);
+    f=read_bank(7,0x12345678UL);
+    assert(LO(f.edx)==2 && LO(f.esi)==2 && LO(f.edi)==2);
+    f=read_bank(8,0x12345678UL);
+    assert(LO(f.edx)==(13|(PAL_OBS_ATTACHED<<PAL_O_NOTE_STAGE_SHIFT)|
+                       (PAL_O_NOTE_SCHEDULE<<PAL_O_NOTE_REASON_SHIFT)));
+    assert(LO(f.esi)==2 && LO(f.edi)==0);
+    f=read_bank(9,0x12345678UL);
+    assert(LO(f.edx)==0x5678 && LO(f.esi)==0x1234 && LO(f.edi)==first_epoch);
+    f=read_bank(10,0x12345678UL);
+    assert(LO(f.edx)==(14|(PAL_OBS_CRITICAL<<PAL_O_NOTE_STAGE_SHIFT)|
+          PAL_O_NOTE_SUSPENDED|(PAL_O_NOTE_SCHEDULE<<PAL_O_NOTE_REASON_SHIFT)));
+    f=read_bank(12,0x12345678UL);
+    assert(!LO(f.edx) && !LO(f.esi) && !LO(f.edi));
+    control(9,0x12345678UL,0); /* true structural refusal */
+    control(14,0x87654321UL,0); /* unknown handle */
+    f=read_bank(12,0x12345678UL);
+    assert(LO(f.edx)==(9|(PAL_OBS_INITIALIZED<<PAL_O_NOTE_STAGE_SHIFT)|
+                       (PAL_O_NOTE_REFUSED<<PAL_O_NOTE_REASON_SHIFT)));
+    f=read_bank(14,0x12345678UL);
+    assert(LO(f.edx)==(14|(PAL_O_NOTE_MISSED<<PAL_O_NOTE_REASON_SHIFT)) &&
+           !LO(f.esi) && !LO(f.edi));
+    f=read_bank(15,0x12345678UL);
+    assert(LO(f.edx)==0x4321 && LO(f.esi)==0x8765);
+    control(10,0x12345678UL,0);
+    control(13,0x12345678UL,0);
+    control(11,0x12345678UL,0);
+    control(14,0x12345678UL,0);
+    assert(pal_vm_observe_find(&q.obs,0x12345678UL)->stage==PAL_OBS_STOPPED);
+    control(12,0x12345678UL,0);
+    guest(3);
+    /* Repeated duplicate scheduling observations wrap the note ring.
+     * Every entry retains the generation it actually referred to. */
+    control(13,3,0);
+    for(i=0;i<9;++i) control(13,3,0);
+    f=read_bank(7,3);
+    assert(LO(f.edx)==13 && LO(f.esi)==15 && LO(f.edi)==8);
+    for(i=0;i<PAL_O_NOTE_SLOTS;++i) {
+        f=read_bank(PAL_O_NOTE_FIRST+2*i,3);
+        assert(LO(f.edx)==(13|(PAL_OBS_INITIALIZED<<PAL_O_NOTE_STAGE_SHIFT)|
+               PAL_O_NOTE_SUSPENDED|(PAL_O_NOTE_SCHEDULE<<PAL_O_NOTE_REASON_SHIFT)));
+        assert(LO(f.esi)==3);
+        f=read_bank(PAL_O_NOTE_FIRST+2*i+1,3);
+        assert(LO(f.edx)==3 && !LO(f.esi) &&
+               LO(f.edi)==q.epoch-PAL_O_NOTE_SLOTS+i+1);
+    }
+    puts("PASS: exact scheduling/refusal/miss tags, pre-event stage, generations and chronological ring wrap");
+}
 int main(void)
 {
     PAL_QueryFrame f,before;
@@ -101,6 +161,7 @@ int main(void)
     assert(pal_observe_query_control(&q,1,1,2)==PAL_Q_OK);
     assert(pal_observe_query_control(&q,7,2,0)==PAL_Q_OK);
     f=read_bank(4,2); assert(LO(f.esi)>=2);
-    puts("PASS: seven versioned banks, strict chain, full generations, coherent epoch and observational failures");
+    puts("PASS: versioned banks, strict chain, full generations, coherent epoch and observational failures");
+    note_test();
     return 0;
 }

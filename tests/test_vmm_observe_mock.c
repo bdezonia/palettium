@@ -27,12 +27,20 @@ int int86(int n,union REGS *in,union REGS *out)
         pal_observe_query_control(&q,2,0,0);
         pal_observe_query_control(&q,3,1,0);
         pal_observe_query_control(&q,7,2,0);
+        if(!strcmp(m,"notes") || !strcmp(m,"noteerror") || !strcmp(m,"badnote") || !strcmp(m,"badreason"))
+            pal_observe_query_control(&q,13,2,0);
         pal_observe_query_control(&q,8,2,0);
+        if(!strcmp(m,"notes") || !strcmp(m,"noteerror") || !strcmp(m,"badnote") || !strcmp(m,"badreason"))
+            pal_observe_query_control(&q,14,2,0);
         pal_observe_query_control(&q,9,2,0);
         pal_observe_query_control(&q,7,3,0);
         pal_observe_query_control(&q,8,3,0);
         pal_observe_query_control(&q,9,3,0);
+        if(!strcmp(m,"noteerror"))
+            pal_observe_query_control(&q,9,3,0);
         pal_observe_query_control(&q,10,2,0);
+        if(!strcmp(m,"notes") || !strcmp(m,"noteerror") || !strcmp(m,"badnote") || !strcmp(m,"badreason"))
+            pal_observe_query_control(&q,13,2,0);
         pal_observe_query_control(&q,11,2,0);
         pal_observe_query_control(&q,12,2,0);
     }
@@ -48,5 +56,8 @@ int int86(int n,union REGS *in,union REGS *out)
         ++out->x.cx;
     if(!strcmp(m,"bad") && bank==2) out->x.di=99;
     if(!strcmp(m,"overflow") && bank==0) out->x.dx|=PAL_O_OVERFLOW;
+    if(!strcmp(m,"badnote") && bank==8) out->x.dx|=0x8000u;
+    if(!strcmp(m,"badreason") && bank==8)
+        out->x.dx=(out->x.dx&~0x3000u)|(PAL_O_NOTE_REFUSED<<PAL_O_NOTE_REASON_SHIFT);
     return 0;
 }
