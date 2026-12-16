@@ -1,0 +1,18 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+INC = -Iinclude -Iwindows/win31/vxd
+SRC = windows/win31/vxd/pal_mem_probe.c windows/win31/vxd/pal_vmm_alloc.c tests/test_mem_probe.c
+HDR = $(wildcard include/*.h windows/win31/vxd/*.h)
+.PHONY: test clean
+test: tests/exes/palmem-test tests/exes/palmem-dos-mock
+	./tests/exes/palmem-test
+	python3 tests/test_mem_dos.py
+	python3 tests/test_win31_mem_pack.py
+tests/exes/palmem-test: $(SRC) $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SRC) -o $@
+tests/exes/palmem-dos-mock: dos/palmem.c tests/test_mem_dos_mock.c $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) -Itests/dos_stubs dos/palmem.c tests/test_mem_dos_mock.c -o $@
+clean:
+	rm -f tests/exes/palmem-test tests/exes/palmem-dos-mock

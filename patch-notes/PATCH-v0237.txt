@@ -1,0 +1,6 @@
+v0237 incremental over v0236
+- Win3.1 VMM fixed private page allocate/size/free native wrappers.
+- PALMEM one-shot read-only native diagnostic, no video hardware.
+- Verify independent 256KiB and 1MiB blocks in full, report all frees.
+- Explicit PALMEM LE packer profile, exact shim audit and host tests.
+- One native Enhanced boot test pending; see docs and handoff.

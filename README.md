@@ -545,3 +545,13 @@ provider seam exercises 256KiB and 1MiB backing, bounded transfers and
 retryable retirement; the native page-service bridge is the next step.
 No changes to PALOBS, display drivers, configuration or video ownership.
 See [storage architecture and next boundary](docs/v0236-vm-backing-storage.md).
+
+### v0237 — isolated native VMM page-allocation probe
+
+PALMEM.386 and PALMEM.EXE exercise real Win3.1 page-service calls
+through the v0236 provider without hardware access or guest mappings.
+Two fixed private blocks (256KiB and 1MiB) are independently sized,
+zero-checked, filled, verified and retired in one initialization
+diagnostic. Host regression and structural tests only until actual
+Watcom/native verification. Keep ordinary video driver and VDD.
+See [build, test and rollback](docs/v0237-native-page-probe.md).

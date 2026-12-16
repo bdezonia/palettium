@@ -1,0 +1,29 @@
+./tests/exes/palmem-test
+PASS: one-shot full private store probe, independent VMM size and 1310720 verified bytes, read-only banks
+PASS: failed allocation, wrong VMM size/address and nonzero fresh page are not PASS; acquired leases retired
+PASS: failed release remains quarantined and retries only on noncritical exit
+PASS: duplicate native handles fail closed without ambiguous double free
+python3 tests/test_mem_dos.py
+PASS: NATIVE PRIVATE PAGE BACKING; report: /tmp/tmpxp1ifh3a/PALMEM.TXT
+FAIL: NATIVE PRIVATE PAGE BACKING; report: /tmp/tmpxp1ifh3a/PALMEM.TXT
+NO RESPONSE / WRONG VERSION; report: /tmp/tmpxp1ifh3a/PALMEM.TXT
+PASS: DOS file report, rejects wrong version and incomplete retirement
+python3 tests/test_win31_mem_pack.py
+test_alternate_immediate_encodings (__main__.MemPack.test_alternate_immediate_encodings) ... ok
+test_corrupt_abi (__main__.MemPack.test_corrupt_abi) ... ok
+test_memory_profile (__main__.MemPack.test_memory_profile) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.014s
+
+OK
+PASS: one-shot full private store probe, independent VMM size and 1310720 verified bytes, read-only banks
+PASS: failed allocation, wrong VMM size/address and nonzero fresh page are not PASS; acquired leases retired
+PASS: failed release remains quarantined and retries only on noncritical exit
+PASS: duplicate native handles fail closed without ambiguous double free
+ASan/UBSan exit: 0
+
+Freestanding GCC -m32 native C structure/layout compile: PASS (not Watcom).
+Independent GNU as --32 shim encoding and byte audit: PASS (not WASM).
+Missing tool: wasm
+Native script exit: 1

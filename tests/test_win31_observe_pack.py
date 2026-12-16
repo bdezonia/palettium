@@ -25,13 +25,15 @@ SIZE=CONTROL+118
 OFF=2*PAGE
 
 
-def raw_fixture(extra=False):
+def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b''):
+    data_size=56+profile.state
     q=query_fixture()
     wrapper_size=struct.unpack_from('<I',q,LE+0xc4)[0]
     code=bytearray(bytes(SIZE))
     code[CONTROL:CONTROL+wrapper_size]=q[0x400:0x400+wrapper_size]
     for pos,dest in zip(CALLS,(16,32)):
         struct.pack_into('<i',code,pos,dest-pos-4)
+    code[192:192+len(service_bytes)]=service_bytes
     dpos=128 if extra else 0
     dobj=3 if extra else 2
     pages=4 if extra else 3
@@ -68,11 +70,11 @@ def raw_fixture(extra=False):
     objtab=struct.pack('<6I',len(code),0x10000,0x2245,1,2,0)
     if extra:
         objtab+=struct.pack('<6I',len(const),0x12000,0x2241,3,1,0)
-    objtab+=struct.pack('<6I',p.DATA+dpos,0x10000+PAGE*(pages-1),
+    objtab+=struct.pack('<6I',data_size+dpos,0x10000+PAGE*(pages-1),
                         0x2243,pages,1,0)
     add(0x40,objtab)
     add(0x48,b''.join((i+1).to_bytes(3,'big')+b'\0' for i in range(pages)))
-    add(0x58,b'\x08PALOBRAW\0\0\0')
+    add(0x58,bytes([len(profile.raw)])+profile.raw+b'\0\0\0')
     add(0x5c,struct.pack('<BBHBI',1,3,dobj,1,dpos)+b'\0')
     start=0xc4+len(table)
     add(0x68,struct.pack('<%dI'%len(index),*index))
@@ -80,17 +82,17 @@ def raw_fixture(extra=False):
     add(0x70,b'')
     add(0x78,b'\0')
     datastart=LE+0xc4+len(table)
-    desc=b'\x08PALOBRAW\0\0\0'
-    for k,v in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:p.DATA+dpos,0x44:dobj,
+    desc=bytes([len(profile.raw)])+profile.raw+b'\0\0\0'
+    for k,v in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:data_size+dpos,0x44:dobj,
                 0x30:0xc4+len(table)-start,0x38:start-0xc4,
-                0x80:datastart,0x88:datastart+PAGE*(pages-1)+p.DATA+dpos,0x8c:len(desc),
+                0x80:datastart,0x88:datastart+PAGE*(pages-1)+data_size+dpos,0x8c:len(desc),
                 0x94:2,0xc0:0x030a0000}.items():
         struct.pack_into('<I',hdr,k,v)
     stub=bytearray(LE);stub[:2]=b'MZ';struct.pack_into('<I',stub,0x3c,LE)
-    ddb=struct.pack('<IHHBBH8s9I',0,0x030a,0,1,0,0,b'PALOBRAW',
+    ddb=struct.pack('<IHHBBH8s9I',0,0x030a,0,1,0,0,profile.raw,
                     0x7fffffff,CONTROL,0,0,0,0,0,0,0)
     if extra: const+=bytes(PAGE-len(const))
-    return bytes(stub+hdr+table+code+bytes(OFF-len(code))+const+prefix+ddb+bytes(p.STATE)+desc)
+    return bytes(stub+hdr+table+code+bytes(OFF-len(code))+const+prefix+ddb+bytes(profile.state)+desc)
 
 
 class TestPack(unittest.TestCase):
