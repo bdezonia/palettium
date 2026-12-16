@@ -1,0 +1,10 @@
+Palettium v0245 incremental update (apply over v0244)
+
+Native VMM I/O trap boundary research and isolated PALPORT probe.
+Install/enable a single non-video port at Device_Init; explicit
+per-guest local enable and observed byte IN using native register
+bridge, exact independent VM counters, read-only DOS report.
+No actual video authority, VGA/memory operations, hardware writes,
+untrapping or OEM VDD changes. Separate LE pack profile with strict
+ABI audit. Request one disposable Enhanced-mode 86Box session
+only on confirmed unused port E9h; see detailed docs.

@@ -25,7 +25,7 @@ SIZE=CONTROL+118
 OFF=2*PAGE
 
 
-def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b''):
+def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b'',extra_states=()):
     data_size=56+profile.state
     q=query_fixture()
     wrapper_size=struct.unpack_from('<I',q,LE+0xc4)[0]
@@ -37,7 +37,7 @@ def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b''):
     dpos=128 if extra else 0
     dobj=3 if extra else 2
     pages=4 if extra else 3
-    for pos in STATES:struct.pack_into('<I',code,pos,dpos+56)
+    for pos in STATES+tuple(extra_states):struct.pack_into('<I',code,pos,dpos+56)
     # Absolute list, plus a dword straddling the code page boundary;
     # and a self-relative call requiring conversion into a displacement.
     for pos,dest in ((48,16),(64,16),(PAGE-2,32)):
@@ -45,7 +45,8 @@ def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b''):
     code[79]=0xe8
     rel=struct.pack('<BBhBH',8,0,80,1,32)
     grouped=[struct.pack('<BBB BHhh',0x27,0,2,1,16,48,64)+rel+
-             struct.pack('<BBhBH',7,0,PAGE-2,1,32),
+             struct.pack('<BBhBH',7,0,PAGE-2,1,32)+
+             b''.join(struct.pack('<BBhBH',7,0,s,dobj,dpos+56) for s in extra_states),
              struct.pack('<BBhBH',7,0,-2,1,32)+
              b''.join(struct.pack('<BBhBH',7,0,s-PAGE,dobj,dpos+56) for s in STATES),
              struct.pack('<BBhBH',7,0,dpos+24,1,CONTROL)]

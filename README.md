@@ -661,3 +661,15 @@ verification before publication. Reuses the ordinary C89 lifecycle,
 map and restore layers. Host model only; real VDD authority,
 firmware initialization and complete text display qualification
 remain next steps. See [initial DOS text seed](docs/v0244-initial-dos-text.md).
+
+### v0245 — isolated native VMM port trap milestone
+
+Establish the actual Win3.1 I/O service boundary with a new opt-in
+non-video PALPORT diagnostic. It uses Device_Init install/global
+enable and per-VM local enable on one explicitly isolated E9h
+test port; DOS byte-read challenges and independent generation/
+counter reports verify callback delivery. All native bridge
+register/stack and LE profile checks are host tested. Actual
+Watcom and VMM results pending. No VGA I/O, memory mappings,
+hardware writes or OEM VDD changes. Only run in a confirmed
+disposable 86Box test VM. See [native trap boundary](docs/v0245-native-port-boundary.md).

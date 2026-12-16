@@ -1,0 +1,25 @@
+./tests/exes/palport-test
+PASS: isolated native port policy: one-shot install/refusal, exact VM-local enable, byte IN, independent/recycled guests and invalid callback quarantine
+PASS: diagnostic capacity and shutdown fail closed without blocking VM creation
+python3 tests/test_port_dos.py
+PASS: NATIVE ISOLATED PORT TRAP - see /tmp/tmpeqhxn481/PALPORT.TXT
+REFUSED: PORT NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmpeqhxn481/PALPORT.TXT
+NO RESPONSE / WRONG VERSION - see /tmp/tmpeqhxn481/PALPORT.TXT
+NOT WINDOWS 3.1x ENHANCED MODE - see /tmp/tmpeqhxn481/PALPORT.TXT
+FAIL: TRAP RESPONSE / COUNTER - see /tmp/tmpeqhxn481/PALPORT.TXT
+FAIL: TRAP RESPONSE / COUNTER - see /tmp/tmpeqhxn481/PALPORT.TXT
+PASS: DOS reader never reads port before exact live handshake, stops on mismatch and verifies real callback count
+python3 tests/test_win31_port_pack.py
+test_corruption (__main__.TestPortPack.test_corruption) ... ok
+test_pack (__main__.TestPortPack.test_pack) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.018s
+
+OK
+PASS: isolated native port policy: one-shot install/refusal, exact VM-local enable, byte IN, independent/recycled guests and invalid callback quarantine
+PASS: diagnostic capacity and shutdown fail closed without blocking VM creation
+compile 32-bit windows/win31/vxd/palprobe.c
+compile 32-bit windows/win31/vxd/palquery.c
+compile 32-bit windows/win31/vxd/palsys.c
+141 planned jobs (no tools invoked)

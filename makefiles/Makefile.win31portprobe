@@ -1,0 +1,18 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+VXD = windows/win31/vxd
+INC = -Iinclude -I$(VXD)
+HDR = $(VXD)/pal_port_protocol.h $(VXD)/pal_port_probe.h $(VXD)/palquery.h $(VXD)/pallife.h $(VXD)/pal_vm_events.h
+.PHONY: test clean
+test: tests/exes/palport-test tests/exes/palport-dos-mock
+	./tests/exes/palport-test
+	python3 tests/test_port_dos.py
+	python3 tests/test_win31_port_pack.py
+tests/exes/palport-test: $(VXD)/pal_port_probe.c tests/test_port_probe.c $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(VXD)/pal_port_probe.c tests/test_port_probe.c -o $@
+tests/exes/palport-dos-mock: dos/palport.c tests/test_port_dos_mock.c $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) -Itests/dos_stubs dos/palport.c tests/test_port_dos_mock.c -o $@
+clean:
+	rm -f tests/exes/palport-test tests/exes/palport-dos-mock

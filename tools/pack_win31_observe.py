@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM and PALBACK.
+"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM, PALBACK and PALPORT.
 
 Accept only ordinary resident Watcom CODE and CONST/DATA (DDB/zero state), internal
 32-bit offset (and near-relative) fixups, bounded pages. Flatten at page
@@ -25,6 +25,7 @@ Profile=namedtuple("Profile","raw name desc state memory")
 OBSERVER=Profile(RAW_NAME,NAME,DESC,STATE,False)
 MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,True)
 BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
+PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -161,6 +162,54 @@ def audit_memory_services(code):
     return tuple(spans)
 
 
+def audit_port_services(code):
+    """Check the exact isolated install/global-enable, callback and
+    local-enable shims. No direct port instruction or disable path.
+    The install target must be the immediately following audited
+    callback; allow alternate legal immediate sizes for WASM."""
+    start=bytes.fromhex('9c60fc bae9000000 e800000000 5e')
+    starts=[m.start() for m in re.finditer(re.escape(start),code)]
+    need(len(starts)==1,'missing/ambiguous diagnostic install entry')
+    begin=starts[0]
+    cursor=begin+len(start)
+    ip=cursor-1 # return IP of the call immediately preceding POP ESI
+
+    def exact(blob):
+        nonlocal cursor
+        need(take(code,cursor,len(blob))==blob,'wrong diagnostic port shim')
+        cursor+=len(blob)
+
+    def read(n):
+        nonlocal cursor
+        value=take(code,cursor,n); cursor+=n
+        return value
+
+    opcode=read(2)
+    need(opcode in (b'\x83\xc6',b'\x81\xc6'),'wrong I/O callback displacement')
+    delta=int.from_bytes(read(1 if opcode[0]==0x83 else 4),'little',signed=True)
+    exact(bytes.fromhex('cd2096000100 b800000000'))
+    cond=read(2)
+    need(cond[0]==0x72 and cond[1]<128,'install must check carry')
+    failed=cursor+cond[1]
+    exact(bytes.fromhex('bae9000000 cd2097000100 b801000000'))
+    need(cursor==failed,'install failure must skip global enable')
+    exact(bytes.fromhex('8944241c 619dc3'))
+    need(cursor==ip+delta,'install points outside audited callback')
+    exact(bytes.fromhex('9c60fc 52515350 68'))
+    state=cursor; read(4)
+    exact(b'\xe8')
+    call=cursor; read(4)
+    op=read(2)
+    if op==b'\x83\xc4': exact(b'\x14')
+    else:
+        need(op==b'\x81\xc4','wrong callback stack cleanup')
+        exact(b'\x14\0\0\0')
+    exact(bytes.fromhex('8944241c 619dc3'))
+    exact(bytes.fromhex('9c60fc 8b5c2428 bae9000000 cd2098000100 619dc3'))
+    # Exact native instructions above; only state and relative call
+    # operands are relocatable within this span.
+    return (begin,cursor),state,call
+
 def components(image,profile=OBSERVER):
     data_size=56+profile.state
     h=header(image)
@@ -204,6 +253,12 @@ def components(image,profile=OBSERVER):
     control=realcontrol
     code=pieces[0]
     (start,end),states,calls=wrapper(code,control)
+    bridges=[(start,end)]
+    if profile==PORT:
+        span,state,call=audit_port_services(code)
+        need(span[1]<=start or span[0]>=end,'port service overlaps wrapper')
+        bridges.append(span)
+        states+=(state,); calls+=(call,)
     if profile.memory:
         spans=audit_memory_services(code)
         need(all(b<=start or a>=end for a,b in spans),'page service overlaps wrapper')
@@ -220,16 +275,16 @@ def components(image,profile=OBSERVER):
         else:
             need(r[:4]==(0,pos,8,0),'bad wrapper call relocation')
             target=r[4]
-        need(0<=target<len(code) and not start<=target<end,
+        need(0<=target<len(code) and not any(a<=target<b for a,b in bridges),
              'wrapper call escapes compiler code')
     need(len({(bypos[p][4] if p in bypos else
-               p+4+struct.unpack_from('<i',code,p)[0]) for p in calls})==2,
+               p+4+struct.unpack_from('<i',code,p)[0]) for p in calls})==len(calls),
          'wrapper calls must reach distinct code')
     outfix=[]
     for obj,pos,kind,dest,target in fix:
         if protected(obj,pos):
             continue # recreate sole DDB fixup
-        need(obj!=0 or not (pos<end and pos+4>start) or
+        need(obj!=0 or not any(pos<b and pos+4>a for a,b in bridges) or
              pos in states or pos in calls,'unrecognized relocation in wrapper')
         need(not (dest==ddbobj and ddboff<=target<ddboff+data_size) or
              (obj==0 and pos in states),'unexpected reference to DDB/state')
@@ -333,6 +388,9 @@ def audit_packed(image,parts,profile=OBSERVER):
     for p,t in fixes:
         need(u32(image,h(0x80)+p)==t,'wrong packed operand')
     _,states,_=wrapper(payload[:code_size],control)
+    if profile==PORT:
+        _,state,_=audit_port_services(payload[:code_size])
+        states+=(state,)
     need(all((p,off+56) in fixes for p in states),'wrong packed state pointers')
     if profile.memory: audit_memory_services(payload[:code_size])
     return len(parsed)
@@ -350,10 +408,11 @@ def main():
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
     modes.add_argument('--backing',action='store_true',help='audit PALBKRAW -> PALBACK')
+    modes.add_argument('--port',action='store_true',help='audit PALPORAW -> PALPORT')
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     args=parser.parse_args()
-    profile=BACKING if args.backing else MEMORY if args.memory else OBSERVER
+    profile=PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
     if args.input.resolve()==args.output.resolve():
         parser.error('input and output must differ')
     try:
