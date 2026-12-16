@@ -634,3 +634,16 @@ same WCL DLL recipe as other native-passing ABI probes; source
 export plus wdump check and stale-output cleanup. Both entry
 points delegate to one recipe. No runtime change. See
 [probe DLL repair](docs/v0242-probe-dll-build.md).
+
+### v0243 — first authoritative system video image
+
+User confirmed v0242's isolated DLL build repair working. Add
+an explicitly authorized first-system bootstrap transaction to
+the shared C89 owner/registry/mapping layers. Initial VGA/ET4K
+capture reads real supported registers, committed palette and
+all VRAM, verifies backing before any restore writes, then
+deliberately normalizes hidden phases/latches at a qualified
+startup boundary. Normal exact switching remains unchanged.
+Platform must independently establish exclusive authority before
+entry; host-model code, no Windows VDD replacement or configuration
+change yet. See [system bootstrap](docs/v0243-system-bootstrap.md).

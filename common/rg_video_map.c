@@ -51,16 +51,54 @@ static RG_VideoMapResult can_change(const RG_VideoMap *m)
     if(m->phase!=RG_MAP_READY) return RG_MAP_FAULTED;
     return RG_MAP_OK;
 }
+static int init_valid(const RG_VideoMap *m,const RG_VideoVmRegistry *r,
+                      const RG_VideoMapOps *ops)
+{
+    return m && m->phase==RG_MAP_UNINITIALIZED && r && r->owner &&
+           r->owner->phase==RG_VIDEO_IDLE && !r->owner->current &&
+           ops && ops->fence && ops->arm;
+}
+static void setup(RG_VideoMap *m,RG_VideoVmRegistry *r,
+                 const RG_VideoMapOps *ops,void *cookie)
+{
+    m->registry=r; m->ops=*ops; m->cookie=cookie; m->pending_halt=0;
+}
 RG_VideoMapResult rg_video_map_init(RG_VideoMap *m,RG_VideoVmRegistry *r,
                                    const RG_VideoMapOps *ops,void *cookie)
 {
     RG_VideoMapResult rc;
-    if(!m || m->phase!=RG_MAP_UNINITIALIZED || !r || !r->owner ||
-       r->owner->phase!=RG_VIDEO_IDLE || r->owner->current ||
-       !ops || !ops->fence || !ops->arm) return RG_MAP_INVALID;
-    m->registry=r; m->ops=*ops; m->cookie=cookie; m->pending_halt=0;
+    if(!init_valid(m,r,ops)) return RG_MAP_INVALID;
+    setup(m,r,ops,cookie);
     rc=begin(m);
     return rc==RG_MAP_OK?finish(m,RG_VIDEO_OK):rc;
+}
+
+RG_VideoMapResult rg_video_map_bootstrap(RG_VideoMap *m,RG_VideoVmRegistry *r,
+    const RG_VideoMapOps *ops,void *cookie,RG_VideoVmRef ref,
+    const RG_VideoBootOps *boot,void *boot_cookie)
+{
+    RG_VideoMapResult rc;
+    RG_VideoResult result;
+    if(!init_valid(m,r,ops) || !boot || !boot->authorize || !boot->capture ||
+       !rg_video_vm_bootstrap_eligible(r,ref)) return RG_MAP_INVALID;
+    /* Authorization is a pure, serialized policy check. It MUST precede
+     * even the route fence; a companion must never alter OEM mappings. */
+    setup(m,r,ops,cookie);
+    m->phase=RG_MAP_BUSY; m->last_owner_result=RG_VIDEO_OK;
+    if(!boot->authorize(boot_cookie,ref)) {
+        m->registry=NULL; m->cookie=NULL; m->ops.fence=NULL; m->ops.arm=NULL;
+        m->phase=RG_MAP_UNINITIALIZED;
+        return RG_MAP_AUTHORITY_REFUSED;
+    }
+    rc=begin(m);
+    if(rc!=RG_MAP_OK) return rc;
+    result=rg_video_vm_capture_initial(r,ref,boot->capture,boot_cookie);
+    if(result==RG_VIDEO_OK) result=rg_video_vm_ready(r,ref);
+    /* This is the normal restore path. An initial captured snapshot
+     * may describe deliberately normalized phases/latches; it cannot
+     * be made live by merely granting the original hardware state. */
+    if(result==RG_VIDEO_OK) result=rg_video_vm_select(r,&ref);
+    return finish(m,result);
 }
 RG_VideoMapResult rg_video_map_select(RG_VideoMap *m,const RG_VideoVmRef *ref)
 {

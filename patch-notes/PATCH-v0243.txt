@@ -1,0 +1,11 @@
+Palettium v0243 incremental update (apply over v0242)
+
+User confirmed isolated v0242 PALPROBE.DLL repair working.
+Add shared C89 first-system bootstrap with explicit authority,
+fence, unpublished complete image capture, normal verified
+restore and trapped-route arm. Base/banked VGA initial capture
+reads actual registers/palette/VRAM, verifies complete backing
+read-only against the hardware, intentionally establishes defined
+hidden state only at authorized startup. Exact ordinary switching
+unchanged. Host model tests; no actual VDD takeover or new native
+test/configuration required. No VESA or OEM S3 work.

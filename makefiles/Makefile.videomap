@@ -1,6 +1,6 @@
 CC = cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
-SRC = common/rg_video_owner.c common/rg_video_vm.c common/rg_video_map.c tests/test_video_map.c
+SRC = common/rg_video_owner.c common/rg_video_vm.c common/rg_video_map.c common/rg_video_bootstrap.c tests/test_video_map.c
 HDR = include/rg_video_owner.h include/rg_video_vm.h include/rg_video_map.h
 .PHONY: test clean
 test: tests/exes/video-map-test

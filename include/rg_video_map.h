@@ -22,7 +22,8 @@ typedef enum RG_VideoMapPhase {
 } RG_VideoMapPhase;
 typedef enum RG_VideoMapResult {
     RG_MAP_OK=0, RG_MAP_INVALID, RG_MAP_IN_PROGRESS, RG_MAP_FAULTED,
-    RG_MAP_FENCE_FAILED, RG_MAP_OWNER_FAILED, RG_MAP_ARM_FAILED
+    RG_MAP_FENCE_FAILED, RG_MAP_OWNER_FAILED, RG_MAP_ARM_FAILED,
+    RG_MAP_AUTHORITY_REFUSED
 } RG_VideoMapResult;
 typedef struct RG_VideoMap {
     RG_VideoVmRegistry *registry;
@@ -43,6 +44,24 @@ typedef struct RG_VideoMap {
  * A failed preflight leaves previous phase and mappings unchanged. */
 RG_VideoMapResult rg_video_map_init(RG_VideoMap *,RG_VideoVmRegistry *,
                                    const RG_VideoMapOps *,void *);
+/* Explicit INITIAL system-ownership transaction (alternative to init).
+ * Platform has acquired exclusive hardware authority and stopped all
+ * clients/producers; authorize verifies that authority, exact system
+ * identity, and permissible initial-state normalization. It is a pure
+ * policy check, invoked BEFORE any fence or hardware access. No second
+ * VDD may use this to seize an existing display. The proof stays true
+ * throughout the serialized transaction and any explicit recovery.
+ * Capture builds an independent complete private image with routes
+ * fenced; then publish readiness, normal verified restore and arm
+ * selected-system trapped routes. No scheduler resume. Any post-fence
+ * failure uses usual fault/quarantine; no automatic grant/retry.
+ * Authority refusal leaves map uninitialized and no routes touched. */
+typedef struct RG_VideoBootOps {
+    int (*authorize)(void *,RG_VideoVmRef);
+    RG_VideoInitialCapture capture;
+} RG_VideoBootOps;
+RG_VideoMapResult rg_video_map_bootstrap(RG_VideoMap *,RG_VideoVmRegistry *,
+    const RG_VideoMapOps *,void *,RG_VideoVmRef,const RG_VideoBootOps *,void *);
 RG_VideoMapResult rg_video_map_select(RG_VideoMap *,const RG_VideoVmRef *);
 RG_VideoMapResult rg_video_map_suspend(RG_VideoMap *,RG_VideoVmRef);
 RG_VideoMapResult rg_video_map_stop(RG_VideoMap *,RG_VideoVmRef);

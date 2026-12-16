@@ -11,7 +11,7 @@ typedef struct Machine {
     RG_VideoVm entry[2];
     RG_VideoContext slot[2];
     unsigned saved[2],live;
-    int fail_fence,fail_arm,fail_owner;
+    int fail_fence,fail_arm,fail_owner,fail_authority;
     int stopped, fenced, armed;
     unsigned n;
     char events[64];
@@ -169,7 +169,94 @@ static void faults(void)
     assert(!rg_video_map_guest(&m.map,b) && !m.owner.current);
     puts("PASS: mapping fence/arm/owner failure quarantine, explicit re-fence, pending stop, reset or release, no automatic grant");
 }
+static int authorize(void *cookie,RG_VideoVmRef ref)
+{
+    Machine *v=cookie;
+    event(v,'T');
+    assert(rg_video_vm_bootstrap_eligible(&v->registry,ref));
+    assert(!v->fenced && !v->armed && !v->owner.current);
+    return !v->fail_authority;
+}
+static int capture_initial(void *cookie,void *storage)
+{
+    Machine *v=cookie;
+    event(v,'I');
+    assert(v->fenced && !v->armed && v->owner.phase==RG_VIDEO_SWITCHING);
+    assert(!v->slot[0].saved && !v->owner.current);
+    assert(rg_video_vm_ready(&v->registry,v->entry[0].ref)==RG_VIDEO_BUSY);
+    *(unsigned *)storage=v->live;
+    return v->fail_owner!=2;
+}
+static const RG_VideoBootOps boot_ops={authorize,capture_initial};
+static RG_VideoVmRef boot_setup(void)
+{
+    memset(&m,0,sizeof(m)); m.stopped=1; m.live=1234;
+    assert(rg_video_owner_init(&m.owner,&owner_ops,&m)==RG_VIDEO_OK);
+    assert(rg_video_vm_init(&m.registry,&m.owner)==RG_VIDEO_OK);
+    assert(rg_video_vm_create(&m.registry,&m.entry[0],&m.slot[0],&m.saved[0],
+                             10UL,1)==RG_VIDEO_OK);
+    return m.entry[0].ref;
+}
+static RG_VideoMapResult boot(RG_VideoVmRef ref)
+{
+    return rg_video_map_bootstrap(&m.map,&m.registry,&map_ops,&m,ref,&boot_ops,&m);
+}
+static void bootstrap(void)
+{
+    RG_VideoVmRef a,b;
+    a=boot_setup(); b=a; ++b.generation;
+    assert(boot(b)==RG_MAP_INVALID); expect("");
+    assert(rg_video_vm_create(&m.registry,&m.entry[1],&m.slot[1],&m.saved[1],
+                             11UL,0)==RG_VIDEO_OK);
+    assert(boot(a)==RG_MAP_INVALID); expect("");
+    a=boot_setup();
+    assert(rg_video_vm_publish(&m.registry,a,1)==RG_VIDEO_OK);
+    assert(boot(a)==RG_MAP_INVALID); expect("");
+    a=boot_setup(); m.fail_authority=1;
+    assert(boot(a)==RG_MAP_AUTHORITY_REFUSED); expect("T");
+    assert(m.map.phase==RG_MAP_UNINITIALIZED && !m.map.registry &&
+           m.owner.phase==RG_VIDEO_IDLE && !m.slot[0].saved);
+    m.fail_authority=0;
+    assert(boot(a)==RG_MAP_OK); expect("TFIRA");
+    assert(rg_video_map_physical(&m.map,a) && !rg_video_map_guest(&m.map,a));
+    assert(m.live==1234 && m.slot[0].snapshot_serial==1 && !m.slot[0].saved);
+    assert(rg_video_map_select(&m.map,0)==RG_MAP_OK); expect("FQCA");
+    assert(m.saved[0]==1234 && rg_video_map_guest(&m.map,a));
+    assert(boot(a)==RG_MAP_INVALID); expect("");
+
+    a=boot_setup(); m.fail_fence=1;
+    assert(boot(a)==RG_MAP_FENCE_FAILED); expect("TF");
+    assert(!m.slot[0].saved && !rg_video_map_physical(&m.map,a));
+    m.fail_fence=0;
+    assert(rg_video_map_recover(&m.map)==RG_MAP_OK); expect("FA");
+    assert(!rg_video_map_guest(&m.map,a));
+
+    a=boot_setup(); m.fail_owner=2;
+    assert(boot(a)==RG_MAP_OWNER_FAILED); expect("TFI");
+    assert(m.map.last_owner_result==RG_VIDEO_CAPTURE_FAILED &&
+           m.owner.phase==RG_VIDEO_FAULT && !m.slot[0].saved);
+    assert(!rg_video_map_physical(&m.map,a));
+    m.fail_owner=0;
+    assert(rg_video_map_recover(&m.map)==RG_MAP_OK); expect("FXA");
+    assert(rg_video_vm_ready(&m.registry,a)==RG_VIDEO_NO_SNAPSHOT);
+
+    a=boot_setup(); m.fail_owner=3;
+    assert(boot(a)==RG_MAP_OWNER_FAILED); expect("TFIR");
+    assert(m.map.last_owner_result==RG_VIDEO_RESTORE_FAILED &&
+           !rg_video_map_guest(&m.map,a) && !rg_video_map_physical(&m.map,a));
+    m.fail_owner=0;
+    assert(rg_video_map_recover(&m.map)==RG_MAP_OK); expect("FXA");
+    assert(!rg_video_map_physical(&m.map,a));
+
+    a=boot_setup(); m.fail_arm=1;
+    assert(boot(a)==RG_MAP_ARM_FAILED); expect("TFIRAF");
+    assert(!rg_video_map_physical(&m.map,a));
+    m.fail_arm=0;
+    assert(rg_video_map_recover(&m.map)==RG_MAP_OK); expect("FQCA");
+    assert(!rg_video_map_physical(&m.map,a) && rg_video_map_guest(&m.map,a));
+    puts("PASS: first system bootstrap authority/fence/capture/restore/arm, invalid seeds refused, all faults fail closed");
+}
 int main(void)
 {
-    normal(); faults(); return 0;
+    normal(); faults(); bootstrap(); return 0;
 }

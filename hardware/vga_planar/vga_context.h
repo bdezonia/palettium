@@ -30,7 +30,10 @@ int pal_vga_scratch_from_store(PAL_VgaScratchShadow *, const RG_VideoStore *,
  * four, and opaque per-image extra storage. Extra capture/restore
  * runs with screen blank, AC/DAC normalized; restores target
  * extension state before plane replay, MUST NOT access aperture.
- * Plane callbacks leave physical latches intact on success.
+ * Ordinary plane capture preserves physical latches on success.
+ * The explicitly authorized initial capture may pass BOTH latch
+ * arguments NULL for a memory-only read, discarding old latches.
+ * Restore always establishes the requested latch state.
  * No callbacks after final hidden-phase replay. */
 typedef struct PAL_VgaContextIo {
     const PAL_VgaPlaneIo *io;
@@ -64,6 +67,21 @@ typedef struct PAL_VgaContextImage {
 int pal_vga_context_capture(const PAL_VgaContextIo *, PAL_VgaContextImage *,
                              const PAL_VgaAccessState *, const PAL_VgaScratchShadow *,
                              rg_u8 *, unsigned);
+/* Startup ONLY: platform has exclusive known-good hardware authority,
+ * all producers fenced, explicitly permits discarding prior hidden
+ * AC/DAC transactions and latches (not ordinary VM suspension).
+ * image.binding/store/extra set to independent invalid backing.
+ * Capture actual registers/palette and all VRAM without any aperture
+ * writes; second read-only pass verifies all backing against hardware; use real captured bytes at chosen per-plane scratch row as
+ * the normalized target latch contents. Not a claim about the old
+ * latches or the phases at entry. Scratch row may be visible: no
+ * guess of an unused address. Success leaves scanout blanked, with
+ * complete private initial target; MUST restore before grant.
+ * Full capture/restore uses existing qualified same-board primitives.
+ * Caller owns recovery on any hardware/backing failure. */
+int pal_vga_context_capture_initial(const PAL_VgaContextIo *,
+    PAL_VgaContextImage *,rg_offset,rg_u8 *,unsigned);
+
 /* Read-only image. Restore registers/extra/planes/latches/hidden
  * phases, then restore original blank bit via SEQ (no status read).
  * Caller uses ownership manager to publish grant only on success.

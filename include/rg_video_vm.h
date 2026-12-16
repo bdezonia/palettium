@@ -53,6 +53,14 @@ RG_VideoResult rg_video_vm_publish(RG_VideoVmRegistry *,RG_VideoVmRef,int valid)
 RG_VideoResult rg_video_vm_ready(RG_VideoVmRegistry *,RG_VideoVmRef);
 RG_VideoResult rg_video_vm_resume(RG_VideoVmRegistry *,RG_VideoVmRef);
 
+/* Only first creating system entry, sole registry record, no prior
+ * snapshot publication or physical ownership. No reset/retry against
+ * a later live system. Platform calls through the bootstrap map gate
+ * with explicit authority, not through ordinary VM creation. */
+int rg_video_vm_bootstrap_eligible(const RG_VideoVmRegistry *,RG_VideoVmRef);
+RG_VideoResult rg_video_vm_capture_initial(RG_VideoVmRegistry *,RG_VideoVmRef,
+                                          RG_VideoInitialCapture,void *);
+
 /* Explicit display ownership request, independent from keyboard focus;
  * NULL releases owner. Platform must fence real port/memory access and
  * keep guests unscheduled during transitions until OS mapping coherent.

@@ -84,4 +84,12 @@ int rg_video_can_virtual(const RG_VideoContext *);
 RG_VideoResult rg_video_switch(RG_VideoOwner *, RG_VideoContext *next);
 RG_VideoResult rg_video_recover(RG_VideoOwner *);
 
+/* Initial capture only: caller owns an exclusively quiescent device
+ * and all routes are fenced; no outgoing owner or previous publication.
+ * Callback builds a complete independent target image. Does NOT
+ * grant physical access. Must subsequently use a normal restore. */
+typedef int (*RG_VideoInitialCapture)(void *,void *);
+RG_VideoResult rg_video_capture_initial(RG_VideoOwner *,RG_VideoContext *,
+                                        RG_VideoInitialCapture,void *);
+
 #endif

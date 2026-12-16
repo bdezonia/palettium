@@ -111,6 +111,66 @@ int pal_vga_context_capture(const PAL_VgaContextIo *b,PAL_VgaContextImage *s,
     return 1;
 }
 
+/* A second read-only plane pass compares the entire backing with
+ * unchanged hardware before restore is allowed to write any VRAM.
+ * In particular, a silent alias in a backing provider must not turn
+ * the very first restore into destructive replay of a bad seed. */
+typedef struct InitialVerify {
+    const RG_VideoStore *target;
+    rg_u8 *buf;
+    unsigned n;
+} InitialVerify;
+static int verify_initial_write(void *cookie,rg_offset off,const rg_u8 *src,unsigned n)
+{
+    InitialVerify *v=cookie;
+    return n && n<=v->n && v->target->read(v->target->cookie,off,v->buf,n) &&
+           !memcmp(src,v->buf,n);
+}
+static int initial_planes(const PAL_VgaContextIo *b,const RG_VideoStore *s,
+                          rg_u8 *buf,unsigned n)
+{
+    if(b->capture_planes) return b->capture_planes(b->cookie,s,buf,n,0,0);
+    return pal_vga_capture_planes(b->io,s,buf,n,0,0);
+}
+int pal_vga_context_capture_initial(const PAL_VgaContextIo *b,PAL_VgaContextImage *s,
+                                      rg_offset addr,rg_u8 *buf,unsigned n)
+{
+    PAL_VgaScratchShadow evidence;
+    InitialVerify v;
+    RG_VideoStore compare;
+    /* Reject before touching ports or invalidating an existing image. */
+    if(!s || s->valid || s->binding!=b || !valid(b,s,buf,n) ||
+       addr>=b->capacity/4UL) return 0;
+    s->regs.valid=0; s->latches.valid=0;
+    pal_vga_access_invalidate(&s->access);
+    if(!pal_vga_register_capture(&b->io->ports,&s->regs) ||
+       !pal_vga_access_seed(&s->access,&s->regs) ||
+       !clock_set(&b->io->ports,(rg_u8)(s->regs.seq[1]|0x20u)))
+        goto failed;
+    if(b->capture_extra && !b->capture_extra(b->cookie,s->extra)) goto failed;
+    /* Do NOT try to preserve the unknown pre-boot latches by writing
+     * them to scratch whose original content is unknown. First read
+     * all real VRAM, using the established memory-only capture path. */
+    if(!initial_planes(b,s->store,buf,n)) goto failed;
+    v.target=s->store; v.n=n/2u; v.buf=buf+v.n;
+    compare.cookie=&v; compare.capacity=s->store->capacity;
+    compare.read=0; compare.write=verify_initial_write;
+    if(!initial_planes(b,&compare,buf,v.n) ||
+       !pal_vga_scratch_from_store(&evidence,s->store,addr)) goto failed;
+    /* Deliberately choose a reproducible target: each latch receives
+     * the corresponding real plane byte at the saved scratch row.
+     * This does NOT describe the current physical latches; restore
+     * reconstructs it before any client can observe/use them. */
+    memcpy(s->latches.bytes,evidence.bytes,4u);
+    s->scratch_address=addr;
+    s->latches.valid=1; s->valid=1;
+    return 1;
+failed:
+    s->regs.valid=0; s->latches.valid=0;
+    pal_vga_access_invalidate(&s->access);
+    return 0;
+}
+
 int pal_vga_context_restore(const PAL_VgaContextIo *b,const PAL_VgaContextImage *s,
                              PAL_VgaRegisterState *verification,
                              PAL_VgaScratchShadow *scratch,rg_u8 *buf,unsigned n)
