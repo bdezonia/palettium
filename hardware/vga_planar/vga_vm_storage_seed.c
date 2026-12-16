@@ -2,7 +2,7 @@
 #include "vga_vm_storage_internal.h"
 #include <limits.h>
 
-static int eligible(const PAL_VgaVmStorage *s,RG_VideoVmRef ref)
+int pal_vga_storage_seed_eligible(const PAL_VgaVmStorage *s,RG_VideoVmRef ref)
 {
     const RG_VideoOwner *o;
     if(!pal_vga_storage_matches(s,ref) || s->entry.state!=RG_VM_CREATING ||
@@ -72,7 +72,7 @@ PAL_VgaVmStorageResult pal_vga_vm_storage_seed_from_template(
     PAL_VgaSeedExtra extra,rg_u8 *buf,unsigned n)
 {
     const RG_VideoVm *p;
-    if(!eligible(d,ref)) return PAL_VGA_VM_STORAGE_INVALID;
+    if(!pal_vga_storage_seed_eligible(d,ref)) return PAL_VGA_VM_STORAGE_INVALID;
     for(p=d->registry->head;p;p=p->next)
         if(p->slot->storage==s) return PAL_VGA_VM_STORAGE_INVALID;
     return seed(d,s,extra,buf,n);
@@ -81,7 +81,7 @@ PAL_VgaVmStorageResult pal_vga_vm_storage_seed_from_vm(
     PAL_VgaVmStorage *d,RG_VideoVmRef ref,const PAL_VgaVmStorage *s,
     RG_VideoVmRef source,PAL_VgaSeedExtra extra,rg_u8 *buf,unsigned n)
 {
-    if(!eligible(d,ref) || !pal_vga_storage_matches(s,source) ||
+    if(!pal_vga_storage_seed_eligible(d,ref) || !pal_vga_storage_matches(s,source) ||
        s->registry!=d->registry || s==d ||
        (s->entry.state!=RG_VM_RUNNABLE && s->entry.state!=RG_VM_SUSPENDED) ||
        !rg_video_can_virtual(&s->slot) || s->image.store!=&s->store ||

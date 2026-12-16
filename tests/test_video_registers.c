@@ -11,6 +11,7 @@
 #include "et4k_guest_vm.h"
 #include "rg_video_vm.h"
 #include "rg_video_map.h"
+#include "vga_text_seed.h"
 #include "vga_vm_storage.h"
 #include "pal_vmm_io.h"
 #include "pal_vmm_page.h"
@@ -2047,7 +2048,11 @@ typedef struct BootModel {
     RG_VideoVmRegistry registry;
     RG_VideoVmRef ref;
     rg_offset address;
-    unsigned authorized,fenced,armed,captured;
+    unsigned authorized,fenced,armed,captured,fail_arm;
+    PAL_VgaTextSeed *text;
+    PAL_VgaTextBios bios;
+    void *text_extra;
+    PAL_VgaSeedExtra text_copy;
 } BootModel;
 static int boot_authorize(void *cookie,RG_VideoVmRef ref)
 {
@@ -2069,11 +2074,17 @@ static int boot_arm(void *cookie,const RG_VideoVmRef *ref)
     assert(b->map.phase==RG_MAP_BUSY && b->fenced);
     assert(!rg_video_map_physical(&b->map,b->ref));
     if(ref) {
-        assert(b->captured==1 && rg_video_vm_physical(&b->registry,*ref));
+        const RG_VideoContext *slot=rg_video_vm_physical(&b->registry,*ref);
+        const PAL_VgaContextImage *image;
+        assert(b->captured==1 && slot);
+        image=slot->storage;
+        if(b->text && !b->text->valid)
+            assert(b->text->pending && !pal_vga_text_seed_bios(b->text));
         assert(!m.ac_data && !m.dac_read && !m.dac_pos);
-        assert(!memcmp(m.latch,seed_vm[0].image.latches.bytes,4));
+        assert(!memcmp(m.latch,image->latches.bytes,4));
         assert(live_scratch.known==15u && pal_vga_access_ready(&live_access));
     } else assert(!owner.current);
+    if(b->fail_arm) return 0;
     b->armed=1; return 1;
 }
 static int boot_initial(void *cookie,void *storage)
@@ -2094,6 +2105,41 @@ static int boot_initial(void *cookie,void *storage)
             assert(i->latches.bytes[p]==m.plane[p][b->address]);
             assert(!memcmp(seed_lease[0].bytes+p*(binding->capacity/4UL),
                            m.plane[p],binding->capacity/4UL));
+        }
+        if(b->text) {
+            PAL_VgaTextBios bad=b->bios;
+            RG_VideoVmRef stale=b->ref;
+            unsigned long ports=m.io_count,reads=m.aperture_reads;
+            bad.low[0]=0x13;
+            ++stale.generation;
+            assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],stale,&b->bios,
+                                             b->text_extra,b->text_copy));
+            assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&bad,
+                                             b->text_extra,b->text_copy));
+            assert(!b->text->pending && !b->text->valid);
+            i->regs.seq[3]=1; /* alternate character map is not this policy */
+            assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&b->bios,
+                                             b->text_extra,b->text_copy));
+            i->regs.seq[3]=0;
+            i->access.attr_data=1;
+            assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&b->bios,
+                                             b->text_extra,b->text_copy));
+            i->access.attr_data=0;
+            seed_lease[0].bad_read=1;
+            assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&b->bios,
+                                             b->text_extra,b->text_copy));
+            seed_lease[0].bad_read=0;
+            if(b->text_extra) {
+                ET4K_ExtRegisters *x=i->extra;
+                x->bank=1;
+                assert(!pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&b->bios,
+                                                 b->text_extra,b->text_copy));
+                x->bank=0;
+            }
+            assert(pal_vga_text_seed_capture(b->text,&b->map,&seed_vm[0],b->ref,&b->bios,
+                                             b->text_extra,b->text_copy));
+            assert(!pal_vga_text_seed_bios(b->text) && !b->text->valid);
+            assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
         }
         ++b->captured;
     }
@@ -2187,6 +2233,184 @@ static void system_bootstrap(unsigned pages,int et,int bad)
     assert(pal_vga_vm_storage_destroy(s,b.ref)==PAL_VGA_VM_STORAGE_OK);
 }
 
+/* Test-only conventional text register and BIOS fixture. No production
+ * table: the construction always derives the seed from real capture. */
+static PAL_VgaTextSeed text_seed;
+static ET4K_ExtRegisters text_ext;
+static void text_fixture(BootModel *b,unsigned pages,int et)
+{
+    rg_offset size=pages*BANK_SIZE,k;
+    unsigned p,g,h;
+    seed(1);
+    m.buffered_dac=1; m.context_pages=pages; m.context_et=et!=0;
+    m.seq[1]=0; m.seq[2]=3; m.seq[3]=0; m.seq[4]=2;
+    memset(m.gc,0,sizeof(m.gc)); m.gc[5]=0x10; m.gc[6]=0x0e; m.gc[8]=255;
+    m.crtc[0]=0x5f; m.crtc[1]=0x4f; m.crtc[3]=0x82; m.crtc[5]=0x80;
+    m.crtc[6]=0xbf; m.crtc[7]=0x1f; m.crtc[9]=0x4f;
+    m.crtc[0x0a]=0x0d; m.crtc[0x0b]=0x0e;
+    m.crtc[0x0c]=m.crtc[0x0d]=0; m.crtc[0x0e]=0; m.crtc[0x0f]=83;
+    m.crtc[0x10]=0x9c; m.crtc[0x11]=0x8e; m.crtc[0x12]=0x8f;
+    m.crtc[0x13]=40; m.crtc[0x17]=0xa3; m.crtc[0x18]=255;
+    m.crtc[0x36]=0x43; m.crtc[0x37]=0x0f; m.bank=0;
+    m.attr[0x10]&=0xfeu;
+    /* Deliberately dirty ALL planes, including padding/inactive fonts. */
+    for(p=0;p<4u;++p)
+        for(k=0;k<size;++k) m.plane[p][k]=(rg_u8)(1u+(k+p*5u)%251u);
+    for(g=0;g<256u;++g)
+        for(h=0;h<16u;++h)
+            m.plane[2][g*32u+h]=(rg_u8)(g==32u?0u:(g*17u+h*19u)&255u);
+    b->bios.low[0]=3; b->bios.low[1]=80;
+    b->bios.low[4]=16; /* page bytes = 4096 */
+    b->bios.low[7]=3; b->bios.low[8]=1; /* source cursor row 1 col 3 */
+    b->bios.low[9]=17; /* inactive page cursor */
+    b->bios.low[0x60u-0x49u]=0x0e;
+    b->bios.low[0x61u-0x49u]=0x0d;
+    b->bios.low[0x63u-0x49u]=0xd4; b->bios.low[0x64u-0x49u]=3;
+    b->bios.high[0]=24; b->bios.high[1]=16;
+    b->bios.high[3]=0x60; /* other firmware video flags retained */
+}
+static void dos_text_seed(unsigned pages,int et,int fail_arm)
+{
+    BootModel b;
+    RG_VideoStoreAllocator alloc;
+    PAL_VgaVmStorage *s=&seed_vm[0],*d=&seed_vm[1];
+    RG_VideoVmRef dr,stale;
+    PAL_VgaTextBios observed,wrong;
+    rg_offset size=pages*BANK_SIZE,row;
+    rg_u8 value,expected,original;
+    unsigned p,k;
+    unsigned long ports,reads,writes;
+    RG_VideoMapResult rc;
+    memset(&b,0,sizeof(b)); memset(&owner,0,sizeof(owner));
+    memset(clients,0,sizeof(clients)); memset(&base,0,sizeof(base));
+    memset(seed_vm,0,sizeof(seed_vm)); memset(seed_ext,0,sizeof(seed_ext));
+    memset(seed_lease,0,sizeof(seed_lease)); memset(&text_seed,0,sizeof(text_seed));
+    memset(&text_ext,0,sizeof(text_ext));
+    pal_vga_access_invalidate(&live_access); pal_vga_scratch_forget(&live_scratch);
+    text_fixture(&b,pages,et);
+    b.address=size-17u; b.authorized=1; b.text=&text_seed;
+    b.text_extra=et?&text_ext:0; b.text_copy=et?et4k_context_seed_text_extra:0;
+    if(et) {
+        assert(et4k_context_init(&extended,&context_io,pages*PAL_VGA_MEMORY_BYTES,&m,context_key));
+        binding=&extended.base;
+    } else {
+        base.io=&context_io; base.capacity=PAL_VGA_MEMORY_BYTES; binding=&base;
+    }
+    assert(rg_video_owner_init(&owner,&seed_ops,&m)==RG_VIDEO_OK);
+    assert(rg_video_vm_init(&b.registry,&owner)==RG_VIDEO_OK);
+    alloc.cookie=&seed_lease[0]; alloc.acquire=seed_acquire; alloc.release=seed_release;
+    assert(pal_vga_vm_storage_create(s,&b.registry,binding,et?&seed_ext[0]:0,
+                                     &alloc,1UL,1)==PAL_VGA_VM_STORAGE_OK);
+    b.ref=s->entry.ref;
+    assert(!pal_vga_text_seed_capture(&text_seed,&b.map,s,b.ref,&b.bios,b.text_extra,b.text_copy));
+    b.fail_arm=fail_arm!=0;
+    rc=rg_video_map_bootstrap(&b.map,&b.registry,&boot_map_ops,&b,b.ref,&boot_ops,&b);
+    if(fail_arm) {
+        assert(rc==RG_MAP_ARM_FAILED && b.map.phase==RG_MAP_FAULT);
+        assert(text_seed.pending && !text_seed.valid && !pal_vga_text_seed_bios(&text_seed));
+        assert(!pal_vga_text_seed_accept(&text_seed,&b.map,rc));
+        assert(!text_seed.pending && !text_seed.valid);
+        assert(!pal_vga_text_seed_accept(&text_seed,&b.map,RG_MAP_OK));
+        b.fail_arm=0;
+        assert(rg_video_map_recover(&b.map)==RG_MAP_OK);
+        assert(!pal_vga_text_seed_bios(&text_seed));
+        assert(rg_video_map_stop(&b.map,b.ref)==RG_MAP_OK);
+        assert(pal_vga_vm_storage_destroy(s,b.ref)==PAL_VGA_VM_STORAGE_OK);
+        return;
+    }
+    assert(rc==RG_MAP_OK);
+    assert(!pal_vga_text_seed_bios(&text_seed));
+    assert(pal_vga_text_seed_accept(&text_seed,&b.map,rc));
+    assert(!pal_vga_text_seed_accept(&text_seed,&b.map,rc));
+    assert(m.crtc[0x0f]==83 && s->image.regs.crtc[0x0f]==83);
+    assert(text_seed.regs.crtc[0x0f]==0);
+    observed=*pal_vga_text_seed_bios(&text_seed);
+    for(k=0;k<30u;++k) assert(observed.low[k]==(k>=7u && k<23u?0:b.bios.low[k]));
+    assert(!memcmp(observed.high,b.bios.high,7));
+    assert(pal_vga_text_seed_bios_matches(&text_seed,&observed));
+    assert(!pal_vga_text_seed_capture(&text_seed,&b.map,s,b.ref,&b.bios,b.text_extra,b.text_copy));
+    /* System keeps its real hardware while the private guest is made. */
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    alloc.cookie=&seed_lease[1];
+    assert(pal_vga_vm_storage_create(d,&b.registry,binding,et?&seed_ext[1]:0,
+                                     &alloc,2UL,0)==PAL_VGA_VM_STORAGE_OK);
+    dr=d->entry.ref; stale=dr; ++stale.generation;
+    wrong=observed; wrong.low[7]=1;
+    memset(seed_lease[1].bytes,0xcc,d->store.capacity);
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&wrong,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_INVALID);
+    assert(pal_vga_vm_storage_seed_text(d,stale,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_INVALID);
+    assert(seed_lease[1].bytes[0]==0xccu && !d->image.valid);
+    seed_lease[1].bad_write=1;
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_COPY_FAILED);
+    seed_invalid(d,&b.registry,dr); seed_lease[1].bad_write=0;
+    seed_lease[1].bad_read=1;
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_COPY_FAILED);
+    seed_invalid(d,&b.registry,dr); seed_lease[1].bad_read=0;
+    seed_lease[1].alias=1;
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_COPY_FAILED);
+    seed_invalid(d,&b.registry,dr); seed_lease[1].alias=0;
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_OK);
+    assert(!d->slot.saved && !rg_video_map_guest(&b.map,dr));
+    for(p=0;p<4u;++p) for(row=0;row<size;++row) {
+        expected=0;
+        if(p<2u && row<32768UL && !(row&1UL) && row%4096UL<4000UL)
+            expected=p==0?32u:7u;
+        if(p==2u && row<8192UL && row%32UL<16UL && row/32UL!=32UL)
+            expected=(rg_u8)((row/32UL*17UL+row%32UL*19UL)&255UL);
+        assert(seed_lease[1].bytes[p*size+row]==expected);
+    }
+    assert(d->image.scratch_address==size-1UL &&
+           d->image.latches.valid && !d->image.latches.bytes[0] &&
+           !d->image.latches.bytes[1] && !d->image.latches.bytes[2] &&
+           !d->image.latches.bytes[3]);
+    assert(d->image.regs.crtc[0x0f]==0 && pal_vga_access_ready(&d->image.access));
+    assert(pal_vga_vm_storage_publish(d,dr)==PAL_VGA_VM_STORAGE_OK);
+    assert(!rg_video_map_guest(&b.map,dr));
+    assert(rg_video_vm_ready(&b.registry,dr)==RG_VIDEO_OK);
+    assert(rg_video_map_guest(&b.map,dr) && rg_video_map_physical(&b.map,b.ref));
+    assert(et?et4k_guest_vm_bind(&d->guest,&d->slot,&d->image,&extended):
+              pal_vga_guest_vm_bind_ibm(&d->guest,&d->slot,&d->image,&base));
+    assert(pal_vga_guest_vm_read(&d->guest,0xb8000UL,&value)==PAL_VGA_GUEST_OK && value==32u);
+    assert(pal_vga_guest_vm_read(&d->guest,0xb8001UL,&value)==PAL_VGA_GUEST_OK && value==7u);
+    original=m.plane[0][0];
+    assert(pal_vga_guest_vm_write(&d->guest,0xb8000UL,'X')==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_read(&d->guest,0xb8000UL,&value)==PAL_VGA_GUEST_OK && value=='X');
+    assert(seed_lease[1].bytes[0]=='X' && m.plane[0][0]==original &&
+           seed_lease[0].bytes[0]==original);
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    /* Exercise real modeled replay of generated memory, then return
+     * the preserved firmware-origin system contents unchanged. */
+    assert(rg_video_map_select(&b.map,&dr)==RG_MAP_OK);
+    assert(rg_video_map_physical(&b.map,dr) && m.plane[0][0]=='X' && !m.crtc[0x0f]);
+    for(p=0;p<4u;++p) assert(!memcmp(m.plane[p],seed_lease[1].bytes+p*size,size));
+    assert(rg_video_map_select(&b.map,&b.ref)==RG_MAP_OK);
+    assert(rg_video_map_physical(&b.map,b.ref) && m.crtc[0x0f]==83);
+    for(p=0;p<4u;++p) assert(!memcmp(m.plane[p],seed_lease[0].bytes+p*size,size));
+    assert(rg_video_map_stop(&b.map,dr)==RG_MAP_OK);
+    pal_vga_guest_vm_unbind(&d->guest);
+    assert(pal_vga_vm_storage_destroy(d,dr)==PAL_VGA_VM_STORAGE_OK);
+    /* Recycled handle gets a clean image, never the previous guest's X. */
+    assert(pal_vga_vm_storage_create(d,&b.registry,binding,et?&seed_ext[1]:0,
+                                     &alloc,2UL,0)==PAL_VGA_VM_STORAGE_OK);
+    assert(d->entry.ref.generation!=dr.generation);
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_INVALID);
+    dr=d->entry.ref;
+    assert(pal_vga_vm_storage_seed_text(d,dr,&text_seed,&observed,transfer_buf,4095)
+           ==PAL_VGA_VM_STORAGE_OK && seed_lease[1].bytes[0]==32u);
+    assert(rg_video_map_stop(&b.map,dr)==RG_MAP_OK);
+    assert(pal_vga_vm_storage_destroy(d,dr)==PAL_VGA_VM_STORAGE_OK);
+    memset(&text_seed,0,sizeof(text_seed)); /* retire with registry */
+    assert(rg_video_map_stop(&b.map,b.ref)==RG_MAP_OK);
+    assert(pal_vga_vm_storage_destroy(s,b.ref)==PAL_VGA_VM_STORAGE_OK);
+}
+
 int main(void)
 {
     registers();
@@ -2230,5 +2454,9 @@ int main(void)
     system_bootstrap(4,1,2);
     system_bootstrap(1,0,3);
     puts("PASS: first system VGA/ET4K bootstrap from untracked hardware, full VRAM, deterministic latches, no aperture writes in capture, backing write/read/alias faults quarantined");
+    dos_text_seed(1,0,0);
+    dos_text_seed(4,1,0);
+    dos_text_seed(1,0,1);
+    puts("PASS: independent firmware text startup seed, matching BIOS data, active glyphs only, full clean private VRAM, backing faults and recycled guest isolation");
     return 0;
 }

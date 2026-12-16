@@ -50,3 +50,9 @@ int et4k_context_seed_extra(const PAL_VgaContextIo *b,void *dst,const void *src)
     *d=*s;
     return 1;
 }
+
+int et4k_context_seed_text_extra(const PAL_VgaContextIo *b,void *dst,const void *src)
+{
+    const ET4K_ExtRegisters *s=src;
+    return s && !s->bank && et4k_context_seed_extra(b,dst,src);
+}

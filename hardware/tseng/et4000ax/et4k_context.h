@@ -20,4 +20,7 @@ int et4k_context_init(ET4K_ContextIo *,const PAL_VgaPlaneIo *,rg_offset capacity
  * ET4000AX binding; source has qualified segmented extension state.
  * No KEY access, port I/O or timing programming. */
 int et4k_context_seed_extra(const PAL_VgaContextIo *,void *,const void *);
+/* Initial ordinary text only: firmware-qualified bank zero.
+ * Copy using the same typed extension validator, no register I/O. */
+int et4k_context_seed_text_extra(const PAL_VgaContextIo *,void *,const void *);
 #endif

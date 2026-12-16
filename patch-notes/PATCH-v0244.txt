@@ -1,0 +1,13 @@
+Palettium v0244 incremental update (apply over v0243)
+
+Add independent first DOS text-VM seed from explicitly authorized
+initial system firmware-compatible capture. Retain approved active
+font, mode/palette/extension metadata and observed matching video
+BIOS fields, not previous screen or unused memory. Accept candidate
+only after successful first-system bootstrap. Generate blank
+eight-page text VRAM and verified zero padding, preserve clean
+cursor/hidden state, check guest BIOS and exact generation before
+private construction. Existing C89 lifetime and clone APIs reused.
+Host model only; native Windows authority and BIOS/scanout
+qualification still needed. No VESA, OEM S3 work or configuration
+changes.

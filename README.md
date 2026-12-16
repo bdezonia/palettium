@@ -647,3 +647,17 @@ startup boundary. Normal exact switching remains unchanged.
 Platform must independently establish exclusive authority before
 entry; host-model code, no Windows VDD replacement or configuration
 change yet. See [system bootstrap](docs/v0243-system-bootstrap.md).
+
+### v0244 — independent fresh DOS text VM seed
+
+Build a small immutable firmware-compatible startup text seed only
+during the authorized first-system capture, activate only after
+the initial restore/arm succeeds. Retains approved active glyph
+rows, mode/palette/extension state and measured video BIOS fields,
+not the old screen or arbitrary VRAM. New guests with matching
+verified BIOS state receive newly generated blank text pages,
+approved glyphs and zeroed remaining backing, with whole-store
+verification before publication. Reuses the ordinary C89 lifecycle,
+map and restore layers. Host model only; real VDD authority,
+firmware initialization and complete text display qualification
+remain next steps. See [initial DOS text seed](docs/v0244-initial-dos-text.md).
