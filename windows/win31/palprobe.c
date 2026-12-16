@@ -16,9 +16,9 @@
  * Bit 2: 16-bit int
  * Bit 3: Graphics operations table exists
  *
- * Exported through the module definition file.
+ * Exported by the compiler, as in the other Win16 probe DLLs.
  */
-WORD FAR PASCAL PalettiumAbiProbe(void)
+WORD FAR PASCAL __export PalettiumAbiProbe(void)
 {
     WORD bits = 0;
 

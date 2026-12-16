@@ -1,0 +1,234 @@
+./tests/exes/video-owner-test
+PASS: video context lifecycle, preflight and release
+PASS: 30 three-context banked round trips, offscreen VRAM, registers, DAC, cursor and drained work
+PASS: quiesce/capture/restore/reset failures, independent images and explicit recovery
+./tests/exes/vxd-probe-test
+PASS: stateless probe control accepts notifications without side effects
+PASS: system VM probe accepts exact nonzero DWORD equality only
+./tests/exes/vxd-life-test
+PASS: lifecycle diagnostic exact system and guest sequence, stale/failed cases, one-shot result
+./tests/exes/vxd-query-test
+PASS: native query gate, lifecycle bitmap, exact signature and reply boundaries
+python3 tests/test_vmm_query.py
+PASS: DOS report replacement, guarded query and result decoding
+python3 tests/test_vxd_probe.py
+test_build_guard (__main__.AuditTest.test_build_guard) ... ok
+test_lifecycle_build_guard (__main__.AuditTest.test_lifecycle_build_guard) ... ok
+test_lifecycle_probe_shape (__main__.AuditTest.test_lifecycle_probe_shape) ... ok
+test_marker_build_guard (__main__.AuditTest.test_marker_build_guard) ... ok
+test_marker_probe_shape (__main__.AuditTest.test_marker_probe_shape) ... ok
+test_query_build_guard (__main__.AuditTest.test_query_build_guard) ... ok
+test_query_probe_shape (__main__.AuditTest.test_query_probe_shape) ... ok
+test_reject_malformed (__main__.AuditTest.test_reject_malformed) ... ok
+test_stamp_only_sdk_word (__main__.AuditTest.test_stamp_only_sdk_word) ... ok
+test_system_build_guard (__main__.AuditTest.test_system_build_guard) ... ok
+test_system_probe_shape (__main__.AuditTest.test_system_probe_shape) ... ok
+test_truncated (__main__.AuditTest.test_truncated) ... ok
+test_valid (__main__.AuditTest.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.924s
+
+OK
+python3 tests/test_win31_marker_pack.py
+test_layout_and_identity (__main__.PackTest.test_layout_and_identity) ... ok
+test_mutations (__main__.PackTest.test_mutations) ... ok
+test_refuse_foreign_or_bad_inputs_and_stale (__main__.PackTest.test_refuse_foreign_or_bad_inputs_and_stale) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.074s
+
+OK
+python3 tests/test_win31_query_pack.py
+test_build_wrapper (__main__.QueryPackTest.test_build_wrapper) ... ok
+test_cli_stale (__main__.QueryPackTest.test_cli_stale) ... ok
+test_exact_code_and_loader_model (__main__.QueryPackTest.test_exact_code_and_loader_model) ... ok
+test_input_fixup_rejection (__main__.QueryPackTest.test_input_fixup_rejection) ... ok
+test_output_fixup_rejection (__main__.QueryPackTest.test_output_fixup_rejection) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.174s
+
+OK
+./tests/exes/raster-test
+PASS: raster demo created tests/exes/raster-demo.ppm; mock override called 3 times
+./tests/exes/banked-test
+PASS: banked 640x480 agrees with linear framebuffer; bank switches=11
+./tests/exes/blit-test
+PASS: 72 padded INDEX8 row cases, flat/callback combinations, overlap, exact I/O counts
+PASS: 6720 byte-row cases (legacy), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 6720 byte-row cases (block), seven formats, all ROPs, clipping, overlap and storage routes
+PASS: 32256 packed row cases, all ROPs/alignments, clipping, overlap, block/scalar and padding
+PASS: 32 multi-chunk shifted planar-width overlap ROPs, 3 block reads/writes per COPY
+PASS: 80000-byte callback row, reverse and forward overlapping copy across 64KiB
+PASS: 80000-byte block row, reverse and forward overlapping copy across 64KiB
+PASS: 300x300 COPY uses 900 read and 900 write blocks, zero scalar calls; incomplete provider falls back
+PASS: 346 BitBlt cases (all 16 ROPs, overlap, clipping, cross-bank, cross-device); bank switches=608284
+./tests/exes/win16-guard
+PASS: Win16 integration guard: 32-bit offsets, callback and object-capacity validation
+./tests/exes/win16-probe-host-test
+PASS: original Win16 PALPROBE DLL source and ABI bitmask logic (host shim)
+./tests/exes/hardware-test
+PASS: hardware binding, fallback, override, palette, lifecycle, banked equality
+./tests/exes/format-test
+PASS: 20 simultaneous surfaces; independent packed/LE byte oracle, padding, bounds, reinit, format identity
+PASS: unified 10 formats; clipping, ROPs, overlap, RGB packing, cross-bank pixel
+./tests/exes/hardware-format-test
+PASS: hardware mode negotiates RGB565; ET4000 remains INDEX8-only by contract
+python3 tests/test_build_maintenance.py
+PASS: 8.3 target names, all eight platform combinations, invalid IDs and single build/resource identity
+PASS: Win16 PALPROBE canonical DLL compile/link/export wrapper, both entry points and fault cleanup (mock tools)
+PASS: Win16 ET4000 includes/link list; global clean clears all outputs and preserves sources
+python3 tests/test_native_all.py
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all
+python3 tests/test_win31_importcheck.py
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER.DLL
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: GDI
+DIAGNOSIS: Watcom's default Win16 __STK overflow handler appears to be linked (Stack Overflow! string); it can bring in USER.MessageBox.
+FAIL: early Windows 3.1 display driver imports a module that may not yet be initialized: USER
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+NE imported modules: (none)
+PASS: no USER/GDI or other pre-startup module dependencies
+NE imported modules: KERNEL, USER
+NE imported modules: KERNEL, USER.DLL
+NE imported modules: KERNEL, GDI
+NE imported modules: KERNEL, USER
+PASS: Win16 NE import audit, no-USER bootstrap policy, corrupted files
+python3 tests/test_win31_segments.py
+PASS: Win16 map audit: physical extents, alignment, limit and placement
+PASS: required cold lifecycle section outside primary with valid extents
+PASS: large-code model module packing and mandatory headroom on every physical segment
+python3 tests/test_win31_resource_audit.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.001s
+
+OK
+python3 tests/test_win31_original_resources.py
+......
+----------------------------------------------------------------------
+Ran 6 tests in 0.331s
+
+OK
+python3 tests/test_win31_complete_build.py
+....
+----------------------------------------------------------------------
+Ran 4 tests in 0.099s
+
+OK
+make -f makefiles/Makefile.gdiinfo test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/gdiinfo-test
+PASS: Win31 GDIINFO 110-byte ABI, offsets, mapping metrics and candidate builder (not installable)
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31diag test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/paldiag-host-test
+PASS: PALDIAG v0035 read-only VDD configuration + conservative 256K/512K guidance, previous API/VRAM opt-ins
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31enh test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/palenh-host-test
+PASS: PALENH configuration, explicit opt-in, protected Enhanced gate, saved checkpoint, raw API return; no API invocation
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31load test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/palload-host-test
+PASS: actual Win16 PALLOAD opt-in loader, 19 exports, cursor Inquire, GDIINFO, guard/failure paths; never style=0
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31trial test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/win31-trial-test
+PASS: v0076 Enhanced experimental gate
+PASS: v0053 trial gate only Standard protected mode, 256/512KiB, key 4401
+cc -std=c89 -fsyntax-only -Werror -DPAL_WIN31_TRIAL_MODE \
+	-Itests/win16_stubs -Iinclude -Iwindows/win31 \
+	-Ihardware/tseng/et4000ax -Ihardware/vga_planar \
+	-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -fsyntax-only -Wall -Wextra -Werror -DPAL_WIN31_TRIAL_MODE \
+	-DPAL_WIN31_ENH_STARTUP -DPAL_WIN31_BOOTTRACE \
+	-Itests/win16_stubs -Iinclude -Iwindows/win31 \
+	-Ihardware/tseng/et4000ax -Ihardware/vga_planar \
+	-include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31boottrace test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/win31-boottrace-test
+PASS: Win16 KERNEL PALLOG.TXT create/append/close markers
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -Ihardware/vga_planar -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+cc -std=c89 -O2 -Wall -Wextra -Werror -fsyntax-only -DPAL_WIN31_TRIAL_MODE -DPAL_WIN31_BOOTTRACE -Itests/win16_stubs -Iwindows/win31 -include tests/win16_stubs/driver_syntax.h windows/win31/pal_driver_entry.c
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31text test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/text-runs-test
+Dense 128x128: glyph reads 16384 -> 2048; drawing calls 16384 -> 128
+PASS: 20 full-width text fill and rejection cases
+PASS: 12003 independent text cases across all ten formats, exact font/storage traffic, runs, padding, clipping and overrides
+./tests/exes/win31-text-test
+PASS: Win3.x standard FONTINFO, column-major glyphs, clipping, mono and banked screen
+./tests/exes/win31-text-entry-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: fixed-color RGBQUAD DIB resource upload, 4/8/1bpp export, mono DDB and truncated table rejection
+PASS: actual Win16 150 KiB planar DDB across selectors and screen BitBlt
+PASS: actual Win16 INDEX4 ColorInfo, Pixel, ScanLR, planar DDB, ROP3, DIB, text, Output and cursor
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+./tests/exes/win31-text-entry-trace-test
+PASS: zero-count non-opaque text preserves pixels, sentinel and failure budget
+PASS: actual Pixel/ScanLR exports, small 1/8bpp DDBs, sentinels and read-through cursor scans
+PASS: late hang trace survives exhausted DDI and DIB budgets
+PASS: quiet rendering skips DDI, bitmap sampling and DIB traces
+PASS: small bitmap trace, exact cursor hash, ignored source, budget and quiet switch
+PASS: actual mono PATINVERT/Output cursor-mask synthesis and SetCursor
+PASS: mono text honors independent physical background and foreground in both modes
+PASS: actual Pixel/ScanLR exports, huge 1/8bpp DDB selector boundaries and padding
+PASS: actual Win16 DDB block split across selector padding
+PASS: shared native target binding, screen identity, packed fast callbacks and profile refusal
+PASS: shared alias normalization in actual BitBlt, huge crossing, conflicting views and adjacent selector spans
+PASS: export trace color sets, palette, huge band, refused full buffer, size query and budget
+PASS: 120000-byte huge DIB export/import, all 256 indices, packed output, split rows, guards and DDB padding
+PASS: actual BitBlt and DIB band wrappers across huge DDB selectors
+PASS: control glyph region, wide source, screen/memory, mixed colors, ternary B8, invalid brush refusal, budget and quiet switch
+PASS: native-shaped 300x300 color pen, brush, text, fill and deduplicated trace
+PASS: actual Win16 mono/color bitmap brush, owned tile, origin, draw colors, 256 ROP3 and patterned Output
+PASS: logical monochrome brush dithering, cached cross-target reuse, split spans and red/white E2 spray-mask replay
+PASS: native shared realization, 2048 pen/brush cases, size queries, cached bytes and atomic refusal
+PASS: exact bounded optional DDI operation counts, zero/one geometry, errors, saturation and quiet switch
+PASS: fixed-color RGBQUAD DIB resource upload, 4/8/1bpp export, mono DDB and truncated table rejection
+PASS: actual Win16 150 KiB planar DDB across selectors and screen BitBlt
+PASS: actual Win16 INDEX4 ColorInfo, Pixel, ScanLR, planar DDB, ROP3, DIB, text, Output and cursor
+PASS: actual Win16 text wrappers plus required DDK bootstrap exports, font widths, cursor, memory bitmap transfers and outline inversion
+cc -std=c89 -fsyntax-only -Werror -Itests/win16_stubs -Iinclude -Iwindows/win31 -Ihardware/tseng/et4000ax -Ihardware/vga_planar -include tests/win16_stubs/driver_syntax.h windows/win31/palddi.c
+# Guard against unprefixed Win16 memory-model keyword collisions.
+cc -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Iwindows/win31 -Dhuge=volatile -Dsmall=volatile -fsyntax-only windows/win31/pal_objects.c windows/win31/pal_ddi_bind.c windows/win31/pal_ddi_output.c windows/win31/pal_planar_bitmap.c
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.cursor test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/cursor-test
+PASS: shared software cursor AND/XOR, save-under, move, clip, banked restore
+PASS: all ten cursor formats; 200 position cases, 40 moves and 40 shape replacements, independent byte oracle, flat/callback, clipping, padding, no-op I/O
+PASS: grouped cursor rows, 40 clipped cases, overlap moves, preserved transparent neighbors and no scalar I/O
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'
+make -f makefiles/Makefile.win31cursor test
+make[1]: Entering directory '/workspace/scratch/b93047e12abf/pal198'
+./tests/exes/win31-cursor-test
+PASS: 386 mailbox behavioral model, stationary/queued moves and scan batching
+PASS: Win3.x CURSORSHAPE, atomic-mailbox model, nested compositor guard, banked save-under
+make[1]: Leaving directory '/workspace/scratch/b93047e12abf/pal198'

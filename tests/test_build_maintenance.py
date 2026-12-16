@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression guard for the Win16 link recipe and project-wide make clean."""
 import pathlib
+import os
 import re
 import shutil
 import subprocess
@@ -184,6 +185,69 @@ def check_driver_names():
     print("PASS: 8.3 target names, all eight platform combinations, invalid IDs and single build/resource identity")
 
 
+def check_win16_probe_recipe():
+    # The DLL-specific driver invocation is identical to the working
+    # PALCAP/PALDEV/PALBMP recipe family. Test the real wrapper with
+    # inert tools; this cannot qualify the actual Watcom startup/link.
+    with tempfile.TemporaryDirectory(prefix="pal-probe-build-") as temp:
+        base = pathlib.Path(temp)
+        win = base / "windows/win31"
+        win.mkdir(parents=True)
+        (base / "include").mkdir()
+        for rel in ("windows/win31/build-win16.sh", "windows/win31/Makefile",
+                    "windows/win31/palprobe.c", "include/rgfx.h"):
+            shutil.copyfile(ROOT / rel, base / rel)
+        bindir = base / "bin"
+        bindir.mkdir()
+        wcl = bindir / "wcl"
+        wcl.write_text('''#!/bin/sh
+set -eu
+test "$*" = "-bt=windows -mc -bd -zu -zq -l=windows_dll -i=../../include -fe=PALPROBE.DLL palprobe.c"
+test -s ../../include/rgfx.h
+grep -q "FAR PASCAL __export PalettiumAbiProbe" palprobe.c
+printf fresh > PALPROBE.DLL
+test "${PAL_TEST_WCL_FAIL:-0}" = 0
+''')
+        wdump = bindir / "wdump"
+        wdump.write_text('''#!/bin/sh
+set -eu
+test "$*" = "-x PALPROBE.DLL"
+test "$(cat PALPROBE.DLL)" = fresh
+test "${PAL_TEST_WDUMP_FAIL:-0}" = 0
+if [ "${PAL_TEST_WRONG_EXPORT:-0}" = 1 ]; then
+    echo "OTHER_EXPORT @1"
+else
+    echo "PALETTIUMABIPROBE @1"
+fi
+''')
+        wcl.chmod(0o755)
+        wdump.chmod(0o755)
+        env = dict(os.environ, PATH=str(bindir)+os.pathsep+os.environ["PATH"],
+                   WATCOM=str(base))
+        cmd = ["sh", str(win/"build-win16.sh")]
+        out = win/"PALPROBE.DLL"
+        exports = win/"PALPROBE.EXPORTS.txt"
+        for fault in ("PAL_TEST_WCL_FAIL", "PAL_TEST_WDUMP_FAIL",
+                      "PAL_TEST_WRONG_EXPORT"):
+            out.write_text("old DLL")
+            exports.write_text("PALETTIUMABIPROBE old export")
+            result = subprocess.run(cmd, cwd=base, env=dict(env, **{fault:"1"}),
+                                    capture_output=True)
+            assert result.returncode and not out.exists() and not exports.exists()
+        result = subprocess.run(cmd, cwd=base, env=env, capture_output=True, check=True)
+        assert out.read_text()=="fresh" and "PALETTIUMABIPROBE" in exports.read_text()
+        assert b"PASS: PALPROBE" in result.stdout
+        out.unlink()
+        # Historical subdirectory make target delegates to the same recipe.
+        subprocess.run(["make", "-C", str(win), "all"], env=env, check=True,
+                       capture_output=True)
+        assert out.read_text()=="fresh"
+        subprocess.run(["make", "-C", str(win), "clean"], env=env, check=True,
+                       capture_output=True)
+        assert not out.exists() and not exports.exists()
+    print("PASS: Win16 PALPROBE canonical DLL compile/link/export wrapper, both entry points and fault cleanup (mock tools)")
+
+
 def check_full_clean():
     with tempfile.TemporaryDirectory(prefix="pal-clean-") as temp:
         base = pathlib.Path(temp)
@@ -228,5 +292,6 @@ def check_full_clean():
 if __name__ == "__main__":
     check_win16_recipe()
     check_driver_names()
+    check_win16_probe_recipe()
     check_full_clean()
     print("PASS: Win16 ET4000 includes/link list; global clean clears all outputs and preserves sources")

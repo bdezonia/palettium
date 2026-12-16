@@ -1,12 +1,9 @@
-# Open Watcom 16-bit Windows DLL smoke test; run from this directory.
-# Requires WATCOM, PATH and INCLUDE environment configured by Open Watcom.
-# Assumes wcc and wlink are on PATH.
-WCC = wcc
-WLINK = wlink
+# Original Win16 ABI probe. Run from this directory with Open Watcom configured.
+# Use the same canonical recipe as the repository-wide native-all target.
+# PALPROBE.LNK is retained as a historical recipe, not used for the build.
+.PHONY: all clean
 all: PALPROBE.DLL
-PALPROBE.OBJ: palprobe.c ../../include/rgfx.h
-	$(WCC) -bt=windows -mc -zu -zq -i=../../include -fo=PALPROBE.OBJ palprobe.c
-PALPROBE.DLL: PALPROBE.OBJ PALPROBE.LNK
-	$(WLINK) @PALPROBE.LNK
+PALPROBE.DLL: palprobe.c ../../include/rgfx.h build-win16.sh
+	sh build-win16.sh
 clean:
-	rm -f PALPROBE.OBJ PALPROBE.DLL PALPROBE.MAP
+	rm -f PALPROBE.OBJ palprobe.obj PALPROBE.DLL PALPROBE.MAP PALPROBE.EXPORTS.txt

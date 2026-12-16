@@ -1,0 +1,10 @@
+Palettium v0242 incremental update (apply over v0241)
+
+Native v0241 log: 133/134, former source error and W124 gone,
+sole failure old Win16 PALPROBE.DLL runtime/startup link.
+Replace outdated separate WCC/WLINK recipe with same WCL -bd
+-l=windows_dll pattern as working probe DLLs, source __export and
+wdump export validation. Both entry points share one recipe;
+failed builds remove partial DLL/export output. No change to
+PALPROBE.386, other drivers, configuration or runtime behavior.
+Focused actual check: sh windows/win31/build-win16.sh.

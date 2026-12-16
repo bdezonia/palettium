@@ -624,3 +624,13 @@ probe compile/logic regression. Also replace the flat-width W124
 capacity comparison with an equivalent object-size round-trip check.
 No native runtime or Windows configuration change. Actual post-fix
 native result pending. See [native baseline](docs/v0241-native-baseline.md).
+
+### v0242 — consolidate the original Win16 probe build
+
+Real v0241 native master run again passed 133/134; prior source
+syntax error and W124 warning are resolved. Sole remaining issue
+was original Win16 PALPROBE.DLL startup/runtime linkage. Use the
+same WCL DLL recipe as other native-passing ABI probes; source
+export plus wdump check and stale-output cleanup. Both entry
+points delegate to one recipe. No runtime change. See
+[probe DLL repair](docs/v0242-probe-dll-build.md).
