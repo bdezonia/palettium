@@ -1,0 +1,9 @@
+Palettium v0237 native private page probe
+Windows enhanced-mode detection AX=0A03
+Valid banks: 5/5
+Status=2 checks=000F runs=1
+Acquired=2 freed=2 pending=0
+VMM observed page counts: VGA=64 extended=256
+Error=0 block=0 offset=00000000
+Verified bytes=1310720 expected=1310720
+Result: PASS: NATIVE PRIVATE PAGE BACKING

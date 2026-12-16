@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail-closed Win3.1 LE compatibility packer for PALOBRAW -> PALOBS and PALMERAW -> PALMEM.
+"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM and PALBACK.
 
 Accept only ordinary resident Watcom CODE and CONST/DATA (DDB/zero state), internal
 32-bit offset (and near-relative) fixups, bounded pages. Flatten at page
@@ -24,6 +24,7 @@ DATA=56+STATE
 Profile=namedtuple("Profile","raw name desc state memory")
 OBSERVER=Profile(RAW_NAME,NAME,DESC,STATE,False)
 MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,True)
+BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -346,11 +347,13 @@ def pack(image,profile=OBSERVER):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
+    modes.add_argument('--backing',action='store_true',help='audit PALBKRAW -> PALBACK')
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     args=parser.parse_args()
-    profile=MEMORY if args.memory else OBSERVER
+    profile=BACKING if args.backing else MEMORY if args.memory else OBSERVER
     if args.input.resolve()==args.output.resolve():
         parser.error('input and output must differ')
     try:

@@ -1,0 +1,87 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Iwindows/win31/vxd common/rg_video_owner.c common/rg_video_vm.c hardware/vga_planar/vga_vm_storage.c windows/win31/vxd/pal_vm_backing.c windows/win31/vxd/pal_vmm_alloc.c windows/win31/vxd/pal_back_probe.c tests/test_back_probe.c -o tests/exes/palback-test
+./tests/exes/palback-test
+PASS: actual registry/store composition, generation-tagged concurrent guests, survivor and handle reuse
+PASS: failed free detaches exact generation, pending lease retry cannot affect reused handle
+PASS: allocation failure and pool exhaustion do not grant video, allocate or evict surviving records
+PASS: malformed allocation rollback pending record can be retried without a native VM identity
+PASS: VMM size disagreement fails evidence and prevents marker write
+PASS: critical-exit no memory services and ambiguous duplicate handles never double-freed
+PASS: same backing controller supplies four independent 1MiB extended contexts with distinct extension storage
+python3 tests/test_back_dos.py
+PASS: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp_a59uyy4/PALBACK.TXT
+FAIL / INCOMPLETE: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp_a59uyy4/PALBACK.TXT
+FAIL / INCOMPLETE: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp_a59uyy4/PALBACK.TXT
+INCOHERENT RESPONSE; report: /tmp/tmp_a59uyy4/PALBACK.TXT
+PASS: DOS native backing evidence gate requires concurrent guests, release and coherent epoch
+python3 tests/test_win31_back_pack.py
+test_profile (__main__.BackPack.test_profile) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK
+PASS: actual registry/store composition, generation-tagged concurrent guests, survivor and handle reuse
+PASS: failed free detaches exact generation, pending lease retry cannot affect reused handle
+PASS: allocation failure and pool exhaustion do not grant video, allocate or evict surviving records
+PASS: malformed allocation rollback pending record can be retried without a native VM identity
+PASS: VMM size disagreement fails evidence and prevents marker write
+PASS: critical-exit no memory services and ambiguous duplicate handles never double-freed
+PASS: same backing controller supplies four independent 1MiB extended contexts with distinct extension storage
+ASan/UBSan exit: 0
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Iwindows/win31/vxd common/rg_video_owner.c common/rg_video_vm.c hardware/vga_planar/vga_vm_storage.c windows/win31/vxd/pal_vm_backing.c windows/win31/vxd/pal_vmm_alloc.c windows/win31/vxd/pal_back_probe.c tests/test_back_probe.c -o tests/exes/palback-test
+./tests/exes/palback-test
+PASS: actual registry/store composition, generation-tagged concurrent guests, survivor and handle reuse
+PASS: failed free detaches exact generation, pending lease retry cannot affect reused handle
+PASS: allocation failure and pool exhaustion do not grant video, allocate or evict surviving records
+PASS: malformed allocation rollback pending record can be retried without a native VM identity
+PASS: VMM size disagreement fails evidence and prevents marker write
+PASS: critical-exit no memory services and ambiguous duplicate handles never double-freed
+PASS: same backing controller supplies four independent 1MiB extended contexts with distinct extension storage
+python3 tests/test_back_dos.py
+PASS: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp0b7nti8x/PALBACK.TXT
+FAIL / INCOMPLETE: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp0b7nti8x/PALBACK.TXT
+FAIL / INCOMPLETE: NATIVE VM BACKING LIFETIMES; report: /tmp/tmp0b7nti8x/PALBACK.TXT
+INCOHERENT RESPONSE; report: /tmp/tmp0b7nti8x/PALBACK.TXT
+PASS: DOS native backing evidence gate requires concurrent guests, release and coherent epoch
+python3 tests/test_win31_back_pack.py
+test_profile (__main__.BackPack.test_profile) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.002s
+
+OK
+PASS: actual registry/store composition, generation-tagged concurrent guests, survivor and handle reuse
+PASS: failed free detaches exact generation, pending lease retry cannot affect reused handle
+PASS: allocation failure and pool exhaustion do not grant video, allocate or evict surviving records
+PASS: malformed allocation rollback pending record can be retried without a native VM identity
+PASS: VMM size disagreement fails evidence and prevents marker write
+PASS: critical-exit no memory services and ambiguous duplicate handles never double-freed
+PASS: same backing controller supplies four independent 1MiB extended contexts with distinct extension storage
+Final ASan/UBSan exit: 0
+PASS: compiler-only flat 32-bit layout check, 3544-byte state
+Missing tool: wasm
+Native build exit: 1
+./tests/exes/win31-observe-test
+PASS: native v0232 lifecycle bitmap registers real identities without any video grant
+PASS: concurrent guests, delayed destruction, abnormal cleanup and handle reuse
+PASS: invalid sequencing, partial create, capacity loss, no eviction or phantom handles
+PASS: scheduling evidence orthogonal to native init/stop and all video readiness
+PASS: normal and abnormal observer teardown, no invented Destroy_VM evidence
+./tests/exes/vxd-observe-query-test
+PASS: versioned banks, strict chain, full generations, coherent epoch and observational failures
+PASS: exact scheduling/refusal/miss tags, pre-event stage, generations and chronological ring wrap
+python3 tests/test_vmm_observe.py
+PASS: DOS bank report, alternate filename, consistent epoch, partial/missing/invalid/overflow refusal and decoded lifecycle notes
+python3 tests/test_win31_observe_pack.py
+test_const_and_nonzero_ddb (__main__.TestPack.test_const_and_nonzero_ddb) ... ok
+test_fake_build (__main__.TestPack.test_fake_build) ... ok
+test_reject_input (__main__.TestPack.test_reject_input) ... ok
+test_reject_output (__main__.TestPack.test_reject_output) ... ok
+test_relocation_model (__main__.TestPack.test_relocation_model) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.106s
+
+OK

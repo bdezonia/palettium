@@ -11,19 +11,7 @@
  * This fixed capacity belongs only to the diagnostic, not common code.
  * Do not copy a live observer. */
 #define PAL_OBSERVE_SLOTS 5
-enum {
-    PAL_VM_SYS_CRITICAL_INIT=0, PAL_VM_DEVICE_INIT=1,
-    PAL_VM_INIT_COMPLETE=2, PAL_VM_SYS_VM_INIT=3,
-    PAL_VM_SYS_VM_TERMINATE=4, PAL_VM_SYSTEM_EXIT=5,
-    PAL_VM_SYS_CRITICAL_EXIT=6, PAL_VM_CREATE=7,
-    PAL_VM_CRITICAL_INIT=8, PAL_VM_INIT=9, PAL_VM_TERMINATE=10,
-    PAL_VM_NOT_EXECUTABLE=11, PAL_VM_DESTROY=12, PAL_VM_SUSPEND=13,
-    PAL_VM_RESUME=14, PAL_VM_SET_DEVICE_FOCUS=15
-};
-typedef enum PAL_ObserveStage {
-    PAL_OBS_EMPTY=0, PAL_OBS_ATTACHED, PAL_OBS_CRITICAL,
-    PAL_OBS_INITIALIZED, PAL_OBS_TERMINATING, PAL_OBS_STOPPED
-} PAL_ObserveStage;
+#include "pal_vm_events.h"
 typedef struct PAL_ObserveSlot {
     RG_VideoVm vm;
     RG_VideoContext context;

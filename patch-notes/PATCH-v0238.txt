@@ -1,0 +1,8 @@
+v0238 incremental over v0237
+- Preserve PALMEM native PASS; verified real Win3.1 page services.
+- Win386 VM backing lifetime controller: actual invalid VGA images,
+  independent page leases, generation-safe detach and retirement.
+- PALBACK opt-in native diagnostic: two simultaneous guests,
+  generation tags and surviving context, one teardown.
+- No publication or hardware replay linked into native probe.
+- Host tests, checksums, docs and single Enhanced-mode test.

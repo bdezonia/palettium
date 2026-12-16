@@ -3,7 +3,7 @@ CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 INC = -Iinclude -Ihardware/vga_planar -Iwindows/win31/vxd
 VGA = hardware/vga_planar
 SRC = common/rg_video_owner.c common/rg_video_vm.c \
-      $(VGA)/vga_vm_storage.c $(VGA)/vga_guest_vm.c \
+      $(VGA)/vga_vm_storage.c $(VGA)/vga_vm_storage_publish.c $(VGA)/vga_guest_vm.c \
       $(VGA)/vga_guest_memory.c $(VGA)/vga_guest_ports.c \
       $(VGA)/vga_guest_profile.c $(VGA)/vga_memory.c $(VGA)/vga_timing.c \
       $(VGA)/vga_access.c $(VGA)/vga_state.c $(VGA)/vga_context.c $(VGA)/vga_planes.c \

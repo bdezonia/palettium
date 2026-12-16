@@ -17,11 +17,7 @@ typedef struct PAL_MemProbe {
     PAL_MemSlot slots[2];
 } PAL_MemProbe;
 
-/* Native wrappers implement documented Win3.1 VMM stack ABI. The same
- * symbols are defined by host mocks for fault-injection tests. */
-unsigned long PAL_LIFE_CALL pal_mem_native_allocate(void *,unsigned long,rg_u8 **);
-unsigned long PAL_LIFE_CALL pal_mem_native_info(void *,unsigned long,rg_u8 **);
-int PAL_LIFE_CALL pal_mem_native_free(void *,unsigned long);
+#include "pal_vmm_native.h"
 int PAL_LIFE_CALL pal_mem_control(PAL_MemProbe *,unsigned long,unsigned long,unsigned long);
 int PAL_LIFE_CALL pal_mem_reply(const PAL_MemProbe *,unsigned long,PAL_QueryFrame *);
 #endif

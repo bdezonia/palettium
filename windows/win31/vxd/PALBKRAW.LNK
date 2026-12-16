@@ -1,0 +1,8 @@
+system win_vxd
+option nodefaultlibs
+option quiet
+name build/vxd/PALBKRAW.386
+file build/vxd/palbkent.obj,build/vxd/palbksvc.obj,build/vxd/palbkcore.obj,build/vxd/palbklife.obj,build/vxd/palbkalloc.obj,build/vxd/palbkstore.obj,build/vxd/palbkvm.obj,build/vxd/palbkowner.obj
+export PAL_DDB.1
+segment class 'CODE' preload resident nondiscardable
+segment class 'DATA' preload resident nondiscardable

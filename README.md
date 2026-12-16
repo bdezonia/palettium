@@ -555,3 +555,14 @@ zero-checked, filled, verified and retired in one initialization
 diagnostic. Host regression and structural tests only until actual
 Watcom/native verification. Keep ordinary video driver and VDD.
 See [build, test and rollback](docs/v0237-native-page-probe.md).
+
+### v0238 — per-VM backing lifetime integration
+
+Native PALMEM v0237 passed: both blocks fully verified and released.
+The new Win386 backing controller connects real invalid VGA image
+storage to native VM create/stop/destroy with exact generation,
+separate scheduling hints and retryable release. PALBACK opt-in
+diagnostic checks independently allocated VM contexts and survivor
+tags; it links no snapshot publication or hardware replay. Caller
+chooses metadata pool size, shared architecture has no fixed limit.
+See [next native test and architecture](docs/v0238-native-vm-backing.md).
