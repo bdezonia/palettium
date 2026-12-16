@@ -1,0 +1,13 @@
+Palettium v0240 incremental source update (apply over v0239)
+
+Convenient project-root Makefile; old makefiles/Makefile commands
+remain compatible. New make native-all builds every retained native
+recipe using existing audits plus 99 separate 16/32-bit translation
+unit checks (134 jobs total). make native-list previews; make check-all
+runs host test-all followed by native-all. Full native build report:
+build/native-check/NATIVE.LOG. Continue independent failures; nonzero
+aggregate exit; reject stale/empty products. No VM, hardware, install
+or SYSTEM.INI changes. Host orchestration tests use mock tools only;
+actual native Watcom compilation is pending on the user's system.
+
+See docs/v0240-native-master-build.md and handoff/HANDOFF-v0240.md.

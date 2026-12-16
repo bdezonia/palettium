@@ -1,0 +1,173 @@
+rm -rf tests/exes build
+rm -f windows/win31/*.obj windows/win31/*.OBJ \
+      windows/win31/*.o windows/win31/*.O \
+      windows/win31/*.dll windows/win31/*.DLL \
+      windows/win31/*.exe windows/win31/*.EXE \
+      windows/win31/*.drv windows/win31/*.DRV \
+      windows/win31/*.map windows/win31/*.MAP \
+      windows/win31/*.err windows/win31/*.ERR \
+      windows/win31/*.EXP windows/win31/*.exp \
+      windows/win31/*.EXPORTS.txt \
+      ./*.obj ./*.OBJ ./*.o ./*.O ./*.map ./*.MAP
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all
+
+Native plan:
+python3 tools/build_native_all.py --list
+build tests/exes/PET4K31.DRV
+build tests/exes/PS3T6431.DRV
+build tests/exes/PALSTAGE.DRV
+build tests/exes/PALTRIAL.DRV
+build tests/exes/PALX386.DRV
+build tests/exes/PALXHOOK.DRV
+build tests/exes/PALXRPT.DRV
+build tests/exes/PALDIAG.EXE
+build tests/exes/PALENH.EXE
+build tests/exes/PALLOAD.EXE
+build tests/exes/PALPIX.EXE
+build tests/exes/PALVGA.EXE
+build tests/exes/PALWATCH.EXE
+build windows/win31/PALPROBE.DLL
+build windows/win31/PALCORE.DLL
+build windows/win31/PALCAP.DLL
+build windows/win31/PALDEV.DLL
+build windows/win31/PALBMP.DLL
+build windows/win31/PALTEST.EXE
+build build/dos/ET4KTEST.EXE
+build build/dos/PALPLAN.EXE
+build build/dos/S3TEST.EXE
+build build/dos/PALVCTX.EXE
+build build/dos/PALVMM.EXE
+build build/dos/PALOBS.EXE
+build build/dos/PALMEM.EXE
+build build/dos/PALBACK.EXE
+build build/vxd/PALPROBE.386
+build build/vxd/PALSYSVM.386
+build build/vxd/PALLIFE.386
+build build/vxd/PALMARK.386 build/vxd/PALCOMP.386
+build build/vxd/PALQUERY.386 build/vxd/PALQ32.386
+build build/vxd/PALOBS.386
+build build/vxd/PALMEM.386
+build build/vxd/PALBACK.386
+compile 16-bit common/rg_color.c
+compile 32-bit common/rg_color.c
+compile 16-bit common/rg_color_blit.c
+compile 32-bit common/rg_color_blit.c
+compile 16-bit common/rg_cursor.c
+compile 32-bit common/rg_cursor.c
+compile 16-bit common/rg_fixed16.c
+compile 32-bit common/rg_fixed16.c
+compile 16-bit common/rg_gdi_blit.c
+compile 32-bit common/rg_gdi_blit.c
+compile 16-bit common/rg_gdi_output.c
+compile 32-bit common/rg_gdi_output.c
+compile 16-bit common/rg_gdi_rop.c
+compile 32-bit common/rg_gdi_rop.c
+compile 16-bit common/rg_gdi_text.c
+compile 32-bit common/rg_gdi_text.c
+compile 16-bit common/rg_hardware.c
+compile 32-bit common/rg_hardware.c
+compile 16-bit common/rg_objects.c
+compile 32-bit common/rg_objects.c
+compile 16-bit common/rg_palette.c
+compile 32-bit common/rg_palette.c
+compile 16-bit common/rg_video_map.c
+compile 32-bit common/rg_video_map.c
+compile 16-bit common/rg_video_owner.c
+compile 32-bit common/rg_video_owner.c
+compile 16-bit common/rg_video_vm.c
+compile 32-bit common/rg_video_vm.c
+compile 16-bit common/rg_win31_screen.c
+compile 32-bit common/rg_win31_screen.c
+compile 16-bit common/rgfx.c
+compile 32-bit common/rgfx.c
+compile 16-bit hardware/s3/trio64/s3engine.c
+compile 32-bit hardware/s3/trio64/s3engine.c
+compile 16-bit hardware/s3/trio64/s3trio.c
+compile 32-bit hardware/s3/trio64/s3trio.c
+compile 16-bit hardware/sim_bank/sim_bank.c
+compile 32-bit hardware/sim_bank/sim_bank.c
+compile 16-bit hardware/tseng/et4000ax/et4k.c
+compile 32-bit hardware/tseng/et4000ax/et4k.c
+compile 16-bit hardware/tseng/et4000ax/et4k_context.c
+compile 32-bit hardware/tseng/et4000ax/et4k_context.c
+compile 16-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+compile 32-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+compile 16-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+compile 32-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+compile 16-bit hardware/tseng/et4000ax/et4k_memory.c
+compile 32-bit hardware/tseng/et4000ax/et4k_memory.c
+compile 16-bit hardware/tseng/et4000ax/et4k_planes.c
+compile 32-bit hardware/tseng/et4000ax/et4k_planes.c
+compile 16-bit hardware/tseng/et4000ax/et4k_state.c
+compile 32-bit hardware/tseng/et4000ax/et4k_state.c
+compile 16-bit hardware/vga_planar/planar4.c
+compile 32-bit hardware/vga_planar/planar4.c
+compile 16-bit hardware/vga_planar/vga_access.c
+compile 32-bit hardware/vga_planar/vga_access.c
+compile 16-bit hardware/vga_planar/vga_context.c
+compile 32-bit hardware/vga_planar/vga_context.c
+compile 16-bit hardware/vga_planar/vga_guest_memory.c
+compile 32-bit hardware/vga_planar/vga_guest_memory.c
+compile 16-bit hardware/vga_planar/vga_guest_ports.c
+compile 32-bit hardware/vga_planar/vga_guest_ports.c
+compile 16-bit hardware/vga_planar/vga_guest_profile.c
+compile 32-bit hardware/vga_planar/vga_guest_profile.c
+compile 16-bit hardware/vga_planar/vga_guest_vm.c
+compile 32-bit hardware/vga_planar/vga_guest_vm.c
+compile 16-bit hardware/vga_planar/vga_memory.c
+compile 32-bit hardware/vga_planar/vga_memory.c
+compile 16-bit hardware/vga_planar/vga_palette.c
+compile 32-bit hardware/vga_planar/vga_palette.c
+compile 16-bit hardware/vga_planar/vga_planar_hw.c
+compile 32-bit hardware/vga_planar/vga_planar_hw.c
+compile 16-bit hardware/vga_planar/vga_planes.c
+compile 32-bit hardware/vga_planar/vga_planes.c
+compile 16-bit hardware/vga_planar/vga_state.c
+compile 32-bit hardware/vga_planar/vga_state.c
+compile 16-bit hardware/vga_planar/vga_timing.c
+compile 32-bit hardware/vga_planar/vga_timing.c
+compile 16-bit hardware/vga_planar/vga_vm_storage.c
+compile 32-bit hardware/vga_planar/vga_vm_storage.c
+compile 16-bit hardware/vga_planar/vga_vm_storage_publish.c
+compile 32-bit hardware/vga_planar/vga_vm_storage_publish.c
+compile 16-bit hardware/vga_planar/vga_vm_storage_seed.c
+compile 32-bit hardware/vga_planar/vga_vm_storage_seed.c
+compile 16-bit windows/win31/pal_ddi_target.c
+compile 16-bit windows/win31/pal_planar_screen.c
+compile 32-bit windows/win31/vxd/pal_back_probe.c
+compile 32-bit windows/win31/vxd/pal_mem_probe.c
+compile 32-bit windows/win31/vxd/pal_observe_query.c
+compile 32-bit windows/win31/vxd/pal_vm_backing.c
+compile 32-bit windows/win31/vxd/pal_vm_observe.c
+compile 32-bit windows/win31/vxd/pal_vmm_alloc.c
+compile 32-bit windows/win31/vxd/pal_vmm_guest.c
+compile 32-bit windows/win31/vxd/pal_vmm_io.c
+compile 32-bit windows/win31/vxd/pal_vmm_page.c
+compile 32-bit windows/win31/vxd/pallife.c
+compile 32-bit windows/win31/vxd/palprobe.c
+compile 32-bit windows/win31/vxd/palquery.c
+compile 32-bit windows/win31/vxd/palsys.c
+134 planned jobs (no tools invoked)
+
+Actual toolchain preflight (expected unavailable here):
+python3 tools/build_native_all.py
+ERROR: WATCOM is not set (configure Open Watcom first)
+ERROR: tool not found on PATH: wcc
+ERROR: tool not found on PATH: wcc386
+ERROR: tool not found on PATH: wcl
+ERROR: tool not found on PATH: wlink
+ERROR: tool not found on PATH: wasm
+ERROR: tool not found on PATH: wrc
+ERROR: tool not found on PATH: wdump
+Preflight failed; no outputs or previous log changed.
+make: *** [makefiles/Makefile:74: native-all] Error 1
+make native-all exit 2 (expected without Watcom)
+
+Final runner and inventory guard regression:
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all

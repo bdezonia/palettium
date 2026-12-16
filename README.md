@@ -65,24 +65,46 @@ checksums/     Patch SHA-256 manifests
 
 ## Build and test
 
-Run host builds from the repository root (C compiler, make and Python 3):
+From the repository root (GNU make, C compiler and Python 3):
 
 ```sh
-make -f makefiles/Makefile clean
-make -f makefiles/Makefile test-all
+make clean
+make test-all
 ```
 
-`test` runs the main suite; `test-all` also discovers standalone
-`makefiles/Makefile.*` test targets. For a single suite, for example:
+`make test` runs the main host suite; `make test-all` also discovers
+standalone `makefiles/Makefile.*` test targets. Existing commands using
+`make -f makefiles/Makefile ...` are unchanged. For a single suite:
 
 ```sh
 make -f makefiles/Makefile.win31native test
 ```
 
-Native DOS and Win16 builds require Open Watcom; see the
+With Open Watcom configured (`WATCOM` and the native tools on PATH):
+
+```sh
+make native-all
+make check-all
+```
+
+`native-all` rebuilds both donor-free display drivers, retained Win16,
+DOS and Win386 diagnostics/control variants, and independently compiles
+shared C for 16-bit and flat 32-bit targets plus staged OS adapters.
+It is not a native runtime or installation test. All work stays on the
+build host; no VM state or SYSTEM.INI is changed. The build runner
+continues independent jobs after a failure but exits nonzero if any
+failed. Full output and failures are recorded in
+`build/native-check/NATIVE.LOG`. `make native-list` lists the plan
+without requiring Watcom. `make check-all` runs host tests followed
+by the native build, sequentially; a failed host test stops it before
+native builds. Use `make clean` separately when a clean build is
+desired, not as a parallel prerequisite of `check-all`.
+
+See [native master build](docs/v0240-native-master-build.md),
 [Windows 3.1 build and runtime guide](windows/win31/README.md) and
-[ET4000AX notes](docs/et4000ax.md). Host tests do not replace native
-link audits or actual VM testing.
+[ET4000AX notes](docs/et4000ax.md). Compile-only checks do not
+replace native link audits or actual VM testing. No Windows
+3.11/95/98 driver build is claimed until those adapters exist.
 
 ## Roadmap
 
@@ -579,3 +601,15 @@ separate publication/readiness and OS mapping. Host model coverage;
 no native configuration change or test requested. The source of
 the first authoritative system/guest image is the next boundary.
 See [initial image seeding](docs/v0239-initial-image-seeding.md).
+
+
+### v0240 — master native build and regression entry points
+
+The root Makefile delegates to the existing host recipes. `native-all`
+uses the real maintained native build scripts, including both complete
+original-resource drivers, and independent Watcom 16-bit/32-bit
+compilation of shared code and staged adapters, including v0239
+initial image construction. `check-all` runs host then native;
+`native-list` previews the plan. No native runtime changes. Report
+native compile/link failures from `build/native-check/NATIVE.LOG`.
+See [build workflow](docs/v0240-native-master-build.md).

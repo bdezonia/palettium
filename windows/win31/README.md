@@ -22,7 +22,16 @@ Assisted save/restore is not enabled.
 
 ## Build from the repository root
 
-Configure Open Watcom (including `wcl`, `wlink`, `wasm`, `wrc`) and run:
+Configure Open Watcom (including `wcc`, `wcc386`, `wcl`,
+`wlink`, `wasm`, `wrc` and `wdump`). For a complete
+host/native validation, run `make check-all` from the project root;
+for only native compilation/linking, `make native-all`.
+`make native-list` previews all jobs. See the
+[master native build](../../docs/v0240-native-master-build.md).
+All historical driver and diagnostic variants built by the master
+remain opt-in, not install instructions.
+
+For individual builds:
 
 ```sh
 make -f makefiles/Makefile test-all

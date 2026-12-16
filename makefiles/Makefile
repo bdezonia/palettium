@@ -3,7 +3,7 @@ CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -Iinclude -Ihardware/sim_bank
 
 # Run from the repository root: make -f makefiles/Makefile test-all
 # Source and output paths remain repository-relative.
-.PHONY: all test test-all clean
+.PHONY: all test test-all native-all native-list check-all clean
 all: tests/exes/raster-test tests/exes/banked-test tests/exes/blit-test tests/exes/win16-guard tests/exes/hardware-test tests/exes/format-test tests/exes/hardware-format-test
 tests/exes/raster-test: common/rgfx.c tests/test_raster.c include/rgfx.h | tests/exes
 	$(CC) $(CFLAGS) common/rgfx.c tests/test_raster.c -o $@
@@ -40,6 +40,7 @@ test: all tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-pro
 	./tests/exes/format-test
 	./tests/exes/hardware-format-test
 	python3 tests/test_build_maintenance.py
+	python3 tests/test_native_all.py
 	python3 tests/test_win31_importcheck.py
 	python3 tests/test_win31_segments.py
 	python3 tests/test_win31_resource_audit.py
@@ -66,6 +67,18 @@ test-all: test
 	    $(MAKE) -f "$$mf" test; \
 	done
 	@echo "PASS: main and all standalone host regression targets"
+
+# Native build matrix delegates to the existing audited Watcom recipes.
+# check-all intentionally runs host and native sequentially, even with -j.
+native-all:
+	python3 tools/build_native_all.py
+
+native-list:
+	python3 tools/build_native_all.py --list
+
+check-all:
+	+$(MAKE) -f makefiles/Makefile test-all
+	+$(MAKE) -f makefiles/Makefile native-all
 
 # This is the project-wide clean, not merely the original seven raster tests.
 # All Makefile.* host binaries and the Win16 staging objects live under
