@@ -1,0 +1,8 @@
+v0236 incremental over v0235
+- Preserve native v0235 OBS5 PASS; scheduling notices explained.
+- Add shared C89 RG_VideoStoreAllocator, VGA VM storage lifecycle,
+  initial structural publication gate and detached release retry.
+- Add Win386 private page provider seam, actual native VMM services
+  deliberately not wired yet; no physical video access.
+- Focused host tests + suite evidence + docs/handoff.
+- No new or replacement Windows component to install.

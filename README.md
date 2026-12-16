@@ -534,3 +534,14 @@ strict diagnostic refusals remain unexplained. v0235 separates
 known-identity scheduling notices from registry readiness and adds
 bounded exact event notes. See
 [native evidence and focused follow-up](docs/v0235-native-scheduling-observation.md).
+
+### v0236 — private VM backing storage
+
+Native v0235 lifecycle observation passed with two initialized guests,
+one clean teardown, unchanged survivor and zero missed/refused/hardware
+events. New shared C89 lease/storage layer attaches real independent
+VGA images invalid until qualified publication. A flat Win386 page
+provider seam exercises 256KiB and 1MiB backing, bounded transfers and
+retryable retirement; the native page-service bridge is the next step.
+No changes to PALOBS, display drivers, configuration or video ownership.
+See [storage architecture and next boundary](docs/v0236-vm-backing-storage.md).

@@ -1,0 +1,24 @@
+./tests/exes/vga-vm-storage-test
+PASS: independent 256KiB and 1MiB allocations, cross-64KiB and exact-tail bounds
+PASS: allocation, initial publication, readiness and ownership are separate; system-last and binding gates
+PASS: failed free quarantined after detach, explicit retry, stale generation refused
+PASS: malformed allocation, failed rollback, duplicate handle and invalid page request
+PASS: shared VGA VM backing lifecycle and Win386 flat page provider; zero hardware calls
+mkdir -p tests/exes
+cc -std=c89 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -Iinclude -Ihardware/vga_planar -Iwindows/win31/vxd common/rg_video_owner.c common/rg_video_vm.c hardware/vga_planar/vga_vm_storage.c hardware/vga_planar/vga_guest_vm.c hardware/vga_planar/vga_guest_memory.c hardware/vga_planar/vga_guest_ports.c hardware/vga_planar/vga_guest_profile.c hardware/vga_planar/vga_memory.c hardware/vga_planar/vga_timing.c hardware/vga_planar/vga_access.c hardware/vga_planar/vga_state.c hardware/vga_planar/vga_context.c hardware/vga_planar/vga_planes.c windows/win31/vxd/pal_vmm_alloc.c tests/test_vga_vm_storage.c -o tests/exes/vga-vm-storage-test
+./tests/exes/vga-vm-storage-test
+==42==LeakSanitizer has encountered a fatal error.
+==42==HINT: For debugging, try setting environment variable LSAN_OPTIONS=verbosity=1:log_threads=1
+==42==HINT: LeakSanitizer does not work under ptrace (strace, gdb, etc)
+make: *** [makefiles/Makefile.vgavmstorage:14: test] Error 1
+Sanitizer exit: 2
+
+Sanitizer retry (LSan unavailable under ptrace; memory retirement explicitly checked):
+cc -std=c89 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -Iinclude -Ihardware/vga_planar -Iwindows/win31/vxd common/rg_video_owner.c common/rg_video_vm.c hardware/vga_planar/vga_vm_storage.c hardware/vga_planar/vga_guest_vm.c hardware/vga_planar/vga_guest_memory.c hardware/vga_planar/vga_guest_ports.c hardware/vga_planar/vga_guest_profile.c hardware/vga_planar/vga_memory.c hardware/vga_planar/vga_timing.c hardware/vga_planar/vga_access.c hardware/vga_planar/vga_state.c hardware/vga_planar/vga_context.c hardware/vga_planar/vga_planes.c windows/win31/vxd/pal_vmm_alloc.c tests/test_vga_vm_storage.c -o /tmp/pal236-storage-asan
+PASS: independent 256KiB and 1MiB allocations, cross-64KiB and exact-tail bounds
+PASS: allocation, initial publication, readiness and ownership are separate; system-last and binding gates
+PASS: failed free quarantined after detach, explicit retry, stale generation refused
+PASS: malformed allocation, failed rollback, duplicate handle and invalid page request
+PASS: reused native handle remains intact while old allocation retirement is retried
+PASS: shared VGA VM backing lifecycle and Win386 flat page provider; zero hardware calls
+ASan/UBSan retry exit: 0

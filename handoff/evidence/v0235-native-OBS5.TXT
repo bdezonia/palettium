@@ -1,0 +1,47 @@
+Palettium v0235 native VM registry observer
+Windows enhanced-mode detection AX=0A03
+Read attempts: 1
+Bank 0 AX=504F BX=0235 CX=001C DX=0007 SI=FF8F DI=0020
+Bank 1 AX=504F BX=0235 CX=001C DX=0002 SI=0002 DI=0001
+Bank 2 AX=504F BX=0235 CX=001C DX=0001 SI=0001 DI=0001
+Bank 3 AX=504F BX=0235 CX=001C DX=0003 SI=0000 DI=0003
+Bank 4 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 5 AX=504F BX=0235 CX=001C DX=0000 SI=8080 DI=0006
+Bank 6 AX=504F BX=0235 CX=001C DX=0003 SI=0000 DI=0007
+Bank 7 AX=504F BX=0235 CX=001C DX=0003 SI=0003 DI=0003
+Bank 8 AX=504F BX=0235 CX=001C DX=110E SI=0002 DI=0000
+Bank 9 AX=504F BX=0235 CX=001C DX=3000 SI=8076 DI=0008
+Bank 10 AX=504F BX=0235 CX=001C DX=110E SI=0003 DI=0000
+Bank 11 AX=504F BX=0235 CX=001C DX=0000 SI=8080 DI=000F
+Bank 12 AX=504F BX=0235 CX=001C DX=140D SI=0002 DI=0000
+Bank 13 AX=504F BX=0235 CX=001C DX=3000 SI=8076 DI=0019
+Bank 14 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 15 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 16 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 17 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 18 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 19 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 20 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 21 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 22 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Bank 23 AX=504F BX=0235 CX=001C DX=0000 SI=0000 DI=0000
+Epoch: 28
+Seen messages: 0020FF8F
+System initialized: yes
+Current initialized guest: yes
+No video grants: yes
+Guests created=2 initialized=2 stopped=1 destroyed=1
+Normal terminations=1 registered guests=1
+Current handle=80800000 generation=3 native stage=3
+Last generation=3
+Suspends=6 resumes=7
+Missed=0 refused=0 unexpected hardware=0
+Scheduling notices outside v0234 check=3
+Diagnostic notes total=3 retained=3
+Note 1 epoch=8 SCHEDULING msg=0E (VM_Resume) stage=attached suspended=no
+  handle=80763000 generation=2
+Note 2 epoch=15 SCHEDULING msg=0E (VM_Resume) stage=attached suspended=no
+  handle=80800000 generation=3
+Note 3 epoch=25 SCHEDULING msg=0D (VM_Suspend) stage=terminating suspended=no
+  handle=80763000 generation=2
+Result: PASS: CURRENT GUEST REGISTRY
