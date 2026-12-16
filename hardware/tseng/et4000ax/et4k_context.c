@@ -39,3 +39,14 @@ int et4k_context_init(ET4K_ContextIo *b,const PAL_VgaPlaneIo *io,rg_offset capac
     b->key_cookie=key_cookie; b->ensure_key=ensure_key;
     return 1;
 }
+
+int et4k_context_seed_extra(const PAL_VgaContextIo *b,void *dst,const void *src)
+{
+    ET4K_ExtRegisters *d=dst;
+    const ET4K_ExtRegisters *s=src;
+    if(!b || b->capture_extra!=capture_extra || b->restore_extra!=restore_extra ||
+       b->capture_planes!=capture_planes || b->restore_planes!=restore_planes ||
+       !d || !s || d==s || !s->valid || (s->crtc32_37[4]&0x30u)) return 0;
+    *d=*s;
+    return 1;
+}

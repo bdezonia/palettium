@@ -1,0 +1,11 @@
+Palettium v0238 native VM backing lifecycle probe
+Windows enhanced-mode detection AX=0A03
+Coherent banks: 8/8
+Epoch=26 flags=000F tagged=3 peak live=3
+Guests created=2 initialized=2 destroyed=1
+Leases acquired=3 freed=1 pending=0
+Attached=2 stopped=1 normal terminations=1
+Current generation=3 stage=3 last generation=3
+Missed=0 refused=0 allocation failures=0
+Probe faults=0 hardware attempts=0 tag checks=8
+Result: PASS: NATIVE VM BACKING LIFETIMES

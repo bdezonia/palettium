@@ -1,0 +1,16 @@
+Palettium v0239 incremental source update (apply over v0238)
+
+Native v0238 BACK1.TXT PASS: preserve actual evidence; no repeat test.
+Shared storage initial seed from qualified detached template or exact
+saved private VM. Full-copy then full-verification; all registers,
+AC/DAC phases, latches, scratch and typed extension copied only for
+the same binding. No implicit publication, readiness or hardware
+grant. ET4000AX pure extension copy; no OEM dependencies introduced.
+Host modeled actual capture -> clone -> publish -> ready -> dispatch
+and modeled restore, failure injection and isolation.
+
+No change to installed native binaries or SYSTEM.INI. Build/test host:
+    make -f makefiles/Makefile.videoregisters test
+    make -f makefiles/Makefile test-all
+
+See docs/v0239-initial-image-seeding.md and handoff/HANDOFF-v0239.md.

@@ -566,3 +566,16 @@ diagnostic checks independently allocated VM contexts and survivor
 tags; it links no snapshot publication or hardware replay. Caller
 chooses metadata pool size, shared architecture has no fixed limit.
 See [next native test and architecture](docs/v0238-native-vm-backing.md).
+
+### v0239 — qualified initial private video images
+
+Native v0238 PALBACK passed with three independently backed VMs,
+one clean guest retirement and unchanged survivor, zero faults or
+hardware attempts. New C89 seed operations construct a complete
+private VGA/ET4000AX image from a caller-qualified immutable template
+or exact saved nonphysical VM. Copy all backing, verify after all
+writes, clone private register/hidden/extension state, then require
+separate publication/readiness and OS mapping. Host model coverage;
+no native configuration change or test requested. The source of
+the first authoritative system/guest image is the next boundary.
+See [initial image seeding](docs/v0239-initial-image-seeding.md).
