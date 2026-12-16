@@ -23,7 +23,7 @@ tests/exes/vxd-query-test: $(QUERY_SRC) $(QUERY_HDR) tests/test_vxd_query.c | te
 	$(CC) $(CFLAGS) $(QUERY_SRC) tests/test_vxd_query.c -o $@
 tests/exes/vmm-query-mock: $(QUERY_SRC) $(QUERY_HDR) dos/palvmm.c tests/test_vmm_query_mock.c tests/dos_stubs/dos.h | tests/exes
 	$(CC) $(CFLAGS) -Itests/dos_stubs $(QUERY_SRC) dos/palvmm.c tests/test_vmm_query_mock.c -o $@
-test: all tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-probe-test tests/exes/vxd-life-test tests/exes/video-owner-test
+test: all tests/exes/win16-probe-host-test tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-probe-test tests/exes/vxd-life-test tests/exes/video-owner-test
 	./tests/exes/video-owner-test
 	./tests/exes/vxd-probe-test
 	./tests/exes/vxd-life-test
@@ -36,6 +36,7 @@ test: all tests/exes/vxd-query-test tests/exes/vmm-query-mock tests/exes/vxd-pro
 	./tests/exes/banked-test
 	./tests/exes/blit-test
 	./tests/exes/win16-guard
+	./tests/exes/win16-probe-host-test
 	./tests/exes/hardware-test
 	./tests/exes/format-test
 	./tests/exes/hardware-format-test
@@ -101,6 +102,10 @@ clean:
 tests/exes/win16-guard: common/rgfx.c tests/test_win16_geometry.c include/rgfx.h | tests/exes
 	$(CC) $(CFLAGS) common/rgfx.c tests/test_win16_geometry.c -o $@
 
+# Compile the real historical Win16 DLL source under host syntax shims.
+# This checks source and probe logic, not the segmented ABI or NE linker.
+tests/exes/win16-probe-host-test: windows/win31/palprobe.c tests/test_win16_probe.c include/rgfx.h tests/win16_stubs/windows.h tests/win16_stubs/driver_syntax.h | tests/exes
+	$(CC) $(CFLAGS) -Itests/win16_stubs -include tests/win16_stubs/driver_syntax.h windows/win31/palprobe.c tests/test_win16_probe.c -o $@
 tests/exes/hardware-test: common/rgfx.c common/rg_hardware.c hardware/sim_bank/sim_bank.c tests/test_hardware.c include/rgfx.h include/rg_hardware.h hardware/sim_bank/sim_bank.h | tests/exes
 	$(CC) $(CFLAGS) common/rgfx.c common/rg_hardware.c hardware/sim_bank/sim_bank.c tests/test_hardware.c -o $@
 

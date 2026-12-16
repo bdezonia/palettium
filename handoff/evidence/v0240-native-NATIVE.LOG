@@ -1,0 +1,1107 @@
+[1/134] build tests/exes/PET4K31.DRV
+$ sh tools/build-palwin31-complete.sh ET4K
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 20342 bytes, 45194 free
+Win16 code segment 0003: 33077 bytes, 32459 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: PALHOOKSTATUS @501
+PASS: linked PET4K31.DRV (experimental resident driver).
+WARNING: snapshot only; follow the milestone-specific test procedure.
+PASS: generated 78 original Win16 resources: tests/exes/PALBOOT.res
+PASS: all 78 original resource identities, flags and payloads verified
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+
+Ready to copy to VM: /home/bdz/dev/palettium/tests/exes/PET4K31.DRV
+
+PASS
+
+[2/134] build tests/exes/PS3T6431.DRV
+$ sh tools/build-palwin31-complete.sh S3T64
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 C: hardware/s3/trio64/s3trio.c
+Win16 C: hardware/s3/trio64/s3engine.c
+Win16 C: windows/win31/pal_s3_session.c
+Win16 C: windows/win31/pal_s3_vdd.c
+Win16 C: windows/win31/pal_screen_backing.c
+Win16 code segment 0001: 46289 bytes, 19247 free
+Win16 code segment 0002: 46045 bytes, 19491 free
+Win16 code segment 0003: 9632 bytes, 55904 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: PALHOOKSTATUS @501
+PASS: linked PS3T6431.DRV (experimental resident driver).
+WARNING: snapshot only; follow the milestone-specific test procedure.
+PASS: generated 78 original Win16 resources: tests/exes/PALBOOT.res
+PASS: all 78 original resource identities, flags and payloads verified
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+
+Ready to copy to VM: /home/bdz/dev/palettium/tests/exes/PS3T6431.DRV
+
+PASS
+
+[3/134] build tests/exes/PALSTAGE.DRV
+$ sh windows/win31/build-palddi.sh
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 32138 bytes, 33398 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 3 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: linked Win16 PALSTAGE.DRV with required staging exports.
+NOT INSTALLABLE: Enable(style=0) ALWAYS fails in default build.
+
+PASS
+
+[4/134] build tests/exes/PALTRIAL.DRV
+$ sh windows/win31/build-paltrial.sh
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 49002 bytes, 16534 free
+Win16 code segment 0003: 279 bytes, 65257 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: linked PALTRIAL.DRV (experimental 256/512KiB Standard-mode GDI boot ONLY).
+WARNING: unverified Windows runtime. Use snapshot and DOS recovery; no enhanced mode.
+
+PASS
+
+[5/134] build tests/exes/PALX386.DRV
+$ sh windows/win31/build-palx386.sh
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 19975 bytes, 45561 free
+Win16 code segment 0003: 29597 bytes, 35939 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: linked PALX386.DRV (Enhanced startup experiment ONLY).
+WARNING: use disposable VM; do not launch DOS sessions or switch VMs.
+
+PASS
+
+[6/134] build tests/exes/PALXHOOK.DRV
+$ sh windows/win31/build-palxhook.sh
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 19975 bytes, 45561 free
+Win16 code segment 0003: 31071 bytes, 34465 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: PALHOOKSTATUS @501
+PASS: linked PALXHOOK.DRV (experimental resident driver).
+WARNING: snapshot only; follow the milestone-specific test procedure.
+
+PASS
+
+[7/134] build tests/exes/PALXRPT.DRV
+$ sh windows/win31/build-palxrpt.sh
+Win16 C: common/rgfx.c
+Win16 C: common/rg_hardware.c
+Win16 C: common/rg_palette.c
+Win16 C: common/rg_color.c
+Win16 C: common/rg_fixed16.c
+Win16 C: common/rg_objects.c
+Win16 C: common/rg_gdi_output.c
+Win16 C: common/rg_gdi_text.c
+Win16 C: common/rg_cursor.c
+Win16 C: common/rg_gdi_rop.c
+Win16 C: common/rg_gdi_blit.c
+Win16 C: common/rg_win31_screen.c
+Win16 C: hardware/tseng/et4000ax/et4k.c
+Win16 C: hardware/vga_planar/planar4.c
+Win16 C: hardware/vga_planar/vga_palette.c
+Win16 C: hardware/vga_planar/vga_planar_hw.c
+Win16 C: windows/win31/pal_gdiinfo.c
+Win16 C: windows/win31/pal_display_format.c
+Win16 C: windows/win31/pal_pdevice.c
+Win16 C: windows/win31/pal_objects.c
+Win16 C: windows/win31/pal_ddi_objects.c
+Win16 C: windows/win31/pal_font16.c
+Win16 C: windows/win31/pal_cursor16.c
+Win16 C: windows/win31/pal_trial_gate.c
+Win16 C: windows/win31/pal_bitmap.c
+Win16 C: windows/win31/pal_bitmap_device.c
+Win16 C: windows/win31/pal_planar_bitmap.c
+Win16 C: windows/win31/pal_ddi_bind.c
+Win16 C: windows/win31/pal_ddi_output.c
+Win16 C: windows/win31/pal_enable.c
+Win16 C: windows/win31/pal_et4k_session.c
+Win16 C: windows/win31/pal_vdd.c
+Win16 C: windows/win31/pal_et4k_win16.c
+Win16 C: windows/win31/pal_screen_ddi.c
+Win16 C: windows/win31/pal_screen_host.c
+Win16 C: windows/win31/pal_ddl_blit.c
+Win16 C: windows/win31/palddi.c
+Win16 C: windows/win31/pal_driver_entry.c
+Win16 C: windows/win31/pal_boottrace.c
+Win16 code segment 0001: 46854 bytes, 18682 free
+Win16 code segment 0002: 19975 bytes, 45561 free
+Win16 code segment 0003: 31885 bytes, 33651 free
+PASS: Win16 code-segment map layout
+PASS: NE resident module name DISPLAY
+NE imported modules: KERNEL
+PASS: no USER/GDI or other pre-startup module dependencies
+PASS: 29 Win31 exports including @3,@6,@7,@15..18 and StrBlt @11, ExtTextOut @14, ScanLR @12, cursor @101..104, palette @22..26, repaint @500
+PASS: 4 NE segments fixed, preload, non-discardable
+PASS: every NE code segment reserves at least 8192 bytes
+PASS: PALHOOKSTATUS @501
+PASS: linked PALXRPT.DRV (experimental resident driver).
+WARNING: snapshot only; follow the milestone-specific test procedure.
+
+PASS
+
+[8/134] build tests/exes/PALDIAG.EXE
+$ sh windows/win31/build-paldiag.sh
+Built tests/exes/PALDIAG.EXE (Win16 GUI; read-only by default).
+
+PASS
+
+[9/134] build tests/exes/PALENH.EXE
+$ sh windows/win31/build-palenh.sh
+Built tests/exes/PALENH.EXE (read-only VDD API discovery, not a driver).
+
+PASS
+
+[10/134] build tests/exes/PALLOAD.EXE
+$ sh windows/win31/build-palload.sh
+Built tests/exes/PALLOAD.EXE (Win16 driver-load probe, no mode changes).
+
+PASS
+
+[11/134] build tests/exes/PALPIX.EXE
+$ sh windows/win31/build-palpix.sh
+Built tests/exes/PALPIX.EXE (Win16 public GDI probe).
+
+PASS
+
+[12/134] build tests/exes/PALVGA.EXE
+$ sh windows/win31/build-palvga.sh
+Built tests/exes/PALVGA.EXE (Win16 GDI reference probe).
+
+PASS
+
+[13/134] build tests/exes/PALWATCH.EXE
+$ sh windows/win31/build-palwatch.sh
+Built tests/exes/PALWATCH.EXE (independent live hook monitor).
+
+PASS
+
+[14/134] build windows/win31/PALPROBE.DLL
+$ sh windows/win31/build-win16.sh
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(56): Error! E1026: Invalid declarator
+palprobe.c(56): Error! E1009: Expecting ';' but found '`'
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(56): Error! E1026: Invalid declarator
+palprobe.c(56): Error! E1009: Expecting ';' but found '`'
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(57): Error! E1026: Invalid declarator
+palprobe.c(57): Error! E1009: Expecting ';' but found 'end of file'
+
+FAIL: exit 1
+
+[15/134] build windows/win31/PALCORE.DLL
+$ sh windows/win31/build-palcore.sh
+Built PALCORE.DLL: Win16 core link probe (NOT a display driver).
+Inspect its NE exports before treating the self-test as callable.
+
+PASS
+
+[16/134] build windows/win31/PALCAP.DLL
+$ sh windows/win31/build-palcap.sh
+LIBRARY PALCAP
+EXPORTS
+    PALETTIUMCAPLAYOUT                          @1
+Built PALCAP.DLL (Win16 ABI probe; NOT a display driver).
+
+PASS
+
+[17/134] build windows/win31/PALDEV.DLL
+$ sh windows/win31/build-paldev.sh
+LIBRARY PALDEV
+EXPORTS
+    PALETTIUMPDEVICESELFTEST                    @1
+PASS: PALDEV Win16 probe linked/exported (NOT a display driver).
+
+PASS
+
+[18/134] build windows/win31/PALBMP.DLL
+$ sh windows/win31/build-palbmp.sh
+LIBRARY PALBMP
+EXPORTS
+    PALETTIUMBITMAPSELFTEST                     @1
+PASS: PALBMP Win16 exported probe (NOT a display driver).
+
+PASS
+
+[19/134] build windows/win31/PALTEST.EXE
+$ sh windows/win31/build-paltest.sh
+Built PALTEST.EXE (Win16 application; not a display driver).
+
+PASS
+
+[20/134] build build/dos/ET4KTEST.EXE
+$ sh dos/build-et4k.sh
+Built build/dos/ET4KTEST.EXE (16-bit DOS).
+
+PASS
+
+[21/134] build build/dos/PALPLAN.EXE
+$ sh dos/build-planar.sh
+Built build/dos/PALPLAN.EXE (16-bit DOS).
+
+PASS
+
+[22/134] build build/dos/S3TEST.EXE
+$ sh dos/build-s3trio.sh
+Built build/dos/S3TEST.EXE (16-bit DOS).
+
+PASS
+
+[23/134] build build/dos/PALVCTX.EXE
+$ sh dos/build-vctx.sh
+Built build/dos/PALVCTX.EXE (16-bit DOS, destructive test on disposable confirmed VGA/ET4000AX VM only).
+
+PASS
+
+[24/134] build build/dos/PALVMM.EXE
+$ sh dos/build-vmm-query.sh
+Built build/dos/PALVMM.EXE (DOS-side lifecycle report reader)
+
+PASS
+
+[25/134] build build/dos/PALOBS.EXE
+$ sh dos/build-vmm-observe.sh
+Built build/dos/PALOBS.EXE (DOS-side VM registry report reader)
+
+PASS
+
+[26/134] build build/dos/PALMEM.EXE
+$ sh dos/build-vmm-memprobe.sh
+Built build/dos/PALMEM.EXE (DOS-side private page allocation report reader)
+
+PASS
+
+[27/134] build build/dos/PALBACK.EXE
+$ sh dos/build-vmm-backprobe.sh
+Built build/dos/PALBACK.EXE (DOS-side VM backing report reader)
+
+PASS
+
+[28/134] build build/vxd/PALPROBE.386
+$ sh windows/win31/vxd/build-probe.sh
+PASS: PALPROBE static LE, resident DDB and control fixup, no imports/API/services
+Built build/vxd/PALPROBE.386 (experimental; not a display driver)
+
+PASS
+
+[29/134] build build/vxd/PALSYSVM.386
+$ sh windows/win31/vxd/build-sysprobe.sh
+PASS: PALSYSVM static LE, resident DDB/control and gated VMM service site, no exported API/services
+Built build/vxd/PALSYSVM.386 (read-only system VM probe; not a display driver)
+
+PASS
+
+[30/134] build build/vxd/PALLIFE.386
+$ sh windows/win31/vxd/build-lifeprobe.sh
+PASS: PALLIFE resident LE, zero state and gated system/SHELL service bridge
+Built build/vxd/PALLIFE.386 (experimental one-shot lifecycle message; not a display driver)
+
+PASS
+
+[31/134] build build/vxd/PALMARK.386 build/vxd/PALCOMP.386
+$ sh windows/win31/vxd/build-compatprobe.sh
+PASS: PALMARK resident LE and gated intentional DOS startup-stop marker
+Built build/vxd/PALMARK.386 (intentional startup-stop diagnostic; never a normal driver)
+PASS: PALCOMP Win3.1 compatibility LE, identical original marker code
+Built build/vxd/PALCOMP.386 (intentional startup-stop diagnostic)
+
+PASS
+
+[32/134] build build/vxd/PALQUERY.386 build/vxd/PALQ32.386
+$ sh windows/win31/vxd/build-query32.sh
+PASS: PALQUERY resident LE, gated single hook and callback return shape
+Built build/vxd/PALQUERY.386 (opt-in V86 lifecycle query; not a display driver)
+PASS: PALQ32 Win3.1 compatibility LE, verified three relocations
+Built build/vxd/PALQ32.386 (opt-in query, not a display driver)
+
+PASS
+
+[33/134] build build/vxd/PALOBS.386
+$ sh windows/win31/vxd/build-observe.sh
+PASS: PALOBS resident LE, 3 pages, 5 audited 32-bit relocations
+Built build/vxd/PALOBS.386 (opt-in diagnostic; not a display driver)
+
+PASS
+
+[34/134] build build/vxd/PALMEM.386
+$ sh windows/win31/vxd/build-memprobe.sh
+PASS: PALMEM resident LE, 2 pages, 9 audited 32-bit relocations
+Built build/vxd/PALMEM.386 (opt-in diagnostic; not a display driver)
+
+PASS
+
+[35/134] build build/vxd/PALBACK.386
+$ sh windows/win31/vxd/build-backprobe.sh
+PASS: PALBACK resident LE, 4 pages, 15 audited 32-bit relocations
+Built build/vxd/PALBACK.386 (opt-in diagnostic; not a display driver)
+
+PASS
+
+[36/134] compile 16-bit common/rg_color.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_color.obj common/rg_color.c
+
+PASS
+
+[37/134] compile 32-bit common/rg_color.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_color.obj common/rg_color.c
+
+PASS
+
+[38/134] compile 16-bit common/rg_color_blit.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_color_blit.obj common/rg_color_blit.c
+
+PASS
+
+[39/134] compile 32-bit common/rg_color_blit.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_color_blit.obj common/rg_color_blit.c
+
+PASS
+
+[40/134] compile 16-bit common/rg_cursor.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_cursor.obj common/rg_cursor.c
+
+PASS
+
+[41/134] compile 32-bit common/rg_cursor.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_cursor.obj common/rg_cursor.c
+
+PASS
+
+[42/134] compile 16-bit common/rg_fixed16.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_fixed16.obj common/rg_fixed16.c
+
+PASS
+
+[43/134] compile 32-bit common/rg_fixed16.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_fixed16.obj common/rg_fixed16.c
+
+PASS
+
+[44/134] compile 16-bit common/rg_gdi_blit.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_gdi_blit.obj common/rg_gdi_blit.c
+
+PASS
+
+[45/134] compile 32-bit common/rg_gdi_blit.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_gdi_blit.obj common/rg_gdi_blit.c
+
+PASS
+
+[46/134] compile 16-bit common/rg_gdi_output.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_gdi_output.obj common/rg_gdi_output.c
+
+PASS
+
+[47/134] compile 32-bit common/rg_gdi_output.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_gdi_output.obj common/rg_gdi_output.c
+
+PASS
+
+[48/134] compile 16-bit common/rg_gdi_rop.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_gdi_rop.obj common/rg_gdi_rop.c
+
+PASS
+
+[49/134] compile 32-bit common/rg_gdi_rop.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_gdi_rop.obj common/rg_gdi_rop.c
+
+PASS
+
+[50/134] compile 16-bit common/rg_gdi_text.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_gdi_text.obj common/rg_gdi_text.c
+
+PASS
+
+[51/134] compile 32-bit common/rg_gdi_text.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_gdi_text.obj common/rg_gdi_text.c
+
+PASS
+
+[52/134] compile 16-bit common/rg_hardware.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_hardware.obj common/rg_hardware.c
+
+PASS
+
+[53/134] compile 32-bit common/rg_hardware.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_hardware.obj common/rg_hardware.c
+
+PASS
+
+[54/134] compile 16-bit common/rg_objects.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_objects.obj common/rg_objects.c
+
+PASS
+
+[55/134] compile 32-bit common/rg_objects.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_objects.obj common/rg_objects.c
+
+PASS
+
+[56/134] compile 16-bit common/rg_palette.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_palette.obj common/rg_palette.c
+
+PASS
+
+[57/134] compile 32-bit common/rg_palette.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_palette.obj common/rg_palette.c
+
+PASS
+
+[58/134] compile 16-bit common/rg_video_map.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_video_map.obj common/rg_video_map.c
+
+PASS
+
+[59/134] compile 32-bit common/rg_video_map.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_video_map.obj common/rg_video_map.c
+
+PASS
+
+[60/134] compile 16-bit common/rg_video_owner.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_video_owner.obj common/rg_video_owner.c
+
+PASS
+
+[61/134] compile 32-bit common/rg_video_owner.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_video_owner.obj common/rg_video_owner.c
+
+PASS
+
+[62/134] compile 16-bit common/rg_video_vm.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_video_vm.obj common/rg_video_vm.c
+
+PASS
+
+[63/134] compile 32-bit common/rg_video_vm.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_video_vm.obj common/rg_video_vm.c
+
+PASS
+
+[64/134] compile 16-bit common/rg_win31_screen.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rg_win31_screen.obj common/rg_win31_screen.c
+
+PASS
+
+[65/134] compile 32-bit common/rg_win31_screen.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rg_win31_screen.obj common/rg_win31_screen.c
+
+PASS
+
+[66/134] compile 16-bit common/rgfx.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/common/rgfx.obj common/rgfx.c
+
+PASS
+
+[67/134] compile 32-bit common/rgfx.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/common/rgfx.obj common/rgfx.c
+common/rgfx.c(126): Warning! W124: Comparison result always 0
+
+PASS
+
+[68/134] compile 16-bit hardware/s3/trio64/s3engine.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/s3/trio64/s3engine.obj hardware/s3/trio64/s3engine.c
+
+PASS
+
+[69/134] compile 32-bit hardware/s3/trio64/s3engine.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/s3/trio64/s3engine.obj hardware/s3/trio64/s3engine.c
+
+PASS
+
+[70/134] compile 16-bit hardware/s3/trio64/s3trio.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/s3/trio64/s3trio.obj hardware/s3/trio64/s3trio.c
+
+PASS
+
+[71/134] compile 32-bit hardware/s3/trio64/s3trio.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/s3/trio64/s3trio.obj hardware/s3/trio64/s3trio.c
+
+PASS
+
+[72/134] compile 16-bit hardware/sim_bank/sim_bank.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/sim_bank/sim_bank.obj hardware/sim_bank/sim_bank.c
+
+PASS
+
+[73/134] compile 32-bit hardware/sim_bank/sim_bank.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/sim_bank/sim_bank.obj hardware/sim_bank/sim_bank.c
+
+PASS
+
+[74/134] compile 16-bit hardware/tseng/et4000ax/et4k.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k.obj hardware/tseng/et4000ax/et4k.c
+
+PASS
+
+[75/134] compile 32-bit hardware/tseng/et4000ax/et4k.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k.obj hardware/tseng/et4000ax/et4k.c
+
+PASS
+
+[76/134] compile 16-bit hardware/tseng/et4000ax/et4k_context.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_context.obj hardware/tseng/et4000ax/et4k_context.c
+
+PASS
+
+[77/134] compile 32-bit hardware/tseng/et4000ax/et4k_context.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_context.obj hardware/tseng/et4000ax/et4k_context.c
+
+PASS
+
+[78/134] compile 16-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_guest_ports.obj hardware/tseng/et4000ax/et4k_guest_ports.c
+
+PASS
+
+[79/134] compile 32-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_guest_ports.obj hardware/tseng/et4000ax/et4k_guest_ports.c
+
+PASS
+
+[80/134] compile 16-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_guest_vm.obj hardware/tseng/et4000ax/et4k_guest_vm.c
+
+PASS
+
+[81/134] compile 32-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_guest_vm.obj hardware/tseng/et4000ax/et4k_guest_vm.c
+
+PASS
+
+[82/134] compile 16-bit hardware/tseng/et4000ax/et4k_memory.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_memory.obj hardware/tseng/et4000ax/et4k_memory.c
+
+PASS
+
+[83/134] compile 32-bit hardware/tseng/et4000ax/et4k_memory.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_memory.obj hardware/tseng/et4000ax/et4k_memory.c
+
+PASS
+
+[84/134] compile 16-bit hardware/tseng/et4000ax/et4k_planes.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_planes.obj hardware/tseng/et4000ax/et4k_planes.c
+
+PASS
+
+[85/134] compile 32-bit hardware/tseng/et4000ax/et4k_planes.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_planes.obj hardware/tseng/et4000ax/et4k_planes.c
+
+PASS
+
+[86/134] compile 16-bit hardware/tseng/et4000ax/et4k_state.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/tseng/et4000ax/et4k_state.obj hardware/tseng/et4000ax/et4k_state.c
+
+PASS
+
+[87/134] compile 32-bit hardware/tseng/et4000ax/et4k_state.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/tseng/et4000ax/et4k_state.obj hardware/tseng/et4000ax/et4k_state.c
+
+PASS
+
+[88/134] compile 16-bit hardware/vga_planar/planar4.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/planar4.obj hardware/vga_planar/planar4.c
+
+PASS
+
+[89/134] compile 32-bit hardware/vga_planar/planar4.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/planar4.obj hardware/vga_planar/planar4.c
+
+PASS
+
+[90/134] compile 16-bit hardware/vga_planar/vga_access.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_access.obj hardware/vga_planar/vga_access.c
+
+PASS
+
+[91/134] compile 32-bit hardware/vga_planar/vga_access.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_access.obj hardware/vga_planar/vga_access.c
+
+PASS
+
+[92/134] compile 16-bit hardware/vga_planar/vga_context.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_context.obj hardware/vga_planar/vga_context.c
+
+PASS
+
+[93/134] compile 32-bit hardware/vga_planar/vga_context.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_context.obj hardware/vga_planar/vga_context.c
+
+PASS
+
+[94/134] compile 16-bit hardware/vga_planar/vga_guest_memory.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_guest_memory.obj hardware/vga_planar/vga_guest_memory.c
+
+PASS
+
+[95/134] compile 32-bit hardware/vga_planar/vga_guest_memory.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_guest_memory.obj hardware/vga_planar/vga_guest_memory.c
+
+PASS
+
+[96/134] compile 16-bit hardware/vga_planar/vga_guest_ports.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_guest_ports.obj hardware/vga_planar/vga_guest_ports.c
+
+PASS
+
+[97/134] compile 32-bit hardware/vga_planar/vga_guest_ports.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_guest_ports.obj hardware/vga_planar/vga_guest_ports.c
+
+PASS
+
+[98/134] compile 16-bit hardware/vga_planar/vga_guest_profile.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_guest_profile.obj hardware/vga_planar/vga_guest_profile.c
+
+PASS
+
+[99/134] compile 32-bit hardware/vga_planar/vga_guest_profile.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_guest_profile.obj hardware/vga_planar/vga_guest_profile.c
+
+PASS
+
+[100/134] compile 16-bit hardware/vga_planar/vga_guest_vm.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_guest_vm.obj hardware/vga_planar/vga_guest_vm.c
+
+PASS
+
+[101/134] compile 32-bit hardware/vga_planar/vga_guest_vm.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_guest_vm.obj hardware/vga_planar/vga_guest_vm.c
+
+PASS
+
+[102/134] compile 16-bit hardware/vga_planar/vga_memory.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_memory.obj hardware/vga_planar/vga_memory.c
+
+PASS
+
+[103/134] compile 32-bit hardware/vga_planar/vga_memory.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_memory.obj hardware/vga_planar/vga_memory.c
+
+PASS
+
+[104/134] compile 16-bit hardware/vga_planar/vga_palette.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_palette.obj hardware/vga_planar/vga_palette.c
+
+PASS
+
+[105/134] compile 32-bit hardware/vga_planar/vga_palette.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_palette.obj hardware/vga_planar/vga_palette.c
+
+PASS
+
+[106/134] compile 16-bit hardware/vga_planar/vga_planar_hw.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_planar_hw.obj hardware/vga_planar/vga_planar_hw.c
+
+PASS
+
+[107/134] compile 32-bit hardware/vga_planar/vga_planar_hw.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_planar_hw.obj hardware/vga_planar/vga_planar_hw.c
+
+PASS
+
+[108/134] compile 16-bit hardware/vga_planar/vga_planes.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_planes.obj hardware/vga_planar/vga_planes.c
+
+PASS
+
+[109/134] compile 32-bit hardware/vga_planar/vga_planes.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_planes.obj hardware/vga_planar/vga_planes.c
+
+PASS
+
+[110/134] compile 16-bit hardware/vga_planar/vga_state.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_state.obj hardware/vga_planar/vga_state.c
+
+PASS
+
+[111/134] compile 32-bit hardware/vga_planar/vga_state.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_state.obj hardware/vga_planar/vga_state.c
+
+PASS
+
+[112/134] compile 16-bit hardware/vga_planar/vga_timing.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_timing.obj hardware/vga_planar/vga_timing.c
+
+PASS
+
+[113/134] compile 32-bit hardware/vga_planar/vga_timing.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_timing.obj hardware/vga_planar/vga_timing.c
+
+PASS
+
+[114/134] compile 16-bit hardware/vga_planar/vga_vm_storage.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_vm_storage.obj hardware/vga_planar/vga_vm_storage.c
+
+PASS
+
+[115/134] compile 32-bit hardware/vga_planar/vga_vm_storage.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_vm_storage.obj hardware/vga_planar/vga_vm_storage.c
+
+PASS
+
+[116/134] compile 16-bit hardware/vga_planar/vga_vm_storage_publish.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_vm_storage_publish.obj hardware/vga_planar/vga_vm_storage_publish.c
+
+PASS
+
+[117/134] compile 32-bit hardware/vga_planar/vga_vm_storage_publish.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_vm_storage_publish.obj hardware/vga_planar/vga_vm_storage_publish.c
+
+PASS
+
+[118/134] compile 16-bit hardware/vga_planar/vga_vm_storage_seed.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/16/hardware/vga_planar/vga_vm_storage_seed.obj hardware/vga_planar/vga_vm_storage_seed.c
+
+PASS
+
+[119/134] compile 32-bit hardware/vga_planar/vga_vm_storage_seed.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -fo=build/native-check/32/hardware/vga_planar/vga_vm_storage_seed.obj hardware/vga_planar/vga_vm_storage_seed.c
+
+PASS
+
+[120/134] compile 16-bit windows/win31/pal_ddi_target.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31 -fo=build/native-check/16/windows/win31/pal_ddi_target.obj windows/win31/pal_ddi_target.c
+
+PASS
+
+[121/134] compile 16-bit windows/win31/pal_planar_screen.c
+$ wcc -bt=windows -ml -bd -zu -zq -s -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31 -fo=build/native-check/16/windows/win31/pal_planar_screen.obj windows/win31/pal_planar_screen.c
+
+PASS
+
+[122/134] compile 32-bit windows/win31/vxd/pal_back_probe.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_back_probe.obj windows/win31/vxd/pal_back_probe.c
+
+PASS
+
+[123/134] compile 32-bit windows/win31/vxd/pal_mem_probe.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_mem_probe.obj windows/win31/vxd/pal_mem_probe.c
+
+PASS
+
+[124/134] compile 32-bit windows/win31/vxd/pal_observe_query.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_observe_query.obj windows/win31/vxd/pal_observe_query.c
+
+PASS
+
+[125/134] compile 32-bit windows/win31/vxd/pal_vm_backing.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vm_backing.obj windows/win31/vxd/pal_vm_backing.c
+
+PASS
+
+[126/134] compile 32-bit windows/win31/vxd/pal_vm_observe.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vm_observe.obj windows/win31/vxd/pal_vm_observe.c
+
+PASS
+
+[127/134] compile 32-bit windows/win31/vxd/pal_vmm_alloc.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vmm_alloc.obj windows/win31/vxd/pal_vmm_alloc.c
+
+PASS
+
+[128/134] compile 32-bit windows/win31/vxd/pal_vmm_guest.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vmm_guest.obj windows/win31/vxd/pal_vmm_guest.c
+
+PASS
+
+[129/134] compile 32-bit windows/win31/vxd/pal_vmm_io.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vmm_io.obj windows/win31/vxd/pal_vmm_io.c
+
+PASS
+
+[130/134] compile 32-bit windows/win31/vxd/pal_vmm_page.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pal_vmm_page.obj windows/win31/vxd/pal_vmm_page.c
+
+PASS
+
+[131/134] compile 32-bit windows/win31/vxd/pallife.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/pallife.obj windows/win31/vxd/pallife.c
+
+PASS
+
+[132/134] compile 32-bit windows/win31/vxd/palprobe.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/palprobe.obj windows/win31/vxd/palprobe.c
+
+PASS
+
+[133/134] compile 32-bit windows/win31/vxd/palquery.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/palquery.obj windows/win31/vxd/palquery.c
+
+PASS
+
+[134/134] compile 32-bit windows/win31/vxd/palsys.c
+$ wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=hardware/vga_planar -i=hardware/tseng/et4000ax -i=hardware/s3/trio64 -i=hardware/sim_bank -i=windows/win31/vxd -fo=build/native-check/32/windows/win31/vxd/palsys.obj windows/win31/vxd/palsys.c
+
+PASS
+
+133 passed, 1 failed, 134 jobs
+FAIL: build windows/win31/PALPROBE.DLL: exit 1

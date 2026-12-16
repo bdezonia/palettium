@@ -121,9 +121,12 @@ static int setup(RG_Device *d, unsigned w, unsigned h, rg_offset stride,
 int rg_init(RG_Device *d, rg_u8 *pixels, unsigned w, unsigned h,
             rg_offset stride, rg_offset capacity, RG_PixelFormat f)
 {
+    size_t object_capacity = (size_t)capacity;
     /* A flat/near buffer must fit the compiler's object-size type.
-     * Larger VRAM must use the offset-based callback interface. */
-    if (!pixels || capacity > (rg_offset)((size_t)-1) ||
+     * Check the round trip: on a narrower size_t it loses high bits,
+     * on a same-width or wider size_t it is exact. Larger VRAM must
+     * use the offset-based callback interface. */
+    if (!pixels || (rg_offset)object_capacity != capacity ||
         !setup(d, w, h, stride, capacity, f)) return 0;
     d->surface.pixels = pixels;
     d->vram.read_byte = 0; d->vram.write_byte = 0;

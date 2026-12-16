@@ -1,0 +1,10 @@
+Palettium v0241 incremental update (apply over v0240)
+
+Native master report 133/134 PASS, including both complete drivers,
+all native VxD/DOS builds and 99 compile-only checks. Actual report
+preserved in handoff/evidence. Fix isolated historical PALPROBE.DLL
+source syntax by deleting stray Markdown fence; add host source/logic
+build test. Replace W124 capacity test with equivalent C89 round-trip
+conversion; retain object-size guard on narrow size_t. No hardware/
+mapping/runtime changes, no Windows configuration changes needed.
+Rerun make native-all to confirm native 134/134 and warning status.

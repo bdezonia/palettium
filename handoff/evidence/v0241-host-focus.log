@@ -1,0 +1,16 @@
+Native v0240 result from supplied report:
+133 passed, 1 failed, 134 jobs
+FAIL: build windows/win31/PALPROBE.DLL: exit 1
+
+Focused tests:
+make: 'tests/exes/win16-probe-host-test' is up to date.
+make: 'tests/exes/win16-guard' is up to date.
+PASS: original Win16 PALPROBE DLL source and ABI bitmask logic (host shim)
+PASS: Win16 integration guard: 32-bit offsets, callback and object-capacity validation
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all
+
+C89 strict source checks:
+PASS: strict syntax

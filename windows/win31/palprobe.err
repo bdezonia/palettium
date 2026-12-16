@@ -1,0 +1,9 @@
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(56): Error! E1026: Invalid declarator
+palprobe.c(56): Error! E1009: Expecting ';' but found '`'
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(56): Error! E1026: Invalid declarator
+palprobe.c(56): Error! E1009: Expecting ';' but found '`'
+palprobe.c(56): Error! E1061: Expecting data or function declaration, but found ' '
+palprobe.c(57): Error! E1026: Invalid declarator
+palprobe.c(57): Error! E1009: Expecting ';' but found 'end of file'

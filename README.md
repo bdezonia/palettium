@@ -613,3 +613,14 @@ initial image construction. `check-all` runs host then native;
 `native-list` previews the plan. No native runtime changes. Report
 native compile/link failures from `build/native-check/NATIVE.LOG`.
 See [build workflow](docs/v0240-native-master-build.md).
+
+### v0241 — native master compilation baseline
+
+The user's real v0240 Watcom master build passed 133/134 jobs,
+including both donor-free drivers and all 99 shared/staged 16/32-bit
+compile checks. The sole failure was the original Win16 PALPROBE.DLL
+source's trailing Markdown fence, now removed and guarded by a host
+probe compile/logic regression. Also replace the flat-width W124
+capacity comparison with an equivalent object-size round-trip check.
+No native runtime or Windows configuration change. Actual post-fix
+native result pending. See [native baseline](docs/v0241-native-baseline.md).

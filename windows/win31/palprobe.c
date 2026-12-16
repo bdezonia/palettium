@@ -53,4 +53,3 @@ BOOL FAR PASCAL LibMain(
 
     return TRUE;
 }
-```
