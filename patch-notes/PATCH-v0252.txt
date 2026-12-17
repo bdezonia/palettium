@@ -1,0 +1,11 @@
+v0252 - incremental overlay on v0251.
+
+Reusable C89 voluntary display selection coordinator; drain,
+latest focus, exact generation, full map apply and route proof.
+Original compile-only fixed VMM global event scheduling/cancel
+and PM LEAVE wakeup. One outstanding handle, nonrecycling ticket,
+stale rejection and cancel-before-teardown. Correct Win386
+system VM suspension assumption; actual mandatory VM lifecycle
+not deferred. Host model integration and exact byte tests.
+No complete native scope, PM alias proof or installable VDD.
+Native master plan 166 jobs. No SYSTEM.INI or driver changes.

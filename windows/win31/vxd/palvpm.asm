@@ -19,6 +19,8 @@ PAL_VDD_PM_PRIVATE proc near
     add esp,8
     test eax,eax
     jz short pm_chain
+    cmp eax,1
+    jne short pm_fatal
     popad
     popfd
     clc
@@ -28,6 +30,16 @@ pm_chain:
     popfd
     stc
     ret
+pm_fatal:
+    popad
+    popfd
+    cld
+    xor eax,eax
+    xor esi,esi
+pm_stop:
+    int 20h
+    dd 000100beh
+    jmp short pm_stop
 PAL_VDD_PM_PRIVATE endp
 _LTEXT ends
 end

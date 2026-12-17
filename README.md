@@ -738,3 +738,15 @@ retry or force-release. Actual endpoint, producer provenance,
 scheduler scope and PM routing still require qualification.
 Existing DRV unchanged. See [PM producer protocol and integration
 audit](docs/v0251-pm-producer.md).
+
+### v0252 — deferred display ownership transition
+
+Reusable C89 queued voluntary selection with producer drain,
+exact VM generation, latest-focus coalescing and full existing
+map transaction. Private PM LEAVE now schedules a fixed Win386
+global event; callback verifies scope, switches modeled routes,
+and reopens producer only for a qualified system grant. Native
+cancel/consumption bookkeeping and terminal failure, no blanket
+VM suspension or timeout takeover. PM alias and actual exclusive
+scope/router remain unresolved. Existing production driver
+unchanged. See [deferred transition architecture](docs/v0252-vdd-transition.md).

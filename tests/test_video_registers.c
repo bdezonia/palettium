@@ -1998,7 +1998,11 @@ static int pm_loop(void *cookie,PAL_PmWords *w)
     PAL_VddPmFrame f;
     ++p->calls;
     pm_frame(&f,w);
-    assert(pal_win31_vdd_pm_reply(&p->server,p->vm,&f));
+    {
+        int result=pal_win31_vdd_pm_reply(&p->server,p->vm,&f);
+        assert(result);
+        if(result==2) return 0;
+    }
     pm_preserved(&f);
     if(p->mode==1) return 0; /* reply lost AFTER actual server operation */
     if(p->mode==2) { /* nested entry during uncertain call */
@@ -2141,6 +2145,229 @@ static void entry_pm_tests(const RG_VideoMap *mapping,int et)
     assert(!rg_video_producer_drain(&g));
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
     puts("PASS: private PM producer protocol: system/identity/phase gates, register halves, token rollover, drain/fence, lost replies, reentry and no hardware I/O");
+}
+/* Simulated real focus/event delivery, actual registry/map/producer
+ * and native V86 fence policy. The scheduler and PM route proof are
+ * mocks, not physical VMM state. */
+typedef struct SwitchTest {
+    RG_VideoVmRegistry registry;
+    RG_VideoVm vm[2];
+    RG_VideoMap map;
+    RG_VideoProducer producer;
+    RG_VideoTransition transition;
+    PAL_Win31VddSwitch sw;
+    PAL_PmClient client;
+    PmLoop pm;
+    PAL_Win31VddFence fence;
+    unsigned setup,scope_ok,route_ok,fences,arms,route_checks;
+    unsigned event_scope,schedule_fail,inline_event;
+    unsigned schedules,cancels;
+    unsigned long outstanding,ticket,last_cancel;
+} SwitchTest;
+static SwitchTest *switch_mock;
+PAL_Win31VddSwitch pal_vdd_switch_context={0}; /* test-only unresolved native context */
+unsigned long PAL_LIFE_CALL pal_vdd_os_schedule_switch(unsigned long ticket)
+{
+    SwitchTest *s=switch_mock;
+    assert(s && !s->outstanding && ticket && s->sw.busy);
+    assert(s->transition.phase==RG_TRANS_READY && !s->producer.active);
+    ++s->schedules; s->ticket=ticket;
+    if(s->schedule_fail) return 0;
+    if(s->inline_event) {
+        assert(!pal_win31_vdd_switch_event(&s->sw,100,ticket));
+        return 0; /* abnormal synchronous service behavior */
+    }
+    s->outstanding=0xabc00000UL+s->schedules;
+    return s->outstanding;
+}
+void PAL_LIFE_CALL pal_vdd_os_cancel_switch(unsigned long handle)
+{
+    SwitchTest *s=switch_mock;
+    assert(s && handle && handle==s->outstanding && !s->sw.handle);
+    ++s->cancels; s->last_cancel=handle; s->outstanding=0;
+}
+static int switch_scope(void *cookie,PAL_VddSwitchOrigin why,
+                        unsigned long vm,const PAL_VddControlFrame *f)
+{
+    SwitchTest *s=(SwitchTest *)cookie;
+    assert(s==switch_mock && vm==100);
+    assert((why==PAL_SWITCH_FOCUS)==(f!=0));
+    if(f) assert(f->eax==PAL_VM_SET_DEVICE_FOCUS);
+    return s->scope_ok && (why!=PAL_SWITCH_EVENT || s->event_scope);
+}
+static int switch_routes(void *cookie,const RG_VideoVmRef *ref)
+{
+    SwitchTest *s=(SwitchTest *)cookie;
+    assert(s==switch_mock && s->sw.busy && s->sw.event_vm==100);
+    assert(rg_video_map_ready(&s->map));
+    assert(rg_video_producer_drained(&s->producer,&s->registry));
+    if(ref) assert(rg_video_map_physical(&s->map,*ref));
+    else assert(!s->registry.owner->current);
+    ++s->route_checks;
+    return s->route_ok!=0;
+}
+static int switch_fence(void *cookie)
+{
+    SwitchTest *s=(SwitchTest *)cookie;
+    PAL_VddFenceReport report;
+    assert(!rg_video_map_ready(&s->map));
+    if(s->setup) return 1;
+    assert(s->event_scope);
+    ++s->fences;
+    fence_reset();
+    assert(pal_win31_vdd_fence_v86(&s->fence,&report)==PAL_VDD_FENCE_V86_CLOSED);
+    assert(report.expected==2 && report.low_verified && report.verified==2);
+    return 1; /* test also models the separately qualified PM closure */
+}
+static int switch_arm(void *cookie,const RG_VideoVmRef *ref)
+{
+    SwitchTest *s=(SwitchTest *)cookie;
+    assert(!rg_video_map_ready(&s->map));
+    if(ref) assert(rg_video_vm_physical(&s->registry,*ref));
+    if(!s->setup) ++s->arms;
+    return 1;
+}
+static const RG_VideoMapOps switch_map_ops={switch_fence,switch_arm};
+static void switch_setup(SwitchTest *s,unsigned pages,int et)
+{
+    unsigned i;
+    context_setup_policy(pages,et,1);
+    memset(s,0,sizeof(*s));
+    switch_mock=s; s->setup=s->scope_ok=s->route_ok=s->event_scope=1;
+    entry_init(et);
+    assert(rg_video_vm_init(&s->registry,&owner)==RG_VIDEO_OK);
+    for(i=0;i<2u;++i) {
+        assert(rg_video_detach(&clients[i].slot)==RG_VIDEO_OK);
+        assert(rg_video_vm_create(&s->registry,&s->vm[i],&clients[i].slot,
+                                  &clients[i],100UL+i,i==0)==RG_VIDEO_OK);
+        assert(rg_video_vm_publish(&s->registry,s->vm[i].ref,1)==RG_VIDEO_OK);
+        assert(rg_video_vm_ready(&s->registry,s->vm[i].ref)==RG_VIDEO_OK);
+    }
+    assert(rg_video_map_init(&s->map,&s->registry,&switch_map_ops,s)==RG_MAP_OK);
+    assert(rg_video_map_select(&s->map,&s->vm[0].ref)==RG_MAP_OK);
+    pm_setup(&s->pm,&s->producer,&s->map,&s->client);
+    assert(rg_video_producer_open(&s->producer,&s->map));
+    assert(rg_video_transition_bind(&s->transition,&s->map,&s->producer));
+    s->sw.control=&pal_vdd_control_context; s->sw.transition=&s->transition;
+    s->sw.scope=switch_scope; s->sw.routes=switch_routes; s->sw.cookie=s;
+    s->pm.server.switcher=&s->sw;
+    s->fence.control=&pal_vdd_control_context; s->fence.registry=&s->registry;
+    s->fence.producer=&s->producer; s->fence.scope=fence_proof;
+    s->fence.scope_cookie=&fence_scope;
+    assert(pal_pm_client_bind(&s->client,pm_loop,&s->pm));
+    s->setup=0;
+}
+static PAL_VddSwitchResult switch_focus(SwitchTest *s,unsigned long vm,unsigned long device)
+{
+    PAL_VddControlFrame f;
+    memset(&f,0,sizeof(f)); f.eax=PAL_VM_SET_DEVICE_FOCUS; f.ebx=vm; f.edx=device;
+    return pal_win31_vdd_switch_focus(&s->sw,&f);
+}
+static int switch_deliver(SwitchTest *s)
+{
+    unsigned long ticket=s->ticket;
+    assert(s->outstanding==s->sw.handle && s->outstanding);
+    s->outstanding=0; /* VMM consumes handle before callback */
+    return pal_win31_vdd_switch_event(&s->sw,100,ticket);
+}
+static void switch_tests(unsigned pages,int et)
+{
+    SwitchTest s;
+    RG_VideoVmRef stale;
+    unsigned long prior,ticket,token,handle;
+    switch_setup(&s,pages,et);
+    prior=m.io_count;
+    assert(switch_focus(&s,101,2)==PAL_SWITCH_IGNORED && !s.schedules);
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_GRANTED);
+    token=s.producer.active;
+    assert(switch_focus(&s,101,PAL_VDD_DEVICE_ID)==PAL_SWITCH_ACCEPTED);
+    assert(s.transition.phase==RG_TRANS_DRAIN && !s.outstanding &&
+           s.producer.active==token && s.producer.phase==RG_PRODUCER_DRAINING);
+    assert(m.io_count==prior && !s.fences && !s.arms && !s.schedules);
+    /* Coalesce while outstanding, no event/poll-loop. Then leave
+     * schedules but performs no hardware until actual callback. */
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && !s.schedules);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !s.schedules);
+    assert(pal_pm_client_finish(&s.client,1));
+    assert(s.schedules==1 && s.outstanding && s.transition.phase==RG_TRANS_READY &&
+           m.io_count==prior && !s.fences);
+    ticket=s.ticket; handle=s.outstanding;
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_DEFER);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED &&
+           s.schedules==1 && s.sw.handle==handle && s.ticket==ticket);
+    assert(pal_win31_vdd_switch_event(&s.sw,100,ticket+1) && s.sw.handle==handle);
+    assert(switch_deliver(&s));
+    assert(s.fences==1 && s.arms==1 && s.route_checks==1 && !s.sw.handle);
+    assert(rg_video_map_physical(&s.map,s.vm[1].ref) &&
+           rg_video_producer_drained(&s.producer,&s.registry));
+    s.event_scope=0;
+    assert(pal_win31_vdd_switch_event(&s.sw,100,ticket) && s.fences==1);
+    s.event_scope=1;
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_DEFER);
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && s.schedules==2);
+    assert(switch_deliver(&s));
+    assert(s.fences==2 && s.arms==2 && s.route_checks==2 &&
+           rg_video_map_physical(&s.map,s.vm[0].ref) && s.producer.phase==RG_PRODUCER_OPEN);
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_GRANTED);
+    assert(pal_pm_client_finish(&s.client,1) && s.schedules==2);
+    /* Same-target event still qualifies routes before reopening. */
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && s.schedules==3);
+    assert(switch_deliver(&s) && s.fences==2 && s.route_checks==3 &&
+           s.producer.phase==RG_PRODUCER_OPEN);
+    /* Cancel exactly the outstanding native handle, never consumed one. */
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    ticket=s.ticket; handle=s.outstanding;
+    assert(pal_win31_vdd_switch_close(&s.sw) && s.cancels==1 &&
+           s.last_cancel==handle && s.transition.phase==RG_TRANS_CLOSED);
+    assert(pal_win31_vdd_switch_close(&s.sw) && s.cancels==1);
+    assert(pal_win31_vdd_switch_event(&s.sw,100,ticket) && s.fences==2);
+
+    /* Independent simulated sessions, not recovery of live contexts. */
+    switch_setup(&s,pages,et); prior=m.io_count;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    s.event_scope=0;
+    assert(!switch_deliver(&s) && m.io_count==prior && !s.fences &&
+           !s.sw.handle && s.sw.failed);
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_FATAL);
+    assert(pal_win31_vdd_switch_close(&s.sw) && !s.cancels);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    s.route_ok=0;
+    assert(!switch_deliver(&s) && s.transition.phase==RG_TRANS_FAULT &&
+           s.producer.phase==RG_PRODUCER_FAULT && s.fences==1 &&
+           !s.sw.handle);
+    assert(pal_win31_vdd_switch_close(&s.sw) && !s.cancels);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    stale=s.vm[1].ref;
+    /* Actual lifecycle stop under the mock qualified scope retires
+     * target before event; exact queued generation must not grant. */
+    assert(rg_video_map_stop(&s.map,stale)==RG_MAP_OK);
+    assert(rg_video_vm_destroy(&s.registry,stale)==RG_VIDEO_OK);
+    prior=m.io_count;
+    assert(!switch_deliver(&s) && m.io_count==prior && s.fences==1 &&
+           s.transition.phase==RG_TRANS_FAULT);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    s.schedule_fail=1;
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_GRANTED);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    assert(!pal_pm_client_finish(&s.client,1) && s.schedules==1 &&
+           s.producer.phase==RG_PRODUCER_FAULT && !s.producer.active &&
+           s.transition.phase==RG_TRANS_FAULT && !s.fences && m.io_count==prior);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    s.inline_event=1;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_FATAL && !s.fences &&
+           s.transition.phase==RG_TRANS_FAULT && m.io_count==prior);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    assert(switch_focus(&s,999,0)==PAL_SWITCH_FATAL && !s.schedules &&
+           s.transition.phase==RG_TRANS_FAULT && m.io_count==prior);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    s.sw.ticket=0xffffffffUL;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_FATAL && !s.schedules &&
+           s.transition.phase==RG_TRANS_FAULT && m.io_count==prior);
+    switch_mock=0;
+    puts("PASS: deferred VDD selection: PM leave schedules once, focus coalesces, real model fence/capture/restore, reverse grant, stale target/ticket, cancel and terminal failures");
 }
 static void win31_io_dispatch(unsigned pages,int et)
 {
@@ -2940,6 +3167,7 @@ int main(void)
     puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
     entry_control_tests();
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
+    switch_tests(1,0); switch_tests(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
     puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");

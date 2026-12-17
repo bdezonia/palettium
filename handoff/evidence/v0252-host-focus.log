@@ -1,0 +1,19 @@
+PASS: deferred VDD selection: PM leave schedules once, focus coalesces, real model fence/capture/restore, reverse grant, stale target/ticket, cancel and terminal failures
+PASS: deferred VDD selection: PM leave schedules once, focus coalesces, real model fence/capture/restore, reverse grant, stale target/ticket, cancel and terminal failures
+PASS: PM bridges exact Win16 far call, local buffer, saved context, Win386 CF routing, terminal failure and sole C relocation
+PASS: fixed global event schedule/cancel ordinals, callback ticket ABI, exact bytes and fixed relocations
+PASS: GCC freestanding 32-bit transition/VMM/PM syntax (minimal limits.h and cdecl stand-in, not Watcom)
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 16-bit windows/win31/palpm16.asm
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+assemble 32-bit windows/win31/vxd/palvddentry.asm
+assemble 32-bit windows/win31/vxd/palvfence.asm
+assemble 32-bit windows/win31/vxd/palvpm.asm
+assemble 32-bit windows/win31/vxd/palvswitch.asm
+166 planned jobs (no tools invoked)
+PASS: make test-all exit 0, 357 PASS lines (before final consumed-handle bookkeeping refinement)
+PASS: focused Makefile.videoregisters test rerun on final consumed-handle refinement, both chips

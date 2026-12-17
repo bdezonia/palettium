@@ -1,7 +1,7 @@
 #ifndef PAL_WIN31_VDD_PM_H
 #define PAL_WIN31_VDD_PM_H
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "pal_vdd_fence.h"
+#include "pal_vdd_switch.h"
 #include "../pal_pm_protocol.h"
 
 /* Only VMM's actual PM API prefix, never a caller-supplied pointer.
@@ -22,11 +22,14 @@ typedef struct PAL_Win31VddPmContext {
     RG_VideoProducer *producer;
     PAL_VddPmProof proof;
     void *proof_cookie;
+    PAL_Win31VddSwitch *switcher; /* required for native production entry */
 } PAL_Win31VddPmContext;
 /* 0: unrecognized; preserve all client words, forward to PUBLIC PM
  * dispatcher. 1: recognized private request; update six low words
- * only. A denial is a well-formed private reply; no guest addresses,
- * no raw mapping, scheduler action or hardware access. Called only
+ * only. 2: terminal scheduler failure, MUST NOT return to client.
+ * A denial is a well-formed private reply; no guest addresses,
+ * raw mapping or hardware access. A matched LEAVE can schedule a
+ * one-shot event (never runs a transition inline). Called only
  * from actual PM API, never V86 handler. All work synchronous. */
 int pal_win31_vdd_pm_reply(const PAL_Win31VddPmContext *,unsigned long,
                            PAL_VddPmFrame *);

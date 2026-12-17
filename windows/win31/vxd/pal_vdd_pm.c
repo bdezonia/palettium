@@ -36,6 +36,9 @@ static int qualified(const PAL_Win31VddPmContext *c,unsigned long vm,
        c->control->native->system!=vm || pal_vdd_sched_current()!=vm ||
        pal_vdd_os_system()!=vm || !c->map || !c->producer)
         return 0;
+    if(c->switcher && (c->switcher->control!=c->control ||
+       !c->switcher->transition || c->switcher->transition->map!=c->map ||
+       c->switcher->transition->producer!=c->producer)) return 0;
     r=c->map->registry;
     return r && r->system && c->producer->registry==r &&
            r->system->ref.handle==vm &&
@@ -72,9 +75,14 @@ int pal_win31_vdd_pm_reply(const PAL_Win31VddPmContext *c,unsigned long vm,
         return reply(f,PAL_PM_FAULT,0);
     }
     if(!rg_video_producer_leave(p,token)) return reply(f,PAL_PM_FAULT,0);
+    if(c->switcher && !pal_win31_vdd_switch_released(c->switcher,vm)) return 2;
     return reply(f,PAL_PM_OK,token);
 }
 int PAL_LIFE_CALL pal_vdd_pm_reply_native(unsigned long vm,PAL_VddPmFrame *f)
 {
+    /* Production cannot omit the wakeup association. The lower
+     * level C dispatcher can still be tested in isolation. */
+    if(f && low(f->eax)==PAL_PM_REQUEST && low(f->ebx)==PAL_PM_TAG &&
+       !pal_vdd_pm_context.switcher) return 2;
     return pal_win31_vdd_pm_reply(&pal_vdd_pm_context,vm,f);
 }

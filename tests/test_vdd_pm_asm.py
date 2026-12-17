@@ -14,7 +14,7 @@ NATIVE=ROOT/"windows/win31/vxd/palvpm.asm"
 WIN16=ROOT/"windows/win31/palpm16.asm"
 # 32-bit: saved flags/registers, EBP/EBX cdecl args, near C call
 # (relocation), exact CF split to future public dispatcher.
-CODE32="9c60fc5553e8fcffffff83c40885c07404619df8c3619df9c3"
+CODE32="9c60fc5553e8fcffffff83c40885c0740983f8017508619df8c3619df9c3619dfc31c031f6cd20be000100ebf8"
 # 16-bit: BP frame, full saved context, SS:BP far arguments,
 # independent local ES buffer, indirect FAR call, saved result DI,
 # result stores, balanced segment/register/flag restore, far return.
@@ -47,7 +47,7 @@ def translated(path,bits):
             output.append(proc+":")
         elif m:=re.fullmatch(r"(\w+) endp",line):
             assert proc==m[1]
-        elif line=="pm_chain:":
+        elif line in ("pm_chain:","pm_fatal:","pm_stop:"):
             assert bits==32
             output.append(line)
         elif line=="call dword ptr [bp+6]":
@@ -55,7 +55,9 @@ def translated(path,bits):
             # MASM USE16 dword memory operand denotes 16:16 FAR.
             output.append("lcall [bp+6]")
         else:
-            assert re.fullmatch(r"(push|pop|pushfd|popfd|pushad|popad|cld|clc|stc|call|add|test|jz|ret|retf|mov|movzx|les)( .+)?",line),line
+            assert re.fullmatch(r"(push|pop|pushfd|popfd|pushad|popad|cld|clc|stc|call|add|test|cmp|jz|jne|xor|int|dd|jmp|ret|retf|mov|movzx|les)( .+)?",line),line
+            line=re.sub(r"\b([0-9][0-9a-fA-F]*)h\b",r"0x\1",line)
+            line=re.sub(r"^dd ",".long ",line)
             output.append(line.replace(" short "," "))
     assert public==proc==("PAL_VDD_PM_PRIVATE" if bits==32 else "_pal_pm_call16")
     assert ext==("_pal_vdd_pm_reply_native" if bits==32 else None)
@@ -83,6 +85,6 @@ def main():
                 assert [(int(a,16),b,c) for a,b,c in rows]==[(6,"R_386_PC32","_pal_vdd_pm_reply_native")],rel
             else:
                 assert "There are no relocations" in rel,rel
-    print("PASS: PM bridges exact Win16 far call, local buffer, saved context, Win386 CF routing and sole C relocation")
+    print("PASS: PM bridges exact Win16 far call, local buffer, saved context, Win386 CF routing, terminal failure and sole C relocation")
 if __name__=="__main__":
     main()
