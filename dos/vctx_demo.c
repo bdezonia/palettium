@@ -1479,12 +1479,139 @@ static int run_latchreg(void)
     return passed==cases;
 }
 
+
+/* Sparse physical cross-view test of the documented ET4000 packed
+ * segment hypothesis. No production decoder or latch assumption is
+ * used. Test both endpoints of EVERY 4KiB aperture block, plus adjacent
+ * untouched guard rows. Distinct four-plane tags across all 16 banks.
+ * At most 15,360 byte accesses to graphics VRAM in all phases. */
+#define PACK_BANKS 16u
+#define PACK_SAMPLES 64u
+#define PACK_TAGS (PACK_BANKS*PACK_SAMPLES*4u)
+static unsigned pack_row(unsigned sample)
+{
+    static const unsigned edge[4]={0u,1u,1022u,1023u};
+    return (sample/4u)*1024u+edge[sample&3u];
+}
+static int pack_endpoint(unsigned sample)
+{ return (sample&3u)==0u || (sample&3u)==3u; }
+static int pack_written(unsigned bank,unsigned sample,unsigned plane)
+{ return pack_endpoint(sample) && ((bank+sample+plane)&1u)==0u; }
+static rg_u8 pack_tag(unsigned bank,unsigned sample,unsigned plane)
+{
+    /* Distinct for each bank at a fixed sample/plane. All original
+     * tags <128; the high bit marks an actual packed write. */
+    return (rg_u8)((bank*(2u*plane+1u)+sample*(2u*plane+3u)+31u*plane)&127u);
+}
+/* Independent sequential plane view, 64KiB per plane page. Four
+ * proposed packed segments within each such page. phase 0 seeds,
+ * phase 1 proves all tags and guards, phase 2 checks final effects. */
+static int pack_reference(const RefMap *m,unsigned phase)
+{
+    unsigned page,p,b,s,bank,off,matched=0,errors=0;
+    rg_u8 want,got;
+    if(!map_enter(m)) return 0;
+    for(page=0;page<4u;++page) {
+        if(!reference_page(page)) return 0;
+        for(p=0;p<4u;++p) {
+            if(!reference_set(m,phase?4u:0u,phase?p:1u<<p)) return 0;
+            for(b=0;b<4u;++b) {
+                bank=page*4u+b;
+                for(s=0;s<PACK_SAMPLES;++s) {
+                    off=b*16384u+pack_row(s);
+                    want=pack_tag(bank,s,p);
+                    if(!phase) { raw_write(off,want); ++matched; }
+                    else {
+                        if(phase==2u && pack_written(bank,s,p)) want^=128u;
+                        got=raw_read(off);
+                        if(got==want) ++matched;
+                        else {
+                            if(errors<8u) fprintf(logfile,
+                                "PACKBANK %s mismatch row=%lu plane=%u expected=%02X got=%02X\n",
+                                phase==1u?"baseline":"final",(rg_offset)page*N+off,p,
+                                (unsigned)want,(unsigned)got);
+                            ++errors;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    fprintf(logfile,"PACKBANK %s=%u/%u\n",
+            !phase?"seeded":phase==1u?"baseline":"final target+guards",matched,PACK_TAGS);
+    return matched==PACK_TAGS;
+}
+static int run_packbank(void)
+{
+    RefMap m;
+    unsigned b,other,s,p,off,matched=0,errors=0,writes=0,per_bank;
+    rg_u8 want,got;
+    int final_ok,restore_ok;
+    fprintf(logfile,"PACKBANK build v0263; sparse packed mode 2E vs raw plane pages\n");
+    if(!context_mode(0x2eu) || !et_inventory() || !map_save(&m) ||
+       (m.old[1]&14u)!=14u || (m.old[5]&0x50u)!=0x40u ||
+       (m.old[6]&15u)!=5u) {
+        fprintf(logfile,"FAIL: PACKBANK initial BIOS mode/layout or segmented extension\n");
+        return 0;
+    }
+    fprintf(logfile,"PACKBANK mode=2E SR04=%02X GC05=%02X GC06=%02X CR36=%02X CR37=%02X SR06=%02X SR07=%02X AC16=%02X entry=%02X\n",
+            m.old[1],m.old[5],m.old[6],result.cr[4],result.cr[5],
+            result.sr[0],result.sr[1],result.attr16,m.bank);
+    if(!pack_reference(&m,0) || !pack_reference(&m,1)) goto fail;
+    if(!addr_guest_map(&m,15u,0)) goto fail;
+    /* Sweep all read banks while the write bank is different.
+     * Observe all four byte lanes at every sampled endpoint. */
+    for(b=0;b<PACK_BANKS;++b) {
+        per_bank=0; other=(b+1u)%PACK_BANKS;
+        if(!mem_bank(b,other)) goto fail;
+        for(s=0;s<PACK_SAMPLES;++s) if(pack_endpoint(s)) {
+            for(p=0;p<4u;++p) {
+                off=pack_row(s)*4u+p;
+                want=pack_tag(b,s,p); got=cpu_read(0xa000u,off);
+                if(got==want) { ++matched; ++per_bank; }
+                else {
+                    if(errors<8u) fprintf(logfile,
+                        "PACKBANK read mismatch bank=%X off=%04X row=%lu plane=%u expected=%02X got=%02X\n",
+                        b,off,(rg_offset)b*16384UL+pack_row(s),p,(unsigned)want,(unsigned)got);
+                    ++errors;
+                }
+            }
+        }
+        fprintf(logfile,"PACKBANK read bank=%X write=%X hits=%u/128\n",b,other,per_bank);
+    }
+    fprintf(logfile,"PACKBANK packed reads=%u/2048\n",matched);
+    /* No packed readback is used to verify writes. Two alternating
+     * lanes per endpoint, all other seeded bytes are guards. Read
+     * bank deliberately differs from write bank. */
+    for(b=0;b<PACK_BANKS;++b) {
+        other=(b+1u)%PACK_BANKS;
+        if(!mem_bank(other,b)) goto fail;
+        for(s=0;s<PACK_SAMPLES;++s) for(p=0;p<4u;++p) {
+            if(!pack_written(b,s,p)) continue;
+            cpu_write(0xa000u,pack_row(s)*4u+p,(rg_u8)(pack_tag(b,s,p)^128u));
+            ++writes;
+        }
+        fprintf(logfile,"PACKBANK write bank=%X read=%X\n",b,other);
+    }
+    fprintf(logfile,"PACKBANK packed writes=%u/1024\n",writes);
+    final_ok=pack_reference(&m,2);
+    restore_ok=map_exit(&m);
+    fprintf(logfile,"PACKBANK mapping controls restored=%s\n",restore_ok?"PASS":"FAIL");
+    fprintf(logfile,"PACKBANK result=%s\n",
+            matched==2048u && writes==1024u && final_ok && restore_ok?"PASS":"FAIL");
+    return matched==2048u && writes==1024u && final_ok && restore_ok;
+fail:
+    (void)map_exit(&m);
+    fprintf(logfile,"FAIL: PACKBANK reference/bank/register control\n");
+    return 0;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0, latchreg=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0, latchreg=0, packbank=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
     fprintf(logfile,"PALETTIUM PALVCTX BUILD v0221\n");
@@ -1492,6 +1619,7 @@ int main(int argc,char **argv)
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"ADDR")) { address=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"PACKBANK")) { packbank=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"LATCHREG")) { latchreg=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"QUAL")) { qual=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"MEMORY")) { memory=1; --argc; ++argv; }
@@ -1507,7 +1635,10 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY, ADDR, QUAL or LATCHREG before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY, ADDR, QUAL, LATCHREG or PACKBANK before board\n");
+        code=2;
+    } else if(packbank && (!et4k || store.capacity!=1048576UL)) {
+        fprintf(logfile,"FAIL: usage PALVCTX PACKBANK ET4K 1024 (confirmed 1MiB only)\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -1518,11 +1649,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context || cross || memory || address || qual || latchreg) {
-            fprintf(logfile,"Starting %s suite\n",latchreg?"latch register":qual?"qualification":address?"address":memory?"memory":cross?"cross":context?"context":"access");
+        if(access || context || cross || memory || address || qual || latchreg || packbank) {
+            fprintf(logfile,"Starting %s suite\n",packbank?"packed bank":latchreg?"latch register":qual?"qualification":address?"address":memory?"memory":cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=latchreg?run_latchreg():qual?run_qual():address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
+                ok=packbank?run_packbank():latchreg?run_latchreg():qual?run_qual():address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

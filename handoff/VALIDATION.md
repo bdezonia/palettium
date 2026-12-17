@@ -1166,3 +1166,18 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   checks passed for all three changed implementation units with
   stand-in Watcom keywords and limits header; no real Watcom build or
   Windows/86Box test performed. No new physical qualification.
+
+## v0263 — short packed bank diagnostic
+- Focused PALVCTX PACKBANK host workflow exit 0, including 15
+  positive/negative invocations, bounded 15,360 graphics accesses:
+  evidence/v0263-packbank-test.log. The separately run candidate
+  model report shows 4096/4096 baseline, 2048/2048 reads, 1024
+  writes, 4096/4096 final targets and guards, text recovery;
+  evidence/v0263-PACKBANK-host-model.txt. Wrong bank scale, swapped
+  read/write nibbles, alias, guard corruption, invalid setup and
+  capacity were rejected. This is explicitly NOT native evidence.
+- Full make test-all exit 0, 374 PASS lines;
+  evidence/v0263-host-test-all.log. Native inventory 169 planned
+  jobs, not executed; evidence/v0263-native-list.log. No Open
+  Watcom or DOS/Windows emulator available here. Production driver
+  and owner-map unchanged. Requested single native PACKBANK run.

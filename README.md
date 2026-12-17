@@ -831,3 +831,11 @@ Separate the common VGA scratch-coverage policy and the actual ET4000
 bank decoder from the OS-specific context adapter. Both qualified
 board models use the same Windows code, with a base-only build/link
 regression guard. See [the boundary and qualification limits](docs/v0262-owner-map-boundary.md).
+
+### v0263 — sparse packed-bank qualification diagnostic
+
+Real DOS `PALVCTX PACKBANK ET4K 1024` samples all 16 packed banks
+against independent sequential plane reads, with separate bank
+selectors and untouched guard rows. Bounded to 15,360 graphics byte
+accesses; no change to production routing. See
+[diagnostic and requested one native run](docs/v0263-packed-bank-test.md).

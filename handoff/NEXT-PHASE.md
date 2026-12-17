@@ -1,3 +1,12 @@
+# Current v0263 checkpoint
+
+Read `handoff/HANDOFF-v0263.md` and `docs/v0263-packed-bank-test.md`.
+The bounded PACKBANK DOS diagnostic is prepared; real 1MiB ET4000AX
+mode-2E read/write bank evidence is pending. No production mapping
+changed. On physical PASS, extend only the hardware backend with
+qualified packed bank mapping. Then solve ordinary mode transitions
+and full-capacity DOS scratch provenance. v0262 OS boundary stays.
+
 # Current v0262 checkpoint
 
 Read `handoff/HANDOFF-v0262.md` and `docs/v0262-owner-map-boundary.md`

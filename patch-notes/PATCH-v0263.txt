@@ -1,0 +1,5 @@
+v0263: short real-DOS PACKBANK diagnostic, independent sequential
+plane oracle, all 16 packed banks, page endpoints and guard rows.
+Apply over v0262; no deletions or installed Windows driver changes.
+Read docs/v0263-packed-bank-test.md. One native DOS run requested:
+PALVCTX PACKBANK ET4K 1024; return PALVCTX.TXT.

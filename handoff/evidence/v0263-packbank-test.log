@@ -1,0 +1,1 @@
+PASS: sparse PALVCTX PACKBANK all 16 banks, independently selected read/write nibbles, page endpoints and guard rows, bounded access budget and alternative map refusals

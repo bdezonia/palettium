@@ -1,0 +1,46 @@
+PALETTIUM PALVCTX BUILD v0221
+Board=ET4000AX capacity=1048576 bytes
+Starting packed bank suite
+PACKBANK build v0263; sparse packed mode 2E vs raw plane pages
+PACKBANK mode=2E SR04=0E GC05=40 GC06=05 CR36=40 CR37=0F SR06=00 SR07=00 AC16=00 entry=00
+PACKBANK seeded=4096/4096
+PACKBANK baseline=4096/4096
+PACKBANK read bank=0 write=1 hits=128/128
+PACKBANK read bank=1 write=2 hits=128/128
+PACKBANK read bank=2 write=3 hits=128/128
+PACKBANK read bank=3 write=4 hits=128/128
+PACKBANK read bank=4 write=5 hits=128/128
+PACKBANK read bank=5 write=6 hits=128/128
+PACKBANK read bank=6 write=7 hits=128/128
+PACKBANK read bank=7 write=8 hits=128/128
+PACKBANK read bank=8 write=9 hits=128/128
+PACKBANK read bank=9 write=A hits=128/128
+PACKBANK read bank=A write=B hits=128/128
+PACKBANK read bank=B write=C hits=128/128
+PACKBANK read bank=C write=D hits=128/128
+PACKBANK read bank=D write=E hits=128/128
+PACKBANK read bank=E write=F hits=128/128
+PACKBANK read bank=F write=0 hits=128/128
+PACKBANK packed reads=2048/2048
+PACKBANK write bank=0 read=1
+PACKBANK write bank=1 read=2
+PACKBANK write bank=2 read=3
+PACKBANK write bank=3 read=4
+PACKBANK write bank=4 read=5
+PACKBANK write bank=5 read=6
+PACKBANK write bank=6 read=7
+PACKBANK write bank=7 read=8
+PACKBANK write bank=8 read=9
+PACKBANK write bank=9 read=A
+PACKBANK write bank=A read=B
+PACKBANK write bank=B read=C
+PACKBANK write bank=C read=D
+PACKBANK write bank=D read=E
+PACKBANK write bank=E read=F
+PACKBANK write bank=F read=0
+PACKBANK packed writes=1024/1024
+PACKBANK final target+guards=4096/4096
+PACKBANK mapping controls restored=PASS
+PACKBANK result=PASS
+Text restored=03 page 0
+Result exit code=0

@@ -15,6 +15,10 @@ static unsigned dac_read,reset_count,replay_target,replay_armed,inventory_reads;
 static unsigned char pending[3];
 static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps,bank,pages=1,key,herc;
 static unsigned qual_key,mode_control,status_reads,board_et;
+static unsigned pack_budget;
+static unsigned long pack_accesses;
+static void count_aperture(void)
+{ if(pack_budget) assert(++pack_accesses<=15360UL); }
 
 static int fault(const char *name) { return getenv(name)!=NULL; }
 static unsigned char text_value(unsigned i) { return (unsigned char)(i*13u+7u); }
@@ -28,7 +32,8 @@ static void init_mode(unsigned m)
     seq[4]=(m==3?2:m==0x12?6:14);
     gc[5]=(m==3?0x10:m==0x12?0:0x40);
     gc[6]=(m==3?0x0e:5); gc[8]=255;
-    if(m==0x13 && fault("PAL_BAD_LAYOUT")) seq[4]=6;
+    if((m==0x13 && fault("PAL_BAD_LAYOUT")) ||
+       (m==0x2e && fault("PAL_PACKBANK_BAD_LAYOUT"))) seq[4]=6;
     crtc[0x11]=0x8e; crtc[0x36]=fault("PAL_ET_LINEAR")?0x50:0x40; crtc[0x37]=0x0f; si=3; gi=4; ci=0; ai=0x20; phase=0;
     misc=(m==3?0x67:0x63); mask=255; feature=0; di=0;
     crtc[0]=(unsigned char)(m==3?0x5f:m==0x13?0x4f:0x63);
@@ -50,6 +55,7 @@ static void initialize(void)
     unsigned i;
     if(initialized) return;
     initialized=1;
+    pack_budget=(unsigned)fault("PAL_PACKBANK_BUDGET");
     if(getenv("PAL_ET_PAGES")) { board_et=1; pages=(unsigned)atoi(getenv("PAL_ET_PAGES")); }
     assert(pages==1 || pages==2 || pages==4);
     init_mode(3);
@@ -143,7 +149,10 @@ int outp(unsigned p,int v)
         break;
     case 0x3b8: assert(qual_key); break;
     case 0x3cd: assert(key || qual_key);
-        if(!(reset_count && b && fault("PAL_ACCESS_DROP_BANK"))) bank=b;
+        if(!(reset_count && b && fault("PAL_ACCESS_DROP_BANK"))) {
+            bank=b;
+            if((seq[4]&8u) && fault("PAL_PACKBANK_STUCK")) bank&=15u;
+        }
         break;
     case 0x3c4: si=b; break;
     case 0x3c5: assert(si<8);
@@ -208,6 +217,7 @@ rg_u8 mock_vctx_ap_read(unsigned off)
 {
     unsigned p;
     unsigned page=bank>>4;
+    count_aperture();
     mapping(off);
     assert(page<pages);
     if(fault("PAL_ET_ALIAS") && page==pages-1) page=0;
@@ -217,6 +227,7 @@ rg_u8 mock_vctx_ap_read(unsigned off)
 void mock_vctx_ap_write(unsigned off,rg_u8 b)
 {
     unsigned p, page=bank&15;
+    count_aperture();
     mapping(off);
     assert(page<pages);
     if(fault("PAL_ET_ALIAS") && page==pages-1) page=0;
@@ -241,11 +252,24 @@ static rg_offset guest_address(unsigned seg,unsigned off,int writing,
                                unsigned *read,unsigned *mask2)
 {
     unsigned page=writing?(bank&15u):(bank>>4);
-    assert((seq[1]&32) && (seq[0]&3)==3 && page<pages);
+    assert((seq[1]&32) && (seq[0]&3)==3);
     *mask2=seq[2]&15u; *read=gc[4]&3u;
     if(seq[4]&8u) {
         assert(seg==0xa000u && (gc[6]&12u)==4u);
         *read=off&3u; *mask2&=1u<<*read;
+        if(board_et && !fault("PAL_MEM_ALIGNED")) {
+            /* Independent packed-byte model: the full 20-bit linear
+             * byte address precedes the lane/row split. Faults are
+             * explicit alternatives for the sparse diagnostic. */
+            assert(page<pages*4u);
+            if((writing && fault("PAL_PACKBANK_WRITE_SWAP")) ||
+               (!writing && fault("PAL_PACKBANK_READ_SWAP")))
+                page=writing?bank>>4:bank&15u;
+            if(fault("PAL_PACKBANK_ALIAS")) page%=4u;
+            if(fault("PAL_PACKBANK_WRONG_SCALE"))
+                return (rg_offset)(page%pages)*65536UL+(off>>2);
+            return ((rg_offset)page*65536UL+off)/4UL;
+        }
         off=(fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM"))?off&~3u:off>>2;
     } else if(!(seq[4]&4u)) {
         assert(seg==0xb800u && (gc[6]&12u)==12u && (gc[5]&16u));
@@ -253,12 +277,14 @@ static rg_offset guest_address(unsigned seg,unsigned off,int writing,
         *mask2&=(off&1u)?10u:5u;
         off=(fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM") || fault("PAL_ADDR_ET") || fault("PAL_ADDR_ALT_LATCH"))?off&~1u:off>>1;
     } else assert(seg==0xa000u && (gc[6]&15u)==5u);
+    assert(page<pages);
     return (rg_offset)page*65536UL+off;
 }
 rg_u8 mock_vctx_guest_read(unsigned seg,unsigned off)
 {
     unsigned p,b,color,out=0,read,mask2;
     rg_offset addr=guest_address(seg,off,0,&read,&mask2);
+    count_aperture();
     if((fault("PAL_ADDR_IBM") && ((seq[4]&8u) || !(seq[4]&4u))) ||
        (fault("PAL_ADDR_ET") && !(seq[4]&4u))) {
         /* Hypothesis: unchained address read bypasses latch update. */
@@ -282,6 +308,7 @@ void mock_vctx_guest_write(unsigned seg,unsigned off,rg_u8 host)
 {
     unsigned p,b,mode2=gc[5]&3u,read,mask2,old,d,value,op;
     rg_offset addr=guest_address(seg,off,1,&read,&mask2);
+    count_aperture();
     for(p=0;p<4u;++p) if(mask2&(1u<<p)) {
         value=0;
         for(b=0;b<8u;++b) {
@@ -305,6 +332,11 @@ void mock_vctx_guest_write(unsigned seg,unsigned off,rg_u8 host)
         }
         if(fault("PAL_MEM_BAD_WRITE") && mode2==2u && p==0u) value^=1u;
         planes[p][addr]=(rg_u8)value;
+        if((seq[4]&8u) && fault("PAL_PACKBANK_GUARD")) {
+            rg_offset guard=addr%1024UL==1023UL?addr-1UL:addr+1UL;
+            assert(guard<(rg_offset)pages*65536UL);
+            planes[p][guard]=(rg_u8)value;
+        }
     }
     if(fault("PAL_MEM_BAD_LATCH")) latches[0]^=1u;
 }

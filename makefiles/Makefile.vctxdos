@@ -6,6 +6,7 @@ SRC = hardware/vga_planar/vga_memory.c hardware/tseng/et4000ax/et4k_memory.c dos
 .PHONY: test clean
 test: tests/exes/vctx-dos-test
 	python3 tests/test_vctx_dos.py
+	python3 tests/test_packbank_dos.py
 tests/exes/vctx-dos-test: $(SRC) hardware/vga_planar/vga_memory.h hardware/tseng/et4000ax/et4k_memory.h dos/vctx_access.h dos/vctx_qual.h hardware/vga_planar/vga_context.h hardware/tseng/et4000ax/et4k_context.h include/rg_video_owner.h hardware/vga_planar/vga_access.h hardware/tseng/et4000ax/et4k_state.h hardware/vga_planar/vga_planes.h hardware/tseng/et4000ax/et4k_planes.h hardware/vga_planar/vga_state.h include/rg_video_store.h tests/dos_stubs/dos.h tests/dos_stubs/conio.h makefiles/Makefile.vctxdos
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) -DPAL_VCTX_HOST_MOCK $(SRC) -o $@
