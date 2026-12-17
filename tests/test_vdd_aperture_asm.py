@@ -20,6 +20,7 @@ CODE = {
     "os_alloc_aperture": PRO+"8b5c24288b74242c6a006a01ff36ff760453cd207800010083c414"+END,
     "os_get_aperture": PRO+"8b5c24288b74242c6a005356cd207b00010083c40c8b7c24308907895704619dc3",
     "os_set_aperture": PRO+"8b5c24288b74242c8b7c24306a00ff37ff77045356cd207c00010083c414"+END,
+    "os_map_a000": PRO+"8b5c24286a006a1068a00000005368a0000000cd205e00010083c414"+END,
 }
 
 def translate():
@@ -67,7 +68,7 @@ def main():
         assert actual==expected,(actual.hex(),expected.hex())
         rel=subprocess.check_output(["readelf","-rW",str(obj)],text=True)
         assert "There are no relocations" in rel,rel
-    print("PASS: five private LDT aperture shims: exact service bytes, arguments, saved registers and no relocations")
+    print("PASS: six private LDT/physical aperture shims: exact service bytes, arguments, saved registers and no relocations")
 
 if __name__=="__main__":
     main()

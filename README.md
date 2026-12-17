@@ -760,3 +760,13 @@ open, drained-producer descriptor-first revoke plus v0250 fence.
 Native scope, effective PM permissions, system V86 exclusion and
 other PM aliases/ports still unresolved; no new raw page mapping,
 client delivery or production VDD. See [aperture architecture](docs/v0253-vdd-aperture.md).
+
+### v0254 — bounded physical aperture grant
+
+Fixed Win386 physical A000 mapping into the actual system VM,
+requiring fresh all-VM PTE closure, hardware/mode and persistent
+route authority, exact physical readback before and after private
+descriptor activation. Explicit terminal containment of partial
+grant/revoke; no automatic recovery. Effective PM permissions,
+nested and alternate routes still unproved; no production driver
+or installation changes. See [physical grant architecture](docs/v0254-vdd-physical-grant.md).

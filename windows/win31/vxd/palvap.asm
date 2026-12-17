@@ -9,6 +9,7 @@ public _pal_vdd_os_build_aperture
 public _pal_vdd_os_alloc_aperture
 public _pal_vdd_os_get_aperture
 public _pal_vdd_os_set_aperture
+public _pal_vdd_os_map_a000
 
 ; Validated actual VMCB only.
 _pal_vdd_os_high_linear proc near
@@ -104,5 +105,25 @@ _pal_vdd_os_set_aperture proc near
     popfd
     ret
 _pal_vdd_os_set_aperture endp
+; _PhysIntoV86(physical page A0h,vm,linear page A0h,16,0).
+; No caller-selected physical/linear range; no B000/B800 grant.
+_pal_vdd_os_map_a000 proc near
+    pushfd
+    pushad
+    cld
+    mov ebx,[esp+40]
+    push 0
+    push 16
+    push 0a0h
+    push ebx
+    push 0a0h
+    int 20h
+    dd 0001005eh
+    add esp,20
+    mov [esp+28],eax
+    popad
+    popfd
+    ret
+_pal_vdd_os_map_a000 endp
 _LTEXT ends
 end

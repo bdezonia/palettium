@@ -74,32 +74,31 @@ static PAL_VddFenceResult roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *
     return vm==r->current?PAL_VDD_FENCE_V86_CLOSED:PAL_VDD_FENCE_ROSTER;
 }
 static PAL_VddFenceResult readback(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
-                                   unsigned long vm)
+                                   unsigned long vm,unsigned system_a000)
 {
     unsigned i;
-    unsigned long pte[PAL_VDD_APERTURE_COUNT];
+    unsigned long want,pte[PAL_VDD_APERTURE_COUNT];
     if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
     for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) pte[i]=ACCESS_BITS;
     if(!pal_vdd_os_v86_ptes(vm,pte)) return PAL_VDD_FENCE_READBACK;
     if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
-    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i)
+    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) {
+        want=((PAL_VDD_APERTURE_FIRST+(unsigned long)i)<<12)|ACCESS_BITS;
         if(
 #if ULONG_MAX > 0xffffffffUL
            pte[i]>U32MAX ||
 #endif
-           (pte[i]&ACCESS_BITS)) {
+           (system_a000 && i<16 ?
+            (pte[i]&0xfffff007UL)!=want : (pte[i]&ACCESS_BITS)!=0)) {
             r->page=PAL_VDD_APERTURE_FIRST+i;
             return PAL_VDD_FENCE_READBACK;
         }
+    }
     return PAL_VDD_FENCE_V86_CLOSED;
 }
-PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
-                                         PAL_VddFenceReport *r)
+/* Same preflight for a mutating fence and a read-only audit. */
+static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
 {
-    const RG_VideoVm *p;
-    const PAL_VgaResourcePorts *ports;
-    PAL_VddFenceResult rc;
-    unsigned i;
     if(!r) return PAL_VDD_FENCE_INPUT;
     r->result=PAL_VDD_FENCE_INPUT; r->current=r->vm=0;
     r->expected=r->attempted=r->modified=r->verified=r->trap_requests=0;
@@ -122,6 +121,51 @@ PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
        pal_vdd_os_system()!=c->control->native->system)
         return finish(r,PAL_VDD_FENCE_ROSTER);
     if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
+    return finish(r,roster(c,r));
+}
+static PAL_VddFenceResult all_ptes(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
+                                   unsigned system_a000)
+{
+    const RG_VideoVm *p;
+    PAL_VddFenceResult rc;
+    unsigned long sys=c->registry->system->ref.handle;
+    rc=roster(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    for(p=c->registry->head;p;p=p->next) {
+        r->vm=p->ref.handle;
+        rc=readback(c,r,r->vm,system_a000 && r->vm==sys);
+        if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+        ++r->verified;
+    }
+    r->vm=r->current;
+    rc=readback(c,r,0,system_a000); /* actual current low alias */
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    r->low_verified=1;
+    rc=roster(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    return finish(r,system_a000?PAL_VDD_FENCE_SYSTEM_A000:PAL_VDD_FENCE_V86_CLOSED);
+}
+PAL_VddFenceResult pal_win31_vdd_audit_v86(const PAL_Win31VddFence *c,
+                                      unsigned system_a000,PAL_VddFenceReport *r)
+{
+    PAL_VddFenceResult rc;
+    if(!r) return PAL_VDD_FENCE_INPUT;
+    if(system_a000>1) return finish(r,PAL_VDD_FENCE_INPUT);
+    rc=begin(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return rc;
+    if(system_a000 && r->current!=c->registry->system->ref.handle)
+        return finish(r,PAL_VDD_FENCE_ROSTER);
+    return all_ptes(c,r,system_a000);
+}
+PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
+                                         PAL_VddFenceReport *r)
+{
+    const RG_VideoVm *p;
+    const PAL_VgaResourcePorts *ports;
+    PAL_VddFenceResult rc;
+    unsigned i;
+    rc=begin(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return rc;
     pal_vdd_sched_critical(&r->critical);
     rc=roster(c,r);
     if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
@@ -139,17 +183,5 @@ PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
             ++r->trap_requests; /* the service has NO success result */
         }
     }
-    rc=roster(c,r);
-    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
-    for(p=c->registry->head;p;p=p->next) {
-        r->vm=p->ref.handle;
-        rc=readback(c,r,r->vm);
-        if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
-        ++r->verified;
-    }
-    r->vm=r->current;
-    rc=readback(c,r,0); /* actual low alias of current VM */
-    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
-    r->low_verified=1;
-    return finish(r,PAL_VDD_FENCE_V86_CLOSED);
+    return all_ptes(c,r,0);
 }

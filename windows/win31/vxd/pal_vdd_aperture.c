@@ -141,29 +141,63 @@ PAL_VddApertureResult pal_win31_vdd_aperture_alloc(PAL_Win31VddAperture *a,
     a->state=PAL_VAP_CLOSED;
     return PAL_VAP_OK;
 }
-PAL_VddApertureResult pal_win31_vdd_aperture_open(PAL_Win31VddAperture *a)
+static PAL_VddApertureResult grant_ok(const PAL_Win31VddAperture *a,
+      unsigned long current,PAL_VddApertureGrantProof proof,void *cookie)
+{
+    PAL_VddApertureResult rc=bound(a,current);
+    if(rc!=PAL_VAP_OK) return rc;
+    if(current!=a->system.handle || !rg_video_map_physical(a->map,a->system))
+        return PAL_VAP_IDENTITY;
+    if(!proof || !proof(cookie,a->map,a->system)) return PAL_VAP_AUTHORITY;
+    rc=bound(a,current);
+    if(rc!=PAL_VAP_OK) return rc;
+    return rg_video_map_physical(a->map,a->system)?PAL_VAP_OK:PAL_VAP_IDENTITY;
+}
+static PAL_VddApertureResult audit_grant(PAL_Win31VddAperture *a,
+    unsigned long current,unsigned mapped,PAL_VddFenceReport *r,
+    PAL_VddApertureGrantProof proof,void *cookie)
+{
+    PAL_VddFenceResult want=mapped?PAL_VDD_FENCE_SYSTEM_A000:PAL_VDD_FENCE_V86_CLOSED;
+    if(pal_win31_vdd_audit_v86(&a->fence,mapped,r)!=want ||
+       r->current!=current) return PAL_VAP_MAPPING;
+    return grant_ok(a,current,proof,cookie);
+}
+PAL_VddApertureResult pal_win31_vdd_aperture_open(PAL_Win31VddAperture *a,
+                      PAL_VddApertureGrantProof proof,void *cookie,PAL_VddFenceReport *r)
 {
     unsigned long current;
     PAL_VddApertureResult rc;
     PAL_VddDescriptor d;
-    if(!a || a->state!=PAL_VAP_FENCED) return PAL_VAP_INPUT;
+    if(!r) return PAL_VAP_INPUT;
+    r->result=PAL_VDD_FENCE_INPUT;
+    if(!a || a->state!=PAL_VAP_FENCED || a->raw_may_be_mapped)
+        return PAL_VAP_INPUT;
     current=pal_vdd_sched_current();
     rc=bound(a,current);
     if(rc!=PAL_VAP_OK) return rc==PAL_VAP_DEFER?rc:fault(a,rc);
-    if(current!=a->system.handle || !rg_video_map_physical(a->map,a->system))
-        return PAL_VAP_IDENTITY;
+    rc=grant_ok(a,current,proof,cookie);
+    if(rc!=PAL_VAP_OK) return rc; /* precondition refusal; no mutation */
     if(!desc_matches(a,0) || bound(a,current)!=PAL_VAP_OK)
         return fault(a,PAL_VAP_DESCRIPTOR);
-    if(!ptes(current,1) || bound(a,current)!=PAL_VAP_OK ||
-       !ptes(0,1) || bound(a,current)!=PAL_VAP_OK)
-        return fault(a,PAL_VAP_MAPPING);
+    rc=audit_grant(a,current,0,r,proof,cookie);
+    if(rc!=PAL_VAP_OK) return fault(a,rc);
+    /* Do not rely on an earlier fence's report. Only this exact
+     * physical page range in the real, currently selected system VM. */
+    a->raw_may_be_mapped=1; /* service may partially succeed even on failure */
+    if(!pal_vdd_os_map_a000(current)) return fault(a,PAL_VAP_GRANT);
+    rc=grant_ok(a,current,proof,cookie);
+    if(rc!=PAL_VAP_OK) return fault(a,rc);
+    rc=audit_grant(a,current,1,r,proof,cookie);
+    if(rc!=PAL_VAP_OK) return fault(a,rc);
+    if(!desc_matches(a,0) || grant_ok(a,current,proof,cookie)!=PAL_VAP_OK)
+        return fault(a,PAL_VAP_DESCRIPTOR);
     d=a->closed; d.high|=PRESENT;
     if(!pal_vdd_os_set_aperture(current,a->selector,&d) ||
-       bound(a,current)!=PAL_VAP_OK || !desc_matches(a,1) ||
-       bound(a,current)!=PAL_VAP_OK) return fault(a,PAL_VAP_DESCRIPTOR);
-    if(!ptes(current,1) || bound(a,current)!=PAL_VAP_OK ||
-       !ptes(0,1) || bound(a,current)!=PAL_VAP_OK)
-        return fault(a,PAL_VAP_MAPPING);
+       grant_ok(a,current,proof,cookie)!=PAL_VAP_OK || !desc_matches(a,1) ||
+       grant_ok(a,current,proof,cookie)!=PAL_VAP_OK)
+        return fault(a,PAL_VAP_DESCRIPTOR);
+    rc=audit_grant(a,current,1,r,proof,cookie);
+    if(rc!=PAL_VAP_OK) return fault(a,rc);
     a->state=PAL_VAP_OPEN;
     return PAL_VAP_OK;
 }
@@ -191,6 +225,38 @@ PAL_VddApertureResult pal_win31_vdd_aperture_fence(PAL_Win31VddAperture *a,
         return fault(a,PAL_VAP_DESCRIPTOR);
     if(!ptes(a->system.handle,0) || bound(a,current)!=PAL_VAP_OK)
         return fault(a,PAL_VAP_MAPPING);
+    a->raw_may_be_mapped=0;
     a->state=PAL_VAP_FENCED;
     return PAL_VAP_OK;
+}
+PAL_VddApertureResult pal_win31_vdd_aperture_contain(PAL_Win31VddAperture *a,
+                                                     PAL_VddFenceReport *r)
+{
+    unsigned long current;
+    PAL_VddApertureResult rc;
+    int desc_ok=0;
+    if(!r) return PAL_VAP_INPUT;
+    r->result=PAL_VDD_FENCE_INPUT;
+    if(!a || a->state!=PAL_VAP_FAULT || !a->raw_may_be_mapped ||
+       a->contain_attempted) return PAL_VAP_INPUT;
+    current=pal_vdd_sched_current();
+    rc=bound(a,current);
+    if(rc!=PAL_VAP_OK) return rc; /* still no safe mutation */
+    a->contain_attempted=1;
+    /* Never rewrite an unrecognized descriptor. Even then, it is
+     * worthwhile to deny the actual V86 aperture if scope is intact. */
+    if(desc_matches(a,0)) desc_ok=1;
+    else if(bound(a,current)==PAL_VAP_OK && desc_matches(a,1) &&
+            bound(a,current)==PAL_VAP_OK &&
+            pal_vdd_os_set_aperture(a->system.handle,a->selector,&a->closed) &&
+            bound(a,current)==PAL_VAP_OK && desc_matches(a,0)) desc_ok=1;
+    rc=bound(a,current);
+    if(rc!=PAL_VAP_OK) return rc;
+    if(pal_win31_vdd_fence_v86(&a->fence,r)!=PAL_VDD_FENCE_V86_CLOSED)
+        return PAL_VAP_V86;
+    if(r->current!=current || bound(a,current)!=PAL_VAP_OK) return PAL_VAP_SCOPE;
+    a->raw_may_be_mapped=0; /* only our V86 mapping, not all PM aliases */
+    if(!desc_ok || !desc_matches(a,0) || bound(a,current)!=PAL_VAP_OK)
+        return PAL_VAP_DESCRIPTOR;
+    return PAL_VAP_CONTAINED; /* intentionally stays terminal FAULT */
 }

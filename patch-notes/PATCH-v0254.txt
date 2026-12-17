@@ -1,0 +1,10 @@
+v0254 — incremental overlay on v0253.
+
+Original fixed Win386 physical A000 page mapping, explicit
+actual hardware/mode and enduring route authority proof,
+all-VM PTE audits before/after grant and after LDT activation.
+Terminal possible-effect latch and explicit one-shot V86 plus
+descriptor containment, never automatic recovery. Existing
+shared C89 ownership, producer and normal revoke preserved.
+Native master plan unchanged (168). No production VDD/DRV
+link or installation changes.
