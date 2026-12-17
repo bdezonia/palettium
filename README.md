@@ -693,3 +693,14 @@ service ordinals establish the concrete replacement resource boundary.
 No hardware grant or runtime VDD emitted; native identity/decode
 proof, actual native bindings and full service/producer/map contracts
 remain. See [VDD resource boundary](docs/v0247-vdd-resources.md).
+
+### v0248 — compile-only Win386 native resource shims
+
+Bind the startup resource gate to seven fixed VMM service wrappers.
+Check the reported Win3.1 VMM ABI and real system VM handle at both
+init phases, require actual VDD identity/decode attestation, use fixed
+resident callback relocations, retain exact partial counts and never
+infer execution authority. No DDB or callback stubs are emitted.
+The native master now includes both new staged translation units;
+the host audit independently checks the shim instruction bytes.
+See [native resource bindings](docs/v0248-native-resource-bindings.md).

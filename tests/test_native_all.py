@@ -40,6 +40,7 @@ def inventory():
     assert by_cc["wcc"]-shared == set(native.WIN16_STAGED)
     assert by_cc["wcc386"]-shared == {
         str(p.relative_to(ROOT)) for p in (ROOT/"windows/win31/vxd").glob("*.c")}
+    assert {j.command[-1] for j in compile_jobs if j.command[0]=="wasm"} == set(native.VXD_ASM_STAGED)
     for j in compile_jobs:
         assert j.outputs[0].startswith("build/native-check/")
         assert j.outputs[0].endswith(".obj")

@@ -1,0 +1,10 @@
+Palettium v0248 incremental update over v0247
+
+Compile-only C89 native Win386 resource bindings with fixed service
+IDs, exact startup ABI and system-handle gates, mandatory identity
+attestation and partial failure containment. Seven assembly shims
+with fixed unresolved resident callback relocations. No DDB, no
+dummy handler, no loadable VxD or hardware access. Master native
+plan adds these two staged objects. Host regression and assembly
+source-byte audit. No new installation/runtime test requested.
+Apply over v0247 and keep normal SYSTEM.INI unchanged.

@@ -97,6 +97,7 @@ SHARED_INCLUDES = (
     "include", "hardware/vga_planar", "hardware/tseng/et4000ax",
     "hardware/s3/trio64", "hardware/sim_bank",
 )
+VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",)
 WIN16_STAGED = (
     "windows/win31/pal_ddi_target.c", "windows/win31/pal_planar_screen.c",
 )
@@ -127,6 +128,10 @@ def plan(root=ROOT):
         jobs.append(compile_job(source, 16, ("windows/win31",)))
     for source in vxd:
         jobs.append(compile_job(source, 32, ("windows/win31/vxd",)))
+    for source in VXD_ASM_STAGED:
+        output = "build/native-check/32/{}".format(Path(source).with_suffix(".obj"))
+        jobs.append(Job("assemble 32-bit " + source,
+                        ("wasm", "-q", "-fo="+output, source), (output,)))
     return jobs
 
 

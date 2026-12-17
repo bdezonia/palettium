@@ -1,0 +1,12 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iwindows/win31/vxd -Ihardware/vga_planar -Ihardware/tseng/et4000ax windows/win31/vxd/pal_vdd_resource_native.c windows/win31/vxd/pal_vdd_resources.c hardware/vga_planar/vga_resource_ports.c hardware/tseng/et4000ax/et4k_resource_ports.c tests/test_vdd_resource_native.c -o tests/exes/vddnative-test
+./tests/exes/vddnative-test
+PASS: Win386 native adapter gates exact system, reservation, immutable VGA/ET4K hooks and global enables
+PASS: wrong lifecycle, VMM ABI, actual system handle, or attestation fail closed without registration
+PASS: partial registrations retain precise counts; errors and closed adapters never retry
+python3 tests/test_vdd_resource_asm.py
+PASS: seven VMM assembly shims: exact instructions, argument layout, saved registers and two fixed handler relocations
+PASS: 32-bit freestanding C syntax and size assertions (GCC, not Watcom)
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+151 planned jobs (no tools invoked)
