@@ -750,3 +750,13 @@ cancel/consumption bookkeeping and terminal failure, no blanket
 VM suspension or timeout takeover. PM alias and actual exclusive
 scope/router remain unresolved. Existing production driver
 unchanged. See [deferred transition architecture](docs/v0252-vdd-transition.md).
+
+### v0253 — private protected-mode aperture
+
+Candidate private system-VM 64 KiB LDT selector on the existing
+V86 high alias, without modifying KERNEL's shared selector.
+Nonpresent allocation, verified physical PTE prerequisites for
+open, drained-producer descriptor-first revoke plus v0250 fence.
+Native scope, effective PM permissions, system V86 exclusion and
+other PM aliases/ports still unresolved; no new raw page mapping,
+client delivery or production VDD. See [aperture architecture](docs/v0253-vdd-aperture.md).

@@ -1,0 +1,9 @@
+v0253 — incremental overlay on v0252.
+
+Private Win386 system LDT aperture lifecycle with original fixed
+VMM shims, exact descriptor and A0..AF PTE readback, producer
+drain/generation/scope gates. Revoke descriptor before existing
+all-VM V86 fence; recheck both. No real physical mapping creation,
+selector client delivery or native scope implementation.
+Host-modeled VGA/ET4000AX verification and exact ASM byte audit.
+Native plan 168 jobs. Existing production drivers unchanged.

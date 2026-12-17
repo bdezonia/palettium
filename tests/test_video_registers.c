@@ -17,6 +17,7 @@
 #include "pal_vmm_page.h"
 #include "pal_vdd_entry.h"
 #include "pal_vdd_fence.h"
+#include "pal_vdd_aperture.h"
 #include "pal_vdd_pm.h"
 #include "../windows/win31/pal_pm_client.h"
 #include "et4k_resource_ports.h"
@@ -1823,9 +1824,44 @@ static unsigned fence_scope, fence_reentry, fence_list, fence_queries;
 static unsigned fence_closes, fence_traps, fence_reads, fence_loss;
 static unsigned long fence_fail, fence_badpte;
 static unsigned fence_partial, fence_badlow;
+static unsigned vap_mode,vap_mapped,vap_badpte,vap_sets,vap_allocs,vap_reads;
+static unsigned vap_badalloc,vap_badbuild,vap_badread,vap_setfail,vap_drift;
+static unsigned long vap_current;
+static PAL_VddDescriptor vap_desc;
+unsigned long PAL_LIFE_CALL pal_vdd_os_high_linear(unsigned long vm)
+{
+    assert(vap_mode && vm==100 && fence_scope);
+    return vap_drift?0x201000UL:0x200000UL;
+}
+void PAL_LIFE_CALL pal_vdd_os_build_aperture(unsigned long base,PAL_VddDescriptor *d)
+{
+    assert(vap_mode && fence_scope && base==0x2a0000UL);
+    d->low=0xffffUL; d->high=0x722aUL;
+    if(vap_badbuild) d->high|=0x8000UL;
+}
+unsigned long PAL_LIFE_CALL pal_vdd_os_alloc_aperture(unsigned long vm,const PAL_VddDescriptor *d)
+{
+    assert(vap_mode && vm==100 && fence_scope && d->low==0xffffUL && d->high==0x722aUL);
+    ++vap_allocs; vap_desc=*d;
+    return vap_badalloc?8UL:0x27UL;
+}
+void PAL_LIFE_CALL pal_vdd_os_get_aperture(unsigned long vm,unsigned long sel,PAL_VddDescriptor *d)
+{
+    assert(vap_mode && vm==100 && sel==0x27UL && fence_scope);
+    ++vap_reads; *d=vap_desc;
+    d->high|=0x100UL; /* accessed bit can be set by CPU/VMM */
+    if(vap_badread) d->low^=1;
+}
+int PAL_LIFE_CALL pal_vdd_os_set_aperture(unsigned long vm,unsigned long sel,const PAL_VddDescriptor *d)
+{
+    assert(vap_mode && vm==100 && sel==0x27UL && fence_scope);
+    assert(d->low==0xffffUL && (d->high&~0x8000UL)==0x722aUL);
+    ++vap_sets; vap_desc=*d;
+    return !vap_setfail; /* model partial change even on failure */
+}
 unsigned long PAL_LIFE_CALL pal_vdd_sched_current(void)
 {
-    ++fence_queries; return 100UL;
+    ++fence_queries; return vap_mode?vap_current:100UL;
 }
 unsigned long PAL_LIFE_CALL pal_vdd_sched_reentry(void)
 {
@@ -1849,6 +1885,10 @@ int PAL_LIFE_CALL pal_vdd_os_close_v86(unsigned long vm)
     assert(fence_scope && !fence_reentry && !fence_reads);
     assert(fence_traps==fence_closes*entry_ports.count);
     ++fence_closes;
+    if(vap_mode) {
+        assert(!(vap_desc.high&0x8000UL)); /* descriptor closed before any V86 mutation */
+        if(vm==100) vap_mapped=0;
+    }
     if(fence_loss) fence_scope=0;
     return vm!=fence_fail;
 }
@@ -1863,6 +1903,14 @@ int PAL_LIFE_CALL pal_vdd_os_v86_ptes(unsigned long vm,unsigned long *ptes)
 {
     unsigned i;
     assert(vm==100 || vm==101 || vm==0);
+    if(vap_mode) {
+        assert(fence_scope);
+        for(i=0;i<PAL_VDD_APERTURE_COUNT;++i)
+            ptes[i]=(vap_mapped && vm!=101 && i<16)?((0xa0UL+i)<<12)|0x67UL:0x12345000UL;
+        if(vap_badpte && vm!=101) ptes[15]^=0x1000UL;
+        if(fence_closes==2 && fence_badlow && !vm) ptes[31]|=1;
+        return 1;
+    }
     assert(fence_scope && fence_closes==2 && fence_traps==2*entry_ports.count);
     assert((vm==0)==(fence_reads==2));
     ++fence_reads;
@@ -1874,7 +1922,7 @@ int PAL_LIFE_CALL pal_vdd_os_v86_ptes(unsigned long vm,unsigned long *ptes)
 }
 static int fence_proof(void *cookie,unsigned long current)
 {
-    assert(cookie==&fence_scope && current==100);
+    assert(cookie==&fence_scope && current==(vap_mode?vap_current:100UL));
     return fence_scope!=0;
 }
 static void fence_reset(void)
@@ -1883,6 +1931,109 @@ static void fence_reset(void)
     fence_reentry=fence_list=fence_queries=fence_closes=fence_traps=fence_reads=0;
     fence_loss=fence_partial=fence_badlow=0;
     fence_fail=fence_badpte=0;
+}
+static void entry_aperture_tests(const RG_VideoMap *mapping,int et)
+{
+    RG_VideoProducer producer={0};
+    PAL_Win31VddFence f;
+    PAL_VddFenceReport report;
+    PAL_Win31VddAperture a;
+    unsigned long token,ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
+    unsigned scenario;
+    entry_init(et);
+    assert(rg_video_producer_bind(&producer,mapping->registry));
+    f.control=&pal_vdd_control_context; f.registry=mapping->registry;
+    f.producer=&producer; f.scope=fence_proof; f.scope_cookie=&fence_scope;
+    vap_mode=1;
+    for(scenario=0;scenario<12;++scenario) {
+        vap_current=100;
+        memset(&a,0,sizeof(a)); fence_reset();
+        vap_mapped=vap_badpte=vap_sets=vap_allocs=vap_reads=0;
+        vap_badalloc=vap_badbuild=vap_badread=vap_setfail=vap_drift=0;
+        if(scenario==1) vap_badbuild=1;
+        if(scenario==2) vap_badalloc=1;
+        if(scenario==3) vap_badread=1;
+        /* No native allocation while active or out of scope. */
+        assert(rg_video_producer_open(&producer,mapping));
+        assert(rg_video_producer_enter(&producer,&token));
+        assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==PAL_VAP_DEFER && !vap_allocs);
+        assert(!rg_video_producer_drain(&producer));
+        assert(rg_video_producer_leave(&producer,token));
+        fence_scope=0;
+        assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==PAL_VAP_SCOPE && !vap_allocs);
+        fence_scope=1; vap_mapped=1;
+        assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==PAL_VAP_MAPPING && !vap_allocs);
+        vap_mapped=0;
+        if(scenario==1 || scenario==2 || scenario==3) {
+            assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==
+                   (scenario==2?PAL_VAP_ALLOC:PAL_VAP_DESCRIPTOR));
+            assert(a.state==PAL_VAP_FAULT && vap_allocs==(scenario!=1));
+            assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==PAL_VAP_INPUT);
+            continue;
+        }
+        assert(pal_win31_vdd_aperture_alloc(&a,&f,mapping)==PAL_VAP_OK);
+        assert(a.state==PAL_VAP_CLOSED && a.selector==0x27UL && vap_allocs==1);
+        assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_INPUT);
+        assert(pal_win31_vdd_aperture_fence(&a,&report)==PAL_VAP_OK);
+        assert(a.state==PAL_VAP_FENCED && report.verified==2 && !vap_sets);
+        fence_reset();
+        if(scenario==9) { /* system generation changed: do not touch a stale selector */
+            ++a.system.generation;
+            assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_IDENTITY &&
+                   a.state==PAL_VAP_FAULT && !vap_sets);
+            continue;
+        }
+        if(scenario==10) { /* mapping absent: descriptor remains closed */
+            assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_MAPPING &&
+                   a.state==PAL_VAP_FAULT && !vap_sets);
+            continue;
+        }
+        if(scenario==11) { /* guest context cannot open system PM window */
+            vap_current=101;
+            assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_IDENTITY && !vap_sets);
+            vap_current=100;
+        }
+        vap_mapped=1; /* future route, NOT performed by this component */
+        if(scenario==4) vap_badpte=1;
+        if(scenario==5) vap_drift=1;
+        if(scenario==6) vap_setfail=1;
+        if(scenario>=4 && scenario<=6) {
+            assert(pal_win31_vdd_aperture_open(&a)==
+                (scenario==4?PAL_VAP_MAPPING:scenario==5?PAL_VAP_IDENTITY:PAL_VAP_DESCRIPTOR));
+            assert(a.state==PAL_VAP_FAULT && vap_sets==(scenario==6));
+            assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_INPUT);
+            continue;
+        }
+        assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_OK);
+        assert(a.state==PAL_VAP_OPEN && vap_sets==1 && (vap_desc.high&0x8000UL));
+        assert(rg_video_producer_open(&producer,mapping));
+        assert(rg_video_producer_enter(&producer,&token));
+        assert(pal_win31_vdd_aperture_fence(&a,&report)==PAL_VAP_DEFER && vap_sets==1);
+        assert(!rg_video_producer_drain(&producer));
+        assert(rg_video_producer_leave(&producer,token));
+        if(scenario==7) vap_setfail=1;
+        if(scenario==8) fence_badlow=1;
+        if(scenario==7 || scenario==8) {
+            assert(pal_win31_vdd_aperture_fence(&a,&report)==
+                   (scenario==7?PAL_VAP_DESCRIPTOR:PAL_VAP_V86));
+            assert(a.state==PAL_VAP_FAULT && vap_sets==2);
+            assert(fence_closes==(scenario==7?0:2));
+            continue;
+        }
+        if(scenario==11) vap_current=101; /* close from other VM's event */
+        assert(pal_win31_vdd_aperture_fence(&a,&report)==PAL_VAP_OK);
+        assert(report.current==vap_current);
+        vap_current=100;
+        assert(a.state==PAL_VAP_FENCED && vap_sets==2 && !vap_mapped &&
+               !(vap_desc.high&0x8000UL) && report.low_verified);
+        /* Reuse the same private descriptor, never allocate again. */
+        fence_reset(); vap_mapped=1;
+        assert(pal_win31_vdd_aperture_open(&a)==PAL_VAP_OK && vap_allocs==1);
+        assert(pal_win31_vdd_aperture_fence(&a,&report)==PAL_VAP_OK);
+    }
+    vap_mode=0; fence_reset();
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    printf("PASS: private PM aperture (%s): real owner/producer, descriptor and PTE readback, ordered revoke and quarantine\n",et?"ET4000":"VGA");
 }
 static void entry_fence_tests(const RG_VideoMap *mapping,int et)
 {
@@ -2404,6 +2555,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     entry_io_tests(&mapping,&map,et);
     entry_fence_tests(&mapping,et);
+    entry_aperture_tests(&mapping,et);
     entry_pm_tests(&mapping,et);
     memcpy(&prior,&clients[1].image,sizeof(prior));
     /* Exact IOType comparison: every other low-word value, including
