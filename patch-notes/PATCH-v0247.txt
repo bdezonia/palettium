@@ -1,0 +1,9 @@
+Palettium v0247 incremental update over v0246
+
+Accept v0246 actual native map/revoke/free results, preserve raw logs.
+Introduce reusable explicit VGA resource port inventory, ET4000AX
+extension, Win31 startup reservation and registration policy, VDD
+device/service ordinal inventory. Fail closed on partial acquisitions,
+never infer mapping or physical owner from registration. Host tests
+cover all individual page and port registration failures. No new
+native device or runtime changes. No native test requested.

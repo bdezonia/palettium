@@ -1,0 +1,42 @@
+./tests/exes/vddresources-test
+PASS: reusable explicit VGA/ET4K port inventories and complete init phase reservation/registration; no LPT claim or inferred physical grant
+PASS: incumbent identity, local/global conflicts, partial query, failed assignment/readback and invalid phase abort before hook
+PASS: every page/port hook failure preserves exact partial registration and permanently refuses subsequent registration
+PASS: reusable explicit VGA/ET4K port inventories and complete init phase reservation/registration; no LPT claim or inferred physical grant
+PASS: incumbent identity, local/global conflicts, partial query, failed assignment/readback and invalid phase abort before hook
+PASS: every page/port hook failure preserves exact partial registration and permanently refuses subsequent registration
+In file included from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:210,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/syslimits.h:7,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:34,
+                 from windows/win31/vxd/pal_vdd_resources.c:4:
+/usr/include/limits.h:26:10: fatal error: bits/libc-header-start.h: No such file or directory
+   26 | #include <bits/libc-header-start.h>
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+In file included from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:210,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/syslimits.h:7,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:34,
+                 from hardware/vga_planar/vga_resource_ports.c:3:
+/usr/include/limits.h:26:10: fatal error: bits/libc-header-start.h: No such file or directory
+   26 | #include <bits/libc-header-start.h>
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compilation terminated.
+
+Freestanding retry: no 32-bit libc headers installed; compiler-provided headers only.
+In file included from /usr/lib/gcc/x86_64-linux-gnu/14/include/syslimits.h:7,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:34,
+                 from windows/win31/vxd/pal_vdd_resources.c:4:
+/usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:210:75: error: no include path in which to search for limits.h
+  210 | #include_next <limits.h>                /* recurse down to the real one */
+      |                                                                           ^
+In file included from /usr/lib/gcc/x86_64-linux-gnu/14/include/syslimits.h:7,
+                 from /usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:34,
+                 from hardware/vga_planar/vga_resource_ports.c:3:
+/usr/lib/gcc/x86_64-linux-gnu/14/include/limits.h:210:75: error: no include path in which to search for limits.h
+  210 | #include_next <limits.h>                /* recurse down to the real one */
+      |                                                                           ^
+compile 32-bit windows/win31/vxd/palprobe.c
+compile 32-bit windows/win31/vxd/palquery.c
+compile 32-bit windows/win31/vxd/palsys.c
+149 planned jobs (no tools invoked)
+PASS: freestanding 32-bit C89 compiler-header syntax check (no libc)

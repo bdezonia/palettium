@@ -1,0 +1,16 @@
+CC = cc
+CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+VXD = windows/win31/vxd
+VGA = hardware/vga_planar
+ET = hardware/tseng/et4000ax
+INC = -I$(VXD) -I$(VGA) -I$(ET)
+SOURCES = $(VXD)/pal_vdd_resources.c $(VGA)/vga_resource_ports.c $(ET)/et4k_resource_ports.c tests/test_vdd_resources.c
+HDR = $(VXD)/pal_vdd_resources.h $(VXD)/pal_vdd_abi.h $(VXD)/pal_vm_events.h $(VGA)/vga_resource_ports.h $(ET)/et4k_resource_ports.h
+.PHONY: test clean
+test: tests/exes/vddresources-test
+	./tests/exes/vddresources-test
+tests/exes/vddresources-test: $(SOURCES) $(HDR)
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(SOURCES) -o $@
+clean:
+	rm -f tests/exes/vddresources-test

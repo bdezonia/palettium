@@ -683,3 +683,13 @@ per guest, checks copied PTEs and actual DOS reads, and verifies a
 NUL remap before release. No actual hardware/UMA/VGA mapping or
 OEM VDD change. Host-tested candidate; real Watcom and VMM execution
 pending. See [native V86 map boundary](docs/v0246-native-map-boundary.md).
+
+### v0247 — replacement VDD resource registration boundary
+
+v0246 real V86 page map and NUL revoke/free succeeded independently
+across two guests. New shared VGA/ET4K candidate resource inventories,
+Win31 startup reservation and registration gate, and the 14 VDD
+service ordinals establish the concrete replacement resource boundary.
+No hardware grant or runtime VDD emitted; native identity/decode
+proof, actual native bindings and full service/producer/map contracts
+remain. See [VDD resource boundary](docs/v0247-vdd-resources.md).

@@ -1,0 +1,6 @@
+Palettium v0246 native isolated V86 page map (read only)
+Enhanced detection AX=0A03
+Before AX=4D50 BX=0246 flags=0007 generation=2 segment=1000 revoked=1 freed=1
+Matched bytes=4096 / 4096
+After AX=4D50 BX=0246 flags=0007 generation=2 segment=1000 revoked=1 freed=1
+Result: PASS: NATIVE ISOLATED V86 PAGE MAP
