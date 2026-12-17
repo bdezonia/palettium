@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-base-link-") as tmp:
     externals = {line.split()[-1] for line in undefined.splitlines() if line.strip()}
     permitted = {
         "_GLOBAL_OFFSET_TABLE_", "memcpy", "memset", "memcmp", "memmove",
+        "__stack_chk_fail", "__stack_chk_fail_local",
         "pal_vdd_control_context", "pal_vdd_io_context", "pal_vdd_switch_context",
     }
     # Explicit native seam names are independently byte-audited by
