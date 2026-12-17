@@ -716,3 +716,14 @@ dispatcher to the resident trampoline, requiring registration and
 serialized current-VM proof. Unfinished callbacks cannot return as
 success; documented fatal exit reserved for bring-up. No LE or
 installable driver. See [entry architecture](docs/v0249-vdd-entry.md).
+
+### v0250 — producer admission, VMM roster and V86 aperture fence
+
+Reusable C89 whole-operation system producer leases and nonblocking
+drain; seven compile-only native VMM shims and a roster-qualified
+V86 closure/readback path. Requires a real external serialization
+proof, never infers ownership from current-VM or critical state.
+Local traps are requests, and PM aliases and the real display
+producer protocol remain unresolved. No scheduler mutation or
+raw access grant. No installable VDD or Windows configuration
+change. See [fence architecture](docs/v0250-vdd-fence.md).

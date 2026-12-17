@@ -53,6 +53,7 @@ unsigned pal_win31_vdd_control_step(PAL_Win31VddControlContext *c,
     case PAL_VM_SYS_VM_INIT:
         ok=c->stage==PAL_VDD_START_CHECKED &&
            f->ebx==c->native->system && pal_win31_vdd_native_registered(c->native);
+        if(ok) c->stage=PAL_VDD_START_SYSTEM_INIT;
         break;
     default: break;
     }

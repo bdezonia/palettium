@@ -98,7 +98,8 @@ SHARED_INCLUDES = (
     "hardware/s3/trio64", "hardware/sim_bank",
 )
 VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
-                  "windows/win31/vxd/palvddentry.asm")
+                  "windows/win31/vxd/palvddentry.asm",
+                  "windows/win31/vxd/palvfence.asm")
 WIN16_STAGED = (
     "windows/win31/pal_ddi_target.c", "windows/win31/pal_planar_screen.c",
 )

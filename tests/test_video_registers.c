@@ -16,6 +16,7 @@
 #include "pal_vmm_io.h"
 #include "pal_vmm_page.h"
 #include "pal_vdd_entry.h"
+#include "pal_vdd_fence.h"
 #include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
@@ -1703,6 +1704,8 @@ static int entry_attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts
 static unsigned entry_route(void *cookie,const PAL_VddControlFrame *f)
 {
     assert(cookie==&entry_native && f->esi==0x12345678UL && f->edx==0xabcdef01UL);
+    if(f->eax==PAL_VM_SYS_VM_INIT)
+        assert(pal_vdd_control_context.stage==PAL_VDD_START_SYSTEM_INIT);
     ++entry_routes;
     return entry_route_result;
 }
@@ -1812,6 +1815,148 @@ static void entry_io_tests(const RG_VideoMap *mapping,IoLookup *lookup,int et)
     /* All subsequent existing checks keep their original lookup baseline. */
     lookup->calls=lookups;
 }
+/* Native boundary mocks, exercising the real registry/map, real control
+ * gate and producer admission logic. No VMM or physical I/O here. */
+static unsigned fence_scope, fence_reentry, fence_list, fence_queries;
+static unsigned fence_closes, fence_traps, fence_reads, fence_loss;
+static unsigned long fence_fail, fence_badpte;
+static unsigned fence_partial, fence_badlow;
+unsigned long PAL_LIFE_CALL pal_vdd_sched_current(void)
+{
+    ++fence_queries; return 100UL;
+}
+unsigned long PAL_LIFE_CALL pal_vdd_sched_reentry(void)
+{
+    return fence_reentry;
+}
+unsigned long PAL_LIFE_CALL pal_vdd_sched_next(unsigned long vm)
+{
+    assert(vm==100 || vm==101);
+    if(fence_list==1) return 100;
+    if(fence_list==2) return 999;
+    if(fence_list==3 && vm==101) return 101;
+    return vm==100?101UL:100UL;
+}
+void PAL_LIFE_CALL pal_vdd_sched_critical(PAL_VddCritState *c)
+{
+    c->vm=100; c->claims=2; c->boosted=1;
+}
+int PAL_LIFE_CALL pal_vdd_os_close_v86(unsigned long vm)
+{
+    assert(vm==100 || vm==101);
+    assert(fence_scope && !fence_reentry && !fence_reads);
+    assert(fence_traps==fence_closes*entry_ports.count);
+    ++fence_closes;
+    if(fence_loss) fence_scope=0;
+    return vm!=fence_fail;
+}
+void PAL_LIFE_CALL pal_vdd_os_trap_local(unsigned long vm,unsigned p)
+{
+    assert(vm==100 || vm==101);
+    assert(fence_scope && fence_closes==1+fence_traps/entry_ports.count);
+    assert(p==entry_ports.port[fence_traps%entry_ports.count]);
+    ++fence_traps;
+}
+int PAL_LIFE_CALL pal_vdd_os_v86_ptes(unsigned long vm,unsigned long *ptes)
+{
+    unsigned i;
+    assert(vm==100 || vm==101 || vm==0);
+    assert(fence_scope && fence_closes==2 && fence_traps==2*entry_ports.count);
+    assert((vm==0)==(fence_reads==2));
+    ++fence_reads;
+    for(i=0;i<PAL_VDD_APERTURE_COUNT-(fence_partial?1:0);++i)
+        ptes[i]=0x12345000UL;
+    if((vm && vm==fence_badpte) || (!vm && fence_badlow))
+        ptes[31]|=1UL;
+    return 1;
+}
+static int fence_proof(void *cookie,unsigned long current)
+{
+    assert(cookie==&fence_scope && current==100);
+    return fence_scope!=0;
+}
+static void fence_reset(void)
+{
+    fence_scope=1;
+    fence_reentry=fence_list=fence_queries=fence_closes=fence_traps=fence_reads=0;
+    fence_loss=fence_partial=fence_badlow=0;
+    fence_fail=fence_badpte=0;
+}
+static void entry_fence_tests(const RG_VideoMap *mapping,int et)
+{
+    RG_VideoProducer producer={0};
+    PAL_Win31VddFence c;
+    PAL_VddFenceReport report;
+    unsigned long token=0,other=0x1234UL,first,second;
+    unsigned long ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
+    unsigned k;
+    entry_init(et);
+    assert(rg_video_producer_bind(&producer,mapping->registry));
+    assert(!rg_video_producer_bind(&producer,mapping->registry));
+    assert(rg_video_producer_drained(&producer,mapping->registry));
+    assert(rg_video_producer_open(&producer,mapping));
+    assert(rg_video_producer_enter(&producer,&token) && token==1);
+    assert(!rg_video_producer_enter(&producer,&other) && other==0x1234UL);
+    assert(!rg_video_producer_drain(&producer) && rg_video_producer_active(&producer,token));
+    assert(!rg_video_producer_enter(&producer,&other) && other==0x1234UL);
+    c.control=&pal_vdd_control_context; c.registry=mapping->registry;
+    c.producer=&producer; c.scope=fence_proof; c.scope_cookie=&fence_scope;
+    fence_reset();
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_DEFER);
+    assert(!fence_queries && !fence_closes);
+    assert(!rg_video_producer_leave(&producer,token+1));
+    assert(rg_video_producer_leave(&producer,token));
+    assert(rg_video_producer_drained(&producer,mapping->registry));
+    assert(!rg_video_producer_leave(&producer,token));
+    pal_vdd_control_context.stage=PAL_VDD_START_CHECKED;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_INPUT && !fence_queries);
+    pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM_INIT;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_V86_CLOSED);
+    assert(report.expected==2 && report.attempted==2 && report.modified==2 &&
+           report.verified==2 && report.low_verified && report.trap_requests==2*entry_ports.count);
+    assert(report.critical.vm==100 && report.critical.claims==2 && report.critical.boosted==1);
+    assert(fence_closes==2 && fence_reads==3 && report.current==100);
+    pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM;
+    fence_reset(); fence_scope=0;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_SCOPE && !fence_closes);
+    fence_reset(); fence_reentry=1;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_SCOPE && !fence_closes);
+    for(k=1;k<=3;++k) {
+        fence_reset(); fence_list=k;
+        assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_ROSTER && !fence_closes);
+        assert(!report.attempted && !report.trap_requests);
+    }
+    first=c.registry->head->ref.handle;
+    second=c.registry->head->next->ref.handle;
+    fence_reset(); fence_fail=first;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_MODIFY);
+    assert(report.vm==first && report.attempted==1 && !report.modified && !report.trap_requests);
+    fence_reset(); fence_fail=second;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_MODIFY);
+    assert(report.vm==second && report.attempted==2 && report.modified==1 &&
+           report.trap_requests==entry_ports.count && !report.verified);
+    fence_reset(); fence_loss=1;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_SCOPE);
+    assert(report.modified==1 && !report.trap_requests && fence_closes==1 && !fence_reads);
+    fence_reset(); fence_partial=1;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_READBACK);
+    assert(report.vm==first && report.page==0xbf && !report.verified);
+    fence_reset(); fence_badpte=second;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_READBACK);
+    assert(report.vm==second && report.page==0xbf && report.verified==1 && !report.low_verified);
+    fence_reset(); fence_badlow=1;
+    assert(pal_win31_vdd_fence_v86(&c,&report)==PAL_VDD_FENCE_READBACK);
+    assert(report.vm==100 && report.page==0xbf && report.verified==2 && !report.low_verified);
+    assert(rg_video_producer_open(&producer,mapping));
+    assert(rg_video_producer_enter(&producer,&other) && other==2);
+    assert(!rg_video_producer_leave(&producer,token));
+    assert(rg_video_producer_leave(&producer,other) && rg_video_producer_drain(&producer));
+    rg_video_producer_fault(&producer);
+    assert(!rg_video_producer_open(&producer,mapping) && !rg_video_producer_drain(&producer));
+    assert(!rg_video_producer_drained(&producer,mapping->registry));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    puts("PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O");
+}
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -1846,6 +1991,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     assert(!map.calls);
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     entry_io_tests(&mapping,&map,et);
+    entry_fence_tests(&mapping,et);
     memcpy(&prior,&clients[1].image,sizeof(prior));
     /* Exact IOType comparison: every other low-word value, including
      * reserved, string and width combinations, is entirely unconsumed. */

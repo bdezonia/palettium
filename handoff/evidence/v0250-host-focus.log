@@ -1,0 +1,10 @@
+PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O
+PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O
+PASS: seven VMM fence shims: exact service bytes, arguments, branches, saved registers and no relocations
+PASS: GCC freestanding 32-bit fence/producer syntax and crit layout (minimal limits.h stand-in, not Watcom)
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+assemble 32-bit windows/win31/vxd/palvddentry.asm
+assemble 32-bit windows/win31/vxd/palvfence.asm
+157 planned jobs (no tools invoked)
+PASS: make test-all exit 0, 351 PASS lines

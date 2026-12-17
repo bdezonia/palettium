@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_fence.h"
+#include <limits.h>
+#ifdef __WATCOMC__
+typedef char fence_dword[sizeof(unsigned long)==4?1:-1];
+typedef char fence_crit[sizeof(PAL_VddCritState)==12?1:-1];
+#endif
+
+#define U32MAX 0xffffffffUL
+#define ACCESS_BITS 7UL
+
+static int valid(unsigned long v)
+{
+#if ULONG_MAX > 0xffffffffUL
+    return v && v<=U32MAX;
+#else
+    return v!=0;
+#endif
+}
+static PAL_VddFenceResult finish(PAL_VddFenceReport *r,PAL_VddFenceResult rc)
+{
+    r->result=rc;
+    return rc;
+}
+static int live(const PAL_Win31VddFence *c)
+{
+    return c->control && (c->control->stage==PAL_VDD_START_SYSTEM_INIT ||
+                         c->control->stage==PAL_VDD_START_SYSTEM) &&
+           pal_win31_vdd_native_registered(c->control->native);
+}
+static int scope_ok(const PAL_Win31VddFence *c,const PAL_VddFenceReport *r)
+{
+    return c->scope(c->scope_cookie,r->current) &&
+           !pal_vdd_sched_reentry() &&
+           pal_vdd_sched_current()==r->current && live(c) &&
+           rg_video_producer_drained(c->producer,c->registry);
+}
+static int registry_count(const RG_VideoVmRegistry *reg,unsigned long *n)
+{
+    const RG_VideoVm *p,*fast,*slow;
+    if(!reg || !reg->system || !reg->owner) return 0;
+    /* Robust against accidental cycles: don't spin in ring 0. */
+    slow=fast=reg->head;
+    while(fast && fast->next) {
+        slow=slow->next; fast=fast->next->next;
+        if(slow==fast) return 0;
+    }
+    *n=0;
+    for(p=reg->head;p;p=p->next) {
+        if(!valid(p->ref.handle) || !valid(p->ref.generation) ||
+           p->ref.generation>reg->last_generation ||
+           rg_video_vm_find(reg,p->ref.handle)!=p ||
+           rg_video_vm_resolve(reg,p->ref)!=p ||
+           *n==U32MAX) return 0;
+        ++*n;
+    }
+    return *n && rg_video_vm_find(reg,reg->system->ref.handle)==reg->system;
+}
+/* VMM circular list order is not registry order. Under the required
+ * stable scope, each successor is deterministic. Check exact length
+ * and membership before touching any native handle/address. */
+static PAL_VddFenceResult roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
+{
+    unsigned long vm=r->current,i;
+    for(i=0;i<r->expected;++i) {
+        r->vm=vm;
+        if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+        if(!valid(vm) || !rg_video_vm_find(c->registry,vm) ||
+           (i && vm==r->current)) return PAL_VDD_FENCE_ROSTER;
+        vm=pal_vdd_sched_next(vm);
+    }
+    r->vm=vm;
+    if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+    return vm==r->current?PAL_VDD_FENCE_V86_CLOSED:PAL_VDD_FENCE_ROSTER;
+}
+static PAL_VddFenceResult readback(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
+                                   unsigned long vm)
+{
+    unsigned i;
+    unsigned long pte[PAL_VDD_APERTURE_COUNT];
+    if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) pte[i]=ACCESS_BITS;
+    if(!pal_vdd_os_v86_ptes(vm,pte)) return PAL_VDD_FENCE_READBACK;
+    if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i)
+        if(
+#if ULONG_MAX > 0xffffffffUL
+           pte[i]>U32MAX ||
+#endif
+           (pte[i]&ACCESS_BITS)) {
+            r->page=PAL_VDD_APERTURE_FIRST+i;
+            return PAL_VDD_FENCE_READBACK;
+        }
+    return PAL_VDD_FENCE_V86_CLOSED;
+}
+PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
+                                         PAL_VddFenceReport *r)
+{
+    const RG_VideoVm *p;
+    const PAL_VgaResourcePorts *ports;
+    PAL_VddFenceResult rc;
+    unsigned i;
+    if(!r) return PAL_VDD_FENCE_INPUT;
+    r->result=PAL_VDD_FENCE_INPUT; r->current=r->vm=0;
+    r->expected=r->attempted=r->modified=r->verified=r->trap_requests=0;
+    r->page=r->low_verified=0;
+    r->critical.vm=r->critical.claims=r->critical.boosted=0;
+    if(!c || !c->registry || !c->producer || !c->scope || !live(c))
+        return finish(r,PAL_VDD_FENCE_INPUT);
+    if(c->producer->registry!=c->registry ||
+       c->producer->phase!=RG_PRODUCER_DRAINED || c->producer->active)
+        return finish(r,PAL_VDD_FENCE_DEFER);
+    /* No registry traversal until the platform certifies serialization.
+     * Only asynchronous scalar observations before this proof. */
+    r->current=pal_vdd_sched_current();
+    if(!valid(r->current) || !c->scope(c->scope_cookie,r->current) ||
+       pal_vdd_sched_reentry() || pal_vdd_sched_current()!=r->current)
+        return finish(r,PAL_VDD_FENCE_SCOPE);
+    if(!registry_count(c->registry,&r->expected) ||
+       !rg_video_vm_find(c->registry,r->current) ||
+       c->registry->system->ref.handle!=c->control->native->system ||
+       pal_vdd_os_system()!=c->control->native->system)
+        return finish(r,PAL_VDD_FENCE_ROSTER);
+    if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
+    pal_vdd_sched_critical(&r->critical);
+    rc=roster(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    ports=&c->control->native->resources.ports;
+    for(p=c->registry->head;p;p=p->next) {
+        r->vm=p->ref.handle;
+        if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
+        ++r->attempted; /* unsuccessful modify may still have effects */
+        if(!pal_vdd_os_close_v86(r->vm)) return finish(r,PAL_VDD_FENCE_MODIFY);
+        ++r->modified;
+        for(i=0;i<ports->count;++i) {
+            if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
+            if(r->trap_requests==U32MAX) return finish(r,PAL_VDD_FENCE_SCOPE);
+            pal_vdd_os_trap_local(r->vm,ports->port[i]);
+            ++r->trap_requests; /* the service has NO success result */
+        }
+    }
+    rc=roster(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    for(p=c->registry->head;p;p=p->next) {
+        r->vm=p->ref.handle;
+        rc=readback(c,r,r->vm);
+        if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+        ++r->verified;
+    }
+    r->vm=r->current;
+    rc=readback(c,r,0); /* actual low alias of current VM */
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    r->low_verified=1;
+    return finish(r,PAL_VDD_FENCE_V86_CLOSED);
+}

@@ -1,0 +1,9 @@
+v0250 - Incremental overlay on v0249, UTC filenames/timestamps.
+
+Reusable C89 system producer admission, drain and fault gate.
+Compile-only Win386 scheduler observations and bounded V86 aperture
+closure with native roster and PTE verification. Native critical
+state is diagnostic only. No actual exclusive scope or PM protocol
+implementation, no raw hardware grant. Sys_VM_Init route stage.
+Real model integration and assembly-byte tests, master plan 157.
+No production Windows configuration changes or installable VDD.
