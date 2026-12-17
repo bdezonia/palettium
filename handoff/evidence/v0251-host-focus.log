@@ -1,0 +1,16 @@
+PASS: private PM producer protocol: system/identity/phase gates, register halves, token rollover, drain/fence, lost replies, reentry and no hardware I/O
+PASS: private PM producer protocol: system/identity/phase gates, register halves, token rollover, drain/fence, lost replies, reentry and no hardware I/O
+PASS: PM bridges exact Win16 far call, local buffer, saved context, Win386 CF routing and sole C relocation
+PASS: GCC freestanding 32-bit PM syntax and frame/word layouts (minimal limits.h stand-in, __far/__cdecl stand-ins, not Watcom)
+PASS: native master inventory covers all recipes, shared 16/32-bit code, staged Win16 and flat VxD sources
+PASS: complete Watcom build plan under mock tools, serialized recipes, fresh outputs and full log
+PASS: native master reports failures, removes stale/partial/empty products, continues independent jobs
+PASS: root make entry points and old -f compatibility, sequential check-all
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 16-bit windows/win31/palpm16.asm
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+assemble 32-bit windows/win31/vxd/palvddentry.asm
+assemble 32-bit windows/win31/vxd/palvfence.asm
+assemble 32-bit windows/win31/vxd/palvpm.asm
+162 planned jobs (no tools invoked)
+PASS: make test-all exit 0, 354 PASS lines

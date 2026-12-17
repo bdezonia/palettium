@@ -12,6 +12,7 @@ test: tests/exes/vddnative-test
 	python3 tests/test_vdd_resource_asm.py
 	python3 tests/test_vdd_entry_asm.py
 	python3 tests/test_vdd_fence_asm.py
+	python3 tests/test_vdd_pm_asm.py
 tests/exes/vddnative-test: $(SOURCES) $(HDR)
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SOURCES) -o $@

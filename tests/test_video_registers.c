@@ -17,6 +17,8 @@
 #include "pal_vmm_page.h"
 #include "pal_vdd_entry.h"
 #include "pal_vdd_fence.h"
+#include "pal_vdd_pm.h"
+#include "../windows/win31/pal_pm_client.h"
 #include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
@@ -1957,6 +1959,189 @@ static void entry_fence_tests(const RG_VideoMap *mapping,int et)
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
     puts("PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O");
 }
+/* Only the test supplies the unresolved native context. Production
+ * selection and identity proof deliberately do not exist yet. */
+const PAL_Win31VddPmContext pal_vdd_pm_context={0};
+typedef struct PmLoop {
+    PAL_Win31VddPmContext server;
+    PAL_PmClient *client;
+    unsigned proof,queries,calls,mode;
+    unsigned long vm;
+} PmLoop;
+static int pm_proof(void *cookie,unsigned long vm,const PAL_VddPmFrame *f)
+{
+    PmLoop *p=(PmLoop *)cookie;
+    assert(f && vm==p->vm);
+    ++p->queries;
+    return p->proof!=0;
+}
+static void pm_frame(PAL_VddPmFrame *f,const PAL_PmWords *w)
+{
+    f->eax=0x12340000UL|w->ax; f->ebx=0x23450000UL|w->bx;
+    f->ecx=0x34560000UL|w->cx; f->edx=0x45670000UL|w->dx;
+    f->esi=0x56780000UL|w->si; f->edi=0x67890000UL|w->di;
+    f->ebp=0x99887766UL; f->reserved=0xaabbccddUL;
+}
+static void pm_preserved(const PAL_VddPmFrame *f)
+{
+    assert((f->eax&~0xffffUL)==0x12340000UL &&
+           (f->ebx&~0xffffUL)==0x23450000UL &&
+           (f->ecx&~0xffffUL)==0x34560000UL &&
+           (f->edx&~0xffffUL)==0x45670000UL &&
+           (f->esi&~0xffffUL)==0x56780000UL &&
+           (f->edi&~0xffffUL)==0x67890000UL &&
+           f->ebp==0x99887766UL && f->reserved==0xaabbccddUL);
+}
+static int pm_loop(void *cookie,PAL_PmWords *w)
+{
+    PmLoop *p=(PmLoop *)cookie;
+    PAL_VddPmFrame f;
+    ++p->calls;
+    pm_frame(&f,w);
+    assert(pal_win31_vdd_pm_reply(&p->server,p->vm,&f));
+    pm_preserved(&f);
+    if(p->mode==1) return 0; /* reply lost AFTER actual server operation */
+    if(p->mode==2) { /* nested entry during uncertain call */
+        assert(pal_pm_client_begin(p->client)==PAL_PM_BEGIN_FAULT);
+    }
+    w->ax=(unsigned short)f.eax; w->bx=(unsigned short)f.ebx;
+    w->cx=(unsigned short)f.ecx; w->dx=(unsigned short)f.edx;
+    w->si=(unsigned short)f.esi; w->di=(unsigned short)f.edi;
+    if(p->mode==3) w->ax=PAL_PM_REQUEST; /* malformed reply */
+    if(p->mode==4) w->si^=1u; /* wrong token */
+    return 1;
+}
+static void pm_setup(PmLoop *p,RG_VideoProducer *g,
+                     const RG_VideoMap *map,PAL_PmClient *c)
+{
+    memset(p,0,sizeof(*p)); memset(g,0,sizeof(*g)); memset(c,0,sizeof(*c));
+    assert(rg_video_producer_bind(g,map->registry));
+    p->server.control=&pal_vdd_control_context;
+    p->server.map=map; p->server.producer=g;
+    p->server.proof=pm_proof; p->server.proof_cookie=p;
+    p->vm=100; p->proof=1; p->client=c;
+}
+static void entry_pm_tests(const RG_VideoMap *mapping,int et)
+{
+    PAL_PmClient c;
+    RG_VideoProducer g;
+    PmLoop loop;
+    PAL_VddPmFrame f,old;
+    PAL_PmWords w;
+    PAL_Win31VddFence fc;
+    PAL_VddFenceReport fr;
+    unsigned i,calls;
+    unsigned long token;
+    unsigned long ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
+    entry_init(et);
+    pm_setup(&loop,&g,mapping,&c);
+    w.ax=1; w.bx=PAL_PM_TAG; w.cx=PAL_PM_VERSION; w.dx=PAL_PM_ENTER;
+    w.si=w.di=0;
+    pm_frame(&f,&w); old=f;
+    assert(!pal_win31_vdd_pm_reply(&loop.server,100,&f));
+    assert(!memcmp(&f,&old,sizeof(f)) && !loop.queries);
+    w.ax=PAL_PM_REQUEST; w.bx=0;
+    pm_frame(&f,&w); old=f;
+    assert(!pal_win31_vdd_pm_reply(&loop.server,100,&f));
+    assert(!memcmp(&f,&old,sizeof(f)) && !loop.queries);
+    w.bx=PAL_PM_TAG;
+    assert(rg_video_producer_open(&g,mapping));
+    loop.proof=0; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f));
+    assert((unsigned short)f.edx==PAL_PM_DENIED && !g.active);
+    pm_preserved(&f);
+    loop.proof=1; loop.vm=101; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,101,&f));
+    assert((unsigned short)f.edx==PAL_PM_DENIED && !g.active);
+    loop.vm=100; pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM_INIT;
+    pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_DENIED && !g.active);
+    pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM;
+    w.cx=PAL_PM_VERSION+1; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_BAD && !g.active);
+    w.cx=PAL_PM_VERSION; w.di=1; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_BAD && !g.active);
+    w.dx=999; w.di=0; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_BAD && !g.active);
+    assert(rg_video_producer_drain(&g));
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(!pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_DEFER && !g.active);
+    assert(c.phase==PAL_PM_CLIENT_IDLE && !pal_pm_client_active(&c));
+    assert(rg_video_producer_open(&g,mapping));
+    /* Exercise split token words including the high half. */
+    g.last_token=0x1234fffeUL;
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED &&
+           c.token==0x1234ffffUL && g.active==c.token);
+    assert(pal_pm_client_active(&c));
+    calls=loop.calls;
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT && loop.calls==calls);
+    assert(pal_pm_client_active(&c)); /* outer operation still valid */
+    w.dx=PAL_PM_LEAVE; w.si=0xfffeu; w.di=0x1234u;
+    pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_FAULT && g.active==c.token);
+    assert(!rg_video_producer_drain(&g) && g.phase==RG_PRODUCER_DRAINING);
+    fc.control=&pal_vdd_control_context; fc.registry=mapping->registry;
+    fc.producer=&g; fc.scope=fence_proof; fc.scope_cookie=&fence_scope;
+    fence_reset();
+    assert(pal_win31_vdd_fence_v86(&fc,&fr)==PAL_VDD_FENCE_DEFER && !fence_queries);
+    assert(pal_pm_client_finish(&c,1) && !g.active && c.phase==PAL_PM_CLIENT_IDLE);
+    assert(rg_video_producer_drained(&g,mapping->registry));
+    assert(pal_win31_vdd_fence_v86(&fc,&fr)==PAL_VDD_FENCE_V86_CLOSED);
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_DEFER);
+    assert(rg_video_producer_open(&g,mapping));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED &&
+           c.token==0x12350000UL && g.active==c.token);
+    assert(pal_pm_client_finish(&c,1));
+    /* Each following case is an independent simulated session, not
+     * recovery of a live gate. Uncertain ENTER leaves server active. */
+    for(i=1;i<=4;++i) {
+        pm_setup(&loop,&g,mapping,&c);
+        assert(rg_video_producer_open(&g,mapping));
+        assert(pal_pm_client_bind(&c,pm_loop,&loop));
+        loop.mode=i;
+        assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT &&
+               c.phase==PAL_PM_CLIENT_FAULT && g.active==1);
+        calls=loop.calls;
+        assert(!pal_pm_client_finish(&c,1) &&
+               pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT && loop.calls==calls);
+        assert(!rg_video_producer_drain(&g));
+    }
+    pm_setup(&loop,&g,mapping,&c);
+    assert(rg_video_producer_open(&g,mapping));
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
+    token=c.token; calls=loop.calls;
+    assert(!pal_pm_client_finish(&c,0) && c.phase==PAL_PM_CLIENT_FAULT &&
+           c.token==token && g.active==token && loop.calls==calls);
+    assert(!rg_video_producer_drain(&g));
+    for(i=1;i<=4;++i) {
+        pm_setup(&loop,&g,mapping,&c);
+        assert(rg_video_producer_open(&g,mapping));
+        assert(pal_pm_client_bind(&c,pm_loop,&loop));
+        assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
+        token=c.token; loop.mode=i;
+        assert(!pal_pm_client_finish(&c,1) && c.phase==PAL_PM_CLIENT_FAULT &&
+               c.token==token && !g.active);
+        calls=loop.calls;
+        assert(!pal_pm_client_finish(&c,1) && loop.calls==calls);
+    }
+    pm_setup(&loop,&g,mapping,&c);
+    assert(rg_video_producer_open(&g,mapping));
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
+    loop.proof=0;
+    assert(!pal_pm_client_finish(&c,1) && g.active==c.token &&
+           c.phase==PAL_PM_CLIENT_FAULT);
+    assert(!rg_video_producer_drain(&g));
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    puts("PASS: private PM producer protocol: system/identity/phase gates, register halves, token rollover, drain/fence, lost replies, reentry and no hardware I/O");
+}
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -1992,6 +2177,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     entry_io_tests(&mapping,&map,et);
     entry_fence_tests(&mapping,et);
+    entry_pm_tests(&mapping,et);
     memcpy(&prior,&clients[1].image,sizeof(prior));
     /* Exact IOType comparison: every other low-word value, including
      * reserved, string and width combinations, is entirely unconsumed. */

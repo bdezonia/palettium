@@ -99,9 +99,12 @@ SHARED_INCLUDES = (
 )
 VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
                   "windows/win31/vxd/palvddentry.asm",
-                  "windows/win31/vxd/palvfence.asm")
+                  "windows/win31/vxd/palvfence.asm",
+                  "windows/win31/vxd/palvpm.asm")
+WIN16_ASM_STAGED = ("windows/win31/palpm16.asm",)
 WIN16_STAGED = (
     "windows/win31/pal_ddi_target.c", "windows/win31/pal_planar_screen.c",
+    "windows/win31/pal_pm_client.c", "windows/win31/pal_pm_native.c",
 )
 # Same code/data-model choices as the driver and the newest Win386 probe.
 # These are translation-unit checks, NOT runnable binaries or LE audits.
@@ -130,6 +133,10 @@ def plan(root=ROOT):
         jobs.append(compile_job(source, 16, ("windows/win31",)))
     for source in vxd:
         jobs.append(compile_job(source, 32, ("windows/win31/vxd",)))
+    for source in WIN16_ASM_STAGED:
+        output = "build/native-check/16/{}".format(Path(source).with_suffix(".obj"))
+        jobs.append(Job("assemble 16-bit " + source,
+                        ("wasm", "-q", "-fo="+output, source), (output,)))
     for source in VXD_ASM_STAGED:
         output = "build/native-check/32/{}".format(Path(source).with_suffix(".obj"))
         jobs.append(Job("assemble 32-bit " + source,

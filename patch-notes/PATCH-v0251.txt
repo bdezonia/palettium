@@ -1,0 +1,9 @@
+v0251 - incremental overlay on v0250.
+Original C89 Win16 producer client and Win386 private PM server.
+Versioned six-register-word HELLO/ENTER/LEAVE with real producer
+lease/drain and fail-closed uncertain reply handling.
+Compile-only 16:16 far call and private 32-bit callback branch,
+no stock/OEM API call, no public PM API stub, no native identity
+or scheduler proof by default. Host loopback and byte audits.
+Native plan 162. No existing DRV modifications or installable
+VDD; no SYSTEM.INI changes or new native test requested.

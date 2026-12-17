@@ -727,3 +727,14 @@ Local traps are requests, and PM aliases and the real display
 producer protocol remain unresolved. No scheduler mutation or
 raw access grant. No installable VDD or Windows configuration
 change. See [fence architecture](docs/v0250-vdd-fence.md).
+
+### v0251 — protected-mode cooperating producer protocol
+
+Original register-only, versioned C89 client/server with HELLO,
+ENTER/LEAVE and exact whole-operation leases. Native Win16 far
+transport and Win386 private PM subdispatcher staged, not the
+public VDD API. Loss/malformed replies quarantine; no implicit
+retry or force-release. Actual endpoint, producer provenance,
+scheduler scope and PM routing still require qualification.
+Existing DRV unchanged. See [PM producer protocol and integration
+audit](docs/v0251-pm-producer.md).
