@@ -18,6 +18,7 @@ typedef struct PAL_PmClient {
     PAL_PmExchange exchange;
     void *cookie;
     unsigned long token,last_token;
+    unsigned short selector; /* valid only while ACTIVE */
 } PAL_PmClient;
 /* Bind once, only after independently identifying actual endpoint.
  * HELLO does not authorize hardware. No recovery/rebinding. */
@@ -27,6 +28,9 @@ typedef enum PAL_PmBeginResult {
 } PAL_PmBeginResult;
 PAL_PmBeginResult pal_pm_client_begin(PAL_PmClient *);
 int pal_pm_client_active(const PAL_PmClient *);
+/* Local private window for this exact operation only. Never cache across
+ * completion; not native permissions proof. Zero if not active. */
+unsigned short pal_pm_client_window(const PAL_PmClient *);
 /* Complete is attested by the producer AFTER all hardware operations,
  * including bank/cursor/engine completion. If not complete, retain
  * the lease and quarantine rather than pretending to release. */

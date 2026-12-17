@@ -2221,7 +2221,11 @@ const PAL_Win31VddPmContext pal_vdd_pm_context={0};
 typedef struct PmLoop {
     PAL_Win31VddPmContext server;
     PAL_PmClient *client;
-    unsigned proof,queries,calls,mode;
+    PAL_Win31VddAperture aperture;
+    PAL_Win31VddFence fence;
+    RG_VideoTransition local_transition;
+    PAL_Win31VddInterval interval;
+    unsigned proof,queries,calls,mode,complete,completion_checks;
     unsigned long vm;
 } PmLoop;
 static int pm_proof(void *cookie,unsigned long vm,const PAL_VddPmFrame *f)
@@ -2251,13 +2255,13 @@ static void pm_preserved(const PAL_VddPmFrame *f)
 static int pm_loop(void *cookie,PAL_PmWords *w)
 {
     PmLoop *p=(PmLoop *)cookie;
-    PAL_VddPmFrame f;
+    PAL_VddPmFrame f,old;
     ++p->calls;
-    pm_frame(&f,w);
+    pm_frame(&f,w); old=f;
     {
         int result=pal_win31_vdd_pm_reply(&p->server,p->vm,&f);
         assert(result);
-        if(result==2) return 0;
+        if(result==2) { assert(!memcmp(&f,&old,sizeof(f))); return 0; }
     }
     pm_preserved(&f);
     if(p->mode==1) return 0; /* reply lost AFTER actual server operation */
@@ -2269,32 +2273,73 @@ static int pm_loop(void *cookie,PAL_PmWords *w)
     w->si=(unsigned short)f.esi; w->di=(unsigned short)f.edi;
     if(p->mode==3) w->ax=PAL_PM_REQUEST; /* malformed reply */
     if(p->mode==4) w->si^=1u; /* wrong token */
+    if(p->mode==5) w->cx=PAL_PM_VERSION; /* invalid old-style ENTER selector */
+    if(p->mode==6) w->cx=0; /* malformed reply version */
     return 1;
 }
-static void pm_setup(PmLoop *p,RG_VideoProducer *g,
-                     const RG_VideoMap *map,PAL_PmClient *c)
+static int pm_grant(void *cookie,const RG_VideoMap *map,RG_VideoVmRef system)
 {
+    PmLoop *p=(PmLoop *)cookie;
+    assert(p->server.map==map);
+    return vap_proof(&vap_authority,map,system);
+}
+static int pm_complete(void *cookie,RG_VideoVmRef system,unsigned long token)
+{
+    PmLoop *p=(PmLoop *)cookie;
+    assert(system.handle==100 && token==p->server.producer->active);
+    assert(p->aperture.state==PAL_VAP_OPEN && vap_mapped);
+    assert(!pal_pm_client_window(p->client)); /* already completing locally */
+    ++p->completion_checks;
+    return p->complete!=0;
+}
+static void pm_setup(PmLoop *p,RG_VideoProducer *g,
+                     RG_VideoMap *map,PAL_PmClient *c,RG_VideoTransition *transition)
+{
+    PAL_VddFenceReport report;
     memset(p,0,sizeof(*p)); memset(g,0,sizeof(*g)); memset(c,0,sizeof(*c));
     assert(rg_video_producer_bind(g,map->registry));
+    if(!transition) transition=&p->local_transition;
+    assert(rg_video_transition_bind(transition,map,g));
     p->server.control=&pal_vdd_control_context;
     p->server.map=map; p->server.producer=g;
     p->server.proof=pm_proof; p->server.proof_cookie=p;
-    p->vm=100; p->proof=1; p->client=c;
+    p->vm=100; p->proof=p->complete=1; p->client=c;
+    vap_mode=1; vap_map=map; vap_current=100;
+    vap_mapped=vap_badpte=vap_sets=vap_allocs=vap_reads=0;
+    vap_maps=vap_mapfail=vap_maploss=vap_proofloss=vap_rosterloss=0;
+    vap_badalloc=vap_badbuild=vap_badread=vap_setfail=vap_drift=0;
+    vap_leak=vap_partial=vap_afterset=vap_containing=vap_corrupt_on_set=0;
+    vap_page_reads=vap_reads_at_map=0; vap_authority=1;
+    fence_reset();
+    p->fence.control=&pal_vdd_control_context; p->fence.registry=map->registry;
+    p->fence.producer=g; p->fence.scope=fence_proof; p->fence.scope_cookie=&fence_scope;
+    assert(pal_win31_vdd_aperture_alloc(&p->aperture,&p->fence,map)==PAL_VAP_OK);
+    assert(pal_win31_vdd_aperture_fence(&p->aperture,&report)==PAL_VAP_OK);
+    assert(!pal_win31_vdd_interval_bind(&p->interval,&p->aperture,transition,0,pm_complete,p));
+    assert(pal_win31_vdd_interval_bind(&p->interval,&p->aperture,transition,pm_grant,pm_complete,p));
+    assert(!pal_win31_vdd_interval_bind(&p->interval,&p->aperture,transition,pm_grant,pm_complete,p));
+    p->server.interval=&p->interval;
+    fence_reset();
 }
-static void entry_pm_tests(const RG_VideoMap *mapping,int et)
+static void pm_closed(const PmLoop *loop)
+{
+    assert(pal_win31_vdd_interval_idle(&loop->interval));
+    assert(!vap_mapped && !(vap_desc.high&0x8000UL) &&
+           !loop->aperture.raw_may_be_mapped && !pal_pm_client_window(loop->client));
+}
+static void entry_pm_tests(RG_VideoMap *mapping,int et)
 {
     PAL_PmClient c;
     RG_VideoProducer g;
     PmLoop loop;
     PAL_VddPmFrame f,old;
     PAL_PmWords w;
-    PAL_Win31VddFence fc;
     PAL_VddFenceReport fr;
-    unsigned i,calls;
+    unsigned i,calls,sets;
     unsigned long token;
     unsigned long ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
     entry_init(et);
-    pm_setup(&loop,&g,mapping,&c);
+    pm_setup(&loop,&g,mapping,&c,0);
     w.ax=1; w.bx=PAL_PM_TAG; w.cx=PAL_PM_VERSION; w.dx=PAL_PM_ENTER;
     w.si=w.di=0;
     pm_frame(&f,&w); old=f;
@@ -2305,7 +2350,6 @@ static void entry_pm_tests(const RG_VideoMap *mapping,int et)
     assert(!pal_win31_vdd_pm_reply(&loop.server,100,&f));
     assert(!memcmp(&f,&old,sizeof(f)) && !loop.queries);
     w.bx=PAL_PM_TAG;
-    assert(rg_video_producer_open(&g,mapping));
     loop.proof=0; pm_frame(&f,&w);
     assert(pal_win31_vdd_pm_reply(&loop.server,100,&f));
     assert((unsigned short)f.edx==PAL_PM_DENIED && !g.active);
@@ -2318,7 +2362,11 @@ static void entry_pm_tests(const RG_VideoMap *mapping,int et)
     assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
            (unsigned short)f.edx==PAL_PM_DENIED && !g.active);
     pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM;
-    w.cx=PAL_PM_VERSION+1; pm_frame(&f,&w);
+    loop.server.interval=0; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_DENIED && !g.active && !vap_maps);
+    loop.server.interval=&loop.interval;
+    w.cx=1; pm_frame(&f,&w); /* v1 admission-only protocol refused */
     assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
            (unsigned short)f.edx==PAL_PM_BAD && !g.active);
     w.cx=PAL_PM_VERSION; w.di=1; pm_frame(&f,&w);
@@ -2327,80 +2375,116 @@ static void entry_pm_tests(const RG_VideoMap *mapping,int et)
     w.dx=999; w.di=0; pm_frame(&f,&w);
     assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
            (unsigned short)f.edx==PAL_PM_BAD && !g.active);
-    assert(rg_video_producer_drain(&g));
+    assert(!vap_maps && !vap_sets);
     assert(pal_pm_client_bind(&c,pm_loop,&loop));
     assert(!pal_pm_client_bind(&c,pm_loop,&loop));
+    pm_closed(&loop);
+    vap_authority=0;
     assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_DEFER && !g.active);
-    assert(c.phase==PAL_PM_CLIENT_IDLE && !pal_pm_client_active(&c));
-    assert(rg_video_producer_open(&g,mapping));
-    /* Exercise split token words including the high half. */
+    assert(c.phase==PAL_PM_CLIENT_IDLE && !vap_maps);
+    pm_closed(&loop); vap_authority=1;
+    /* Token and selector issued only after physical grant. */
     g.last_token=0x1234fffeUL;
     assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED &&
            c.token==0x1234ffffUL && g.active==c.token);
-    assert(pal_pm_client_active(&c));
-    calls=loop.calls;
+    assert(pal_pm_client_window(&c)==0x27u && vap_mapped &&
+           pal_win31_vdd_interval_active(&loop.interval) && vap_maps==1);
+    calls=loop.calls; sets=vap_sets;
     assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT && loop.calls==calls);
-    assert(pal_pm_client_active(&c)); /* outer operation still valid */
+    assert(pal_pm_client_active(&c) && pal_pm_client_window(&c)==0x27u);
+    w.dx=PAL_PM_ENTER; w.si=w.di=0; pm_frame(&f,&w);
+    assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
+           (unsigned short)f.edx==PAL_PM_FAULT && g.active==c.token && vap_sets==sets);
     w.dx=PAL_PM_LEAVE; w.si=0xfffeu; w.di=0x1234u;
     pm_frame(&f,&w);
     assert(pal_win31_vdd_pm_reply(&loop.server,100,&f) &&
-           (unsigned short)f.edx==PAL_PM_FAULT && g.active==c.token);
+           (unsigned short)f.edx==PAL_PM_FAULT && g.active==c.token && !loop.completion_checks);
     assert(!rg_video_producer_drain(&g) && g.phase==RG_PRODUCER_DRAINING);
-    fc.control=&pal_vdd_control_context; fc.registry=mapping->registry;
-    fc.producer=&g; fc.scope=fence_proof; fc.scope_cookie=&fence_scope;
-    fence_reset();
-    assert(pal_win31_vdd_fence_v86(&fc,&fr)==PAL_VDD_FENCE_DEFER && !fence_queries);
+    assert(pal_win31_vdd_aperture_fence(&loop.aperture,&fr)==PAL_VAP_DEFER);
     assert(pal_pm_client_finish(&c,1) && !g.active && c.phase==PAL_PM_CLIENT_IDLE);
-    assert(rg_video_producer_drained(&g,mapping->registry));
-    assert(pal_win31_vdd_fence_v86(&fc,&fr)==PAL_VDD_FENCE_V86_CLOSED);
-    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_DEFER);
-    assert(rg_video_producer_open(&g,mapping));
-    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED &&
-           c.token==0x12350000UL && g.active==c.token);
-    assert(pal_pm_client_finish(&c,1));
-    /* Each following case is an independent simulated session, not
-     * recovery of a live gate. Uncertain ENTER leaves server active. */
-    for(i=1;i<=4;++i) {
-        pm_setup(&loop,&g,mapping,&c);
-        assert(rg_video_producer_open(&g,mapping));
+    assert(loop.completion_checks==1 && vap_sets==2 && vap_maps==1);
+    pm_closed(&loop);
+    fence_reset();
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED && c.token==0x12350000UL);
+    assert(pal_pm_client_finish(&c,1) && vap_maps==2 && vap_allocs==1);
+    pm_closed(&loop);
+    /* Independent simulated sessions, never reset a running native
+     * context. Uncertain ENTER leaves active lease/mapping, but client
+     * never receives a locally usable selector. No blind release. */
+    for(i=1;i<=6;++i) {
+        pm_setup(&loop,&g,mapping,&c,0);
         assert(pal_pm_client_bind(&c,pm_loop,&loop));
         loop.mode=i;
         assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT &&
-               c.phase==PAL_PM_CLIENT_FAULT && g.active==1);
+               c.phase==PAL_PM_CLIENT_FAULT && g.active==1 && vap_mapped);
         calls=loop.calls;
-        assert(!pal_pm_client_finish(&c,1) &&
+        assert(!pal_pm_client_window(&c) && !pal_pm_client_finish(&c,1) &&
                pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT && loop.calls==calls);
         assert(!rg_video_producer_drain(&g));
     }
-    pm_setup(&loop,&g,mapping,&c);
-    assert(rg_video_producer_open(&g,mapping));
+    pm_setup(&loop,&g,mapping,&c,0);
     assert(pal_pm_client_bind(&c,pm_loop,&loop));
     assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
     token=c.token; calls=loop.calls;
     assert(!pal_pm_client_finish(&c,0) && c.phase==PAL_PM_CLIENT_FAULT &&
-           c.token==token && g.active==token && loop.calls==calls);
+           c.token==token && g.active==token && loop.calls==calls &&
+           !pal_pm_client_window(&c) && vap_mapped);
     assert(!rg_video_producer_drain(&g));
     for(i=1;i<=4;++i) {
-        pm_setup(&loop,&g,mapping,&c);
-        assert(rg_video_producer_open(&g,mapping));
+        pm_setup(&loop,&g,mapping,&c,0);
         assert(pal_pm_client_bind(&c,pm_loop,&loop));
         assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
         token=c.token; loop.mode=i;
         assert(!pal_pm_client_finish(&c,1) && c.phase==PAL_PM_CLIENT_FAULT &&
                c.token==token && !g.active);
-        calls=loop.calls;
+        pm_closed(&loop); calls=loop.calls;
         assert(!pal_pm_client_finish(&c,1) && loop.calls==calls);
     }
-    pm_setup(&loop,&g,mapping,&c);
-    assert(rg_video_producer_open(&g,mapping));
+    pm_setup(&loop,&g,mapping,&c,0);
     assert(pal_pm_client_bind(&c,pm_loop,&loop));
     assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
     loop.proof=0;
     assert(!pal_pm_client_finish(&c,1) && g.active==c.token &&
-           c.phase==PAL_PM_CLIENT_FAULT);
+           c.phase==PAL_PM_CLIENT_FAULT && vap_mapped);
     assert(!rg_video_producer_drain(&g));
+    /* Actual end proof refusal cannot retire the producer or revoke
+     * while hardware work may still be ongoing. */
+    pm_setup(&loop,&g,mapping,&c,0);
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
+    loop.complete=0;
+    assert(!pal_pm_client_finish(&c,1) && g.active==c.token &&
+           g.phase==RG_PRODUCER_FAULT && loop.interval.phase==PAL_INTERVAL_FAULT &&
+           vap_mapped && vap_sets==1);
+    /* Partial map failure and partial revoke: explicit containment
+     * before producer fault, fatal reply, no token after failed ENTER. */
+    pm_setup(&loop,&g,mapping,&c,0);
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    vap_mapfail=1;
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT &&
+           !g.active && !pal_pm_client_window(&c) && loop.interval.phase==PAL_INTERVAL_FAULT &&
+           loop.interval.aperture_result==PAL_VAP_GRANT &&
+           loop.interval.contain_result==PAL_VAP_CONTAINED && !vap_mapped);
+    pm_setup(&loop,&g,mapping,&c,0);
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    vap_maploss=1;
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT &&
+           !g.active && loop.interval.contain_result==PAL_VAP_SCOPE &&
+           loop.aperture.raw_may_be_mapped && vap_mapped);
+    pm_setup(&loop,&g,mapping,&c,0);
+    assert(pal_pm_client_bind(&c,pm_loop,&loop));
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_GRANTED);
+    fence_badlow=1;
+    assert(!pal_pm_client_finish(&c,1) && !g.active &&
+           loop.interval.phase==PAL_INTERVAL_FAULT && !pal_pm_client_window(&c));
+    /* Terminal token exhaustion precedes the physical map operation. */
+    pm_setup(&loop,&g,mapping,&c,0);
+    assert(pal_pm_client_bind(&c,pm_loop,&loop)); g.last_token=0xffffffffUL;
+    assert(pal_pm_client_begin(&c)==PAL_PM_BEGIN_FAULT &&
+           !vap_maps && !g.active && loop.interval.phase==PAL_INTERVAL_FAULT);
+    vap_mode=0; fence_reset();
     assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
-    puts("PASS: private PM producer protocol: system/identity/phase gates, register halves, token rollover, drain/fence, lost replies, reentry and no hardware I/O");
+    puts("PASS: PM v2 rendering interval: private selector/token only on grant, drained idle, complete/revoke before reply, uncertain transport and terminal containment");
 }
 /* Simulated real focus/event delivery, actual registry/map/producer
  * and native V86 fence policy. The scheduler and PM route proof are
@@ -2414,7 +2498,6 @@ typedef struct SwitchTest {
     PAL_Win31VddSwitch sw;
     PAL_PmClient client;
     PmLoop pm;
-    PAL_Win31VddFence fence;
     unsigned setup,scope_ok,route_ok,fences,arms,route_checks;
     unsigned event_scope,schedule_fail,inline_event;
     unsigned schedules,cancels;
@@ -2426,7 +2509,8 @@ unsigned long PAL_LIFE_CALL pal_vdd_os_schedule_switch(unsigned long ticket)
 {
     SwitchTest *s=switch_mock;
     assert(s && !s->outstanding && ticket && s->sw.busy);
-    assert(s->transition.phase==RG_TRANS_READY && !s->producer.active);
+    assert(s->transition.phase==RG_TRANS_READY && !s->producer.active &&
+           pal_win31_vdd_interval_idle(&s->pm.interval) && !vap_mapped);
     ++s->schedules; s->ticket=ticket;
     if(s->schedule_fail) return 0;
     if(s->inline_event) {
@@ -2457,6 +2541,7 @@ static int switch_routes(void *cookie,const RG_VideoVmRef *ref)
     assert(s==switch_mock && s->sw.busy && s->sw.event_vm==100);
     assert(rg_video_map_ready(&s->map));
     assert(rg_video_producer_drained(&s->producer,&s->registry));
+    assert(pal_win31_vdd_interval_idle(&s->pm.interval) && !vap_mapped);
     if(ref) assert(rg_video_map_physical(&s->map,*ref));
     else assert(!s->registry.owner->current);
     ++s->route_checks;
@@ -2471,7 +2556,7 @@ static int switch_fence(void *cookie)
     assert(s->event_scope);
     ++s->fences;
     fence_reset();
-    assert(pal_win31_vdd_fence_v86(&s->fence,&report)==PAL_VDD_FENCE_V86_CLOSED);
+    assert(pal_win31_vdd_aperture_fence(&s->pm.aperture,&report)==PAL_VAP_OK);
     assert(report.expected==2 && report.low_verified && report.verified==2);
     return 1; /* test also models the separately qualified PM closure */
 }
@@ -2501,15 +2586,11 @@ static void switch_setup(SwitchTest *s,unsigned pages,int et)
     }
     assert(rg_video_map_init(&s->map,&s->registry,&switch_map_ops,s)==RG_MAP_OK);
     assert(rg_video_map_select(&s->map,&s->vm[0].ref)==RG_MAP_OK);
-    pm_setup(&s->pm,&s->producer,&s->map,&s->client);
-    assert(rg_video_producer_open(&s->producer,&s->map));
-    assert(rg_video_transition_bind(&s->transition,&s->map,&s->producer));
+    pm_setup(&s->pm,&s->producer,&s->map,&s->client,&s->transition);
     s->sw.control=&pal_vdd_control_context; s->sw.transition=&s->transition;
+    s->sw.interval=&s->pm.interval;
     s->sw.scope=switch_scope; s->sw.routes=switch_routes; s->sw.cookie=s;
     s->pm.server.switcher=&s->sw;
-    s->fence.control=&pal_vdd_control_context; s->fence.registry=&s->registry;
-    s->fence.producer=&s->producer; s->fence.scope=fence_proof;
-    s->fence.scope_cookie=&fence_scope;
     assert(pal_pm_client_bind(&s->client,pm_loop,&s->pm));
     s->setup=0;
 }
@@ -2563,14 +2644,15 @@ static void switch_tests(unsigned pages,int et)
     assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && s.schedules==2);
     assert(switch_deliver(&s));
     assert(s.fences==2 && s.arms==2 && s.route_checks==2 &&
-           rg_video_map_physical(&s.map,s.vm[0].ref) && s.producer.phase==RG_PRODUCER_OPEN);
+           rg_video_map_physical(&s.map,s.vm[0].ref) && s.producer.phase==RG_PRODUCER_DRAINED &&
+           !vap_mapped && pal_win31_vdd_interval_idle(&s.pm.interval));
     assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_GRANTED);
     assert(pal_pm_client_finish(&s.client,1) && s.schedules==2);
-    /* Same-target event still qualifies routes before reopening. */
+    /* Same-target event qualifies routes but leaves admission drained. */
     assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
     assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && s.schedules==3);
     assert(switch_deliver(&s) && s.fences==2 && s.route_checks==3 &&
-           s.producer.phase==RG_PRODUCER_OPEN);
+           s.producer.phase==RG_PRODUCER_DRAINED);
     /* Cancel exactly the outstanding native handle, never consumed one. */
     assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
     ticket=s.ticket; handle=s.outstanding;
@@ -2612,6 +2694,22 @@ static void switch_tests(unsigned pages,int et)
            s.producer.phase==RG_PRODUCER_FAULT && !s.producer.active &&
            s.transition.phase==RG_TRANS_FAULT && !s.fences && m.io_count==prior);
     switch_setup(&s,pages,et); prior=m.io_count;
+    assert(pal_pm_client_begin(&s.client)==PAL_PM_BEGIN_GRANTED);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    assert(!pal_win31_vdd_switch_close(&s.sw)); /* not a completed interval */
+    fence_badlow=1; /* actual revoke readback fails before scheduling */
+    assert(!pal_pm_client_finish(&s.client,1) && !s.schedules &&
+           !s.outstanding && !s.fences && m.io_count==prior &&
+           s.pm.interval.phase==PAL_INTERVAL_FAULT && s.transition.phase==RG_TRANS_FAULT);
+    switch_setup(&s,pages,et); prior=m.io_count;
+    /* Unexpected delivery with pending ticket but in-progress interval:
+     * even drained producer scalar cannot allow transition. Simulated
+     * impossible reentry, no real VMM guarantee asserted. */
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    s.pm.interval.phase=PAL_INTERVAL_ENDING;
+    assert(!switch_deliver(&s) && !s.fences && !s.sw.handle &&
+           s.pm.interval.phase==PAL_INTERVAL_FAULT && m.io_count==prior);
+    switch_setup(&s,pages,et); prior=m.io_count;
     s.inline_event=1;
     assert(switch_focus(&s,101,0)==PAL_SWITCH_FATAL && !s.fences &&
            s.transition.phase==RG_TRANS_FAULT && m.io_count==prior);
@@ -2622,7 +2720,7 @@ static void switch_tests(unsigned pages,int et)
     s.sw.ticket=0xffffffffUL;
     assert(switch_focus(&s,101,0)==PAL_SWITCH_FATAL && !s.schedules &&
            s.transition.phase==RG_TRANS_FAULT && m.io_count==prior);
-    switch_mock=0;
+    switch_mock=0; vap_mode=0; fence_reset();
     puts("PASS: deferred VDD selection: PM leave schedules once, focus coalesces, real model fence/capture/restore, reverse grant, stale target/ticket, cancel and terminal failures");
 }
 static void win31_io_dispatch(unsigned pages,int et)

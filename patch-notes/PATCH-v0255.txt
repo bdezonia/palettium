@@ -1,0 +1,10 @@
+v0255 — incremental overlay on v0254.
+
+Integrated staged PM rendering-operation interval. Gate stays
+drained outside operation and after logical owner selection.
+ENTER verified aperture grant then token + private selector;
+LEAVE actual completion, drain/revoke then deferred event.
+PM v2 reuses six words, no v1 admission-only compatibility path.
+Failure quarantine, explicit containment when safe, no blind
+release/retry. Shared C89 transition and renderer preserved.
+Native master plan 169 jobs; production driver unchanged.

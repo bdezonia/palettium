@@ -1,8 +1,7 @@
 #ifndef PAL_WIN31_VDD_SWITCH_H
 #define PAL_WIN31_VDD_SWITCH_H
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "pal_vdd_fence.h"
-#include "rg_video_transition.h"
+#include "pal_vdd_interval.h"
 
 /* Fixed VMM global event callback, not a guest API. EDX is a fresh
  * 32-bit ticket, never a pointer/VM handle. ESI result is native
@@ -28,6 +27,7 @@ typedef int (*PAL_VddSwitchScope)(void *,PAL_VddSwitchOrigin,unsigned long,
 typedef struct PAL_Win31VddSwitch {
     const PAL_Win31VddControlContext *control;
     RG_VideoTransition *transition;
+    PAL_Win31VddInterval *interval; /* same transition, required */
     PAL_VddSwitchScope scope;
     RG_VideoTransitionRoutes routes;
     void *cookie;
@@ -43,7 +43,7 @@ typedef enum PAL_VddSwitchResult {
 PAL_VddSwitchResult pal_win31_vdd_switch_focus(PAL_Win31VddSwitch *,
                                                const PAL_VddControlFrame *);
 /* Only after successful exact PM LEAVE. Schedule (never execute)
- * when last outstanding lease drains. 0 means terminal, not retry. */
+ * when last outstanding lease drains AND its aperture is revoked. 0 means terminal, not retry. */
 int pal_win31_vdd_switch_released(PAL_Win31VddSwitch *,unsigned long vm);
 /* VMM callback, 1=normal including stale ticket, 0=must not return
  * normally (bring-up fatal path). No event rescheduling on failure. */

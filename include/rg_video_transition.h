@@ -26,7 +26,7 @@ typedef struct RG_VideoTransition {
     RG_VideoTransitionPhase phase;
     RG_VideoMapResult map_result;
 } RG_VideoTransition;
-/* Bind once to the already initialized map and exact system producer. */
+/* Bind once to the already initialized map and exact drained system producer. */
 int rg_video_transition_bind(RG_VideoTransition *,RG_VideoMap *,RG_VideoProducer *);
 /* Request replaces pending voluntary selection; never executes it.
  * Invalid ref leaves earlier queue intact. Drains immediately, but
@@ -38,7 +38,9 @@ RG_VideoTransitionResult rg_video_transition_request(RG_VideoTransition *,
 RG_VideoTransitionResult rg_video_transition_poll(RG_VideoTransition *);
 /* Mandatory post-map proof: actual full routing and scope remain
  * qualified, including PM access and nonparticipating producers.
- * Called even for a no-op map select. Does not start clients. */
+ * Called even for a no-op map select. Apply always leaves the producer
+ * drained, including selection of the system; OS-specific operation
+ * admission separately opens its actual route and cooperative gate. */
 typedef int (*RG_VideoTransitionRoutes)(void *,const RG_VideoVmRef *);
 RG_VideoTransitionResult rg_video_transition_apply(RG_VideoTransition *,
                                            RG_VideoTransitionRoutes,void *);

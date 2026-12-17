@@ -770,3 +770,13 @@ descriptor activation. Explicit terminal containment of partial
 grant/revoke; no automatic recovery. Effective PM permissions,
 nested and alternate routes still unproved; no production driver
 or installation changes. See [physical grant architecture](docs/v0254-vdd-physical-grant.md).
+
+### v0255 — rendering-operation intervals
+
+Staged Win16/Win386 PM client/server v2 now admits one private
+aperture/producer interval. ENTER verifies the mapping before
+returning selector and token; exact completed LEAVE drains and
+revokes before deferred focus selection. Logical system selection
+keeps admission drained. Native scope/permissions, port/fault
+routes and real DDI integration still require qualification.
+See [render interval architecture](docs/v0255-vdd-render-interval.md).

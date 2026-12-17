@@ -39,11 +39,7 @@ int rg_video_transition_bind(RG_VideoTransition *t,RG_VideoMap *m,RG_VideoProduc
     if(!t || t->phase!=RG_TRANS_EMPTY || t->map || t->producer ||
        !m || !p || !rg_video_map_ready(m)) return 0;
     t->map=m; t->producer=p;
-    if(!associated(t) ||
-       (!rg_video_producer_drained(p,m->registry) &&
-        !(p->phase==RG_PRODUCER_OPEN && p->map==m &&
-          rg_video_map_physical(m,p->system) &&
-          (!p->active || rg_video_producer_active(p,p->active))))) {
+    if(!associated(t) || !rg_video_producer_drained(p,m->registry)) {
         t->map=0; t->producer=0; return 0;
     }
     t->phase=RG_TRANS_IDLE; t->map_result=RG_MAP_OK;
@@ -106,9 +102,8 @@ RG_VideoTransitionResult rg_video_transition_apply(RG_VideoTransition *t,
     /* Map policy must agree with exact requested physical selection. */
     if(wanted ? !rg_video_map_physical(t->map,ref) :
           t->map->registry->owner->current!=0) return fail(t);
-    if(wanted && ref.handle==t->producer->system.handle &&
-       ref.generation==t->producer->system.generation &&
-       !rg_video_producer_open(t->producer,t->map)) return fail(t);
+    /* Logical selection is not producer admission. The OS adapter
+     * admits exactly one operation only after its actual route is open. */
     t->has_target=0; t->target.handle=t->target.generation=0;
     t->phase=RG_TRANS_IDLE;
     return RG_TRANS_DONE;

@@ -24,6 +24,8 @@ static int live(const PAL_Win31VddSwitch *c)
     if(!c->control || c->control->stage!=PAL_VDD_START_SYSTEM ||
        !pal_win31_vdd_native_registered(c->control->native) ||
        !c->transition || !c->transition->map || !c->transition->producer ||
+       !c->interval || c->interval->transition!=c->transition ||
+       !c->interval->aperture || c->interval->aperture->fence.control!=c->control ||
        !c->routes) return 0;
     r=c->transition->map->registry;
     return r && r->system && r->system->ref.handle==c->control->native->system &&
@@ -34,6 +36,7 @@ static int live(const PAL_Win31VddSwitch *c)
 static int fault(PAL_Win31VddSwitch *c)
 {
     c->failed=1;
+    pal_win31_vdd_interval_fault(c->interval);
     rg_video_transition_fault(c->transition);
     return 0;
 }
@@ -64,6 +67,10 @@ PAL_VddSwitchResult pal_win31_vdd_switch_focus(PAL_Win31VddSwitch *c,
     current=pal_vdd_sched_current();
     if(!scope(c,PAL_SWITCH_FOCUS,current,f)) return PAL_SWITCH_FATAL;
     if(c->closed || c->failed || c->busy || !live(c)) return PAL_SWITCH_FATAL;
+    if(!pal_win31_vdd_interval_idle(c->interval) &&
+       !pal_win31_vdd_interval_active(c->interval)) {
+        fault(c); return PAL_SWITCH_FATAL;
+    }
     target=valid(f->ebx)?rg_video_vm_find(c->transition->map->registry,f->ebx):0;
     if(!target) {
         fault(c); return PAL_SWITCH_FATAL;
@@ -79,6 +86,7 @@ int pal_win31_vdd_switch_released(PAL_Win31VddSwitch *c,unsigned long vm)
     if(!scope(c,PAL_SWITCH_RELEASE,vm,0)) return 0;
     if(c->closed || c->failed || c->busy || !live(c) || vm!=c->control->native->system)
         return 0;
+    if(!pal_win31_vdd_interval_idle(c->interval)) return fault(c);
     c->busy=1;
     ok=schedule(c,rg_video_transition_poll(c->transition));
     c->busy=0;
@@ -88,8 +96,10 @@ static int event_routes(void *cookie,const RG_VideoVmRef *target)
 {
     PAL_Win31VddSwitch *c=(PAL_Win31VddSwitch *)cookie;
     return scope(c,PAL_SWITCH_EVENT,c->event_vm,0) && live(c) &&
+           pal_win31_vdd_interval_idle(c->interval) &&
            c->routes(c->cookie,target) &&
-           scope(c,PAL_SWITCH_EVENT,c->event_vm,0) && live(c);
+           scope(c,PAL_SWITCH_EVENT,c->event_vm,0) && live(c) &&
+           pal_win31_vdd_interval_idle(c->interval);
 }
 int pal_win31_vdd_switch_event(PAL_Win31VddSwitch *c,unsigned long vm,
                                unsigned long ticket)
@@ -109,7 +119,8 @@ int pal_win31_vdd_switch_event(PAL_Win31VddSwitch *c,unsigned long vm,
         c->failed=1; return 0; /* no registry or producer mutation */
     }
     if(c->busy || c->failed) return fault(c);
-    if(!live(c) || !rg_video_vm_find(c->transition->map->registry,vm))
+    if(!live(c) || !pal_win31_vdd_interval_idle(c->interval) ||
+       !rg_video_vm_find(c->transition->map->registry,vm))
         return fault(c);
     c->busy=1; c->event_vm=vm;
     ok=rg_video_transition_apply(c->transition,event_routes,c)==RG_TRANS_DONE;
@@ -121,6 +132,11 @@ int pal_win31_vdd_switch_close(PAL_Win31VddSwitch *c)
     unsigned long handle,current=pal_vdd_sched_current();
     if(!scope(c,PAL_SWITCH_CLOSE,current,0) || c->busy) return 0;
     if(c->closed) return 1;
+    /* Never close/cancel as if an outstanding or uncertain raw
+     * interval had been retired; lifecycle must quarantine it. */
+    if(!pal_win31_vdd_interval_closed(c->interval) ||
+       (c->interval->phase!=PAL_INTERVAL_IDLE && c->interval->phase!=PAL_INTERVAL_FAULT))
+        return 0;
     c->closed=1;
     handle=c->handle; c->handle=0;
     rg_video_transition_close(c->transition);

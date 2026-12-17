@@ -6,11 +6,13 @@
  * Magic/version identify the protocol, not a trusted caller.
  * Request AX/BX/CX = magic/tag/version, DX command, SI:DI token
  * (SI low, DI high). Response AX changes, BX/CX identify protocol,
- * DX status, SI/DI result token. No CF dependency. */
+ * DX status, SI/DI result token. On successful ENTER ONLY, CX is
+ * the private LDT window selector instead of version. HELLO checks
+ * version 2 and never delivers a selector. No CF dependency. */
 #define PAL_PM_REQUEST 0xe7afu
 #define PAL_PM_REPLY 0x5052u
 #define PAL_PM_TAG 0x504du
-#define PAL_PM_VERSION 1u
+#define PAL_PM_VERSION 2u
 #define PAL_PM_HELLO 1u
 #define PAL_PM_ENTER 2u
 #define PAL_PM_LEAVE 3u
