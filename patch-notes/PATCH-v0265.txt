@@ -1,0 +1,7 @@
+v0265: predict ordinary standard VGA layout/pipeline changes with the
+shared hardware map, verify closure before OUT if existing direct
+pages would become undecodable, keep dirty-row ledger through ordinary
+remappings. IBM and ET4K host tests, no OS chipset cases. Include host
+stack-protection symbol whitelist correction. Apply over v0264
+(including if the manual whitelist fix was already applied).
+No deletions, native VM test or installed driver changes.

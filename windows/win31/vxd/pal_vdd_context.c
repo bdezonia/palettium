@@ -148,6 +148,29 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
         if(!indexed(port) || !pal_vga_resource_ports_contains(ports,port+1u)) return 0;
     } else if(type!=PAL_WIN31_IO_BYTE_IN && type!=PAL_WIN31_IO_BYTE_OUT) return 0;
     c->port_busy=1;
+    /* The hardware-side decoder predicts an unsupported prospective
+     * layout for existing direct pages. Close them with the actual
+     * VMM fence BEFORE issuing the requested OUT. Keep the logical
+     * owner and verified backing; demand mapping will resume only
+     * through the existing native page route. No chipset rules here. */
+    if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,port,
+             type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc)) {
+        PAL_VddFenceReport report;
+        const RG_VideoVm *entry;
+        if(pal_win31_vdd_fence_v86(c->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
+           report.current!=vm || !rg_video_map_ready(map) ||
+           !(entry=rg_video_vm_find(map->registry,vm)) || !rg_video_map_physical(map,entry->ref)) {
+            /* No OUT on failed/partial closure; no continuation or
+             * optimistic rescue of an uncertain physical mapping. */
+            pal_vga_owner_map_clear(c->owner_map);
+            pal_vga_scratch_forget(&c->scratch);
+            pal_vga_access_invalidate(&c->access);
+            c->bus->phase=PAL_VDD_BUS_FAULT;
+            c->port_busy=0;
+            return 0;
+        }
+        pal_vga_owner_map_closed(c->owner_map);
+    }
     if(type==PAL_WIN31_IO_WORD_OUT) {
         pal_vdd_os_out16(port,(unsigned)(*acc&0xffffUL));
         observe(c,port,1,(rg_u8)*acc);

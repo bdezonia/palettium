@@ -847,3 +847,12 @@ board-local qualified byte-location and coverage decoder now handles
 packed nonzero banks without changes to the Windows VDD code or
 speculation about packed latch routing. See
 [qualification and next architecture steps](docs/v0264-packed-owner-map.md).
+
+### v0265 — shared ordinary layout transition policy
+
+Revoke direct aperture pages before ordinary layout/pipeline writes
+that would make their qualified row decoding unknown, preserving old
+scratch provenance for remapping during the same owner epoch. Uses
+the shared board decoder and actual VMM-shaped fence with no chipset
+rules in Windows. See [transition scope and remaining gates](docs/v0265-ordinary-layout-transition.md).
+Includes host stack-protector link-check portability fix.

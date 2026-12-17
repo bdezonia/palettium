@@ -1,3 +1,13 @@
+# Current v0265 checkpoint
+
+Read `handoff/HANDOFF-v0265.md` and `docs/v0265-ordinary-layout-transition.md`.
+Shared owner reachability previews ordinary standard-register changes;
+real VMM fence closes any now-unsupported exposed pages BEFORE OUT,
+retaining old dirty-row history and remapping the new layout on demand.
+Both board models and partial-fence failure tests. Next requalify
+mapping state after reset/extension transitions with pages closed, then
+solve full-capacity scratch protection/mediation. No new native test.
+
 # Current v0264 checkpoint
 
 Read `handoff/HANDOFF-v0264.md` and `docs/v0264-packed-owner-map.md`.

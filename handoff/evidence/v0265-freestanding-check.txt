@@ -1,0 +1,1 @@
+Host GCC freestanding 32-bit C89 syntax checks for pal_vdd_context.c and vga_owner_map.c passed with Watcom keyword and limits.h stand-ins. No actual native compiler.

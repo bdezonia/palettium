@@ -50,7 +50,7 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaRegisterState *regs;
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
-    unsigned valid;
+    unsigned valid, ever_exposed;
 } PAL_VgaOwnerMap;
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,
@@ -60,6 +60,17 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
                             PAL_VgaRegisterState *);
 void pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,PAL_VgaScratchShadow *);
+/* Before an ordinary standard VGA OUT (width=1 or atomic indexed
+ * width=2), predict whether any currently exposed block would lose
+ * its qualified write-row decoder. Pure prospective check; does
+ * not write hardware or coverage. Neither extension changes nor
+ * sequencer reset are certified by this path. */
+int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,unsigned port,unsigned width,unsigned value);
+/* Only after actual complete aperture revocation/readback under
+ * the same serialized physical-owner scope, BEFORE the OUT.
+ * End current exposure, not the immutable backing/dirty-row epoch.
+ * Do not call on an attempted or incomplete revoke. */
+void pal_vga_owner_map_closed(PAL_VgaOwnerMap *);
 void pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_VgaOwnerReadIo *,
                               const PAL_VgaAccessState *,PAL_VgaScratchShadow *,
                               unsigned,int,rg_u8);

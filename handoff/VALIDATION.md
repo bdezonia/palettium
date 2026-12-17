@@ -1202,3 +1202,22 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   C89 syntax checks for both changed hardware implementation units
   passed with stand-in Watcom keyword/limits header. No actual
   native v0264 compile or Windows execution. No repeat runtime test.
+
+## v0265 — ordinary layout transition fence
+- Focused video-registers suite exit 0, 53 PASS lines, including
+  actual-shaped IBM VGA and ET4000 layout changes, mapping revocation
+  before OUT, retained dirty rows and exact capture/replay. Partial
+  closure or low-alias readback failure suppresses the OUT; a later
+  contradiction invalidates historical coverage.
+  evidence/v0265-host-video-registers.log.
+- Full make test-all exit 0, 381 PASS lines;
+  evidence/v0265-host-test-all.log. The base-only relocatable link
+  guard also passes with explicit strong stack protection enabled
+  (evidence/v0265-stack-protector-link.log); the user reports that the
+  corrected prior host build works.
+- Native inventory 169 planned jobs, not executed;
+  evidence/v0265-native-list.log. Freestanding GCC 32-bit C89 syntax
+  checks for the changed map and VDD context passed with stand-in
+  Watcom keywords (evidence/v0265-freestanding-check.txt).
+  No actual Open Watcom v0265 compilation or 86Box execution here.
+  No new hardware qualification and no new native test requested.

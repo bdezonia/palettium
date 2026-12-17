@@ -19,7 +19,7 @@ int pal_vga_owner_map_bind(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b,
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
 {
     if(!m) return;
-    m->valid=0; m->exposed=0; m->regs=0;
+    m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
     pal_vga_coverage_forget(&m->coverage);
 }
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
@@ -40,7 +40,11 @@ int pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
 static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
 {
     m->valid=0;
-    if(m->exposed) {
+    /* A contradiction/unknown event after previous exposure might
+     * indicate lost history, even if those pages were since closed.
+     * Unlike an observed ordinary layout transition, do not infer
+     * that its effect was confined to the current aperture. */
+    if(m->ever_exposed) {
         pal_vga_coverage_forget(&m->coverage);
         pal_vga_scratch_forget(scratch);
     }
@@ -81,8 +85,49 @@ void pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
         pal_vga_scratch_forget(scratch);
         return;
     }
+    m->ever_exposed=1;
     m->exposed|=1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES);
     mark(m,scratch);
+}
+/* Test only ordinary mapping/pipeline register writes. The board's
+ * existing pure row decoder is the authority for prospective reach.
+ * No large register-image stack copy: the caller serializes this
+ * temporary single-byte shadow change, restored before return. */
+int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,unsigned port,unsigned width,unsigned value)
+{
+    PAL_VgaRegisterState *r;
+    rg_u8 *field=0,old;
+    unsigned index,j;
+    rg_offset start,first,last;
+    int close=0;
+    if(!m || !m->valid || !m->regs || !m->exposed || !m->coverage.store) return 0;
+    r=m->regs;
+    if(width==2u) {
+        /* One actual atomic indexed OUT, not two separately exposed
+         * bus operations. Use the selector carried by that word. */
+        if(port!=0x3c4u && port!=0x3ceu) return 0;
+        index=value&255u; value=(value>>8)&255u; ++port;
+    } else if(width==1u) {
+        index=port==0x3c5u?r->seq_index:r->gc_index;
+    } else return 0;
+    if(port==0x3c5u && index>=2u && index<5u) field=&r->seq[index];
+    else if(port==0x3cfu && index<9u) field=&r->gc[index];
+    /* Misc Output/clock and sequencer reset may affect extended
+     * state. They require a separate requalification contract. */
+    if(!field || *field==(rg_u8)value) return 0;
+    old=*field; *field=(rg_u8)value;
+    for(j=0;j<BLOCKS;++j) {
+        if(!(m->exposed&(1UL<<j))) continue;
+        start=APERTURE_START+(rg_offset)j*BLOCK_BYTES;
+        if(!m->ops->rows(m->board,r,m->binding->capacity,start,start+BLOCK_BYTES-1UL,&first,&last) ||
+           first>last || last>=m->binding->capacity/4UL) { close=1; break; }
+    }
+    *field=old;
+    return close;
+}
+void pal_vga_owner_map_closed(PAL_VgaOwnerMap *m)
+{
+    if(m) m->exposed=0;
 }
 int pal_vga_owner_map_choose(const PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
                               const RG_VideoStore *store)
