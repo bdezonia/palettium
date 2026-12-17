@@ -1,0 +1,6 @@
+Current source was separately compiled with the C89 DOS stub/mock
+recipe and all four targeted workflows executed:
+base VGA mock 6/6, ET4000 1024 KiB mock 16/16,
+unsupported register 0/6 (selector echo succeeds; mismatched bytes),
+destructive read 0/6 (direct bytes match; independent oracle fails).
+Text restoration succeeded in all cases. No physical hardware tested.

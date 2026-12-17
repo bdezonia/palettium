@@ -45,7 +45,7 @@ typedef struct Mock {
     rg_offset capacity;
     rg_u8 vram[MAX_VRAM];
     rg_u8 plane[4][4UL*BANK_SIZE], latch[4];
-    unsigned context_pages, context_et, key, key_count, drop_unblank;
+    unsigned context_pages, context_et, key, key_count, drop_unblank, cr22;
 } Mock;
 
 static Mock m;
@@ -63,7 +63,8 @@ static rg_u8 mock_in(void *cookie, unsigned port)
     assert(v == &m);
     ++v->io_count;
     if (port == crtc_port()) return v->crtc_index;
-    if (port == crtc_port() + 1u) return v->crtc[v->crtc_index];
+    if (port == crtc_port() + 1u)
+        return v->cr22 && v->crtc_index==0x22u ? v->latch[v->gc[4]&3u] : v->crtc[v->crtc_index];
     if (port == crtc_port() + 6u) {
         v->ac_data = 0;
         return 0;
@@ -2443,6 +2444,58 @@ static void owner_port_tests(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: native owner page grant invalidates unobservable scratch; unsafe latch capture fails before VRAM write");
 }
+static void direct_capture_readonly(unsigned pages,int et)
+{
+    unsigned p;
+    unsigned long writes;
+    rg_u8 expected[4];
+    for(p=0;p<2u;++p) {
+        context_setup(pages,et);
+        assert(rg_video_switch(&owner,&clients[0].slot)==RG_VIDEO_OK);
+        m.cr22=1;
+        memcpy(expected,m.latch,4u);
+        writes=m.aperture_writes;
+        clients[0].fail_read=(int)p; /* backing verification failure */
+        assert(pal_vga_context_capture_direct(binding,&clients[0].image,&live_access,
+               live_scratch.address,transfer_buf,sizeof(transfer_buf))==!p);
+        assert(m.aperture_writes==writes && clients[0].image.valid==!p);
+        if(!p) assert(!memcmp(expected,clients[0].image.latches.bytes,4u));
+        else assert(!clients[0].image.latches.valid);
+    }
+    puts("PASS: direct latch snapshot and full verification are aperture-read-only, backing failure invalidates image");
+}
+
+static void direct_owner_capture(unsigned pages,int et)
+{
+    SwitchTest s;
+    unsigned p;
+    rg_offset row;
+    rg_u8 latch[4],bytes[4],got;
+    switch_setup(&s,pages,et);
+    assert(!s.context.cr22_qualified);
+    m.cr22=1; s.context.cr22_qualified=1; /* simulated qualified board */
+    pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
+    pal_vdd_page_route.context=&s.context;
+    assert(pal_vdd_page_resolve_native(0xa0,100) && !s.context.scratch.known);
+    row=s.context.scratch.address;
+    for(p=0;p<4u;++p) {
+        bytes[p]=(rg_u8)(0xe1u-p*37u); latch[p]=(rg_u8)(0x23u+p*51u);
+        m.plane[p][row]=bytes[p]; m.latch[p]=latch[p];
+    }
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.valid && clients[0].image.latches.valid &&
+           !memcmp(clients[0].image.latches.bytes,latch,4u));
+    for(p=0;p<4u;++p) {
+        assert(clients[0].image.store->read(clients[0].image.store->cookie,
+                     p*(binding->capacity/4UL)+row,&got,1u) && got==bytes[p]);
+    }
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(!memcmp(m.latch,latch,4u) && s.context.scratch.known==15u);
+    for(p=0;p<4u;++p) assert(m.plane[p][row]==bytes[p]);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: qualified direct latch capture after native page exposure preserves changed scratch and exact latches across switch");
+}
+
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -3244,6 +3297,8 @@ int main(void)
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
+    direct_capture_readonly(1,0); direct_capture_readonly(4,1);
+    direct_owner_capture(1,0); direct_owner_capture(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
     puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");

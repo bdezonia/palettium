@@ -67,6 +67,18 @@ typedef struct PAL_VgaContextImage {
 int pal_vga_context_capture(const PAL_VgaContextIo *, PAL_VgaContextImage *,
                              const PAL_VgaAccessState *, const PAL_VgaScratchShadow *,
                              rg_u8 *, unsigned);
+/* Optional CR22/GC04 readback, on explicitly qualified clones only.
+ * Call with screen blank; no aperture access. Selectors and GC04
+ * restored, AC/DAC untouched. Successful reads do NOT prove support. */
+int pal_vga_read_latches_cr22(const PAL_VgaPaletteIo *,PAL_VgaLatchImage *);
+/* Same fenced normal capture, but qualified CR22 replaces scratch
+ * evidence. Original VRAM is read and verified without writes. The
+ * saved row is used only during restore, from verified backing.
+ * Physical latches no longer preserved after the memory read; caller
+ * must restore before granting any access. */
+int pal_vga_context_capture_direct(const PAL_VgaContextIo *,PAL_VgaContextImage *,
+    const PAL_VgaAccessState *,rg_offset,rg_u8 *,unsigned);
+
 /* Startup ONLY: platform has exclusive known-good hardware authority,
  * all producers fenced, explicitly permits discarding prior hidden
  * AC/DAC transactions and latches (not ordinary VM suspension).

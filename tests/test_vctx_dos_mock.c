@@ -95,7 +95,13 @@ int inp(unsigned p)
     case 0x3ce: return gi;
     case 0x3cf: assert(gi<9); return gc[gi];
     case 0x3d4: return ci;
-    case 0x3d5: assert(ci<64); return crtc[ci];
+    case 0x3d5: assert(ci<64);
+        if(ci==0x22u && !fault("PAL_LATCHREG_ABSENT")) {
+            unsigned char b=latches[gc[4]&3u];
+            if(fault("PAL_LATCHREG_CORRUPT")) latches[0]=0;
+            return b;
+        }
+        return crtc[ci];
     case 0x3cc: return misc;
     case 0x3cd: assert(key || qual_key); return bank;
     case 0x3c2: return key?0x60:0;

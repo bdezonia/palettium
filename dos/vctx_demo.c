@@ -1427,12 +1427,64 @@ static int run_qual(void)
     return completed==expected;
 }
 
+/* Destructive, disposable DOS fixture: independently seed and observe
+ * actual latches, with two different patterns in each BIOS mapping.
+ * The CR22 operation itself never accesses the aperture. */
+static int run_latchreg(void)
+{
+    unsigned modes[4]={3u,0x12u,0x13u,0x2fu},i,v,p,keyport,cases=0,passed=0;
+    RefMap map;
+    PAL_VgaLatchImage l;
+    PAL_VgaRegisterState regs;
+    rg_u8 oracle[4];
+    int read_ok,oracle_ok,equal;
+    modes[3]=plane_size>N?0x2eu:0x2fu;
+    fprintf(logfile,"LATCHREG build v0260; optional CR22 via GC04\n");
+    for(i=0;i<(et4k?4u:3u);++i) {
+        memset(&result,0,sizeof(result));
+        if(!context_mode(modes[i]) || (et4k && !et_inventory()) || !map_save(&map)) {
+            fprintf(logfile,"FAIL: LATCHREG mode=%02X setup\n",modes[i]);
+            return 0;
+        }
+        for(v=0;v<(et4k?4u:2u);++v) {
+            if(!seed(v,&map)) return 0;
+            keyport=(inp(0x3cc)&1u)?0x3d8u:0x3b8u;
+            if(et4k && v>=2u) {
+                /* Candidate full disable as in QUAL; actual KEY behavior
+                 * is board-specific. Test capture before any reenable. */
+                outp(keyport,0x29); outp(0x3bf,1);
+            }
+            for(p=0;p<4u;++p) result.expected_latch[p]=pattern(p,SEED_ADDR,v);
+            memset(&l,0,sizeof(l)); memset(oracle,0,sizeof(oracle));
+            /* Exercise the same preceding register capture as resident VDD. */
+            read_ok=pal_vga_register_capture(&io.ports,&regs) &&
+                    pal_vga_read_latches_cr22(&io.ports,&l) && map_matches(&map);
+            if(et4k && v>=2u) { outp(0x3bf,3); outp(keyport,0xa0); }
+            oracle_ok=inspect(&map,oracle,v);
+            equal=read_ok && !memcmp(l.bytes,result.expected_latch,4u);
+            fprintf(logfile,"LATCHREG mode=%02X variant=%u key=%s expected=",modes[i],v,
+                    !et4k?"n/a":v<2u?"enabled":"disable-candidate");
+            for(p=0;p<4u;++p) fprintf(logfile,"%s%02X",p?",":"",(unsigned)result.expected_latch[p]);
+            fprintf(logfile," CR22=");
+            for(p=0;p<4u;++p) fprintf(logfile,"%s%02X",p?",":"",(unsigned)l.bytes[p]);
+            fprintf(logfile," oracle=");
+            for(p=0;p<4u;++p) fprintf(logfile,"%s%02X",p?",":"",(unsigned)oracle[p]);
+            fprintf(logfile," read=%s compare=%s oracle+VRAM=%s\n",
+                    read_ok?"PASS":"FAIL",equal?"PASS":"FAIL",oracle_ok?"PASS":"FAIL");
+            ++cases; if(equal && oracle_ok) ++passed;
+            if(fflush(logfile)!=0) return 0;
+        }
+    }
+    fprintf(logfile,"LATCHREG passed=%u/%u\n",passed,cases);
+    return passed==cases;
+}
+
 int main(int argc,char **argv)
 {
     unsigned modes[4]={3u,0x12u,0x13u,0x2fu};
     rg_offset scratch[4];
     unsigned i;
-    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0;
+    int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0, latchreg=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
     fprintf(logfile,"PALETTIUM PALVCTX BUILD v0221\n");
@@ -1440,6 +1492,7 @@ int main(int argc,char **argv)
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"ADDR")) { address=1; --argc; ++argv; }
+    else if(argc>=2 && !strcmp(argv[1],"LATCHREG")) { latchreg=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"QUAL")) { qual=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"MEMORY")) { memory=1; --argc; ++argv; }
     if(argc==3 && !strcmp(argv[1],"ET4K")) {
@@ -1454,7 +1507,7 @@ int main(int argc,char **argv)
     modes[3]=plane_size>N?0x2eu:0x2fu;
     scratch[3]=plane_size-257UL;
     if(!et4k && (argc!=2 || strcmp(argv[1],"256"))) {
-        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY, ADDR or QUAL before board\n");
+        fprintf(logfile,"FAIL: usage PALVCTX 256 or PALVCTX ET4K 256|512|1024; optional ACCESS, CONTEXT, CROSS, MEMORY, ADDR, QUAL or LATCHREG before board\n");
         code=2;
     } else if(under_windows()) {
         fprintf(logfile,"FAIL: Windows detected; run outside Windows\n");
@@ -1465,11 +1518,11 @@ int main(int argc,char **argv)
     } else {
         fprintf(logfile,"Board=%s capacity=%lu bytes\n",et4k?"ET4000AX":"base VGA",store.capacity);
         save_text();
-        if(access || context || cross || memory || address || qual) {
-            fprintf(logfile,"Starting %s suite\n",qual?"qualification":address?"address":memory?"memory":cross?"cross":context?"context":"access");
+        if(access || context || cross || memory || address || qual || latchreg) {
+            fprintf(logfile,"Starting %s suite\n",latchreg?"latch register":qual?"qualification":address?"address":memory?"memory":cross?"cross":context?"context":"access");
             if(fflush(logfile)!=0) code=2;
             else {
-                ok=qual?run_qual():address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
+                ok=latchreg?run_latchreg():qual?run_qual():address?run_address():memory?run_memory():context || cross?run_context(cross):run_access();
                 text_ok=restore_text();
                 fprintf(logfile,"Text restored=%s\n",text_ok?"03 page 0":"FAILED");
                 if(!ok || !text_ok) code=1;

@@ -1124,3 +1124,16 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
 - GCC freestanding 32-bit C89 syntax/layout checks with stand-in
   Watcom calling-convention keyword and limits.h pass. No native
   compiler or Windows/86Box execution.
+
+## v0260 — optional direct latch capture
+- Focused current video-registers suite exit 0, 42 PASS lines;
+  evidence/v0260-host-video-registers.log.
+- Current separately compiled DOS workflow model: base VGA 6/6,
+  ET4000 16/16, absent and destructive CR22 negative cases both
+  rejected (0/6), text restored. See evidence/v0260-latchreg-host.txt.
+- Native inventory 165 planned jobs, evidence/v0260-native-list.log.
+  GCC freestanding 32-bit syntax check for resident context passes
+  with Watcom keyword and limits.h stand-ins. No Open Watcom or
+  actual DOS/Windows execution in this environment.
+- Full current host make test-all exit 0, 368 PASS lines;
+  evidence/v0260-host-test-all.log.

@@ -187,3 +187,11 @@ run(["QUAL","256"],"PAL_WINDOWS",2,"Windows detected")
 run(["QUAL","256"],"PAL_REFUSE",1,"FAIL: QUAL initial BIOS mode/layout")
 run(["QUAL","ET4K","512"],"PAL_ET_LINEAR",1,"FAIL: QUAL initial BIOS mode/layout")
 print("PASS: PALVCTX QUAL grouped DAC masks status routed write-latches and KEY observations, recovery and refusal")
+
+# Optional latch readback: distinguish support from mere selector
+# readback, and reject a destructive read even if first bytes match.
+run(["LATCHREG","256"],None,0,"LATCHREG passed=6/6","Text restored=03 page 0")
+run(["LATCHREG","ET4K","1024"],None,0,"LATCHREG passed=16/16","Text restored=03 page 0")
+run(["LATCHREG","256"],"PAL_LATCHREG_ABSENT",1,"compare=FAIL","LATCHREG passed=0/6")
+run(["LATCHREG","256"],"PAL_LATCHREG_CORRUPT",1,"oracle+VRAM=FAIL","LATCHREG passed=0/6")
+print("PASS: PALVCTX LATCHREG supported, absent and destructive read distinctions")

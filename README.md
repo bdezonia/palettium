@@ -809,3 +809,10 @@ After applying the overlay, run `python3 tools/prune_v0258.py` before commit.
 Native scalar owner I/O reaches the resident backend and shared AC/DAC
 tracker. See [route, limitations and scratch policy](docs/v0259-owner-ports.md).
 Direct owner memory access requires a real scratch policy before native switching.
+
+
+### v0260 — optional latch readback
+
+Conditional direct CR22/GC04 capture removes the need for proven
+scratch bytes on qualified controllers. All hardware defaults off;
+see [scope and native LATCHREG test](docs/v0260-latch-read.md).

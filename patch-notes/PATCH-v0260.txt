@@ -1,0 +1,4 @@
+v0260: qualified-only direct latch capture, read-only VRAM snapshot
+and verification, resident owner integration, focused PALVCTX LATCHREG.
+Apply over v0259. No deletions, no Windows driver installation or
+renderer changes. No native capability enabled by this overlay.

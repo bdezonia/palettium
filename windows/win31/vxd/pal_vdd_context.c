@@ -8,6 +8,7 @@ int pal_win31_vdd_context_bind(PAL_Win31VddContext *c,PAL_Win31VddBus *b,
        f->control!=b->control || !binding || binding->io!=&b->io ||
        !buf || n<2u || n>65535UL) return 0;
     c->bus=b; c->fence=f; c->binding=binding; c->buffer=buf; c->size=n;
+    c->cr22_qualified=0;
     pal_vga_access_invalidate(&c->access);
     pal_vga_scratch_forget(&c->scratch);
     return 1;
@@ -37,7 +38,11 @@ static int capture(void *cookie,void *storage)
     PAL_VgaContextImage *i=storage;
     int ok;
     if(!begin(c,i)) return 0;
-    ok=pal_vga_context_capture(c->binding,i,&c->access,&c->scratch,c->buffer,c->size);
+    if(c->scratch.known!=15u && c->cr22_qualified)
+        ok=pal_vga_context_capture_direct(c->binding,i,&c->access,c->scratch.address,
+                                         c->buffer,c->size);
+    else
+        ok=pal_vga_context_capture(c->binding,i,&c->access,&c->scratch,c->buffer,c->size);
     /* Capture leaves hardware blank and phases normalized. The next
      * restore must establish fresh physical access/scratch evidence. */
     pal_vga_access_invalidate(&c->access);

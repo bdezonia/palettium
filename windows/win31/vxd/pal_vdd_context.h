@@ -22,6 +22,7 @@ typedef struct PAL_Win31VddContext {
     PAL_VgaScratchShadow scratch;
     PAL_VgaRegisterState verification;
     unsigned port_busy;
+    unsigned cr22_qualified; /* board-specific native evidence required; default off */
 } PAL_Win31VddContext;
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
     const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned);

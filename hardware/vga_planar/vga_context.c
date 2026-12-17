@@ -132,12 +132,80 @@ static int initial_planes(const PAL_VgaContextIo *b,const RG_VideoStore *s,
     if(b->capture_planes) return b->capture_planes(b->cookie,s,buf,n,0,0);
     return pal_vga_capture_planes(b->io,s,buf,n,0,0);
 }
+/* Optional clone capability. Selector readback is a transport check,
+ * NOT evidence that CR22 implements latch readback. */
+int pal_vga_read_latches_cr22(const PAL_VgaPaletteIo *io,PAL_VgaLatchImage *l)
+{
+    unsigned cr, ci, gi, old=0, p, value;
+    int ok, saved=0;
+    if(!l) return 0;
+    l->valid=0;
+    if(!io || !io->in_port || !io->out_port) return 0;
+    cr=(io->in_port(io->cookie,0x3ccu)&1u)?0x3d4u:0x3b4u;
+    ci=io->in_port(io->cookie,cr); gi=io->in_port(io->cookie,0x3ceu);
+    io->out_port(io->cookie,0x3ceu,4);
+    ok=io->in_port(io->cookie,0x3ceu)==4;
+    if(ok) {
+        old=io->in_port(io->cookie,0x3cfu); saved=1;
+        io->out_port(io->cookie,cr,0x22u);
+        ok=io->in_port(io->cookie,cr)==0x22u;
+    }
+    for(p=0;ok && p<4u;++p) {
+        value=(old&~3u)|p;
+        io->out_port(io->cookie,0x3cfu,(rg_u8)value);
+        ok=io->in_port(io->cookie,0x3cfu)==value;
+        if(ok) l->bytes[p]=io->in_port(io->cookie,cr+1u);
+    }
+    if(saved) {
+        io->out_port(io->cookie,0x3cfu,(rg_u8)old);
+        if(io->in_port(io->cookie,0x3cfu)!=old) ok=0;
+    }
+    io->out_port(io->cookie,0x3ceu,(rg_u8)gi);
+    io->out_port(io->cookie,cr,(rg_u8)ci);
+    if(io->in_port(io->cookie,0x3ceu)!=gi ||
+       io->in_port(io->cookie,cr)!=ci) ok=0;
+    l->valid=ok;
+    return ok;
+}
+
+static int capture_verified_planes(const PAL_VgaContextIo *b,const RG_VideoStore *s,
+                                   rg_u8 *buf,unsigned n)
+{
+    InitialVerify v;
+    RG_VideoStore compare;
+    if(!initial_planes(b,s,buf,n)) return 0;
+    v.target=s; v.n=n/2u; v.buf=buf+v.n;
+    compare.cookie=&v; compare.capacity=s->capacity;
+    compare.read=0; compare.write=verify_initial_write;
+    return initial_planes(b,&compare,buf,v.n);
+}
+
+int pal_vga_context_capture_direct(const PAL_VgaContextIo *b,PAL_VgaContextImage *s,
+    const PAL_VgaAccessState *access,rg_offset addr,rg_u8 *buf,unsigned n)
+{
+    if(!s) return 0;
+    s->valid=0; s->latches.valid=0;
+    if(!valid(b,s,buf,n) || !pal_vga_access_ready(access) || addr>=b->capacity/4UL)
+        return 0;
+    s->binding=b; s->access=*access; s->scratch_address=addr;
+    /* Register capture and blanking do not access aperture memory. */
+    if(!pal_vga_access_capture(&b->io->ports,&s->access,&s->regs) ||
+       !clock_set(&b->io->ports,(rg_u8)(s->regs.seq[1]|0x20u)) ||
+       !pal_vga_read_latches_cr22(&b->io->ports,&s->latches) ||
+       (b->capture_extra && !b->capture_extra(b->cookie,s->extra)) ||
+       !capture_verified_planes(b,s->store,buf,n)) {
+        s->regs.valid=0; s->latches.valid=0;
+        pal_vga_access_invalidate(&s->access);
+        return 0;
+    }
+    s->valid=1;
+    return 1;
+}
+
 int pal_vga_context_capture_initial(const PAL_VgaContextIo *b,PAL_VgaContextImage *s,
                                       rg_offset addr,rg_u8 *buf,unsigned n)
 {
     PAL_VgaScratchShadow evidence;
-    InitialVerify v;
-    RG_VideoStore compare;
     /* Reject before touching ports or invalidating an existing image. */
     if(!s || s->valid || s->binding!=b || !valid(b,s,buf,n) ||
        addr>=b->capacity/4UL) return 0;
@@ -151,11 +219,7 @@ int pal_vga_context_capture_initial(const PAL_VgaContextIo *b,PAL_VgaContextImag
     /* Do NOT try to preserve the unknown pre-boot latches by writing
      * them to scratch whose original content is unknown. First read
      * all real VRAM, using the established memory-only capture path. */
-    if(!initial_planes(b,s->store,buf,n)) goto failed;
-    v.target=s->store; v.n=n/2u; v.buf=buf+v.n;
-    compare.cookie=&v; compare.capacity=s->store->capacity;
-    compare.read=0; compare.write=verify_initial_write;
-    if(!initial_planes(b,&compare,buf,v.n) ||
+    if(!capture_verified_planes(b,s->store,buf,n) ||
        !pal_vga_scratch_from_store(&evidence,s->store,addr)) goto failed;
     /* Deliberately choose a reproducible target: each latch receives
      * the corresponding real plane byte at the saved scratch row.

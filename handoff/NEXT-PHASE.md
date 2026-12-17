@@ -1,3 +1,11 @@
+# Current v0260 checkpoint
+
+Read `handoff/HANDOFF-v0260.md` and `docs/v0260-latch-read.md` first.
+Qualified direct CR22 latch capture may eliminate scratch reservation.
+Currently disabled for all real hardware. Request focused DOS LATCHREG
+evidence before qualification; if unavailable, return to exact scratch
+reachability/reservation and DOS foreground handling. No production VDD.
+
 # Current v0259 checkpoint
 
 Read `handoff/HANDOFF-v0259.md` and `docs/v0259-owner-ports.md` first.
