@@ -1,3 +1,10 @@
+# Current v0258 checkpoint
+
+Read `handoff/HANDOFF-v0258.md` and `docs/v0258-resident-context.md` first.
+The old private-selector/render interval source has been retired.
+The conventional resident owner backend now connects shared capture/restore.
+Next: real owner port routing and hidden-state handling, lifecycle/public services.
+
 # Current direction (v0257)
 
 Read `handoff/HANDOFF-v0257.md` and `docs/v0257-native-vdd-route.md` first.

@@ -1,0 +1,5 @@
+v0258: remove 25 retired private aperture / PM interval / probe files.
+Extract over v0257 and run python3 tools/prune_v0258.py before commit.
+Connect actual shared capture/restore algorithms to the resident VDD
+bus and remove private-client dependency from deferred focus. See
+docs/v0258-resident-context.md. No installed driver or VM config change.

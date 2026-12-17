@@ -1,0 +1,167 @@
+python3 tools/build_native_all.py --list
+build tests/exes/PET4K31.DRV
+build tests/exes/PS3T6431.DRV
+build tests/exes/PALSTAGE.DRV
+build tests/exes/PALTRIAL.DRV
+build tests/exes/PALX386.DRV
+build tests/exes/PALXHOOK.DRV
+build tests/exes/PALXRPT.DRV
+build tests/exes/PALDIAG.EXE
+build tests/exes/PALENH.EXE
+build tests/exes/PALLOAD.EXE
+build tests/exes/PALPIX.EXE
+build tests/exes/PALVGA.EXE
+build tests/exes/PALWATCH.EXE
+build windows/win31/PALPROBE.DLL
+build windows/win31/PALCORE.DLL
+build windows/win31/PALCAP.DLL
+build windows/win31/PALDEV.DLL
+build windows/win31/PALBMP.DLL
+build windows/win31/PALTEST.EXE
+build build/dos/ET4KTEST.EXE
+build build/dos/PALPLAN.EXE
+build build/dos/S3TEST.EXE
+build build/dos/PALVCTX.EXE
+build build/dos/PALVMM.EXE
+build build/dos/PALOBS.EXE
+build build/dos/PALMEM.EXE
+build build/dos/PALBACK.EXE
+build build/dos/PALPORT.EXE
+build build/dos/PALMAP.EXE
+build build/vxd/PALPROBE.386
+build build/vxd/PALSYSVM.386
+build build/vxd/PALLIFE.386
+build build/vxd/PALMARK.386 build/vxd/PALCOMP.386
+build build/vxd/PALQUERY.386 build/vxd/PALQ32.386
+build build/vxd/PALOBS.386
+build build/vxd/PALMEM.386
+build build/vxd/PALBACK.386
+build build/vxd/PALPORT.386
+build build/vxd/PALMAP.386
+compile 16-bit common/rg_color.c
+compile 32-bit common/rg_color.c
+compile 16-bit common/rg_color_blit.c
+compile 32-bit common/rg_color_blit.c
+compile 16-bit common/rg_cursor.c
+compile 32-bit common/rg_cursor.c
+compile 16-bit common/rg_fixed16.c
+compile 32-bit common/rg_fixed16.c
+compile 16-bit common/rg_gdi_blit.c
+compile 32-bit common/rg_gdi_blit.c
+compile 16-bit common/rg_gdi_output.c
+compile 32-bit common/rg_gdi_output.c
+compile 16-bit common/rg_gdi_rop.c
+compile 32-bit common/rg_gdi_rop.c
+compile 16-bit common/rg_gdi_text.c
+compile 32-bit common/rg_gdi_text.c
+compile 16-bit common/rg_hardware.c
+compile 32-bit common/rg_hardware.c
+compile 16-bit common/rg_objects.c
+compile 32-bit common/rg_objects.c
+compile 16-bit common/rg_palette.c
+compile 32-bit common/rg_palette.c
+compile 16-bit common/rg_video_bootstrap.c
+compile 32-bit common/rg_video_bootstrap.c
+compile 16-bit common/rg_video_map.c
+compile 32-bit common/rg_video_map.c
+compile 16-bit common/rg_video_owner.c
+compile 32-bit common/rg_video_owner.c
+compile 16-bit common/rg_video_producer.c
+compile 32-bit common/rg_video_producer.c
+compile 16-bit common/rg_video_transition.c
+compile 32-bit common/rg_video_transition.c
+compile 16-bit common/rg_video_vm.c
+compile 32-bit common/rg_video_vm.c
+compile 16-bit common/rg_win31_screen.c
+compile 32-bit common/rg_win31_screen.c
+compile 16-bit common/rgfx.c
+compile 32-bit common/rgfx.c
+compile 16-bit hardware/s3/trio64/s3engine.c
+compile 32-bit hardware/s3/trio64/s3engine.c
+compile 16-bit hardware/s3/trio64/s3trio.c
+compile 32-bit hardware/s3/trio64/s3trio.c
+compile 16-bit hardware/sim_bank/sim_bank.c
+compile 32-bit hardware/sim_bank/sim_bank.c
+compile 16-bit hardware/tseng/et4000ax/et4k.c
+compile 32-bit hardware/tseng/et4000ax/et4k.c
+compile 16-bit hardware/tseng/et4000ax/et4k_context.c
+compile 32-bit hardware/tseng/et4000ax/et4k_context.c
+compile 16-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+compile 32-bit hardware/tseng/et4000ax/et4k_guest_ports.c
+compile 16-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+compile 32-bit hardware/tseng/et4000ax/et4k_guest_vm.c
+compile 16-bit hardware/tseng/et4000ax/et4k_memory.c
+compile 32-bit hardware/tseng/et4000ax/et4k_memory.c
+compile 16-bit hardware/tseng/et4000ax/et4k_planes.c
+compile 32-bit hardware/tseng/et4000ax/et4k_planes.c
+compile 16-bit hardware/tseng/et4000ax/et4k_resource_ports.c
+compile 32-bit hardware/tseng/et4000ax/et4k_resource_ports.c
+compile 16-bit hardware/tseng/et4000ax/et4k_state.c
+compile 32-bit hardware/tseng/et4000ax/et4k_state.c
+compile 16-bit hardware/vga_planar/planar4.c
+compile 32-bit hardware/vga_planar/planar4.c
+compile 16-bit hardware/vga_planar/vga_access.c
+compile 32-bit hardware/vga_planar/vga_access.c
+compile 16-bit hardware/vga_planar/vga_context.c
+compile 32-bit hardware/vga_planar/vga_context.c
+compile 16-bit hardware/vga_planar/vga_guest_memory.c
+compile 32-bit hardware/vga_planar/vga_guest_memory.c
+compile 16-bit hardware/vga_planar/vga_guest_ports.c
+compile 32-bit hardware/vga_planar/vga_guest_ports.c
+compile 16-bit hardware/vga_planar/vga_guest_profile.c
+compile 32-bit hardware/vga_planar/vga_guest_profile.c
+compile 16-bit hardware/vga_planar/vga_guest_vm.c
+compile 32-bit hardware/vga_planar/vga_guest_vm.c
+compile 16-bit hardware/vga_planar/vga_memory.c
+compile 32-bit hardware/vga_planar/vga_memory.c
+compile 16-bit hardware/vga_planar/vga_palette.c
+compile 32-bit hardware/vga_planar/vga_palette.c
+compile 16-bit hardware/vga_planar/vga_planar_hw.c
+compile 32-bit hardware/vga_planar/vga_planar_hw.c
+compile 16-bit hardware/vga_planar/vga_planes.c
+compile 32-bit hardware/vga_planar/vga_planes.c
+compile 16-bit hardware/vga_planar/vga_resource_ports.c
+compile 32-bit hardware/vga_planar/vga_resource_ports.c
+compile 16-bit hardware/vga_planar/vga_state.c
+compile 32-bit hardware/vga_planar/vga_state.c
+compile 16-bit hardware/vga_planar/vga_text_seed.c
+compile 32-bit hardware/vga_planar/vga_text_seed.c
+compile 16-bit hardware/vga_planar/vga_timing.c
+compile 32-bit hardware/vga_planar/vga_timing.c
+compile 16-bit hardware/vga_planar/vga_vm_storage.c
+compile 32-bit hardware/vga_planar/vga_vm_storage.c
+compile 16-bit hardware/vga_planar/vga_vm_storage_publish.c
+compile 32-bit hardware/vga_planar/vga_vm_storage_publish.c
+compile 16-bit hardware/vga_planar/vga_vm_storage_seed.c
+compile 32-bit hardware/vga_planar/vga_vm_storage_seed.c
+compile 16-bit windows/win31/pal_ddi_target.c
+compile 16-bit windows/win31/pal_planar_screen.c
+compile 32-bit windows/win31/vxd/pal_back_probe.c
+compile 32-bit windows/win31/vxd/pal_map_probe.c
+compile 32-bit windows/win31/vxd/pal_mem_probe.c
+compile 32-bit windows/win31/vxd/pal_observe_query.c
+compile 32-bit windows/win31/vxd/pal_port_probe.c
+compile 32-bit windows/win31/vxd/pal_vdd_bus.c
+compile 32-bit windows/win31/vxd/pal_vdd_context.c
+compile 32-bit windows/win31/vxd/pal_vdd_entry.c
+compile 32-bit windows/win31/vxd/pal_vdd_fence.c
+compile 32-bit windows/win31/vxd/pal_vdd_page_route.c
+compile 32-bit windows/win31/vxd/pal_vdd_resource_native.c
+compile 32-bit windows/win31/vxd/pal_vdd_resources.c
+compile 32-bit windows/win31/vxd/pal_vdd_switch.c
+compile 32-bit windows/win31/vxd/pal_vm_backing.c
+compile 32-bit windows/win31/vxd/pal_vm_observe.c
+compile 32-bit windows/win31/vxd/pal_vmm_alloc.c
+compile 32-bit windows/win31/vxd/pal_vmm_guest.c
+compile 32-bit windows/win31/vxd/pal_vmm_io.c
+compile 32-bit windows/win31/vxd/pal_vmm_page.c
+compile 32-bit windows/win31/vxd/pallife.c
+compile 32-bit windows/win31/vxd/palprobe.c
+compile 32-bit windows/win31/vxd/palquery.c
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+assemble 32-bit windows/win31/vxd/palvddentry.asm
+assemble 32-bit windows/win31/vxd/palvfence.asm
+assemble 32-bit windows/win31/vxd/palvswitch.asm
+assemble 32-bit windows/win31/vxd/palvbus.asm
+165 planned jobs (no tools invoked)

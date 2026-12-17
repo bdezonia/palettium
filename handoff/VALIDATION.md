@@ -1101,3 +1101,14 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   shims including exact service IDs, arguments and register restoration.
 - Native inventory 175 planned jobs, evidence/v0257-native-list.log.
 - No Watcom build, no native VMM invocation, no 86Box runtime test.
+
+## v0258 — prune and resident context adapter
+- Complete make test-all exit 0, 359 PASS lines (retired private
+  selector/protocol tests removed); evidence/v0258-host-test-all.log.
+- Focus event tests now use the resident bus/model for startup,
+  capture/replay, reverse ownership, coalescing and unknown scratch refusal.
+- 165 planned native jobs, evidence/v0258-native-list.log.
+- Verified prune script exact v0257 bytes; modified file blocks all
+  deletion, successful removes 25, rerun idempotent.
+- GCC freestanding 32-bit C89 checks with keyword/limits.h stand-ins
+  pass for changed native C. No actual Watcom or 86Box run.

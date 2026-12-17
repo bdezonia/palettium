@@ -797,3 +797,9 @@ The documented resident VGA physical mapping and owner-only demand page
 route replace the proposed production private-client-selector approach.
 See [architecture and remaining integration](docs/v0257-native-vdd-route.md).
 No change to the installed driver; selected-VDD integration is staged.
+
+### v0258 — retire private selector experiment, resident capture/restore
+
+The active route is the documented VDD ownership design. See
+[the resident context adapter and prune instructions](docs/v0258-resident-context.md).
+After applying the overlay, run `python3 tools/prune_v0258.py` before commit.

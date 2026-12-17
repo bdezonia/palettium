@@ -36,7 +36,7 @@ typedef struct PAL_Win31VddFence {
 typedef enum PAL_VddFenceResult {
     PAL_VDD_FENCE_INPUT=0,PAL_VDD_FENCE_DEFER,PAL_VDD_FENCE_SCOPE,
     PAL_VDD_FENCE_ROSTER,PAL_VDD_FENCE_MODIFY,PAL_VDD_FENCE_READBACK,
-    PAL_VDD_FENCE_V86_CLOSED,PAL_VDD_FENCE_SYSTEM_A000,
+    PAL_VDD_FENCE_V86_CLOSED,
     PAL_VDD_FENCE_OWNER_PAGE
 } PAL_VddFenceResult;
 typedef struct PAL_VddFenceReport {
@@ -60,20 +60,16 @@ typedef struct PAL_VddFenceReport {
  */
 PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *,
                                          PAL_VddFenceReport *);
-/* Read-only fresh roster/PTE audit, not a fence or port/scheduler proof.
- * system_a000=0 requires all A0..BF pages denied; 1 requires the actual
- * system current, its high and low A0..AF mapped exactly to physical
- * A0..AF (P/U/W), all other aperture pages and VMs denied. No native
- * writes or port requests. Other values rejected. Report verified count
- * and first failing page/VM; vm=0 read concerns the current low alias. */
-PAL_VddFenceResult pal_win31_vdd_audit_v86(const PAL_Win31VddFence *,
-                                      unsigned system_a000,PAL_VddFenceReport *);
+/* Read-only fresh roster/PTE audit: all A0..BF pages denied,
+ * including current low alias. Not a port/scheduler proof.
+ * Report verified count and first failing page/VM. */
+PAL_VddFenceResult pal_win31_vdd_audit_v86(const PAL_Win31VddFence *,PAL_VddFenceReport *);
 /* Normal owner-scoped VDD demand mapping. Only current exact physical
  * owner, fully registered aperture; all other VM pages denied. Other
  * pages of owner may be either denied or identity-mapped. Requires
  * actual board authority and the existing serialized scope, but NOT
- * a private PM selector or per-render lease. Do not combine with
- * v0255 experimental interval. An already-present target is refused
+ * a private PM selector or per-render lease. No dependence on
+ * client-side operation intervals. An already-present target is refused
  * (unexpected fault). Late or partial failures are terminal to router.
  * Does not model guest state, release port traps or switch owners. */
 int PAL_LIFE_CALL pal_vdd_os_map_owner_page(unsigned long,unsigned);

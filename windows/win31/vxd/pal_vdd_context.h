@@ -1,0 +1,31 @@
+#ifndef PAL_WIN31_VDD_CONTEXT_H
+#define PAL_WIN31_VDD_CONTEXT_H
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_bus.h"
+#include "vga_context.h"
+
+/* Resident owner backend. Registry slot.storage must point to an image
+ * (as in PAL_VgaVmStorage), not a board-specific VM wrapper. Board
+ * binding is initialized separately against bus.io, with exact board
+ * capacity and extension operations. All objects remain resident.
+ * Caller must keep access/scratch evidence current through the
+ * physical route; invalidate evidence after unobserved writes/phase
+ * changes. Ordinary capture refuses unknown evidence. No new renderer
+ * or private PM protocol. */
+typedef struct PAL_Win31VddContext {
+    PAL_Win31VddBus *bus;
+    const PAL_Win31VddFence *fence;
+    const PAL_VgaContextIo *binding;
+    rg_u8 *buffer;
+    unsigned size;
+    PAL_VgaAccessState access;
+    PAL_VgaScratchShadow scratch;
+    PAL_VgaRegisterState verification;
+} PAL_Win31VddContext;
+int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
+    const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned);
+extern const RG_VideoOps pal_win31_vdd_context_ops;
+/* Startup capture callback, only after real bootstrap authorization
+ * and native map fence. Does not publish or restore the image. */
+int pal_win31_vdd_context_initial(PAL_Win31VddContext *,PAL_VgaContextImage *,rg_offset);
+#endif

@@ -90,7 +90,7 @@ int pal_win31_vdd_bus_begin(PAL_Win31VddBus *b,const PAL_Win31VddFence *f)
     if(!b || b->phase!=PAL_VDD_BUS_IDLE) return 0;
     if(!registered(b) || !f || f->control!=b->control ||
        (b->fence && b->fence!=f)) return fail(b);
-    if(pal_win31_vdd_audit_v86(f,0,&report)!=PAL_VDD_FENCE_V86_CLOSED)
+    if(pal_win31_vdd_audit_v86(f,&report)!=PAL_VDD_FENCE_V86_CLOSED)
         return fail(b);
     b->fence=f; b->current=report.current;
     b->phase=PAL_VDD_BUS_ACTIVE;
@@ -100,7 +100,7 @@ int pal_win31_vdd_bus_end(PAL_Win31VddBus *b,int completed)
 {
     PAL_VddFenceReport report;
     if(!active(b) || !completed ||
-       pal_win31_vdd_audit_v86(b->fence,0,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
+       pal_win31_vdd_audit_v86(b->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
        report.current!=b->current) return fail(b);
     b->phase=PAL_VDD_BUS_IDLE; b->current=0;
     return 1;
