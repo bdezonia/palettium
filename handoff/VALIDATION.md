@@ -1181,3 +1181,24 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   jobs, not executed; evidence/v0263-native-list.log. No Open
   Watcom or DOS/Windows emulator available here. Production driver
   and owner-map unchanged. Requested single native PACKBANK run.
+
+## v0264 — qualified packed physical owner reachability
+- Native supplied v0263 ET4000AX 1MiB PACKBANK report preserved
+  verbatim (SHA256 03247c6991bde06589187bf043764b9af69d23f8b40b2b522c70e523fd1bdc04),
+  evidence/v0263-ET4K-PACKBANK.TXT. Mode 2E, all 16 banks,
+  baseline 4096/4096, reads 2048/2048, writes 1024/1024, target and
+  guards 4096/4096, mapping controls and text recovery PASS.
+  This qualifies sampled byte locations, not packed latch behavior.
+- Focused C89 VGA memory suite exit 0, 10 PASS lines, exhaustive
+  2,097,152 byte-location checks plus selector-combination and refusal
+  cases; evidence/v0264-host-vga-memory.log. Focused video registers
+  suite exit 0, 49 PASS lines, exact high-bank owner roundtrip,
+  full-capacity refusal, configuration and observation failure;
+  evidence/v0264-host-video-registers.log. The base-only VDD link
+  guard still passes. Shared Windows and VGA paths unchanged.
+- Full make test-all exit 0, 377 PASS lines;
+  evidence/v0264-host-test-all.log. 169 native jobs planned, not
+  executed; evidence/v0264-native-list.log. Freestanding GCC 32-bit
+  C89 syntax checks for both changed hardware implementation units
+  passed with stand-in Watcom keyword/limits header. No actual
+  native v0264 compile or Windows execution. No repeat runtime test.

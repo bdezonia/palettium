@@ -1,0 +1,13 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Ihardware/vga_planar -Ihardware/tseng/et4000ax hardware/tseng/et4000ax/et4k_memory.c hardware/vga_planar/vga_memory.c hardware/vga_planar/vga_context.c hardware/vga_planar/vga_planes.c hardware/vga_planar/vga_state.c hardware/vga_planar/vga_access.c tests/test_vga_memory.c -o tests/exes/vga-memory-test
+./tests/exes/vga-memory-test
+PASS: VGA four write modes, independent per-bit oracle (131072 known + unknown-latch cases)
+PASS: VGA mode 3 function-select native regression and fixed AND/OR/XOR vectors
+PASS: VGA read-map and color comparison (256 compare/care combinations)
+PASS: bounded sequential windows; chain/odd-even/mismatched apertures refused
+PASS: CPU byte/latch routing arithmetic across full windows, including independent aligned rows
+PASS: ET4000AX independent sequential banks, zero-bank packed/odd routing and refusal
+PASS: native-qualified ET4K packed byte locations, exhaustive 1MiB read/write endpoints and interiors, distinct nibble pairs, strict profile and no latch inference
+PASS: authoritative scratch updates, unknown latches, unrelated writes, invalidation
+PASS: isolated virtual stores, cross-window latch copy, no hidden reads, backing faults invalidate image
+PASS: split-row routed guest reads, ordinary plane writes, unsupported ops and fifth-read fault

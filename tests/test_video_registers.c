@@ -773,7 +773,7 @@ static int restore_client(void *cookie,const void *storage)
 }
 static const RG_VideoOps context_ops={quiet,capture_client,restore_client,0};
 
-static void prepare_client(unsigned which,unsigned pages,int et,unsigned buffered)
+static void prepare_client(unsigned which,unsigned pages,int et,unsigned buffered,int packed_fixture)
 {
     Client *c=&clients[which];
     PAL_VgaRegisterState r;
@@ -784,6 +784,12 @@ static void prepare_client(unsigned which,unsigned pages,int et,unsigned buffere
     m.buffered_dac=buffered;
     m.context_pages=pages; m.context_et=et!=0;
     m.crtc[0x36]=0x43; m.crtc[0x37]=0x0f;
+    if(packed_fixture) {
+        /* v0263 actual extension inventory, shared by both contexts.
+         * Do not silently qualify the arbitrary generic mock state. */
+        assert(et && pages==4u);
+        m.seq[6]=0; m.seq[7]=0xfc; m.attr[0x16]=0;
+    }
     m.bank=et && pages>1u?(which?(pages==2u?0x01u:0x23u):(pages==2u?0x10u:0x32u)):0;
     m.seq[4]=which?14u:2u; m.gc[5]=which?0x40u:0x10u;
     m.gc[6]=which?5u:14u;
@@ -839,7 +845,7 @@ static void check_client(unsigned which,unsigned pages)
     }
     if(m.context_et) assert(m.bank==c->extra.bank && m.key);
 }
-static void context_setup_policy(unsigned pages,int et,unsigned buffered)
+static void context_setup_profile_policy(unsigned pages,int et,unsigned buffered,int packed_fixture)
 {
     memset(clients,0,sizeof(clients)); memset(&owner,0,sizeof(owner));
     memset(&base,0,sizeof(base));
@@ -849,12 +855,17 @@ static void context_setup_policy(unsigned pages,int et,unsigned buffered)
     } else {
         base.io=&context_io; base.capacity=PAL_VGA_MEMORY_BYTES; binding=&base;
     }
-    prepare_client(0,pages,et,buffered); prepare_client(1,pages,et,buffered);
+    prepare_client(0,pages,et,buffered,packed_fixture);
+    prepare_client(1,pages,et,buffered,packed_fixture);
     assert(rg_video_owner_init(&owner,&context_ops,&m)==RG_VIDEO_OK);
     assert(rg_video_attach(&owner,&clients[0].slot,&clients[0])==RG_VIDEO_OK);
     assert(rg_video_attach(&owner,&clients[1].slot,&clients[1])==RG_VIDEO_OK);
     assert(rg_video_set_saved(&clients[0].slot,1)==RG_VIDEO_OK);
     assert(rg_video_set_saved(&clients[1].slot,1)==RG_VIDEO_OK);
+}
+static void context_setup_policy(unsigned pages,int et,unsigned buffered)
+{
+    context_setup_profile_policy(pages,et,buffered,0);
 }
 static void context_setup(unsigned pages,int et)
 {
@@ -2215,7 +2226,7 @@ static const RG_VideoBootOps switch_boot_ops={switch_boot_authorize,switch_boot_
 static void switch_setup_profile(SwitchTest *s,unsigned pages,int et,PAL_VgaQualifiedBoard board)
 {
     unsigned i;
-    context_setup_policy(pages,et,1);
+    context_setup_profile_policy(pages,et,1,board==PAL_VGA_QUALIFIED_86BOX_ET4K_1024);
     memset(s,0,sizeof(*s));
     switch_mock=s; s->setup=s->scope_ok=s->route_ok=s->event_scope=1;
     owner_route_reset(); bus_linear=0x500000UL; bus_model=1;
@@ -2547,7 +2558,7 @@ static void coverage_routed(unsigned pages,int et)
            !pal_vga_coverage_clean(&s.owner_map.coverage,et?1024:4096));
     if(et) {
         native_owner_write(&s,0x3cd,0x11,0);
-        assert(!s.owner_map.coverage.store); /* nonzero packed not qualified */
+        assert(!s.owner_map.coverage.store); /* nonzero packed with unqualified plane mask */
     } else {
         /* Contradictory real mapping read after a grant. */
         m.misc^=2;
@@ -2566,7 +2577,102 @@ static void coverage_routed(unsigned pages,int et)
     assert(!pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
            pal_vga_coverage_clean(&s.owner_map.coverage,4096));
     switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: qualified bank-zero packed/aligned and odd-even exposure, unknown bank and contradictory read poison evidence");
+    puts("PASS: qualified bank-zero packed/aligned and odd-even exposure, unsupported packed mask and contradictory read poison evidence");
+}
+/* Physical owner packed write model: linear byte address first,
+ * independent of the production per-plane helper. Latches remain
+ * arbitrary physical state; do not assume packed read latch routing. */
+static void mock_packed_owner_write(unsigned off,rg_u8 value)
+{
+    rg_offset flat=(rg_offset)(m.bank&15u)*BANK_SIZE+off;
+    assert(m.context_et && m.context_pages==4u && (m.seq[4]&14u)==14u &&
+           (m.seq[2]&15u)==15u && (m.gc[5]&0x7bu)==0x40u);
+    m.plane[flat%4UL][flat/4UL]=value;
+    ++m.aperture_writes;
+}
+static void packed_coverage_setup(SwitchTest *s)
+{
+    coverage_setup(s,4,1);
+    native_owner_write(s,0x3ce,0x0001,1);
+    native_owner_write(s,0x3ce,0x0003,1);
+    native_owner_write(s,0x3ce,0xff08,1);
+    native_owner_write(s,0x3c4,0x0f02,1);
+    native_owner_write(s,0x3c4,0x0e04,1);
+    native_owner_write(s,0x3ce,0x4005,1);
+    assert(s->owner_map.valid && s->owner_map.coverage.store);
+}
+static void coverage_packed(void)
+{
+    SwitchTest s;
+    unsigned p,b,g;
+    rg_offset rows[3]={17UL,5UL*16384UL+16383UL,262143UL};
+    rg_offset chosen;
+    rg_u8 changed[3][4],latch[4],got;
+    unsigned long writes,value;
+    packed_coverage_setup(&s);
+    assert(s.context.scratch.address==17 && pal_vdd_page_resolve_native(0xa0,100));
+    assert(!s.context.scratch.known && !pal_vga_coverage_clean(&s.owner_map.coverage,17));
+    /* Change ONLY the read selector. A writable exposure must not
+     * consume canonical rows in the read segment. */
+    native_owner_write(&s,0x3cd,0xe0,0);
+    assert(s.owner_map.coverage.store && pal_vga_coverage_clean(&s.owner_map.coverage,14UL*16384UL));
+    for(p=0;p<4u;++p) mock_packed_owner_write(17u*4u+p,changed[0][p]=(rg_u8)(0x26u+p));
+    native_owner_write(&s,0x3cd,0xe5,0);
+    assert(!pal_vga_coverage_clean(&s.owner_map.coverage,5UL*16384UL) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,5UL*16384UL+4096UL) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,14UL*16384UL));
+    assert(pal_vdd_page_resolve_native(0xaf,100));
+    for(p=0;p<4u;++p) mock_packed_owner_write(0xfffcu+p,changed[1][p]=(rg_u8)(0x9au+p));
+    native_owner_write(&s,0x3cd,0x2f,0);
+    assert(!pal_vga_coverage_clean(&s.owner_map.coverage,262143UL) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,15UL*16384UL) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,rows[1]) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,2UL*16384UL) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,262143UL-4096UL));
+    for(p=0;p<4u;++p) {
+        mock_packed_owner_write(0xfffcu+p,changed[2][p]=(rg_u8)(0xd5u+p));
+        m.latch[p]=latch[p]=(rg_u8)(0x3eu+41u*p);
+    }
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    chosen=clients[0].image.scratch_address;
+    assert(chosen==262143UL-4096UL && clients[0].extra.bank==0x2f &&
+           clients[0].image.valid && !memcmp(clients[0].image.latches.bytes,latch,4));
+    for(b=0;b<3u;++b) for(p=0;p<4u;++p) {
+        assert(clients[0].image.store->read(clients[0].image.store->cookie,
+                   p*262144UL+rows[b],&got,1) && got==changed[b][p]);
+    }
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(m.bank==0x2f && s.owner_map.valid && s.owner_map.exposed==0 &&
+           s.context.scratch.address==chosen && s.context.scratch.known==15 &&
+           !memcmp(m.latch,latch,4));
+    for(b=0;b<3u;++b) for(p=0;p<4u;++p) assert(m.plane[p][rows[b]]==changed[b][p]);
+    puts("PASS: qualified nonzero packed physical owner banks, independent read/write coverage, untouched scratch and exact high-bank VRAM/latch roundtrip");
+    /* Full 16-bank writable exposure consumes all 64 canonical groups.
+     * No arbitrary last row is silently reserved from a DOS guest. */
+    packed_coverage_setup(&s);
+    for(p=0;p<16u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    for(b=1;b<16u;++b) native_owner_write(&s,0x3cd,(((b+1u)&15u)<<4)|b,0);
+    assert(s.owner_map.coverage.store && !s.context.scratch.known);
+    for(g=0;g<64u;++g) assert(!pal_vga_coverage_clean(&s.owner_map.coverage,g*4096UL));
+    writes=m.aperture_writes;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !switch_deliver(&s));
+    assert(s.map.phase==RG_MAP_FAULT && m.aperture_writes==writes);
+    /* Unsupported pipeline change while a nonzero bank is exposed.
+     * Returning to ordinary replace must not regain provenance. */
+    packed_coverage_setup(&s); native_owner_write(&s,0x3cd,0xfe,0);
+    assert(pal_vdd_page_resolve_native(0xa0,100) && s.owner_map.coverage.store);
+    native_owner_write(&s,0x3ce,0x7f08,1);
+    assert(!s.owner_map.coverage.store && !s.context.scratch.known);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    assert(!s.owner_map.coverage.store);
+    /* Direct observed bank read inconsistent with prior shadow. */
+    packed_coverage_setup(&s); native_owner_write(&s,0x3cd,0x1f,0);
+    assert(pal_vdd_page_resolve_native(0xa0,100) && s.owner_map.coverage.store);
+    m.bank=0x2f; value=0;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cd,&value));
+    assert(!s.owner_map.coverage.store && !s.context.scratch.known);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: packed full-capacity scratch exhaustion, unqualified write pipeline and contradictory bank observations fail closed");
 }
 static void direct_capture_readonly(unsigned pages,int et)
 {
@@ -3391,7 +3497,7 @@ int main(void)
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
-    coverage_routed(1,0); coverage_routed(4,1);
+    coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

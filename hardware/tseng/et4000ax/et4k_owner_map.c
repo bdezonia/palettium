@@ -13,7 +13,18 @@ static int rows(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
                  rg_offset start,rg_offset end,rg_offset *first,rg_offset *last)
 {
     const ET4K_OwnerMapState *s=cookie;
-    if(!s || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    PAL_VgaMemLocation a,b;
+    if(!s || !r || !first || !last || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    if((r->seq[4]&14u)==14u && s->regs.bank) {
+        /* All possible writes from this CPU block are in the selected
+         * WRITE segment, independent of the current read selector.
+         * A qualified packed segment is monotone within the block. */
+        if(start>end || start/4096UL!=end/4096UL ||
+           !et4k_memory_packed_location(r,&s->regs,cap,start,1,&a) ||
+           !et4k_memory_packed_location(r,&s->regs,cap,end,1,&b) || a.row>b.row) return 0;
+        *first=a.row; *last=b.row;
+        return 1;
+    }
     if((r->seq[4]&14u)==6u && !et4k_memory_bank_valid(cap,s->regs.bank)) return 0;
     return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
                          r,cap,s->regs.bank&15u,!s->regs.bank,start,end,first,last);

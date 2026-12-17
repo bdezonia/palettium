@@ -1,0 +1,1 @@
+GCC freestanding 32-bit C89 syntax checks passed for et4k_memory.c and et4k_owner_map.c, using stand-in Watcom keywords/limits header. No native Watcom compile.

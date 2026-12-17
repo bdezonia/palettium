@@ -839,3 +839,11 @@ against independent sequential plane reads, with separate bank
 selectors and untouched guard rows. Bounded to 15,360 graphics byte
 accesses; no change to production routing. See
 [diagnostic and requested one native run](docs/v0263-packed-bank-test.md).
+
+### v0264 — native-qualified packed physical owner reachability
+
+Real 86Box ET4000AX 1MiB PACKBANK passed in all 16 banks. The
+board-local qualified byte-location and coverage decoder now handles
+packed nonzero banks without changes to the Windows VDD code or
+speculation about packed latch routing. See
+[qualification and next architecture steps](docs/v0264-packed-owner-map.md).

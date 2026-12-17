@@ -17,6 +17,15 @@ int et4k_memory_bank_valid(rg_offset capacity,rg_u8 bank);
 int et4k_memory_sequential(const PAL_VgaRegisterState *, const ET4K_ExtRegisters *,
                            rg_offset capacity, rg_offset physical, int writing,
                            PAL_VgaMemAddress *);
+/* Byte location ONLY, for the explicit v0263 86Box ET4000AX 1MiB
+ * mode-2E segmented ordinary packed replace profile. Caller selects
+ * that qualified board and supplies trusted register/extension state;
+ * both bank nibbles are independently legal 64KiB packed segments.
+ * This does NOT resolve the latch row or enable private VM routed I/O.
+ * No other capacities or alternate extension inventories inferred. */
+int et4k_memory_packed_location(const PAL_VgaRegisterState *,const ET4K_ExtRegisters *,
+                          rg_offset capacity,rg_offset physical,int writing,PAL_VgaMemLocation *);
+
 /* Qualified BIOS-like chain4 packed/odd-even aligned routes at
  * bank zero only. Any other selector or nonsegmented mapping refuses.
  * No assumption of bank scaling in chained configurations. */

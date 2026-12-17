@@ -1,3 +1,12 @@
+# Current v0264 checkpoint
+
+Read `handoff/HANDOFF-v0264.md` and `docs/v0264-packed-owner-map.md`.
+Real 1MiB ET4000AX PACKBANK v0263 PASS in all 16 banks; native log
+preserved. Qualified nonzero packed byte location and owner coverage
+implemented in hardware backend only. No packed latch route inferred.
+Next prioritize shared BIOS/extension transition and full-capacity DOS
+scratch protection/mediation. No repeat native test for this overlay.
+
 # Current v0263 checkpoint
 
 Read `handoff/HANDOFF-v0263.md` and `docs/v0263-packed-bank-test.md`.

@@ -254,6 +254,74 @@ static void et_mapping(void)
     assert(route.byte.address==1634UL && route.latch_address==1635UL);
     puts("PASS: ET4000AX independent sequential banks, zero-bank packed/odd routing and refusal");
 }
+/* Exhaustive address check against a linear packed-byte oracle, not
+ * the production per-plane displacement equation. Keep the older
+ * latch route refusing nonzero selectors. */
+static void et_packed_location(void)
+{
+    ET4K_ExtRegisters e,bad;
+    PAL_VgaMemLocation loc,sentinel;
+    PAL_VgaCpuRoute route;
+    PAL_VgaRegisterState r;
+    unsigned b,w;
+    rg_offset off,flat;
+    init(); regs.seq[4]=14; regs.gc[5]=0x40;
+    memset(&e,0,sizeof(e)); e.valid=1;
+    e.crtc32_37[4]=0x43; e.crtc32_37[5]=0x0f; e.seq6_7[1]=0xfc;
+    for(b=0;b<16u;++b) {
+        w=(b+1u)&15u; e.bank=(rg_u8)((b<<4)|w);
+        for(off=0;off<65536UL;++off) {
+            flat=(rg_offset)b*65536UL+off;
+            assert(et4k_memory_packed_location(&regs,&e,1048576UL,0xa0000UL+off,0,&loc));
+            assert(loc.row==flat/4UL && loc.read_plane==flat%4UL && loc.write_candidates==(1u<<(unsigned)(flat%4UL)));
+            flat=(rg_offset)w*65536UL+off;
+            assert(et4k_memory_packed_location(&regs,&e,1048576UL,0xa0000UL+off,1,&loc));
+            assert(loc.row==flat/4UL && loc.read_plane==flat%4UL && loc.write_candidates==(1u<<(unsigned)(flat%4UL)));
+        }
+    }
+    /* Exercise every read/write nibble combination, independent of
+     * the adjacent banks chosen by the physical sweep. */
+    for(b=0;b<16u;++b) for(w=0;w<16u;++w) {
+        e.bank=(rg_u8)((b<<4)|w);
+        assert(et4k_memory_packed_location(&regs,&e,1048576UL,0xaffffUL,0,&loc) && loc.row==b*16384UL+16383UL);
+        assert(et4k_memory_packed_location(&regs,&e,1048576UL,0xa0000UL,1,&loc) && loc.row==w*16384UL);
+    }
+    e.bank=0xf5; sentinel.row=123; sentinel.read_plane=2; sentinel.write_candidates=4;
+    loc=sentinel;
+    assert(!et4k_memory_packed_location(&regs,&e,262144UL,0xa0000UL,1,&loc));
+    assert(!et4k_memory_packed_location(&regs,&e,524288UL,0xa0000UL,0,&loc));
+    assert(!et4k_memory_packed_location(&regs,&e,1048576UL,0x9ffffUL,1,&loc));
+    assert(!et4k_memory_packed_location(&regs,&e,1048576UL,0xb0000UL,0,&loc));
+    bad=e; bad.valid=0;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    bad=e; bad.crtc32_37[4]^=0x10;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    bad=e; bad.crtc32_37[5]^=1;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    bad=e; bad.seq6_7[0]^=1;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    bad=e; bad.seq6_7[1]^=1;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    bad=e; bad.attr16^=1;
+    assert(!et4k_memory_packed_location(&regs,&bad,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.seq[4]=6;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.gc[5]|=8u;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,0,&loc));
+    r=regs; r.gc[5]|=1u;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.seq[2]=7;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.gc[8]=127;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.gc[1]=1;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    r=regs; r.gc[3]=8;
+    assert(!et4k_memory_packed_location(&r,&e,1048576UL,0xa0000UL,1,&loc));
+    assert(loc.row==sentinel.row && loc.read_plane==sentinel.read_plane && loc.write_candidates==sentinel.write_candidates);
+    assert(!et4k_memory_route(&regs,&e,1048576UL,0xa0000UL,&route));
+    puts("PASS: native-qualified ET4K packed byte locations, exhaustive 1MiB read/write endpoints and interiors, distinct nibble pairs, strict profile and no latch inference");
+}
 static void provenance(void)
 {
     PAL_VgaScratchShadow scratch;
@@ -435,6 +503,6 @@ static void routed_store(void)
 }
 int main(void)
 {
-    pipeline(); mode3_function_select(); read_modes(); mapping(); cpu_locations(); et_mapping(); provenance(); virtual_store(); routed_store();
+    pipeline(); mode3_function_select(); read_modes(); mapping(); cpu_locations(); et_mapping(); et_packed_location(); provenance(); virtual_store(); routed_store();
     return 0;
 }

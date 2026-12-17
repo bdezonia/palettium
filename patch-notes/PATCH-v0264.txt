@@ -1,0 +1,5 @@
+v0264: record native v0263 PACKBANK success, enable qualified packed
+nonzero-bank physical owner reachability inside ET4000 backend only.
+No packed latch route assumed. Apply over v0263, no deletions or
+installed Windows driver changes. No repeat native test requested.
+Read docs/v0264-packed-owner-map.md.
