@@ -1093,3 +1093,11 @@ predicate/assembly/native transport C path passes. GCC freestanding
 Watcom and Win386 execution not performed. No production display
 or configuration changes; no new native test requested solely
 for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
+
+## v0257 — documented owner-based VDD route
+- Host focused VGA/ET4000 register and mapping tests and complete
+  make test-all exit 0 (368 PASS lines), evidence/v0257-host-test-all.log.
+- GNU assembler translation checks all six new resident bus/owner page
+  shims including exact service IDs, arguments and register restoration.
+- Native inventory 175 planned jobs, evidence/v0257-native-list.log.
+- No Watcom build, no native VMM invocation, no 86Box runtime test.

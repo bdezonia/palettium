@@ -185,3 +185,86 @@ PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *c,
     }
     return all_ptes(c,r,0);
 }
+
+/* Standard VDD route: physical identity mapping for the current owner
+ * only. The selected board's registered A0..BF aperture must be solely
+ * owned by this VDD (including its decoded/nondecoded addresses).
+ * All pages of other VMs remain inaccessible. No client descriptor
+ * creation or modification; ordinary KERNEL selector remains intact. */
+static PAL_VddFenceResult owner_ptes(const PAL_Win31VddFence *c,
+    PAL_VddFenceReport *r,unsigned long vm,int owner,unsigned page,int after)
+{
+    unsigned i;
+    unsigned long pte[PAL_VDD_APERTURE_COUNT],want;
+    if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) pte[i]=U32MAX;
+    if(!pal_vdd_os_v86_ptes(vm,pte)) return PAL_VDD_FENCE_READBACK;
+    if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
+    for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) {
+        int denied=(pte[i]&ACCESS_BITS)==0;
+        want=((PAL_VDD_APERTURE_FIRST+(unsigned long)i)<<12)|ACCESS_BITS;
+        if(
+#if ULONG_MAX > 0xffffffffUL
+            pte[i]>U32MAX ||
+#endif
+            (!owner ? !denied :
+             (PAL_VDD_APERTURE_FIRST+i==page ?
+                (after ? (pte[i]&0xfffff007UL)!=want : !denied) :
+                (!denied && (pte[i]&0xfffff007UL)!=want)))) {
+            r->page=PAL_VDD_APERTURE_FIRST+i;
+            return PAL_VDD_FENCE_READBACK;
+        }
+    }
+    return PAL_VDD_FENCE_V86_CLOSED;
+}
+static PAL_VddFenceResult all_owner_ptes(const PAL_Win31VddFence *c,
+    PAL_VddFenceReport *r,unsigned page,int after)
+{
+    const RG_VideoVm *p;
+    PAL_VddFenceResult rc=roster(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    r->verified=0; r->low_verified=0;
+    for(p=c->registry->head;p;p=p->next) {
+        r->vm=p->ref.handle;
+        rc=owner_ptes(c,r,r->vm,r->vm==r->current,page,after);
+        if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+        ++r->verified;
+    }
+    r->vm=r->current;
+    rc=owner_ptes(c,r,0,1,page,after);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return finish(r,rc);
+    r->low_verified=1;
+    return finish(r,roster(c,r));
+}
+PAL_VddFenceResult pal_win31_vdd_owner_page(const PAL_Win31VddFence *c,
+    const RG_VideoMap *map,unsigned long vm,unsigned long page,PAL_VddFenceReport *r)
+{
+    PAL_VddFenceResult rc;
+    const RG_VideoVm *entry;
+    RG_VideoVmRef ref;
+    if(!r) return PAL_VDD_FENCE_INPUT;
+    if(!c || !map || map->registry!=c->registry ||
+       page<PAL_VDD_APERTURE_FIRST ||
+       page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT)
+        return finish(r,PAL_VDD_FENCE_INPUT);
+    rc=begin(c,r);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return rc;
+    if(vm!=r->current || c->control->stage!=PAL_VDD_START_SYSTEM ||
+       !rg_video_map_ready(map) || !(entry=rg_video_vm_find(c->registry,vm)) ||
+       !rg_video_map_physical(map,entry->ref))
+        return finish(r,PAL_VDD_FENCE_SCOPE);
+    ref=entry->ref;
+    rc=all_owner_ptes(c,r,(unsigned)page,0);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return rc;
+    if(!scope_ok(c,r) || !rg_video_map_physical(map,ref))
+        return finish(r,PAL_VDD_FENCE_SCOPE);
+    r->vm=vm; r->page=(unsigned)page; ++r->attempted;
+    if(!pal_vdd_os_map_owner_page(vm,(unsigned)page))
+        return finish(r,PAL_VDD_FENCE_MODIFY);
+    ++r->modified; r->page=0;
+    rc=all_owner_ptes(c,r,(unsigned)page,1);
+    if(rc!=PAL_VDD_FENCE_V86_CLOSED) return rc;
+    if(!scope_ok(c,r) || !rg_video_map_physical(map,ref))
+        return finish(r,PAL_VDD_FENCE_SCOPE);
+    return finish(r,PAL_VDD_FENCE_OWNER_PAGE);
+}

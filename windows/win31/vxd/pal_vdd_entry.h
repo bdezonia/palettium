@@ -51,7 +51,8 @@ extern PAL_Win31VddControlContext pal_vdd_control_context;
 unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *);
 
 /* Only a completed, independently verified fault resolution can return 1.
- * The mapper/decoder/termination implementation is NOT supplied here.
+ * The physical-owner mapper is now supplied by pal_vdd_page_route;
+ * virtual-guest completion remains unresolved.
  * Hook_V86_Page gives a page number (not CR2 or a client frame).
  * No guessed address, no blank page substitution, no success stub.
  */

@@ -17,6 +17,8 @@
 #include "pal_vmm_page.h"
 #include "pal_vdd_entry.h"
 #include "pal_vdd_fence.h"
+#include "pal_vdd_bus.h"
+#include "pal_vdd_page_route.h"
 #include "pal_vdd_aperture.h"
 #include "pal_vdd_pm.h"
 #include "../windows/win31/pal_pm_client.h"
@@ -1664,6 +1666,40 @@ static unsigned entry_versions,entry_systems,entry_assigned,entry_pages;
 static unsigned entry_installed,entry_enabled,entry_routes;
 static unsigned entry_route_result;
 static unsigned long entry_active;
+static PAL_Win31VddBus *entry_bus;
+static unsigned bus_maps,bus_reads,bus_writes,bus_ports,bus_model;
+static unsigned long bus_linear;
+static rg_u8 bus_ram[65536UL];
+unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void)
+{
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_HOOKED &&
+           pal_vdd_control_context.busy);
+    ++bus_maps; return bus_linear;
+}
+unsigned PAL_LIFE_CALL pal_vdd_os_in8(unsigned p)
+{
+    ++bus_ports;
+    return bus_model?mock_in(&m,p):0x5au;
+}
+void PAL_LIFE_CALL pal_vdd_os_out8(unsigned p,unsigned byte)
+{
+    ++bus_ports;
+    if(bus_model) mock_out(&m,p,(rg_u8)byte);
+}
+void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
+{
+    assert(at>=bus_linear && at-bus_linear+n<=65536UL);
+    ++bus_reads;
+    if(bus_model) assert(context_read(&m,(unsigned)(at-bus_linear),buf,n));
+    else memcpy(buf,bus_ram+(at-bus_linear),n);
+}
+void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long at,const rg_u8 *buf,unsigned n)
+{
+    assert(at>=bus_linear && at-bus_linear+n<=65536UL);
+    ++bus_writes;
+    if(bus_model) assert(context_write(&m,(unsigned)(at-bus_linear),buf,n));
+    else memcpy(bus_ram+(at-bus_linear),buf,n);
+}
 unsigned long PAL_LIFE_CALL pal_vdd_os_version(void)
 {
     ++entry_versions; return 0x030aUL;
@@ -1709,6 +1745,9 @@ static unsigned entry_route(void *cookie,const PAL_VddControlFrame *f)
     assert(cookie==&entry_native && f->esi==0x12345678UL && f->edx==0xabcdef01UL);
     if(f->eax==PAL_VM_SYS_VM_INIT)
         assert(pal_vdd_control_context.stage==PAL_VDD_START_SYSTEM_INIT);
+    if(entry_bus && f->eax==PAL_VM_DEVICE_INIT &&
+       !pal_win31_vdd_bus_init(entry_bus,&pal_vdd_control_context))
+        return PAL_VDD_CONTROL_VETO;
     ++entry_routes;
     return entry_route_result;
 }
@@ -1832,6 +1871,18 @@ static unsigned vap_leak,vap_partial,vap_afterset,vap_containing,vap_corrupt_on_
 static unsigned vap_page_reads,vap_reads_at_map;
 static const RG_VideoMap *vap_map;
 static PAL_VddDescriptor vap_desc;
+static unsigned route_mode,route_maps,route_fail,route_bad,route_leak,route_partial;
+static unsigned long route_pte[2][32];
+int PAL_LIFE_CALL pal_vdd_os_map_owner_page(unsigned long vm,unsigned page)
+{
+    assert(route_mode && fence_scope && vm==vap_current &&
+           (vm==100 || vm==101) && page>=0xa0 && page<=0xbf);
+    ++route_maps;
+    route_pte[vm-100][page-0xa0]=((unsigned long)page<<12)|7UL;
+    if(route_bad) route_pte[vm-100][page-0xa0]^=0x1000UL;
+    if(route_leak) route_pte[1-(vm-100)][0]=0xa0007UL;
+    return !route_fail;
+}
 unsigned long PAL_LIFE_CALL pal_vdd_os_high_linear(unsigned long vm)
 {
     assert(vap_mode && vm==100 && fence_scope);
@@ -1924,6 +1975,12 @@ int PAL_LIFE_CALL pal_vdd_os_v86_ptes(unsigned long vm,unsigned long *ptes)
 {
     unsigned i;
     assert(vm==100 || vm==101 || vm==0);
+    if(route_mode) {
+        unsigned long which=vm?vm:vap_current;
+        assert(fence_scope && (which==100 || which==101));
+        for(i=0;i<32u-(route_partial?1u:0u);++i) ptes[i]=route_pte[which-100][i];
+        return 1;
+    }
     if(vap_mode) {
         assert(fence_scope);
         ++vap_page_reads;
@@ -1960,6 +2017,90 @@ static void fence_reset(void)
     fence_reentry=fence_list=fence_queries=fence_closes=fence_traps=fence_reads=0;
     fence_loss=fence_partial=fence_badlow=0;
     fence_fail=fence_badpte=0;
+}
+static void owner_route_reset(void)
+{
+    fence_reset();
+    route_mode=vap_mode=1; vap_current=100;
+    route_maps=route_fail=route_bad=route_leak=route_partial=0;
+    memset(route_pte,0,sizeof(route_pte));
+    memset(&pal_vdd_page_route,0,sizeof(pal_vdd_page_route));
+}
+static void entry_owner_route_tests(RG_VideoMap *map,int et)
+{
+    PAL_Win31VddBus bus={0},bad={0};
+    RG_VideoProducer producer={0};
+    PAL_Win31VddFence f;
+    PAL_VddFenceReport report;
+    rg_u8 src[2]={0x19,0xa5},dst[2]={0,0};
+    unsigned n;
+    owner_route_reset();
+    bus_linear=0x500000UL; bus_maps=bus_reads=bus_writes=bus_ports=bus_model=0;
+    entry_bus=&bus; entry_init(et); entry_bus=0;
+    assert(bus_maps==1 && bus.phase==PAL_VDD_BUS_IDLE);
+    assert(!pal_win31_vdd_bus_init(&bus,&pal_vdd_control_context));
+    assert(!pal_win31_vdd_bus_init(&bad,&pal_vdd_control_context) && bus_maps==1);
+    assert(!bus.io.read(&bus,0,dst,1) && !bus_reads);
+    assert(rg_video_producer_bind(&producer,map->registry));
+    f.control=&pal_vdd_control_context; f.registry=map->registry;
+    f.producer=&producer; f.scope=fence_proof; f.scope_cookie=&fence_scope;
+    assert(pal_win31_vdd_bus_begin(&bus,&f));
+    assert(bus.io.ports.in_port(&bus,0x3cc)==0x5au);
+    bus.io.ports.out_port(&bus,0x3c4,2);
+    assert(bus.io.write(&bus,65534u,src,2) && bus_writes==1 && !bus_reads);
+    assert(bus.io.read(&bus,65534u,dst,2) && bus_reads==1 && !memcmp(src,dst,2));
+    assert(pal_win31_vdd_bus_end(&bus,1) && bus.phase==PAL_VDD_BUS_IDLE);
+    assert(pal_win31_vdd_bus_begin(&bus,&f));
+    n=bus_ports; bus.io.ports.out_port(&bus,0x3bc,0);
+    assert(bus.phase==PAL_VDD_BUS_FAULT && bus_ports==n);
+    assert(!bus.io.write(&bus,0,src,1) && bus_writes==1);
+    assert(!pal_win31_vdd_bus_end(&bus,1));
+    pal_win31_vdd_bus_close(&bus);
+
+    /* Actual physical system owner, exact A0 then BF, remains mapped
+     * while owner runs; no LDT or per-render protocol. */
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa0,&report)==PAL_VDD_FENCE_OWNER_PAGE);
+    assert(route_maps==1 && report.modified==1 && report.verified==2 && report.low_verified);
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xbf,&report)==PAL_VDD_FENCE_OWNER_PAGE);
+    assert(route_maps==2 && route_pte[0][0]==0xa0007UL && route_pte[0][31]==0xbf007UL);
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xbf,&report)==PAL_VDD_FENCE_READBACK);
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xc0,&report)==PAL_VDD_FENCE_INPUT);
+    vap_current=101;
+    assert(pal_win31_vdd_owner_page(&f,map,101,0xa0,&report)==PAL_VDD_FENCE_SCOPE);
+    vap_current=100; assert(route_maps==2);
+    /* Nonowner leaked PTE blocks native mutation. */
+    route_pte[1][0]=0xa0007UL;
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_READBACK && route_maps==2);
+    owner_route_reset(); route_partial=1;
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_READBACK && !route_maps);
+    owner_route_reset(); route_bad=1;
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_READBACK && route_maps==1);
+    owner_route_reset(); route_leak=1;
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_READBACK && route_maps==1);
+    owner_route_reset(); route_fail=1;
+    assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_MODIFY && route_maps==1);
+    owner_route_reset();
+    pal_vdd_page_route.fence=&f; pal_vdd_page_route.map=map;
+    assert(pal_vdd_page_resolve_native(0xb8,100));
+    assert(!pal_vdd_page_resolve_native(0xb8,100) && pal_vdd_page_route.failed);
+    assert(!pal_vdd_page_resolve_native(0xb9,100) && route_maps==1);
+    owner_route_reset(); route_mode=vap_mode=0;
+    puts("PASS: documented resident VGA R0 bus and owner-only native demand page mapper; range, inventory, alias audits and terminal fault");
+}
+static void entry_guest_owner_page_test(RG_VideoMap *map,int et)
+{
+    RG_VideoProducer producer={0};
+    PAL_Win31VddFence f;
+    PAL_VddFenceReport report;
+    owner_route_reset(); entry_init(et);
+    vap_current=101;
+    assert(rg_video_producer_bind(&producer,map->registry));
+    f.control=&pal_vdd_control_context; f.registry=map->registry;
+    f.producer=&producer; f.scope=fence_proof; f.scope_cookie=&fence_scope;
+    assert(pal_win31_vdd_owner_page(&f,map,101,0xb8,&report)==PAL_VDD_FENCE_OWNER_PAGE);
+    assert(route_pte[1][0x18]==0xb8007UL && !route_pte[0][0x18] && route_maps==1);
+    owner_route_reset(); route_mode=vap_mode=0;
+    puts("PASS: native page resolver permits switched foreground DOS VM, not former system owner");
 }
 static void entry_aperture_tests(RG_VideoMap *mapping,int et)
 {
@@ -2758,6 +2899,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
     entry_io_tests(&mapping,&map,et);
     entry_fence_tests(&mapping,et);
+    entry_owner_route_tests(&mapping,et);
     entry_aperture_tests(&mapping,et);
     entry_pm_tests(&mapping,et);
     memcpy(&prior,&clients[1].image,sizeof(prior));
@@ -2846,6 +2988,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     }
     assert(rg_video_map_select(&mapping,&b)==RG_MAP_OK);
     assert(m.dac_pos==123u*3u+2u);
+    entry_guest_owner_page_test(&mapping,et);
     assert(m.plane[3][et?0x48dUL:0x1234UL]==0xd3);
     io_event(&mapping,&map,101,4,0x3c9,reg,PAL_WIN31_IO_NEEDS_PHYSICAL,reg);
     /* Explicit qualified foreground action occurs in test harness,

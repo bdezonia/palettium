@@ -1,108 +1,191 @@
-# New phase: resource, VDD/grabber and installation independence
+# Current direction (v0257)
 
-## Stop point
+Read `handoff/HANDOFF-v0257.md` and `docs/v0257-native-vdd-route.md` first.
+The standard VDD owner/page-fault route and stable **resident-only** ring-0
+physical mapping supersede the v0255/v0256 experimental private client
+selector/render interval plan. The remainder below is historical baseline
+context, not a requirement to pursue that experiment. Maintain the same
+portable renderer, donor-free resources, and small chipset backend goals.
 
-User explicitly reports v0198 still fails native accelerated DOS
-switching and agrees to stop the OEM-specific acceleration repair
-cycle. No v0198 native log supplied, so exact failure stage unknown.
-Do not infer more than the report. User does not want a collection
-of special cases just for S3. Latest source v0198 is retained for
-history and host-validated architecture, not a native stable claim.
+# Next phase — v0255 checkpoint to independent native VDD
 
-Known runtime status:
-- ET4000AX: v0173 accepted (16/256 color paths, native Win3.1 Enhanced).
-- S3 Trio64 4MiB mode 69h: v0176 native DOS baseline, v0179 DOS engine
-  native tested, v0185 Standard Win3.1 engine native tested.
-- S3 Enhanced software: v0195 five clean DOS round trips, v0196
-  S3Accel=0 four clean trips; safe runtime control.
-- v0196 S3Accel=1: initialization and physical smoke pass, 75936 fills,
-  7 blits, no engine faults; DOS return corrupted. v0197 confirmed
-  MISC EF->04, CRTC FF, mapping invalid, no successful replay.
-- v0198 callback-local preparation and recovery host-tested (236 PASS,
-  17 lifecycle cases, ASan/UBSan), native still failed. Do not
-  continue pursuing this with OEM VDD. Keep experimental code from
-  becoming a permanent architectural requirement; when replacing
-  the VDD, remove obsoleted compatibility code after baseline tests.
-- Paintbrush dragging subjective improvement with engine, still slow.
-  Windowed DIR scrolling slow vs fullscreen DOS. No bare-metal
-  performance claims from emulation. Retain as backlog.
+## What is complete, and what is not
 
-For immediate use: restore the last tested software driver (v0195
-or v0196 with S3Accel=0). v0198 with accel off is host-tested, not
-explicitly reported native tested. Keep known working INI and backups.
-No requirement to perform another native test before new chat.
+This full handoff is deliberately at a boundary before real native
+access integration. No C, assembly, asset, test or build-script
+changes since v0255. The staged policy is internally integrated and
+passes the host suite; avoid assuming that means actual Win386
+hardware access or a linkable production VDD has been demonstrated.
 
-## Resources: first priority
+* Original resource generator (v0200/01): donor-free complete build
+  by default. S3 Enhanced software original-resource smoke accepted,
+  not exhaustive. Both donor-free targets subsequently built with
+  Watcom; explicit full ET4000 native original-resource runtime
+  confirmation is not recorded. Keep donor comparison as a local
+  optional audit; never distribute Microsoft VGA.DRV or OEM binaries.
+* Common VGA/ET4000AX state, memory, plane, latch, AC/DAC, timing,
+  private virtual guest ports and banked backing: substantial shared
+  implementation and targeted native DOS qualification. Only tested
+  board/profile/route cases qualified; no automatic detection or
+  universal hidden-state claims. S3 acceleration remains deferred.
+* Native Win386 *isolated* diagnostics accepted: descriptor loader,
+  lifecycle/query, real VM registry, fixed page allocation/backing,
+  isolated port IN and isolated V86 mapping/revoke (v0232/35/37/38/45/46).
+  None acquired live VGA ownership, hooked OEM VGA, granted actual
+  protected-mode VGA access or proved a complete VDD. No repeat
+  requested. Read HISTORY-v0255.txt for evidence paths and specifics.
+* v0247–55: staged real resource registration shims, DDB/control/fault
+  boundaries, scheduler observations, V86 fence/readback, deferred
+  owner selection, private LDT and physical mapping, integrated
+  whole-operation PM producer protocol. Host/mocked VMM tests only
+  for the replacement path. Actual selected VDD context, public
+  router, board decode/ownership, scheduler/IRQ/nested execution
+  proof, physical port/page/fault completion, real driver DDI
+  integration and public VDD services/grabber still unresolved.
+  Reserved VDD device ID 000Ah and 14 service relocations staged;
+  init order candidate needs qualification. No production link recipe.
 
-Current complete build: tools/build-palwin31-complete.sh requires
-a local VGA.DRV, compiles the chosen driver, invokes
-tools/win31_trial_resources.py to extract donor NE resources into
-tests/exes/PALBOOT.res, binds them with wrc, verifies exact resource
-identities/flags/payload against donor, then checks imports/residency.
-The extraction helper requires OEMBIN/FONTS, but this is not proof
-that it is the only required resource. Audit each resource's meaning,
-format, consumers and startup dependencies. Determine original
-resource content and generation strategy, including fonts and any
-system graphics. No donor resource bytes or OEM driver binaries in
-the distributed source package. The user has local Windows media
-for comparison; ask only for specific artifacts if needed.
-Make fresh original assets; distinguish ABI-required IDs/layouts
-from copyrighted artwork/font designs. Preserve donor build as a
-temporary test control until donor-free replacement is validated.
+## Read in this order
 
-Relevant files:
-- tools/win31_trial_resources.py
-- tools/build-palwin31-complete.sh
-- windows/win31/{build-palddi.sh,build-palwin31.sh,README.md}
-- docs/v0085-unified-win31.md, docs/v0075-enhanced-mode.md
-- tools/check_win31_imports.py, tools/check_win31_resident.py
+1. `handoff/HANDOFF-v0255.md`, `docs/v0255-vdd-render-interval.md`.
+2. `docs/v0254-vdd-physical-grant.md`, `docs/v0253-vdd-aperture.md`,
+   `docs/v0250-vdd-fence.md`, `docs/v0252-vdd-transition.md`.
+3. `docs/v0249-vdd-entry.md`, `docs/v0248-native-resource-bindings.md`,
+   `docs/v0247-vdd-resources.md`, `docs/v0243-system-bootstrap.md`,
+   `docs/v0244-initial-dos-text.md`.
+4. `handoff/HISTORY-v0255.txt`, and earlier handoffs/evidence only
+   when relevant. README is a chronological record: old roadmap
+   paragraphs, including older pending-test language and v0198
+   link, are not the present state. v0255 and this handoff supersede.
+   Original START/NEXT from v0198 preserved with -v0198 suffix.
 
-## VDD/grabber: investigate independently
+## Critical invariants and main next work
 
-The current ET4000 route and S3 route depend on existing OEM
-components; exact S3 pair VDDS3764.386/S3911GRB.3GR. The OEM S3
-private protocol was needed for Enhanced startup; the existing
-RAM backing avoids some corruptions but is not a replacement
-for virtualizing VGA/SVGA hardware. Read docs/v0190-s3-oem-contract.md,
-v0191-s3-vdd-bridge.md, v0192-s3-restore-capture.md and recent notes.
-Start from public Microsoft DDK documentation and freely licensed
-references. Establish what .386 VDD, .3GR Enhanced grabber, and
-.2GR/GR2 Standard grabber need to do and which are safe to reuse
-from the user's existing Windows installation vs which require
-a new component. Explore a generic banked device ownership interface
-with small chipset callbacks, not parallel copies of all VDD logic.
-Evaluate feasibility and licensing before building a distributable
-companion. Validate independent phases: desktop, text/fullscreen DOS,
-windowed DOS, Alt+Enter, repeated restores, startup/shutdown,
-register state and content verification. No VESA. Keep OEM-compatible
-baseline for comparison and rollback. A solo .DRV alone may not
-cover all DOS support; do not promise otherwise.
+**Architecture:** portable C89 owner/registry/map/producer/transition
+are OS-neutral. Win386 specifics belong under windows/win31/vxd and
+Win16 adapter; board decode and actual access belong in the small
+existing VGA/ET4000 hardware layers. Do not duplicate renderer or
+create chipset-dependent VDD protocol. WfW 3.11, Windows 95/98 remain
+objectives, not implemented OS adapters yet.
 
-## Installation and phases
+**Ownership:** no hardware grant by logical owner alone. Every VM
+has private backing, exact generation, independent presentation state.
+Initial system bootstrap only under real exclusive hardware authority
+from first authorized startup capture (v0243); separate independent
+firmware text seed (v0244), do not clone desktop into DOS guests.
+Physical V86 fullscreen guest grant, actual mode/route policy and
+windowed DOS presentation still missing. Do not capture/replay against
+an existing OEM VDD, claim unsupported device ports, or use guessed
+register/latch data.
 
-Build target names PET4K31.DRV and PS3T6431.DRV; WfW naming
-PET4K311 per user. 8.3 filenames, PALLOG.TXT. Desired target is
-a simple donor-free command with selected hardware/OS, e.g. build
-script target argument rather than a copied VGA.DRV path, and
-documented/installable package that can set necessary OS configuration
-safely. Audit runtime gates and settings; remove experimental magic
-keys only after correct detection and supported modes are established.
-Do not change several runtime components simultaneously.
+**Operation interval:** inspect
+`windows/win31/vxd/pal_vdd_interval.[ch]`, `pal_vdd_pm.[ch]`,
+`pal_vdd_aperture.[ch]`, `pal_vdd_fence.[ch]`, `pal_vdd_switch.[ch]`,
+`palvap.asm`, `palvfence.asm`, `palvpm.asm`,
+`windows/win31/pal_pm_{protocol.h,client.[ch],native.c}`,
+`palpm16.asm`, `common/rg_video_{map,producer,transition}.c`,
+`tests/test_video_registers.c`.
+IDLE has producer drained and private aperture fenced, even system
+logical owner. ENTER after actual authority and all-VM closed PTE
+audit: map only physical A0..AF in actual current system VM;
+readback all VM aliases/descriptor; then token and private selector.
+PM protocol v2 returns CX selector only on successful ENTER, SI:DI
+token; all other replies CX version. HELLO no grant. Client validates
+selector shape only and makes it accessible only while ACTIVE.
+LEAVE after real complete proof drains, retires exact token, closes
+descriptor then all V86 A0..BF mappings and verifies; only then
+deferred event may switch. No auto admission on logical system
+selection. No blind retry, lost reply may leave actual raw grant
+active; retain quarantine. Nonvetoable lifecycle events not queued
+as optional focus changes.
 
-Suggested sequence: resource audit -> original resource generation
-and donor-free build -> native regression -> VDD/grabber architecture
-study and implementation milestones -> simpler installer/config.
-User welcomes batching code changes between native tests, but isolate
-independent risky changes. Focus first on independence to avoid
-further S3 OEM-specific hacks. Future Win95/98 adapters important.
+**Immediate v0256 direction:** decide and qualify the actual native
+protected-mode access and physical port/page/fault route. Validate
+effective PM privileges and selector limit/type/access in Win16
+context; native memory access qualification distinct from copied PTEs.
+The candidate private selector is to system VM CB_High_Linear+A0000,
+not a new arbitrary alias. Could be supervisor-only/unusable in PM,
+or expose shared system V86 memory through other descriptors; not a
+security boundary. Need fresh high/low exact physical A0..AF PTE
+readback, native effective PDE/TLB behavior, real serialized
+resident scope and actual producer provenance, mode ownership,
+nested BIOS/V86/IRQ/other PM alias/port exclusion, and no new-VM
+inheritance of a live mapping. Do not edit KERNEL __A000H or use
+_MapPhysToLinear session-lifetime permanent mapping; do not suppose
+descriptor nonpresent revokes cached segment state. No hardcoded
+ring assumptions. If candidate fails, reassess documented revocable
+route including safe trapped/mediated access. Design concrete evidence,
+not another layer of affirmative proof mocks.
 
-## Handoff and versioning
+Then connect actual physical port/page handler, hidden-state/accounting
+and startup/shutdown/control router, incorporate interval into real
+Win16 DDI boundaries with explicit client completion. Physical scalar
+I/O bridge currently only handles virtual guests; real physical route
+pending. No per-pixel map/grant; batch whole synchronous operation.
+Optimize overhead after correctness; do not leave raw access open
+outside qualified interval. Host architecture and actual native proof
+are separate. First isolated meaningful integrated native test only
+when actual VDD/PM path is safe to run on disposable VM; preserve
+working driver and VDD/grabber for comparison and rollback.
 
-This full snapshot includes source v0198, host logs, native evidence,
-historical patches' checksums and refreshed docs. Historical checksum
-files verify their original releases, not current versions. Latest
-package manifest verifies the current full snapshot. No native
-code change since v0198. Next actual code iteration v0199.
-Read HISTORY-v0198.txt for detailed milestone history; individual
-handoffs and docs available as needed rather than reading every one
-up front. The user owns local Git and Open Watcom environment.
+**Public VDD/grabber**: implement needed public service and lifecycle/
+message mode contracts before claiming complete VDD. Qualify actual
+device initialization order and exact VMM callback disposition.
+No dummy success service or invented undocumented DDB walk.
+Prior guide references are in docs/v0201, v0247–55. First independent
+desktop/fullscreen DOS/text/Alt+Enter and repeated state restore,
+then windowed DOS/grabber. Standard-mode GR2 separate; Enhanced
+mode routine target. Do not presume VDD alone handles all DOS support.
+Eventually build/install simplified Windows Setup/INF-equivalent
+configuration with rollback and supported modes. Keep original
+resource pipeline, no VESA dependencies.
+
+## Build commands and testing cadence
+
+Maintainer Ubuntu/Open Watcom v2 host at ~/dev/palettium,
+86Box DOS 6.22 + Win3.1, ET4000AX (256/512/1024 KiB) and IBM VGA
+reference, S3 Trio64 for software baseline. No Watcom/86Box installed
+in the agent host. Current known last combined native master
+v0241 = 133/134, sole DLL link repaired v0242 and user confirmed
+isolated build works (not fresh combined 134/134). v0255 actual
+host suite 360 PASS lines, 169 planned jobs, mock native master
+success plus GCC freestanding 32-bit syntax (not Watcom).
+No native Windows test solely for this package; no new PAL*.386
+experimental device line required. Keep prior normal VDD, display
+driver and grabber; stop experimental lines after qualification,
+do not delete legitimate OEM components. Snapshot before runtime
+changes. Verify newly built file copied to VM before analyzing
+stale logs/version differences.
+
+    make test-all
+    make native-list
+    make native-all   # user's Watcom host only; native compilation, NOT VM test
+    make check-all    # sequential host + native, if desired
+
+Native build log: build/native-check/NATIVE.LOG, root recipes
+canonical, old make -f makefiles/Makefile ... works.
+    sh tools/build-palwin31-complete.sh ET4K
+    sh tools/build-palwin31-complete.sh S3T64
+These remain OEM-compatible production candidates and do not install
+a replacement VDD. Use S3Accel=0 in Enhanced. Driver 8.3 names
+PET4K31.DRV / PS3T6431.DRV (future PET4K311 for WfW);
+C:\PALLOG.TXT. KERNEL-only early imports, 8 KiB segment reserve.
+Actual performance backlog: Paint drag still lags VGA, large brush/
+line scroll slower, acceleration later once independent ownership
+works; bare-metal speed not measured in emulator. Do not resume
+v0198 S3 OEM acceleration troubleshooting.
+
+## Packaging
+
+A clean source-only copy of this snapshot passed `make test-all`
+(360 PASS lines); see `handoff/evidence/v0255-clean-snapshot-test-all.log`.
+Native-list exactly matches the 169 planned jobs.
+
+Snapshot is complete v0255 source after all overlays, no Git history,
+no binaries, no generated tests/exes or build outputs, no donor
+driver/grabber/Windows resources; historical evidence includes
+text logs/maps and visual test screenshots. Maintain fixed-width
+versions, incremental small palNNN.zip and .tar.gz, UTC ZIP
+timestamps, per-overlay checksum and handoff. Historical checksum
+files verify original revisions; current full package manifest
+verifies current snapshot. Do not reapply prior overlays.

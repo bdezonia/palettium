@@ -790,3 +790,10 @@ PALPSEL.EXE calibrates these checks in Win16 with application-owned
 RAM (no VGA access or replacement VDD). Native high-alias,
 physical port/fault and execution/lifecycle authority remain
 unqualified; see [native route assessment](docs/v0256-pm-selector.md).
+
+### v0257 — standard Win386 VDD ownership route
+
+The documented resident VGA physical mapping and owner-only demand page
+route replace the proposed production private-client-selector approach.
+See [architecture and remaining integration](docs/v0257-native-vdd-route.md).
+No change to the installed driver; selected-VDD integration is staged.

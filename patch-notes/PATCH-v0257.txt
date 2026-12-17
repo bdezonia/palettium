@@ -1,0 +1,5 @@
+v0257: documented standard Win386 VDD owner mapping and resident bus.
+Apply over v0256; C89 shared renderer/driver, donor-free resources and
+existing native driver builds unchanged. Old selector/PM experiments
+retained but no longer proposed production route. See handoff/HANDOFF-v0257.md
+and docs/v0257-native-vdd-route.md before further VDD work.
