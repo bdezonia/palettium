@@ -21,6 +21,7 @@ typedef struct PAL_Win31VddContext {
     PAL_VgaAccessState access;
     PAL_VgaScratchShadow scratch;
     PAL_VgaRegisterState verification;
+    unsigned port_busy;
 } PAL_Win31VddContext;
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
     const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned);
@@ -28,4 +29,11 @@ extern const RG_VideoOps pal_win31_vdd_context_ops;
 /* Startup capture callback, only after real bootstrap authorization
  * and native map fence. Does not publish or restore the image. */
 int pal_win31_vdd_context_initial(PAL_Win31VddContext *,PAL_VgaContextImage *,rg_offset);
+/* Physical foreground I/O only, in the already verified serialized
+ * VMM callback. No save/restore bus transaction or aperture mapping.
+ * Ordinary VGA-compatible six-bit DAC is the board contract.
+ * The caller retains the traps for ALL owner and nonowner I/O. */
+int pal_win31_vdd_context_owner(const PAL_Win31VddContext *,const RG_VideoMap *,unsigned long);
+int pal_win31_vdd_context_port(PAL_Win31VddContext *,const RG_VideoMap *,
+                             unsigned long,unsigned long,unsigned,unsigned long *);
 #endif

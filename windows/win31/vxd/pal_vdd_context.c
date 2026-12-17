@@ -14,7 +14,7 @@ int pal_win31_vdd_context_bind(PAL_Win31VddContext *c,PAL_Win31VddBus *b,
 }
 static int begin(PAL_Win31VddContext *c,const PAL_VgaContextImage *i)
 {
-    return c && c->bus && i && i->binding==c->binding &&
+    return c && c->bus && !c->port_busy && i && i->binding==c->binding &&
            c->fence->registry && c->fence->registry->owner &&
            c->fence->registry->owner->phase==RG_VIDEO_SWITCHING &&
            pal_win31_vdd_bus_begin(c->bus,c->fence);
@@ -63,4 +63,61 @@ int pal_win31_vdd_context_initial(PAL_Win31VddContext *c,PAL_VgaContextImage *i,
        !begin(c,i)) return 0;
     ok=pal_vga_context_capture_initial(c->binding,i,row,c->buffer,c->size);
     return end(c,ok);
+}
+
+/* Association and current owner check only, not scheduler acquisition.
+ * The native I/O dispatcher and page hook already qualify their
+ * serialized callback scope before accessing the registry. */
+int pal_win31_vdd_context_owner(const PAL_Win31VddContext *c,const RG_VideoMap *map,
+                                unsigned long vm)
+{
+    const RG_VideoVm *p;
+    const RG_VideoOwner *owner;
+    if(!c || !c->bus || !c->fence || !map || c->port_busy ||
+       c->bus->phase!=PAL_VDD_BUS_IDLE || c->bus->fence!=c->fence ||
+       !c->fence->control || c->bus->control!=c->fence->control ||
+       c->fence->control->stage!=PAL_VDD_START_SYSTEM ||
+       !pal_win31_vdd_native_registered(c->fence->control->native) ||
+       pal_vdd_sched_current()!=vm || pal_vdd_sched_reentry() ||
+       !rg_video_map_ready(map) || map->registry!=c->fence->registry)
+        return 0;
+    owner=map->registry->owner;
+    if(!owner || owner->hardware!=c ||
+       owner->ops.capture!=pal_win31_vdd_context_ops.capture ||
+       owner->ops.restore!=pal_win31_vdd_context_ops.restore) return 0;
+    p=rg_video_vm_find(map->registry,vm);
+    return p && rg_video_map_physical(map,p->ref)!=0;
+}
+
+static int indexed(unsigned port)
+{
+    return port==0x3c4u || port==0x3ceu || port==0x3b4u || port==0x3d4u;
+}
+int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
+                         unsigned long vm,unsigned long type,unsigned port,unsigned long *acc)
+{
+    const PAL_VgaResourcePorts *ports;
+    rg_u8 value;
+    if(!acc || !pal_win31_vdd_context_owner(c,map,vm)) return 0;
+    ports=&c->bus->control->native->resources.ports;
+    if(!pal_vga_resource_ports_contains(ports,port)) return 0;
+    if(type==PAL_WIN31_IO_WORD_OUT) {
+        if(!indexed(port) || !pal_vga_resource_ports_contains(ports,port+1u)) return 0;
+    } else if(type!=PAL_WIN31_IO_BYTE_IN && type!=PAL_WIN31_IO_BYTE_OUT) return 0;
+    c->port_busy=1;
+    if(type==PAL_WIN31_IO_WORD_OUT) {
+        pal_vdd_os_out16(port,(unsigned)(*acc&0xffffUL));
+        pal_vga_access_observe(&c->access,port,1,(rg_u8)*acc);
+        pal_vga_access_observe(&c->access,port+1u,1,(rg_u8)(*acc>>8));
+    } else if(type==PAL_WIN31_IO_BYTE_OUT) {
+        value=(rg_u8)*acc;
+        pal_vdd_os_out8(port,value);
+        pal_vga_access_observe(&c->access,port,1,value);
+    } else {
+        value=(rg_u8)pal_vdd_os_in8(port);
+        pal_vga_access_observe(&c->access,port,0,value);
+        *acc=(*acc&0xffffff00UL)|value;
+    }
+    c->port_busy=0;
+    return 1;
 }

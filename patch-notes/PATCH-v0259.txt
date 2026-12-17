@@ -1,0 +1,4 @@
+v0259: native physical owner port completion, exact indexed OUT DX,AX,
+shared observed AC/DAC tracking and associated page-hook scratch
+invalidation. Apply over v0258 (after its required prune). No deletions
+or installed driver changes this revision. Read docs/v0259-owner-ports.md.

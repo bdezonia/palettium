@@ -10,6 +10,7 @@
 unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void);
 unsigned PAL_LIFE_CALL pal_vdd_os_in8(unsigned);
 void PAL_LIFE_CALL pal_vdd_os_out8(unsigned,unsigned);
+void PAL_LIFE_CALL pal_vdd_os_out16(unsigned,unsigned);
 void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long,rg_u8 *,unsigned);
 void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long,const rg_u8 *,unsigned);
 

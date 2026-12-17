@@ -1,7 +1,7 @@
 #ifndef PAL_WIN31_VDD_PAGE_ROUTE_H
 #define PAL_WIN31_VDD_PAGE_ROUTE_H
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "pal_vdd_fence.h"
+#include "pal_vdd_context.h"
 /* Selected VDD resident router sets these associations once, after
  * initial bootstrap. Default zero refuses. The physical-owner branch
  * is implemented; virtual guest instruction/page backing and message
@@ -9,6 +9,7 @@
 typedef struct PAL_Win31VddPageRoute {
     const PAL_Win31VddFence *fence;
     const RG_VideoMap *map;
+    PAL_Win31VddContext *context; /* exact owner backend; mark unobserved VRAM */
     PAL_VddFenceReport report;
     unsigned failed,busy;
 } PAL_Win31VddPageRoute;

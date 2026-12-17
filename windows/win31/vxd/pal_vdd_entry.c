@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_entry.h"
+#include "pal_vdd_context.h"
 #include <stddef.h>
 #include <limits.h>
 
@@ -99,8 +100,8 @@ int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *c,
 {
     PAL_Win31IoTrap io;
     const PAL_VgaResourcePorts *ports;
-    const RG_VideoVm *system;
-    if(!c || !acc || !c->native || !c->map || !c->lookup ||
+    const RG_VideoVm *system,*entry;
+    if(!c || !acc || !c->native || !c->map ||
        !c->verify_current || !vm || port>0xffffUL)
         return 0;
 #if ULONG_MAX > 0xffffffffUL
@@ -121,6 +122,14 @@ int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *c,
     if(type==PAL_WIN31_IO_WORD_OUT &&
        (port==0xffffUL || !pal_vga_resource_ports_contains(ports,(unsigned)(port+1))))
         return 0;
+    entry=rg_video_vm_find(c->map->registry,vm);
+    if(!entry) return 0;
+    if(rg_video_map_physical(c->map,entry->ref)) {
+        if(!c->physical || !c->physical->bus || !c->physical->bus->control ||
+           c->physical->bus->control->native!=c->native) return 0;
+        return pal_win31_vdd_context_port(c->physical,c->map,vm,type,(unsigned)port,acc);
+    }
+    if(!c->lookup) return 0;
     io.eax=*acc; io.ebx=vm; io.ecx=type; io.edx=port;
     if(pal_win31_io_dispatch(c->map,c->lookup,c->lookup_cookie,&io)!=PAL_WIN31_IO_HANDLED)
         return 0;

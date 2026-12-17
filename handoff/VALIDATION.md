@@ -1112,3 +1112,15 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   deletion, successful removes 25, rerun idempotent.
 - GCC freestanding 32-bit C89 checks with keyword/limits.h stand-ins
   pass for changed native C. No actual Watcom or 86Box run.
+
+## v0259 — owner physical port routing
+- Complete make test-all exit 0, 363 PASS lines,
+  evidence/v0259-host-test-all.log.
+- VGA/ET4000 resident byte and indexed word I/O across owner
+  transitions, partial DAC/AC replay, actual page-hook scratch
+  invalidation and refusal before an unsafe latch write.
+- Native byte audit extends to actual OUT DX,AX.
+- Native inventory 165 planned jobs, evidence/v0259-native-list.log.
+- GCC freestanding 32-bit C89 syntax/layout checks with stand-in
+  Watcom calling-convention keyword and limits.h pass. No native
+  compiler or Windows/86Box execution.

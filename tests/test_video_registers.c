@@ -1666,7 +1666,7 @@ static unsigned entry_installed,entry_enabled,entry_routes;
 static unsigned entry_route_result;
 static unsigned long entry_active;
 static PAL_Win31VddBus *entry_bus;
-static unsigned bus_maps,bus_reads,bus_writes,bus_ports,bus_model;
+static unsigned bus_maps,bus_reads,bus_writes,bus_ports,bus_model,bus_words;
 static unsigned long bus_linear;
 static rg_u8 bus_ram[65536UL];
 unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void)
@@ -1684,6 +1684,14 @@ void PAL_LIFE_CALL pal_vdd_os_out8(unsigned p,unsigned byte)
 {
     ++bus_ports;
     if(bus_model) mock_out(&m,p,(rg_u8)byte);
+}
+void PAL_LIFE_CALL pal_vdd_os_out16(unsigned p,unsigned word)
+{
+    ++bus_words;
+    if(bus_model) {
+        mock_out(&m,p,(rg_u8)word);
+        mock_out(&m,p+1u,(rg_u8)(word>>8));
+    }
 }
 void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
 {
@@ -2007,9 +2015,8 @@ static void entry_owner_route_tests(RG_VideoMap *map,int et)
     assert(pal_win31_vdd_owner_page(&f,map,100,0xa1,&report)==PAL_VDD_FENCE_MODIFY && route_maps==1);
     owner_route_reset();
     pal_vdd_page_route.fence=&f; pal_vdd_page_route.map=map;
-    assert(pal_vdd_page_resolve_native(0xb8,100));
-    assert(!pal_vdd_page_resolve_native(0xb8,100) && pal_vdd_page_route.failed);
-    assert(!pal_vdd_page_resolve_native(0xb9,100) && route_maps==1);
+    /* No tracked context may not expose actual physical pages. */
+    assert(!pal_vdd_page_resolve_native(0xb8,100) && pal_vdd_page_route.failed && !route_maps);
     owner_route_reset(); route_mode=0;
     puts("PASS: documented resident VGA R0 bus and owner-only native demand page mapper; range, inventory, alias audits and terminal fault");
 }
@@ -2344,6 +2351,97 @@ static void switch_tests(unsigned pages,int et)
            s.map.phase==RG_MAP_FAULT && !rg_video_map_physical(&s.map,s.vm[1].ref));
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: deferred VDD selection: focus schedules once, coalesces, resident bus initial capture, full VRAM and reverse capture/restore, reverse grant, stale target/ticket, cancel and terminal failures");
+}
+/* Actual resident dispatch, switch, capture and replay with native
+ * instructions replaced by the same register/VRAM model as v0258. */
+static void owner_port_tests(unsigned pages,int et)
+{
+    SwitchTest s;
+    PAL_Win31VddIoContext io={0},wrong;
+    unsigned long acc,prior,memwrites;
+    unsigned words,status;
+    switch_setup(&s,pages,et);
+    io.native=&entry_native; io.map=&s.map; io.physical=&s.context;
+    io.verify_current=entry_proof; io.proof_cookie=&entry_active;
+    entry_active=100;
+    status=(m.misc&1u)?0x3da:0x3ba;
+    acc=0xabcd1234UL;
+    prior=m.io_count;
+    assert(!pal_win31_vdd_io_complete(&io,&acc,101,0,status));
+    assert(!pal_win31_vdd_io_complete(&io,&acc,100,12,0x3c8));
+    assert(!pal_win31_vdd_io_complete(&io,&acc,100,0x2c,0x3ce));
+    assert(!pal_win31_vdd_io_complete(&io,&acc,100,4,0x3bc));
+    wrong=io; wrong.physical=0;
+    assert(!pal_win31_vdd_io_complete(&wrong,&acc,100,0,status));
+    entry_active=101; /* proof alone cannot substitute for actual current */
+    assert(!pal_win31_vdd_io_complete(&io,&acc,101,0,status));
+    entry_active=100;
+    s.context.port_busy=1;
+    assert(!pal_win31_vdd_io_complete(&io,&acc,100,0,status));
+    s.context.port_busy=0;
+    assert(m.io_count==prior && acc==0xabcd1234UL);
+
+    assert(pal_win31_vdd_io_complete(&io,&acc,100,0,status) && acc==0xabcd1200UL);
+    acc=0xfeed0013UL;
+    assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3c0) && acc==0xfeed0013UL);
+    assert(m.ac_data && s.context.access.attr_data && s.context.access.attr_index==0x13);
+    m.bad_dac_state=1;
+    assert(pal_win31_vdd_io_complete(&io,&acc,100,0,0x3c7));
+    assert(!(s.context.access.known&PAL_VGA_KNOWN_DAC));
+    m.bad_dac_state=0;
+    acc=0xface007bUL;
+    assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3c8));
+    assert(pal_vga_access_ready(&s.context.access));
+    acc=0x12340016UL; assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3c9));
+    acc=0x12340017UL; assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3c9));
+    assert(s.context.access.dac_index==123 && s.context.access.dac_component==2 &&
+           s.context.access.pending[0]==22 && s.context.access.pending[1]==23);
+    words=bus_words; acc=0x1234a508UL;
+    assert(pal_win31_vdd_io_complete(&io,&acc,100,12,0x3ce) && acc==0x1234a508UL);
+    assert(bus_words==words+1 && m.gc_index==8 && m.gc[8]==0xa5);
+    if(et) {
+        acc=0x12340021UL;
+        assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3cd) && m.bank==0x21);
+    }
+    assert(s.context.scratch.known==15);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.access.attr_data && clients[0].image.access.attr_index==0x13);
+    assert(clients[0].image.access.dac_component==2 &&
+           clients[0].image.access.pending[0]==22 && clients[0].image.access.pending[1]==23);
+    assert(clients[0].image.regs.gc[8]==0xa5);
+    vap_current=101; entry_active=101;
+    acc=0xdeadbeefUL;
+    assert(pal_win31_vdd_io_complete(&io,&acc,101,0,0x3cc) &&
+           acc==(0xdeadbe00UL|m.misc));
+    entry_active=100; prior=m.io_count;
+    assert(!pal_win31_vdd_io_complete(&io,&acc,100,0,0x3cc) && m.io_count==prior);
+    vap_current=100;
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(m.ac_data && m.attr_index==0x13 && m.dac_pos==123u*3u+2u);
+    acc=24; assert(pal_win31_vdd_io_complete(&io,&acc,100,4,0x3c9));
+    assert(m.dac[123u*3u]==22 && m.dac[123u*3u+1u]==23 && m.dac[123u*3u+2u]==24);
+    puts("PASS: resident foreground byte/word port dispatch, current owner and AL gate, DAC/AC continuation across two switches");
+
+    /* A native aperture grant cannot prove future scratch-row writes.
+     * The actual page dispatcher must invalidate before returning. */
+    switch_setup(&s,pages,et);
+    pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
+    pal_vdd_page_route.context=&s.context;
+    assert(s.context.scratch.known==15);
+    vap_current=101;
+    assert(!pal_vdd_page_resolve_native(0xa0,101) && pal_vdd_page_route.failed &&
+           !route_maps && s.context.scratch.known==15);
+    switch_setup(&s,pages,et);
+    pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
+    pal_vdd_page_route.context=&s.context;
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    assert(!s.context.scratch.known && route_pte[0][0]==0xa0007UL && route_maps==1);
+    memwrites=m.aperture_writes;
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
+    assert(!switch_deliver(&s) && s.map.phase==RG_MAP_FAULT &&
+           m.aperture_writes==memwrites && !rg_video_map_physical(&s.map,s.vm[1].ref));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: native owner page grant invalidates unobservable scratch; unsafe latch capture fails before VRAM write");
 }
 static void win31_io_dispatch(unsigned pages,int et)
 {
@@ -3145,6 +3243,7 @@ int main(void)
     entry_control_tests();
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
     switch_tests(1,0); switch_tests(4,1);
+    owner_port_tests(1,0); owner_port_tests(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
     puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");

@@ -67,6 +67,7 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
  * supplied in this revision.
  */
 typedef int (*PAL_VddCurrentProof)(void *,unsigned long);
+struct PAL_Win31VddContext;
 typedef struct PAL_Win31VddIoContext {
     const PAL_Win31VddNative *native;
     const RG_VideoMap *map;
@@ -74,12 +75,13 @@ typedef struct PAL_Win31VddIoContext {
     void *lookup_cookie;
     PAL_VddCurrentProof verify_current;
     void *proof_cookie;
+    struct PAL_Win31VddContext *physical; /* exact resident owner backend */
 } PAL_Win31VddIoContext;
 
 /* Scalar native accumulator address points into the bridge's PUSHAD
  * frame, not into guest memory. Return exactly 1 only after a fully
- * handled private event; zero leaves accumulator unchanged and MUST
- * NOT return normally to VMM. No physical path, no split/Simulate_IO,
+ * handled owner or private event; zero leaves accumulator unchanged and MUST
+ * NOT return normally to VMM. No untracked physical fallback, no split/Simulate_IO,
  * no implicit instruction retirement. Caller owns serialization.
  */
 int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *,

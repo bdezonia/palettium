@@ -1,3 +1,11 @@
+# Current v0259 checkpoint
+
+Read `handoff/HANDOFF-v0259.md` and `docs/v0259-owner-ports.md` first.
+Physical owner scalar port routing now tracks real AC/DAC events.
+Direct native page access invalidates latch scratch evidence: next tackle
+a real system scratch reservation and foreground DOS latch policy before
+claiming native ownership switching. Then selected lifecycle/public services.
+
 # Current v0258 checkpoint
 
 Read `handoff/HANDOFF-v0258.md` and `docs/v0258-resident-context.md` first.

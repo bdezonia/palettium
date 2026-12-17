@@ -7,6 +7,7 @@ assume cs:_LTEXT
 public _pal_vdd_os_map_resident_a000
 public _pal_vdd_os_in8
 public _pal_vdd_os_out8
+public _pal_vdd_os_out16
 public _pal_vdd_os_read8s
 public _pal_vdd_os_write8s
 public _pal_vdd_os_map_owner_page
@@ -50,6 +51,17 @@ _pal_vdd_os_out8 proc near
     pop eax
     ret
 _pal_vdd_os_out8 endp
+; Native indexed word OUT, not two separately dispatched traps.
+_pal_vdd_os_out16 proc near
+    push eax
+    push edx
+    mov edx,[esp+12]
+    mov eax,[esp+16]
+    out dx,ax
+    pop edx
+    pop eax
+    ret
+_pal_vdd_os_out16 endp
 
 ; Each transfer is an exact range of bytes, C-validated, no implicit
 ; aperture read on a write. Both source and destination are ring-0

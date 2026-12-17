@@ -18,6 +18,7 @@ CODE = {
     "os_map_resident_a000": "9c60fc6a0068000001006800000a00cd206c00010083c40c8944241c619dc3",
     "os_in8": "9c528b54240c31c0ec5a9dc3",
     "os_out8": "50528b54240c8b442410ee5a58c3",
+    "os_out16": "50528b54240c8b44241066ef5a58c3",
     "os_read8s": "9c608b7424288b7c242c8b4c2430061e07fcf3a407619dc3",
     "os_write8s": "9c608b7c24288b74242c8b4c2430061e07fcf3a407619dc3",
     "os_map_owner_page": "9c60fc8b5c24288b54242c31c085db742081faa0000000721881fabf00000077106a006a01525352cd205e00010083c4148944241c619dc3",
@@ -70,7 +71,7 @@ def main():
         assert actual==expected,(actual.hex(),expected.hex())
         rel=subprocess.check_output(["readelf","-rW",str(obj)],text=True)
         assert "There are no relocations" in rel,rel
-    print("PASS: six resident bus/owner page shims: exact service bytes, arguments, saved registers and no relocations")
+    print("PASS: seven resident bus/owner page shims: exact service bytes, arguments, saved registers and no relocations")
 
 if __name__=="__main__":
     main()

@@ -803,3 +803,9 @@ No change to the installed driver; selected-VDD integration is staged.
 The active route is the documented VDD ownership design. See
 [the resident context adapter and prune instructions](docs/v0258-resident-context.md).
 After applying the overlay, run `python3 tools/prune_v0258.py` before commit.
+
+### v0259 — physical owner port route
+
+Native scalar owner I/O reaches the resident backend and shared AC/DAC
+tracker. See [route, limitations and scratch policy](docs/v0259-owner-ports.md).
+Direct owner memory access requires a real scratch policy before native switching.
