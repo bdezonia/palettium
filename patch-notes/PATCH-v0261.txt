@@ -1,0 +1,5 @@
+v0261: record real ET4000AX CR22 negative test; remove speculative
+resident CR22 dispatch, track actual possible page/bank writes and
+choose proven untouched scratch row from last private image.
+Apply over v0260. No file deletions, no installed driver changes.
+Read docs/v0261-scratch-coverage.md. No repeat native test requested.

@@ -1,3 +1,13 @@
+# Current v0261 checkpoint
+
+Read `handoff/HANDOFF-v0261.md` and `docs/v0261-scratch-coverage.md`
+first. Real ET4000AX v0260 CR22 0/16; oracle+VRAM 16/16. Resident CR22
+path retired. Track union of reachable rows on all observed direct
+page/bank epochs, select unchanged scratch from last private store.
+Next qualify nonzero packed banks with a FAST sparse physical test,
+then address actual system mode changes and all-capacity DOS guests.
+No production VDD or native install.
+
 # Current v0260 checkpoint
 
 Read `handoff/HANDOFF-v0260.md` and `docs/v0260-latch-read.md` first.

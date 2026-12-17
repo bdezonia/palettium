@@ -2209,7 +2209,7 @@ static int switch_boot_capture(void *cookie,void *storage)
     return 1;
 }
 static const RG_VideoBootOps switch_boot_ops={switch_boot_authorize,switch_boot_capture};
-static void switch_setup(SwitchTest *s,unsigned pages,int et)
+static void switch_setup_profile(SwitchTest *s,unsigned pages,int et,PAL_VgaQualifiedBoard board)
 {
     unsigned i;
     context_setup_policy(pages,et,1);
@@ -2233,7 +2233,7 @@ static void switch_setup(SwitchTest *s,unsigned pages,int et)
     assert(rg_video_producer_bind(&s->producer,&s->registry));
     s->fence.control=&pal_vdd_control_context; s->fence.registry=&s->registry;
     s->fence.producer=&s->producer; s->fence.scope=fence_proof; s->fence.scope_cookie=&fence_scope;
-    assert(pal_win31_vdd_context_bind(&s->context,&s->bus,&s->fence,binding,transfer_buf,sizeof(transfer_buf)));
+    assert(pal_win31_vdd_context_bind(&s->context,&s->bus,&s->fence,binding,transfer_buf,sizeof(transfer_buf),board));
     pal_vdd_control_context.stage=PAL_VDD_START_SYSTEM_INIT;
     assert(rg_video_map_bootstrap(&s->map,&s->registry,&switch_map_ops,s,s->vm[0].ref,
                                   &switch_boot_ops,s)==RG_MAP_OK);
@@ -2247,6 +2247,10 @@ static void switch_setup(SwitchTest *s,unsigned pages,int et)
     s->sw.control=&pal_vdd_control_context; s->sw.transition=&s->transition;
     s->sw.scope=switch_scope; s->sw.routes=switch_routes; s->sw.cookie=s;
     s->setup=0;
+}
+static void switch_setup(SwitchTest *s,unsigned pages,int et)
+{
+    switch_setup_profile(s,pages,et,PAL_VGA_QUALIFIED_NONE);
 }
 static PAL_VddSwitchResult switch_focus(SwitchTest *s,unsigned long vm,unsigned long device)
 {
@@ -2444,6 +2448,118 @@ static void owner_port_tests(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: native owner page grant invalidates unobservable scratch; unsafe latch capture fails before VRAM write");
 }
+static void native_owner_write(SwitchTest *s,unsigned port,unsigned long value,int word)
+{
+    assert(pal_win31_vdd_context_port(&s->context,&s->map,100,
+                 word?PAL_WIN31_IO_WORD_OUT:PAL_WIN31_IO_BYTE_OUT,port,&value));
+}
+static void coverage_setup(SwitchTest *s,unsigned pages,int et)
+{
+    switch_setup_profile(s,pages,et,et?PAL_VGA_QUALIFIED_86BOX_ET4K_1024:
+                                      PAL_VGA_QUALIFIED_86BOX_IBM_256);
+    assert(s->context.route_valid && s->context.coverage.store==clients[0].image.store);
+    /* Select the previously qualified sequential layout with all
+     * owner mapping ports observed before any page is exposed. */
+    native_owner_write(s,0x3c4,0x0604,1);
+    native_owner_write(s,0x3ce,0x0005,1);
+    native_owner_write(s,0x3ce,0x0506,1);
+    if(et) native_owner_write(s,0x3cd,0,0);
+    pal_vdd_page_route.fence=&s->fence; pal_vdd_page_route.map=&s->map;
+    pal_vdd_page_route.context=&s->context;
+}
+static void coverage_owner_capture(unsigned pages,int et)
+{
+    SwitchTest s;
+    unsigned p;
+    rg_offset oldrow,chosen,second;
+    rg_u8 changed[4],latch[4],got;
+    coverage_setup(&s,pages,et);
+    oldrow=s.context.scratch.address;
+    assert(oldrow==17 && pal_vdd_page_resolve_native(0xa0,100));
+    assert(!s.context.scratch.known && !pal_vga_coverage_clean(&s.context.coverage,oldrow));
+    assert(pal_vga_coverage_clean(&s.context.coverage,4096));
+    for(p=0;p<4;++p) m.plane[p][oldrow]=changed[p]=(rg_u8)(0x69u+p*29u);
+    if(et) {
+        native_owner_write(&s,0x3cd,0x11,0);
+        second=65536UL+17;
+        assert(!pal_vga_coverage_clean(&s.context.coverage,second) &&
+               pal_vga_coverage_clean(&s.context.coverage,second+4096));
+        for(p=0;p<4;++p) m.plane[p][second]=(rg_u8)(0xa1u+p);
+    }
+    for(p=0;p<4;++p) m.latch[p]=latch[p]=(rg_u8)(0x29u+43u*p);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    chosen=clients[0].image.scratch_address;
+    assert(chosen!=oldrow && clients[0].image.valid &&
+           !memcmp(clients[0].image.latches.bytes,latch,4));
+    for(p=0;p<4;++p) {
+        assert(clients[0].image.store->read(clients[0].image.store->cookie,
+             p*(binding->capacity/4UL)+oldrow,&got,1) && got==changed[p]);
+    }
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(s.context.route_valid && s.context.exposed==0 &&
+           s.context.scratch.address==chosen && s.context.scratch.known==15 &&
+           !memcmp(m.latch,latch,4));
+    for(p=0;p<4;++p) assert(m.plane[p][oldrow]==changed[p]);
+    puts("PASS: qualified owner page and bank exposure chooses an untouched backing row, exact latch and VRAM roundtrip");
+    /* Exhaust every canonical group through native mapping, then
+     * verify a transition refuses before any capture aperture write. */
+    coverage_setup(&s,pages,et);
+    for(p=0;p<16;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    if(et) for(p=1;p<pages;++p) native_owner_write(&s,0x3cd,p*17u,0);
+    assert(s.context.coverage.store && !s.context.scratch.known);
+    {
+        unsigned long writes=m.aperture_writes;
+        assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !switch_deliver(&s));
+        assert(s.map.phase==RG_MAP_FAULT && m.aperture_writes==writes);
+    }
+    /* Change to an unqualified mapping with pages already writable;
+     * neither later restoring the mode nor switching bank recovers evidence. */
+    coverage_setup(&s,pages,et);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    native_owner_write(&s,0x3ce,0x0006,1); /* unqualified 128KiB aperture */
+    assert(!s.context.coverage.store && !s.context.scratch.known);
+    native_owner_write(&s,0x3ce,0x0506,1);
+    assert(!s.context.coverage.store);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: exhausted and unsupported exposure cannot regain scratch evidence; no unsafe capture");
+}
+static void coverage_routed(unsigned pages,int et)
+{
+    SwitchTest s;
+    unsigned long value=0;
+    coverage_setup(&s,pages,et);
+    native_owner_write(&s,0x3ce,0x0001,1);
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    native_owner_write(&s,0x3c4,0x0e04,1);
+    native_owner_write(&s,0x3ce,0x4005,1);
+    assert(pal_vdd_page_resolve_native(0xa1,100));
+    /* Bank-zero 86Box IBM aligned vs ET4K packed geometry. */
+    assert(pal_vga_coverage_clean(&s.context.coverage,17)==!et &&
+           !pal_vga_coverage_clean(&s.context.coverage,et?1024:4096));
+    if(et) {
+        native_owner_write(&s,0x3cd,0x11,0);
+        assert(!s.context.coverage.store); /* nonzero packed not qualified */
+    } else {
+        /* Contradictory real mapping read after a grant. */
+        m.misc^=2;
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,
+                   PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        assert(!s.context.coverage.store && !s.context.scratch.known);
+    }
+    coverage_setup(&s,pages,et);
+    native_owner_write(&s,0x3ce,0x0001,1);
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    native_owner_write(&s,0x3c4,0x0204,1);
+    native_owner_write(&s,0x3ce,0x1005,1);
+    native_owner_write(&s,0x3ce,0x0e06,1);
+    assert(pal_vdd_page_resolve_native(0xb8,100));
+    assert(!pal_vga_coverage_clean(&s.context.coverage,17) &&
+           pal_vga_coverage_clean(&s.context.coverage,4096));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: qualified bank-zero packed/aligned and odd-even exposure, unknown bank and contradictory read poison evidence");
+}
 static void direct_capture_readonly(unsigned pages,int et)
 {
     unsigned p;
@@ -2463,37 +2579,6 @@ static void direct_capture_readonly(unsigned pages,int et)
         else assert(!clients[0].image.latches.valid);
     }
     puts("PASS: direct latch snapshot and full verification are aperture-read-only, backing failure invalidates image");
-}
-
-static void direct_owner_capture(unsigned pages,int et)
-{
-    SwitchTest s;
-    unsigned p;
-    rg_offset row;
-    rg_u8 latch[4],bytes[4],got;
-    switch_setup(&s,pages,et);
-    assert(!s.context.cr22_qualified);
-    m.cr22=1; s.context.cr22_qualified=1; /* simulated qualified board */
-    pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
-    pal_vdd_page_route.context=&s.context;
-    assert(pal_vdd_page_resolve_native(0xa0,100) && !s.context.scratch.known);
-    row=s.context.scratch.address;
-    for(p=0;p<4u;++p) {
-        bytes[p]=(rg_u8)(0xe1u-p*37u); latch[p]=(rg_u8)(0x23u+p*51u);
-        m.plane[p][row]=bytes[p]; m.latch[p]=latch[p];
-    }
-    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
-    assert(clients[0].image.valid && clients[0].image.latches.valid &&
-           !memcmp(clients[0].image.latches.bytes,latch,4u));
-    for(p=0;p<4u;++p) {
-        assert(clients[0].image.store->read(clients[0].image.store->cookie,
-                     p*(binding->capacity/4UL)+row,&got,1u) && got==bytes[p]);
-    }
-    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
-    assert(!memcmp(m.latch,latch,4u) && s.context.scratch.known==15u);
-    for(p=0;p<4u;++p) assert(m.plane[p][row]==bytes[p]);
-    switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: qualified direct latch capture after native page exposure preserves changed scratch and exact latches across switch");
 }
 
 static void win31_io_dispatch(unsigned pages,int et)
@@ -3297,8 +3382,9 @@ int main(void)
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
+    coverage_owner_capture(1,0); coverage_owner_capture(4,1);
+    coverage_routed(1,0); coverage_routed(4,1);
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
-    direct_owner_capture(1,0); direct_owner_capture(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
     puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");

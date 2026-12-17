@@ -15,11 +15,10 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
         p->failed=1; return 0;
     }
     p->busy=1;
-    /* Direct physical page mapping bypasses byte-level tracking.
-     * A write may alias the scratch row via bank/plane selection.
-     * Until the selected route has a real reserved scratch policy,
-     * lose this evidence before ANY attempted native mapping. */
-    pal_vga_scratch_forget(&p->context->scratch);
+    /* Record possible writes BEFORE even attempting the mapping.
+     * Unknown routes still lose all evidence. Known physical reach
+     * preserves other rows of the last verified private store. */
+    pal_win31_vdd_context_page(p->context,page);
     rc=pal_win31_vdd_owner_page(p->fence,p->map,vm,page,&p->report);
     p->busy=0;
     if(p->failed || rc!=PAL_VDD_FENCE_OWNER_PAGE) {

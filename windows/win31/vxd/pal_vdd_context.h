@@ -3,6 +3,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_bus.h"
 #include "vga_context.h"
+#include "vga_guest_profile.h"
 
 /* Resident owner backend. Registry slot.storage must point to an image
  * (as in PAL_VgaVmStorage), not a board-specific VM wrapper. Board
@@ -21,11 +22,26 @@ typedef struct PAL_Win31VddContext {
     PAL_VgaAccessState access;
     PAL_VgaScratchShadow scratch;
     PAL_VgaRegisterState verification;
-    unsigned port_busy;
-    unsigned cr22_qualified; /* board-specific native evidence required; default off */
+    /* Once a same-board image is verified and restored, this ledger
+     * names exactly that immutable private backing. verification is
+     * also the observed live CPU map between restore transactions. */
+    PAL_VgaScratchCoverage coverage;
+    const PAL_VgaGuestProfile *profile;
+    PAL_VgaQualifiedBoard board;
+    unsigned long exposed;
+    rg_u8 bank;
+    unsigned route_valid,port_busy;
 } PAL_Win31VddContext;
+/* board must be independently identified on this live machine;
+ * NONE preserves the old conservative unknown-page policy. No
+ * board is inferred from the port inventory or VRAM size. */
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
-    const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned);
+    const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned,
+    PAL_VgaQualifiedBoard);
+/* Before an actual direct mapping attempt. Current serialized
+ * owner association is checked by the page hook. Unknown mappings
+ * poison the ledger; no memory read or new physical grant here. */
+void pal_win31_vdd_context_page(PAL_Win31VddContext *,unsigned long);
 extern const RG_VideoOps pal_win31_vdd_context_ops;
 /* Startup capture callback, only after real bootstrap authorization
  * and native map fence. Does not publish or restore the image. */

@@ -44,6 +44,54 @@ int pal_vga_scratch_from_store(PAL_VgaScratchShadow *s,const RG_VideoStore *stor
     return 1;
 }
 
+int pal_vga_coverage_begin(PAL_VgaScratchCoverage *c,const RG_VideoStore *s)
+{
+    if(!c) return 0;
+    memset(c,0,sizeof(*c));
+    if(!s || !s->read || !s->capacity || s->capacity%PAL_VGA_MEMORY_BYTES ||
+       s->capacity/4UL>PAL_VGA_ROW_GROUP*PAL_VGA_ROW_GROUPS) return 0;
+    c->store=s;
+    return 1;
+}
+void pal_vga_coverage_forget(PAL_VgaScratchCoverage *c)
+{
+    if(c) c->store=0;
+}
+int pal_vga_coverage_mark(PAL_VgaScratchCoverage *c,rg_offset first,rg_offset last)
+{
+    unsigned group,end;
+    if(!c || !c->store || first>last || last>=c->store->capacity/4UL) {
+        pal_vga_coverage_forget(c); return 0;
+    }
+    group=(unsigned)(first/PAL_VGA_ROW_GROUP);
+    end=(unsigned)(last/PAL_VGA_ROW_GROUP);
+    for(;group<=end;++group) c->dirty[group>>3]|=(rg_u8)(1u<<(group&7u));
+    return 1;
+}
+int pal_vga_coverage_clean(const PAL_VgaScratchCoverage *c,rg_offset addr)
+{
+    unsigned group;
+    if(!c || !c->store || addr>=c->store->capacity/4UL) return 0;
+    group=(unsigned)(addr/PAL_VGA_ROW_GROUP);
+    return !(c->dirty[group>>3]&(1u<<(group&7u)));
+}
+int pal_vga_coverage_choose(const PAL_VgaScratchCoverage *c,PAL_VgaScratchShadow *s,
+                           const RG_VideoStore *store)
+{
+    rg_offset addr;
+    if(!s) return 0;
+    pal_vga_scratch_forget(s);
+    if(!c || !c->store || c->store!=store) return 0;
+    /* Prefer the previous row if it remains unreachable. Otherwise
+     * search high to low, reading just four trusted backing bytes. */
+    if(pal_vga_coverage_clean(c,s->address))
+        return pal_vga_scratch_from_store(s,store,s->address);
+    for(addr=store->capacity/4UL;addr;addr-=PAL_VGA_ROW_GROUP)
+        if(pal_vga_coverage_clean(c,addr-1UL))
+            return pal_vga_scratch_from_store(s,store,addr-1UL);
+    return 0;
+}
+
 static int valid(const PAL_VgaContextIo *b,const PAL_VgaContextImage *s,
                  const rg_u8 *buf,unsigned n)
 {

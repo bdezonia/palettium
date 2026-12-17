@@ -1,0 +1,23 @@
+PALETTIUM PALVCTX BUILD v0221
+Board=ET4000AX capacity=1048576 bytes
+Starting latch register suite
+LATCHREG build v0260; optional CR22 via GC04
+LATCHREG mode=03 variant=0 key=enabled expected=1F,46,AD,14 CR22=00,00,00,00 oracle=1F,46,AD,14 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=03 variant=1 key=enabled expected=B8,E1,0A,B3 CR22=00,00,00,00 oracle=B8,E1,0A,B3 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=03 variant=2 key=disable-candidate expected=51,08,E3,5A CR22=00,00,00,00 oracle=51,08,E3,5A read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=03 variant=3 key=disable-candidate expected=EA,B3,58,E1 CR22=00,00,00,00 oracle=EA,B3,58,E1 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=12 variant=0 key=enabled expected=1F,46,AD,14 CR22=00,00,00,00 oracle=1F,46,AD,14 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=12 variant=1 key=enabled expected=B8,E1,0A,B3 CR22=00,00,00,00 oracle=B8,E1,0A,B3 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=12 variant=2 key=disable-candidate expected=51,08,E3,5A CR22=00,00,00,00 oracle=51,08,E3,5A read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=12 variant=3 key=disable-candidate expected=EA,B3,58,E1 CR22=00,00,00,00 oracle=EA,B3,58,E1 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=13 variant=0 key=enabled expected=1F,46,AD,14 CR22=00,00,00,00 oracle=1F,46,AD,14 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=13 variant=1 key=enabled expected=B8,E1,0A,B3 CR22=00,00,00,00 oracle=B8,E1,0A,B3 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=13 variant=2 key=disable-candidate expected=51,08,E3,5A CR22=00,00,00,00 oracle=51,08,E3,5A read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=13 variant=3 key=disable-candidate expected=EA,B3,58,E1 CR22=00,00,00,00 oracle=EA,B3,58,E1 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=2E variant=0 key=enabled expected=1F,46,AD,14 CR22=00,00,00,00 oracle=1F,46,AD,14 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=2E variant=1 key=enabled expected=B8,E1,0A,B3 CR22=00,00,00,00 oracle=B8,E1,0A,B3 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=2E variant=2 key=disable-candidate expected=51,08,E3,5A CR22=00,00,00,00 oracle=51,08,E3,5A read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG mode=2E variant=3 key=disable-candidate expected=EA,B3,58,E1 CR22=00,00,00,00 oracle=EA,B3,58,E1 read=PASS compare=FAIL oracle+VRAM=PASS
+LATCHREG passed=0/16
+Text restored=03 page 0
+Result exit code=1

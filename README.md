@@ -816,3 +816,11 @@ Direct owner memory access requires a real scratch policy before native switchin
 Conditional direct CR22/GC04 capture removes the need for proven
 scratch bytes on qualified controllers. All hardware defaults off;
 see [scope and native LATCHREG test](docs/v0260-latch-read.md).
+
+
+### v0261 — dynamic scratch provenance
+
+ET4000AX v0260 native latch-register test rejected CR22 (0/16).
+Monotone page/bank reachability tracks untouched canonical rows for
+safe scratch selection from verified prior backing. See
+[scope and next steps](docs/v0261-scratch-coverage.md).

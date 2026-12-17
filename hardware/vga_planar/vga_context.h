@@ -25,6 +25,24 @@ void pal_vga_scratch_observe(PAL_VgaScratchShadow *, rg_offset address,
 int pal_vga_scratch_from_store(PAL_VgaScratchShadow *, const RG_VideoStore *,
                                rg_offset address);
 
+/* Conservative per-owner reachability ledger. Bits mark canonical
+ * 4KiB row groups that ANY plane might have been written through.
+ * A clean group is evidence only relative to this exact, immutable
+ * private backing after verified physical restore. No VRAM reads.
+ * Covers the existing 4MiB context capacity limit (1MiB per plane). */
+#define PAL_VGA_ROW_GROUP 4096UL
+#define PAL_VGA_ROW_GROUPS 256u
+typedef struct PAL_VgaScratchCoverage {
+    const RG_VideoStore *store;
+    rg_u8 dirty[PAL_VGA_ROW_GROUPS/8u];
+} PAL_VgaScratchCoverage;
+int pal_vga_coverage_begin(PAL_VgaScratchCoverage *,const RG_VideoStore *);
+void pal_vga_coverage_forget(PAL_VgaScratchCoverage *);
+int pal_vga_coverage_mark(PAL_VgaScratchCoverage *,rg_offset first,rg_offset last);
+int pal_vga_coverage_clean(const PAL_VgaScratchCoverage *,rg_offset);
+int pal_vga_coverage_choose(const PAL_VgaScratchCoverage *,PAL_VgaScratchShadow *,
+                           const RG_VideoStore *);
+
 /* Stable same-device binding. Base VGA uses NULL for all four
  * callbacks, capacity exactly 256KiB. Extended chipset provides all
  * four, and opaque per-image extra storage. Extra capture/restore

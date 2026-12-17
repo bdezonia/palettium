@@ -1137,3 +1137,17 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   actual DOS/Windows execution in this environment.
 - Full current host make test-all exit 0, 368 PASS lines;
   evidence/v0260-host-test-all.log.
+
+## v0261 — dynamic scratch provenance
+- Native user v0260 ET4000AX 1MiB LATCHREG report preserved verbatim,
+  evidence/v0260-ET4K-LATCHREG.TXT. 0/16 CR22 byte comparisons,
+  all 16 selector transport and independent latch/VRAM checks PASS;
+  text restored. CR22 removed from the resident route.
+- Native inventory 165 planned jobs, evidence/v0261-native-list.log.
+  GCC freestanding 32-bit C89 syntax check for resident context
+  passed with stand-in Watcom calling convention and limits.h.
+  No native v0261 compile or Windows execution in this environment.
+- Full current host make test-all exit 0, 372 PASS lines,
+  evidence/v0261-host-test-all.log. Actual-shaped owner mapping, bank
+  changes, clean-row selection, full exhaustion, contradictory read
+  and unsupported-address refusal; VGA and ET4000 models.
