@@ -704,3 +704,15 @@ infer execution authority. No DDB or callback stubs are emitted.
 The native master now includes both new staged translation units;
 the host audit independently checks the shim instruction bytes.
 See [native resource bindings](docs/v0248-native-resource-bindings.md).
+
+### v0249 — VDD descriptor, control and callback completion boundary
+
+Stage the original 56-byte Win386 DDB and 14 ordered service relocations.
+Native control entry now dispatches copied registers into the C89
+startup gate; actual platform lifecycle, board/ownership proofs, service
+implementations, PM/V86 interfaces and page resolver remain required.
+Private scalar I/O completion connects the live shared VGA/ET4000AX
+dispatcher to the resident trampoline, requiring registration and
+serialized current-VM proof. Unfinished callbacks cannot return as
+success; documented fatal exit reserved for bring-up. No LE or
+installable driver. See [entry architecture](docs/v0249-vdd-entry.md).

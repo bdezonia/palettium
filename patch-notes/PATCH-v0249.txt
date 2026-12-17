@@ -1,0 +1,10 @@
+Palettium v0249 incremental update over v0248
+
+Stage original Win386 DDB and fourteen service relocations, control,
+page and I/O entry bridges. C89 control gate connects actual v0248
+resource registration and required platform lifecycle router. Native
+private I/O completion uses shared VGA/ET4K guest dispatch; no fake
+port results or page success. Page resolver and service/API/context
+definitions unresolved. Runtime ownership, native stop and fencing,
+init-order qualification and full ABI remain open. Host tests only;
+no new .386 or installation. Master plan 153 compile/build jobs.

@@ -97,7 +97,8 @@ SHARED_INCLUDES = (
     "include", "hardware/vga_planar", "hardware/tseng/et4000ax",
     "hardware/s3/trio64", "hardware/sim_bank",
 )
-VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",)
+VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
+                  "windows/win31/vxd/palvddentry.asm")
 WIN16_STAGED = (
     "windows/win31/pal_ddi_target.c", "windows/win31/pal_planar_screen.c",
 )

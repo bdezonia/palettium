@@ -1,0 +1,6 @@
+PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O return and fatal paths
+PASS: GCC freestanding 32-bit control frame size and offsets (not Watcom)
+compile 32-bit windows/win31/vxd/palsys.c
+assemble 32-bit windows/win31/vxd/palvressvc.asm
+assemble 32-bit windows/win31/vxd/palvddentry.asm
+153 planned jobs (no tools invoked)

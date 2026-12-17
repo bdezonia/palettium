@@ -15,6 +15,8 @@
 #include "vga_vm_storage.h"
 #include "pal_vmm_io.h"
 #include "pal_vmm_page.h"
+#include "pal_vdd_entry.h"
+#include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
 #include "et4k_memory.h"
 #include "rg_video_owner.h"
@@ -1648,6 +1650,168 @@ static void io_event(const RG_VideoMap *mapping,IoLookup *map,
     assert(pal_win31_io_dispatch(mapping,io_lookup,map,&trap)==result);
     assert(trap.ebx==handle && trap.ecx==kind && trap.edx==port && trap.eax==after);
 }
+/* Real v0248 registration gate, with host-only VMM service mocks.
+ * No native descriptor is linked into this regression executable. */
+static PAL_Win31VddNative entry_native;
+static PAL_VgaResourcePorts entry_ports;
+PAL_Win31VddControlContext pal_vdd_control_context;
+const PAL_Win31VddIoContext pal_vdd_io_context={0};
+static unsigned entry_versions,entry_systems,entry_assigned,entry_pages;
+static unsigned entry_installed,entry_enabled,entry_routes;
+static unsigned entry_route_result;
+static unsigned long entry_active;
+unsigned long PAL_LIFE_CALL pal_vdd_os_version(void)
+{
+    ++entry_versions; return 0x030aUL;
+}
+unsigned long PAL_LIFE_CALL pal_vdd_os_system(void)
+{
+    ++entry_systems; return 100UL;
+}
+int PAL_LIFE_CALL pal_vdd_os_query(unsigned long vm,unsigned long *b)
+{
+    unsigned i;
+    assert(vm==0 || vm==100UL);
+    for(i=0;i<PAL_VDD_PAGE_WORDS;++i) b[i]=0;
+    if(!vm && entry_assigned) b[PAL_VDD_APERTURE_WORD]=PAL_VDD_APERTURE_MASK;
+    return 1;
+}
+int PAL_LIFE_CALL pal_vdd_os_assign(void)
+{
+    assert(!entry_assigned); entry_assigned=1; return 1;
+}
+int PAL_LIFE_CALL pal_vdd_os_hook_page(unsigned p)
+{
+    assert(p==0xa0u+entry_pages && entry_assigned);
+    ++entry_pages; return 1;
+}
+int PAL_LIFE_CALL pal_vdd_os_install_port(unsigned p)
+{
+    assert(entry_pages==32 && entry_installed==entry_enabled);
+    assert(p==entry_ports.port[entry_installed]); ++entry_installed; return 1;
+}
+void PAL_LIFE_CALL pal_vdd_os_enable_global(unsigned p)
+{
+    assert(entry_installed==entry_enabled+1 && p==entry_ports.port[entry_enabled]);
+    ++entry_enabled;
+}
+static int entry_attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
+{
+    assert(cookie==&entry_native && vm==100UL && p->count==entry_ports.count);
+    return 1;
+}
+static unsigned entry_route(void *cookie,const PAL_VddControlFrame *f)
+{
+    assert(cookie==&entry_native && f->esi==0x12345678UL && f->edx==0xabcdef01UL);
+    ++entry_routes;
+    return entry_route_result;
+}
+static void entry_reset(int et)
+{
+    memset(&entry_native,0,sizeof(entry_native));
+    memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
+    entry_versions=entry_systems=entry_assigned=entry_pages=0;
+    entry_installed=entry_enabled=entry_routes=0;
+    entry_route_result=PAL_VDD_CONTROL_OK;
+    assert(et?pal_et4k_resource_ports(&entry_ports):pal_vga_resource_ports_base(&entry_ports));
+    pal_vdd_control_context.native=&entry_native;
+    pal_vdd_control_context.ports=&entry_ports;
+    pal_vdd_control_context.attest=entry_attest;
+    pal_vdd_control_context.attest_cookie=&entry_native;
+    pal_vdd_control_context.route=entry_route;
+    pal_vdd_control_context.route_cookie=&entry_native;
+}
+static unsigned entry_control(unsigned long msg,unsigned long vm)
+{
+    PAL_VddControlFrame f;
+    memset(&f,0,sizeof(f));
+    f.eax=msg; f.ebx=vm; f.esi=0x12345678UL; f.edx=0xabcdef01UL;
+    return pal_vdd_control_dispatch_native(&f);
+}
+static void entry_init(int et)
+{
+    entry_reset(et);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_RESERVED && !entry_pages);
+    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_HOOKED);
+    assert(entry_control(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_CHECKED);
+    assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_SYSTEM);
+    assert(entry_versions==2 && entry_systems==2 && entry_routes==4);
+    assert(entry_pages==32 && entry_installed==entry_ports.count && entry_enabled==entry_installed);
+}
+static void entry_control_tests(void)
+{
+    entry_reset(0);
+    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_VETO);
+    assert(!entry_versions && !entry_routes && entry_native.closed);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_VETO);
+    assert(entry_control(PAL_VM_SYSTEM_EXIT,100)==PAL_VDD_CONTROL_OK && entry_routes==1);
+    entry_reset(0);
+    entry_route_result=PAL_VDD_CONTROL_VETO;
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_VETO);
+    assert(entry_assigned && entry_native.closed && entry_versions==1);
+    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_VETO && !entry_pages);
+    entry_reset(0);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_INIT_COMPLETE,101)==PAL_VDD_CONTROL_VETO);
+    assert(entry_native.closed && entry_routes==2 && entry_pages==32);
+    entry_reset(0);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+    entry_route_result=PAL_VDD_CONTROL_VETO;
+    assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
+    assert(entry_native.closed && pal_vdd_control_context.stage==PAL_VDD_START_FAILED);
+    entry_init(0);
+    assert(entry_control(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK && entry_routes==5);
+    assert(entry_control(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK && entry_native.closed);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_EXIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
+    puts("PASS: real v0248 resource startup wired to DDB control envelope; ordered init, veto, fatal, forwarded lifecycle and shutdown");
+}
+static int entry_proof(void *cookie,unsigned long vm)
+{
+    assert(cookie==&entry_active);
+    return entry_active==vm;
+}
+static void entry_io_tests(const RG_VideoMap *mapping,IoLookup *lookup,int et)
+{
+    PAL_Win31VddIoContext c;
+    unsigned long acc=0xfedc0204UL;
+    unsigned long ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
+    unsigned lookups=lookup->calls;
+    memset(&c,0,sizeof(c));
+    entry_init(et);
+    c.native=&entry_native; c.map=mapping; c.lookup=io_lookup;
+    c.lookup_cookie=lookup; c.proof_cookie=&entry_active;
+    entry_active=101;
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,12,0x3ce));
+    c.verify_current=entry_proof;
+    entry_active=100;
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,12,0x3ce));
+    assert(!pal_win31_vdd_io_complete(&c,&acc,100,12,0x3ce)); /* physical */
+    entry_active=101;
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,0x2c,0x3ce));
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,12,0x3ca)); /* missing adjacent port */
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,4,0x3bc)); /* unclaimed LPT */
+    assert(acc==0xfedc0204UL && lookup->calls==lookups);
+    assert(pal_win31_vdd_io_complete(&c,&acc,101,12,0x3ce));
+    assert(acc==0xfedc0204UL && clients[1].image.regs.gc_index==4u);
+    acc=0x89abcdefUL;
+    assert(pal_win31_vdd_io_complete(&c,&acc,101,0,0x3ce) && acc==0x89abcd04UL);
+    lookup->absent=1;
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,0,0x3ce) && acc==0x89abcd04UL);
+    lookup->absent=0;
+    assert(entry_control(PAL_VM_SYSTEM_EXIT,100)==PAL_VDD_CONTROL_OK);
+    assert(!pal_win31_vdd_io_complete(&c,&acc,101,0,0x3ce) && acc==0x89abcd04UL);
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    /* All subsequent existing checks keep their original lookup baseline. */
+    lookup->calls=lookups;
+}
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -1681,6 +1845,7 @@ static void win31_io_dispatch(unsigned pages,int et)
     io_event(&mapping,&map,101,4,0x3c8,reg,PAL_WIN31_IO_DENIED,reg);
     assert(!map.calls);
     assert(rg_video_vm_ready(&registry,b)==RG_VIDEO_OK);
+    entry_io_tests(&mapping,&map,et);
     memcpy(&prior,&clients[1].image,sizeof(prior));
     /* Exact IOType comparison: every other low-word value, including
      * reserved, string and width combinations, is entirely unconsumed. */
@@ -2441,7 +2606,9 @@ int main(void)
     puts("PASS: per-VM dispatch, width refusals, fractional clock conversion, ownership epoch and extension fault isolation");
     lifecycle_dispatch(1,0); lifecycle_dispatch(4,1);
     puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
+    entry_control_tests();
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
+    puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
     puts("PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault");
     initial_seed(1,0);
