@@ -3,7 +3,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_bus.h"
 #include "vga_context.h"
-#include "vga_guest_profile.h"
+#include "vga_owner_map.h"
 
 /* Resident owner backend. Registry slot.storage must point to an image
  * (as in PAL_VgaVmStorage), not a board-specific VM wrapper. Board
@@ -22,22 +22,17 @@ typedef struct PAL_Win31VddContext {
     PAL_VgaAccessState access;
     PAL_VgaScratchShadow scratch;
     PAL_VgaRegisterState verification;
-    /* Once a same-board image is verified and restored, this ledger
-     * names exactly that immutable private backing. verification is
-     * also the observed live CPU map between restore transactions. */
-    PAL_VgaScratchCoverage coverage;
-    const PAL_VgaGuestProfile *profile;
-    PAL_VgaQualifiedBoard board;
-    unsigned long exposed;
-    rg_u8 bank;
-    unsigned route_valid,port_busy;
+    /* Independently selected, resident hardware-side reachability
+     * adapter. NULL means no direct-page scratch evidence. */
+    PAL_VgaOwnerMap *owner_map;
+    unsigned port_busy;
 } PAL_Win31VddContext;
-/* board must be independently identified on this live machine;
- * NONE preserves the old conservative unknown-page policy. No
- * board is inferred from the port inventory or VRAM size. */
+/* owner_map, if supplied, must already be bound to this exact
+ * device. A board's identity and qualification are chosen outside
+ * the OS layer. NULL retains conservative unknown-page policy. */
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
     const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned,
-    PAL_VgaQualifiedBoard);
+    PAL_VgaOwnerMap *);
 /* Before an actual direct mapping attempt. Current serialized
  * owner association is checked by the page hook. Unknown mappings
  * poison the ledger; no memory read or new physical grant here. */

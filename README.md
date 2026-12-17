@@ -824,3 +824,10 @@ ET4000AX v0260 native latch-register test rejected CR22 (0/16).
 Monotone page/bank reachability tracks untouched canonical rows for
 safe scratch selection from verified prior backing. See
 [scope and next steps](docs/v0261-scratch-coverage.md).
+
+### v0262 — chipset-neutral Windows owner context
+
+Separate the common VGA scratch-coverage policy and the actual ET4000
+bank decoder from the OS-specific context adapter. Both qualified
+board models use the same Windows code, with a base-only build/link
+regression guard. See [the boundary and qualification limits](docs/v0262-owner-map-boundary.md).

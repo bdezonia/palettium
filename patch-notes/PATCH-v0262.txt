@@ -1,0 +1,6 @@
+v0262: move physical owner reachability into common VGA family code
+and board-specific map adapters. Remove ET4000 extension state,
+bank decoding and profile selection from Windows VDD context.
+Add chipset-independent compile/link and source regression guard.
+Apply over v0261; no deletions or installed driver changes.
+Read docs/v0262-owner-map-boundary.md. No native test requested.

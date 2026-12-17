@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "et4k_owner_map.h"
+#include "et4k_memory.h"
+#include "vga_guest_profile.h"
+
+#define BANK_PORT 0x3cdu
+static int seed(void *cookie,const PAL_VgaContextImage *i)
+{
+    ET4K_OwnerMapState *s=cookie;
+    return s && et4k_context_seed_extra(i->binding,&s->regs,i->extra);
+}
+static int rows(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
+                 rg_offset start,rg_offset end,rg_offset *first,rg_offset *last)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    if(!s || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    if((r->seq[4]&14u)==6u && !et4k_memory_bank_valid(cap,s->regs.bank)) return 0;
+    return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
+                         r,cap,s->regs.bank&15u,!s->regs.bank,start,end,first,last);
+}
+static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
+                  const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
+                  unsigned port,int writing,rg_u8 value)
+{
+    ET4K_OwnerMapState *s=cookie;
+    (void)r; (void)a;
+    if(!s || !s->regs.valid || port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
+    if(!writing)
+        return value==s->regs.bank?PAL_VGA_OWNER_UNCHANGED:PAL_VGA_OWNER_UNKNOWN;
+    if(!io || !io->read || !io->read(io->cookie,port,&s->regs.bank))
+        return PAL_VGA_OWNER_UNKNOWN;
+    return PAL_VGA_OWNER_CHANGED;
+}
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension};
+int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
+                         const ET4K_ContextIo *b)
+{
+    return s && b && b->ensure_key && b->base.capture_extra && b->base.restore_extra &&
+           b->base.capture_planes && b->base.restore_planes && pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,b->base.capacity) &&
+           pal_vga_owner_map_bind(m,&b->base,&ops,s);
+}

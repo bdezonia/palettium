@@ -1,0 +1,1 @@
+Host GCC -m32 C89 freestanding syntax checks passed for pal_vdd_context.c, vga_owner_map.c and et4k_owner_map.c (stand-in Watcom keywords and limits header). Not native Open Watcom compilation.

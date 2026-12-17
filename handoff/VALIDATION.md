@@ -1151,3 +1151,18 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   evidence/v0261-host-test-all.log. Actual-shaped owner mapping, bank
   changes, clean-row selection, full exhaustion, contradictory read
   and unsupported-address refusal; VGA and ET4000 models.
+
+## v0262 — chipset-neutral resident owner map
+- Focused video-registers suite (including independent base-only VDD
+  compile/relocatable link) exit 0, 47 PASS lines;
+  evidence/v0262-host-video-registers.log. Both real board models use
+  the same Win31 adapter. Native platform assembly/entry seams are
+  explicitly allowed by the separate link guard; no chipset symbols.
+- Full current host make test-all exit 0, 373 PASS lines;
+  evidence/v0262-host-test-all.log.
+- Native inventory 169 planned jobs (not executed), including the two
+  new hardware-side sources at both bit widths;
+  evidence/v0262-native-list.log. Freestanding GCC 32-bit C89 syntax
+  checks passed for all three changed implementation units with
+  stand-in Watcom keywords and limits header; no real Watcom build or
+  Windows/86Box test performed. No new physical qualification.

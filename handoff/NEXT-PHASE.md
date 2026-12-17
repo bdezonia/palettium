@@ -1,3 +1,14 @@
+# Current v0262 checkpoint
+
+Read `handoff/HANDOFF-v0262.md` and `docs/v0262-owner-map-boundary.md`
+first. Windows resident context now binds a chipset-neutral VGA-family
+owner map; ordinary observation and coverage live in common VGA, and
+ET4000 state/bank decoding in its own backend. Regression guard compiles
+and relocatable-links the base VDD without any chipset dependencies.
+The same physical qualification limits apply. Next qualify packed bank
+mapping with a short sparse test, then handle mode transitions and
+full-capacity DOS guests. No installable independent VDD yet.
+
 # Current v0261 checkpoint
 
 Read `handoff/HANDOFF-v0261.md` and `docs/v0261-scratch-coverage.md`
