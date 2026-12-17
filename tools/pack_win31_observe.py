@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM, PALBACK and PALPORT.
+"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM, PALBACK, PALPORT and PALMAP.
 
 Accept only ordinary resident Watcom CODE and CONST/DATA (DDB/zero state), internal
 32-bit offset (and near-relative) fixups, bounded pages. Flatten at page
@@ -26,6 +26,7 @@ OBSERVER=Profile(RAW_NAME,NAME,DESC,STATE,False)
 MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,True)
 BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
+MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -210,6 +211,49 @@ def audit_port_services(code):
     # operands are relocatable within this span.
     return (begin,cursor),state,call
 
+def audit_mapping_services(code):
+    """One init-only reclaimed V86 page, NUL handle, scalar page map
+    and read-only PTE copy from a trusted VM's high linear alias.
+    No physical mapping or direct page-table modification."""
+    def push(value):
+        wide=re.escape(b'\x68'+struct.pack('<I',value))
+        return (b'(?:'+re.escape(bytes((0x6a,value)))+b'|'+wide+b')'
+                if value<128 else wide)
+    def add(value):
+        return b'(?:'+re.escape(bytes((0x83,0xc4,value)))+b'|'+re.escape(
+            b'\x81\xc4'+struct.pack('<I',value))+b')'
+    def service(ordinal):
+        return re.escape(b'\xcd\x20'+struct.pack('<I',0x10000|ordinal))
+    start=re.escape(bytes.fromhex('9c60fc'))
+    tail=re.escape(bytes.fromhex('8944241c 619dc3'))
+    pte=(re.escape(bytes.fromhex('8b5c2428 8b44242c 85db 7405 034304 72'))+
+         b'(?P<skip>.)'+re.escape(bytes.fromhex('c1e80c 8b4c2430'))+
+         push(0)+re.escape(b'\x51')+push(1)+re.escape(b'\x50')+
+         service(0x61)+add(16)+re.escape(bytes.fromhex('eb02'))+
+         b'(?:\x31\xc0|\x33\xc0)')
+    patterns=(
+        push(0x408)+push(0x1000)+service(0xa8)+add(8),
+        service(0x6a),
+        re.escape(bytes.fromhex('8b442428 8b4c242c 8b542430'))+
+        push(0)+push(0)+push(1)+re.escape(bytes.fromhex('525150'))+
+        service(0x5d)+add(24),
+        pte,
+    )
+    spans=[]
+    for index,body in enumerate(patterns):
+        matches=list(re.finditer(start+body+tail,code,re.DOTALL))
+        need(len(matches)==1,'missing/ambiguous native mapping shim %d'%index)
+        m=matches[0]
+        if index==3:
+            # Carry branch must land exactly on XOR EAX,EAX.
+            need(m.end('skip')+m.group('skip')[0]==m.end()-len(bytes.fromhex('8944241c 619dc3'))-2,
+                 'PTE address overflow must skip service')
+        spans.append(m.span())
+    need(all(b<=c or d<=a for i,(a,b) in enumerate(spans)
+             for c,d in spans[i+1:]),'overlapping mapping services')
+    return tuple(spans)
+
+
 def components(image,profile=OBSERVER):
     data_size=56+profile.state
     h=header(image)
@@ -261,7 +305,13 @@ def components(image,profile=OBSERVER):
         states+=(state,); calls+=(call,)
     if profile.memory:
         spans=audit_memory_services(code)
+        if profile==MAPPING:
+            spans+=audit_mapping_services(code)
         need(all(b<=start or a>=end for a,b in spans),'page service overlaps wrapper')
+        if profile==MAPPING:
+            need(all(b<=c or d<=a for i,(a,b) in enumerate(spans)
+                     for c,d in spans[i+1:]),'overlapping allocation/mapping services')
+            bridges.extend(spans)
         need(not any(obj==0 and any(a<pos+4 and pos<b for a,b in spans)
                      for obj,pos,_,_,_ in fix),'relocation inside page service')
     bypos={r[1]:r for r in fix if r[0]==0}
@@ -393,6 +443,7 @@ def audit_packed(image,parts,profile=OBSERVER):
         states+=(state,)
     need(all((p,off+56) in fixes for p in states),'wrong packed state pointers')
     if profile.memory: audit_memory_services(payload[:code_size])
+    if profile==MAPPING: audit_mapping_services(payload[:code_size])
     return len(parsed)
 
 
@@ -409,10 +460,11 @@ def main():
     modes.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
     modes.add_argument('--backing',action='store_true',help='audit PALBKRAW -> PALBACK')
     modes.add_argument('--port',action='store_true',help='audit PALPORAW -> PALPORT')
+    modes.add_argument('--mapping',action='store_true',help='audit PALMPRAW -> PALMAP')
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     args=parser.parse_args()
-    profile=PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
+    profile=MAPPING if args.mapping else PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
     if args.input.resolve()==args.output.resolve():
         parser.error('input and output must differ')
     try:

@@ -673,3 +673,13 @@ register/stack and LE profile checks are host tested. Actual
 Watcom and VMM results pending. No VGA I/O, memory mappings,
 hardware writes or OEM VDD changes. Only run in a confirmed
 disposable 86Box test VM. See [native trap boundary](docs/v0245-native-port-boundary.md).
+
+### v0246 — isolated native V86 page map milestone
+
+v0245 native PALPORT test passed all three reports with separate
+guest generations and read counts. PALMAP now reserves one aligned
+non-video V86 address with VMM at init, maps separate fixed backing
+per guest, checks copied PTEs and actual DOS reads, and verifies a
+NUL remap before release. No actual hardware/UMA/VGA mapping or
+OEM VDD change. Host-tested candidate; real Watcom and VMM execution
+pending. See [native V86 map boundary](docs/v0246-native-map-boundary.md).

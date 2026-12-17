@@ -1,0 +1,10 @@
+Palettium v0246 incremental update over v0245
+
+Record actual native I/O trap test PASS (three raw reports).
+Add independent PALMAP diagnostic for one VMM-reserved aligned
+non-video V86 page with separate fixed backing per DOS VM, fresh
+PTE verification, full DOS read test, verified NUL remap before
+free. Existing native allocation wrappers reused. Add new audited
+LE profile, master build entries, C89 host policy/reader/packer tests.
+No production video mapping or changes to OEM VDD. Actual native
+build/run still required; see docs/v0246-native-map-boundary.md.

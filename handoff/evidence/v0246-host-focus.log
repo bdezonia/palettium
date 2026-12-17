@@ -1,0 +1,60 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd windows/win31/vxd/pal_map_probe.c tests/test_map_probe.c -o tests/exes/palmap-test
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd -Itests/dos_stubs dos/palmap.c tests/test_map_dos_mock.c -o tests/exes/palmap-dos-mock
+./tests/exes/palmap-test
+PASS: native map policy: startup reservation before map, same V86 address distinct backings, verified NUL revoke then free, exact generation reuse
+PASS: wrong reserved range, map/PTE/lease/free failures and abnormal lifecycle fail closed; no release before verified revoke
+python3 tests/test_map_dos.py
+PASS: NATIVE ISOLATED V86 PAGE MAP - see /tmp/tmp48a94j6f/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmp48a94j6f/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmp48a94j6f/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmp48a94j6f/PALMAP.TXT
+NO RESPONSE / WRONG VERSION - see /tmp/tmp48a94j6f/PALMAP.TXT
+NOT WINDOWS 3.1x ENHANCED MODE - see /tmp/tmp48a94j6f/PALMAP.TXT
+FAIL: PAGE CONTENTS / MAPPING STATE - see /tmp/tmp48a94j6f/PALMAP.TXT
+FAIL: PAGE CONTENTS / MAPPING STATE - see /tmp/tmp48a94j6f/PALMAP.TXT
+PASS: DOS reader refuses unsafe/unaligned/unknown mappings and checks all 4096 bytes plus stable post-read report
+python3 tests/test_win31_map_pack.py
+test_corruption (__main__.TestMappingPack.test_corruption) ... ok
+test_mapping (__main__.TestMappingPack.test_mapping) ... ok
+test_wide (__main__.TestMappingPack.test_wide) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.036s
+
+OK
+PASS: freestanding 32-bit C state/frame layout assertions
+PASS: native map policy: startup reservation before map, same V86 address distinct backings, verified NUL revoke then free, exact generation reuse
+PASS: wrong reserved range, map/PTE/lease/free failures and abnormal lifecycle fail closed; no release before verified revoke
+compile 32-bit windows/win31/vxd/palprobe.c
+compile 32-bit windows/win31/vxd/palquery.c
+compile 32-bit windows/win31/vxd/palsys.c
+144 planned jobs (no tools invoked)
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd windows/win31/vxd/pal_map_probe.c tests/test_map_probe.c -o tests/exes/palmap-test
+./tests/exes/palmap-test
+PASS: native map policy: startup reservation before map, same V86 address distinct backings, verified NUL revoke then free, exact generation reuse
+PASS: wrong reserved range, map/PTE/lease/free failures and abnormal lifecycle fail closed; no release before verified revoke
+python3 tests/test_map_dos.py
+PASS: NATIVE ISOLATED V86 PAGE MAP - see /tmp/tmppthgyjbm/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmppthgyjbm/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmppthgyjbm/PALMAP.TXT
+REFUSED: MAPPING NOT QUALIFIED / NOT LIVE GUEST - see /tmp/tmppthgyjbm/PALMAP.TXT
+NO RESPONSE / WRONG VERSION - see /tmp/tmppthgyjbm/PALMAP.TXT
+NOT WINDOWS 3.1x ENHANCED MODE - see /tmp/tmppthgyjbm/PALMAP.TXT
+FAIL: PAGE CONTENTS / MAPPING STATE - see /tmp/tmppthgyjbm/PALMAP.TXT
+FAIL: PAGE CONTENTS / MAPPING STATE - see /tmp/tmppthgyjbm/PALMAP.TXT
+PASS: DOS reader refuses unsafe/unaligned/unknown mappings and checks all 4096 bytes plus stable post-read report
+python3 tests/test_win31_map_pack.py
+test_corruption (__main__.TestMappingPack.test_corruption) ... ok
+test_mapping (__main__.TestMappingPack.test_mapping) ... ok
+test_wide (__main__.TestMappingPack.test_wide) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.034s
+
+OK
+PASS: native map policy: startup reservation before map, same V86 address distinct backings, verified NUL revoke then free, exact generation reuse
+PASS: wrong reserved range, map/PTE/lease/free failures and abnormal lifecycle fail closed; no release before verified revoke
+PASS: independently assembled 32-bit mapping shim encodings and branch targets (GAS; not Watcom)

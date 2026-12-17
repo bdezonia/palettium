@@ -1,0 +1,8 @@
+system win_vxd
+option nodefaultlibs
+option quiet
+name build/vxd/PALMPRAW.386
+file build/vxd/palmpent.obj,build/vxd/palmpsvc.obj,build/vxd/palmpmem.obj,build/vxd/palmpcore.obj
+export PAL_DDB.1
+segment class 'CODE' preload resident nondiscardable
+segment class 'DATA' preload resident nondiscardable

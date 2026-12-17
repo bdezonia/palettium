@@ -1,0 +1,9 @@
+Palettium v0245 native isolated port trap (IN only)
+Enhanced detection AX=0A03
+Before AX=5054 BX=0245 flags=0007 generation=1 reads=4 unexpected=0
+IN 1 got=52 expected=52
+IN 2 got=5F expected=5F
+IN 3 got=6C expected=6C
+IN 4 got=79 expected=79
+After AX=5054 BX=0245 flags=0007 generation=1 reads=8 unexpected=0
+Result: PASS: NATIVE ISOLATED PORT TRAP
