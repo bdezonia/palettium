@@ -1076,3 +1076,20 @@ Exact stage unknown. User agrees to stop S3 OEM-specific accelerated
 switching work and move to resource/VDD/grabber independence and simpler
 installation. Safe native baseline remains v0195/v0196 S3Accel=0.
 No further native trial requested at this point.
+
+## Current checkpoint (v0255, 2026-12-17)
+
+See HISTORY-v0255.txt, HANDOFF-v0255.md, NEXT-PHASE.md, and evidence/v0255-host-test-all.log for current validation and accepted native evidence. The older sections above are historical. v0255 host suite 360 PASS, native inventory 169, native build mock only. No actual independent VDD link/Win386 VGA grant, PM access qualification, production DDI integration or new VM installation.
+
+Fresh source-only copy of this full snapshot (no generated outputs): `make test-all` exit 0, 360 PASS lines. See evidence/v0255-clean-snapshot-test-all.log. `make native-list` gives 169 entries, byte-identical to evidence/v0255-native-list.log. These are host checks, not a Watcom build or Win386 execution.
+
+## v0256 incremental checkpoint (2026-12-17)
+
+Original v0255 complete package manifest verified before changes.
+v0256 host test-all exit 0, 363 PASS reports. Native list 172
+planned jobs; host mock orchestration PASS. Focused CPU descriptor
+predicate/assembly/native transport C path passes. GCC freestanding
+32-bit syntax/layout PASS with Watcom keyword stand-ins. Native
+Watcom and Win386 execution not performed. No production display
+or configuration changes; no new native test requested solely
+for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.

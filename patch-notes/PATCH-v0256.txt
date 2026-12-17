@@ -1,0 +1,7 @@
+v0256 — incremental source overlay on v0255.
+
+Native Win16 CPU descriptor qualification (LAR/LSL/VERR/VERW,
+actual CPL, present writable USE16 64 KiB window), fail-closed
+transport integration, owned-RAM calibration tool PALPSEL.EXE,
+tests and native route assessment. No actual native permissions
+or physical routes claimed. No production driver/config change.

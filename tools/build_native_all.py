@@ -59,7 +59,7 @@ def native_recipes():
         ("palxrpt", "PALXRPT.DRV"), ("paldiag", "PALDIAG.EXE"),
         ("palenh", "PALENH.EXE"), ("palload", "PALLOAD.EXE"),
         ("palpix", "PALPIX.EXE"), ("palvga", "PALVGA.EXE"),
-        ("palwatch", "PALWATCH.EXE"),
+        ("palwatch", "PALWATCH.EXE"), ("pmselector", "PALPSEL.EXE"),
     ):
         jobs.append(script(w+"build-"+name+".sh", (x+output,)))
     for name, output in (
@@ -103,10 +103,11 @@ VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
                   "windows/win31/vxd/palvap.asm",
                   "windows/win31/vxd/palvpm.asm",
                   "windows/win31/vxd/palvswitch.asm")
-WIN16_ASM_STAGED = ("windows/win31/palpm16.asm",)
+WIN16_ASM_STAGED = ("windows/win31/palpm16.asm", "windows/win31/palps16.asm")
 WIN16_STAGED = (
     "windows/win31/pal_ddi_target.c", "windows/win31/pal_planar_screen.c",
     "windows/win31/pal_pm_client.c", "windows/win31/pal_pm_native.c",
+    "windows/win31/pal_pm_selector.c",
 )
 # Same code/data-model choices as the driver and the newest Win386 probe.
 # These are translation-unit checks, NOT runnable binaries or LE audits.

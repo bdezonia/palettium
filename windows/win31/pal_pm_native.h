@@ -9,5 +9,7 @@
 typedef struct PAL_PmEndpoint {
     unsigned short offset,selector;
 } PAL_PmEndpoint;
+/* Successful ENTER additionally needs a local CPU descriptor
+ * observation. Failure is uncertain transport, not server revoke. */
 int pal_pm_native_exchange(void *,PAL_PmWords *);
 #endif

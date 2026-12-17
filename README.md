@@ -780,3 +780,13 @@ revokes before deferred focus selection. Logical system selection
 keeps admission drained. Native scope/permissions, port/fault
 routes and real DDI integration still require qualification.
 See [render interval architecture](docs/v0255-vdd-render-interval.md).
+
+### v0256 — actual Win16 descriptor observation
+
+Staged PM transport checks LAR, LSL, VERR, VERW and actual
+application CPL before exposing an ENTER selector. Failure is an
+uncertain transport quarantine, not an implicit release. New
+PALPSEL.EXE calibrates these checks in Win16 with application-owned
+RAM (no VGA access or replacement VDD). Native high-alias,
+physical port/fault and execution/lifecycle authority remain
+unqualified; see [native route assessment](docs/v0256-pm-selector.md).
