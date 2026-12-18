@@ -60,4 +60,17 @@ PAL_Win31PageResult pal_win31_page_native_instruction(const RG_VideoMap *,
                   PAL_Win31GuestLookup,void *,RG_VideoVmRef,unsigned long page,
                   const PAL_Win31V86Io *,PAL_Win31PageScope,void *,
                   unsigned restart_clear);
+/* Staged native owner retirement for a pure MEDIATE admission,
+ * never a DIRECT mapping grant. Caller establishes the exact
+ * serialized current V86 fault (including PM aliases, debugger
+ * and interrupt-shadow exclusion) and resident bookkeeping
+ * serialization even if stronger proof is subsequently lost.
+ * On TERMINAL latch both logical map and resident bus/evidence;
+ * no additional native service or implicit recovery. The platform
+ * must take terminal callback disposition and prohibit execution. */
+struct PAL_Win31VddContext;
+PAL_Win31PageResult pal_win31_page_native_owner_instruction(RG_VideoMap *,
+                  struct PAL_Win31VddContext *,RG_VideoVmRef,unsigned long page,
+                  const PAL_Win31V86Io *,PAL_Win31PageScope,void *,
+                  unsigned restart_clear);
 #endif

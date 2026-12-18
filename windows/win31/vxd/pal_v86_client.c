@@ -111,21 +111,29 @@ static int same(const RG_V86Frame *a,const RG_V86Frame *b)
     for(i=0;i<6u;++i) if(a->seg[i]!=b->seg[i]) return 0;
     return 1;
 }
-static int exact(const PAL_Win31V86Io *io,PAL_Win31V86Client *s,
+int pal_win31_v86_matches(const PAL_Win31V86Io *io,PAL_Win31V86Client *s,
                  unsigned long page,const RG_V86Frame *expected)
 {
     RG_V86Frame actual;
-    return pal_win31_v86_snapshot(io,s,s->vm,&actual) && same(&actual,expected) &&
+    return s && expected && pal_win31_v86_snapshot(io,s,s->vm,&actual) && same(&actual,expected) &&
            pal_win31_v86_closed(io,s,page);
 }
-PAL_Win31V86Completion pal_win31_v86_complete(
+static int checked(const PAL_Win31V86Io *io,PAL_Win31V86Client *s,
+                   unsigned long page,const RG_V86Frame *expected,
+                   PAL_Win31V86Check guard,void *guard_cookie)
+{
+    return (!guard || guard(guard_cookie)) &&
+           pal_win31_v86_matches(io,s,page,expected) &&
+           (!guard || guard(guard_cookie));
+}
+
+static PAL_Win31V86Completion complete(
     const PAL_Win31V86Io *io,PAL_Win31V86Client *s,unsigned long page,
     const RG_V86Frame *before,const RG_V86Byte *b,unsigned allow_restart_clear,
-    PAL_Win31V86Event event,void *cookie)
+    PAL_Win31V86Event event,void *cookie,PAL_Win31V86Check guard,void *guard_cookie)
 {
-    RG_V86Frame after;
+    RG_V86Frame after,partial;
     RG_V86Byte request;
-    unsigned long original_flags;
     rg_u8 value;
     if(!s || !s->vm || !before || !b || !event || allow_restart_clear>1u ||
        page<0xa0UL || page>0xffUL || b->address/4096UL!=page ||
@@ -133,19 +141,45 @@ PAL_Win31V86Completion pal_win31_v86_complete(
        before->ip>0xffffUL-b->length || !(before->flags&0x20000UL) ||
        (before->flags&0x100UL) ||
        ((before->flags&0x10000UL) && !allow_restart_clear) ||
-       !exact(io,s,page,before)) return PAL_V86_COMPLETE_REFUSED;
-    /* Copy original state before invoking potentially mutating byte
-     * operation. It cannot change this stack snapshot or request. */
-    after=*before; request=*b;
-    original_flags=after.flags; value=request.value;
+       !checked(io,s,page,before,guard,guard_cookie)) return PAL_V86_COMPLETE_REFUSED;
+    after=*before; partial=*before; request=*b; value=request.value;
     if(!event(cookie,&request,&value)) return PAL_V86_COMPLETE_EVENT_FAILED;
-    if(!exact(io,s,page,&after)) return PAL_V86_COMPLETE_STATE_LOST;
+    if(!checked(io,s,page,&after,guard,guard_cookie)) return PAL_V86_COMPLETE_STATE_LOST;
     after.flags &= ~0x10000UL;
     rg_v86_byte_retire(&after,&request,value);
-    if(!request.writing)
-        io->write32(s->frame+gpr_off[request.reg&3u],after.gpr[request.reg&3u]);
-    if(original_flags!=after.flags) io->write32(s->frame+0x2c,after.flags);
+    /* Keep IP last and, for guarded consumers, verify the exact
+     * intermediate frame before any next native store. A dropped
+     * result or flag store must not be followed by IP advancement. */
+    if(!request.writing) {
+        partial.gpr[request.reg&3u]=after.gpr[request.reg&3u];
+        io->write32(s->frame+gpr_off[request.reg&3u],partial.gpr[request.reg&3u]);
+        if(guard && !checked(io,s,page,&partial,guard,guard_cookie))
+            return PAL_V86_COMPLETE_PUBLISH_FAILED;
+    }
+    if(partial.flags!=after.flags) {
+        partial.flags=after.flags;
+        io->write32(s->frame+0x2c,after.flags);
+        if(guard && !checked(io,s,page,&partial,guard,guard_cookie))
+            return PAL_V86_COMPLETE_PUBLISH_FAILED;
+    }
     io->write32(s->frame+0x24,after.ip);
-    if(!exact(io,s,page,&after)) return PAL_V86_COMPLETE_PUBLISH_FAILED;
+    if(!checked(io,s,page,&after,guard,guard_cookie)) return PAL_V86_COMPLETE_PUBLISH_FAILED;
     return PAL_V86_COMPLETE_RETIRED;
+}
+PAL_Win31V86Completion pal_win31_v86_complete(
+    const PAL_Win31V86Io *io,PAL_Win31V86Client *s,unsigned long page,
+    const RG_V86Frame *before,const RG_V86Byte *b,unsigned allow_restart_clear,
+    PAL_Win31V86Event event,void *cookie)
+{
+    /* The tightly isolated PALRET consumer already proves its own
+     * scope/sequence. Preserve its v0273 publication contract. */
+    return complete(io,s,page,before,b,allow_restart_clear,event,cookie,0,0);
+}
+PAL_Win31V86Completion pal_win31_v86_complete_guarded(
+    const PAL_Win31V86Io *io,PAL_Win31V86Client *s,unsigned long page,
+    const RG_V86Frame *before,const RG_V86Byte *b,unsigned allow_restart_clear,
+    PAL_Win31V86Event event,void *cookie,PAL_Win31V86Check guard,void *guard_cookie)
+{
+    if(!guard) return PAL_V86_COMPLETE_REFUSED;
+    return complete(io,s,page,before,b,allow_restart_clear,event,cookie,guard,guard_cookie);
 }

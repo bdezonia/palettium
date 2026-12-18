@@ -1,0 +1,11 @@
+Palettium v0275 incremental overlay (apply over v0274).
+- Pure MEDIATE candidate forecast; staged owner native byte
+  completion shares code/frame checking with private page route.
+- Guard current generation/aliases, frame backing PFNs and
+  code witness after VMM fence and latch repair before guest byte.
+- Guarded intermediate client publication and IP-last.
+- Faulted logical map and resident bus on attempted uncertain
+  physical event, no grant/fallback/retry.
+- Host-only native-shaped frame/VMM and physical model tests.
+- Real production native page hook remains DIRECT-only.
+  No new native test requested, no D0 dependency.

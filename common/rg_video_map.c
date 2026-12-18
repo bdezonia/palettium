@@ -166,6 +166,10 @@ RG_VideoMapResult rg_video_map_recover(RG_VideoMap *m)
     return finish(m,owner->phase==RG_VIDEO_FAULT?rg_video_recover(owner):
                     rg_video_vm_select(m->registry,NULL));
 }
+void rg_video_map_quarantine(RG_VideoMap *m)
+{
+    if(m && m->phase!=RG_MAP_UNINITIALIZED) m->phase=RG_MAP_FAULT;
+}
 int rg_video_map_ready(const RG_VideoMap *m)
 {
     return m && m->registry && m->phase==RG_MAP_READY &&

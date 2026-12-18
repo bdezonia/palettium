@@ -58,4 +58,17 @@ PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *,
                      const RG_VideoMap *,RG_VideoVmRef,unsigned long page,
                      rg_offset address,unsigned width,unsigned writing,rg_u8 *);
 
+/* Checked variant: mandatory guard is a read-only, synchronous
+ * proof of exact instruction/frame/lifetime. Recheck AFTER VMM
+ * closure + bus acquisition and after the byte, before publishing
+ * its result. Not an authorization to resume the VM. */
+typedef int (*PAL_Win31VddByteGuard)(void *);
+PAL_VgaLiveResult pal_win31_vdd_context_byte_checked(PAL_Win31VddContext *,
+                     const RG_VideoMap *,RG_VideoVmRef,unsigned long page,
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *,
+                     PAL_Win31VddByteGuard,void *);
+/* Resident terminal bookkeeping only, even after late scope loss.
+ * No new physical/VMM I/O, no automatic reset or saved-image edit. */
+void pal_win31_vdd_context_quarantine(PAL_Win31VddContext *);
+
 #endif

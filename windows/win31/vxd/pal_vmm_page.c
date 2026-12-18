@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vmm_page.h"
+#include "pal_vdd_context.h"
 #include <limits.h>
 
 PAL_Win31PageResult pal_win31_page_fault(const RG_VideoMap *map,
@@ -92,6 +93,9 @@ PAL_Win31PageResult pal_win31_page_instruction(const RG_VideoMap *map,
  * Revalidate PFN and bytes immediately before and after the byte event. */
 typedef struct NativePage {
     const RG_VideoMap *map;
+    PAL_Win31VddContext *live;
+    const RG_V86Frame *before;
+    unsigned long first_pfn,last_pfn;
     PAL_Win31GuestLookup lookup;
     void *cookie;
     RG_VideoVmRef ref;
@@ -108,9 +112,18 @@ typedef struct NativePage {
 
 static int native_scope(NativePage *p)
 {
-    return p->scope && rg_video_map_guest(p->map,p->ref) &&
-           p->scope(p->scope_cookie,p->ref) &&
-           p->io->current && p->io->current()==p->ref.handle;
+    const PAL_Win31VddFence *f;
+    if(!p->scope || !p->scope(p->scope_cookie,p->ref) ||
+       !p->io->current || p->io->current()!=p->ref.handle)
+        return 0;
+    if(!p->live) return rg_video_map_guest(p->map,p->ref)!=0;
+    /* Owner check also runs while the resident bus is ACTIVE, so
+     * don't use context_owner's IDLE-only preflight here. */
+    f=p->live->fence;
+    return f && f->scope && rg_video_map_physical(p->map,p->ref) &&
+           f->registry==p->map->registry && f->scope(f->scope_cookie,p->ref.handle) &&
+           !pal_vdd_sched_reentry() && pal_vdd_sched_current()==p->ref.handle &&
+           rg_video_producer_drained(f->producer,f->registry);
 }
 static int native_code(NativePage *p,rg_offset a,unsigned long *frame,rg_u8 *value)
 {
@@ -138,20 +151,40 @@ static int code_unchanged(NativePage *p)
            frame!=p->frame[i] || value!=p->bytes[i]) return 0;
     return p->count!=0;
 }
-static int private_event(void *cookie,const RG_V86Byte *b,rg_u8 *value)
+/* Recheck actual native frame PFNs as well as the current pointer,
+ * code PFNs/bytes and serialized exact lifetime. Accessed/dirty bits
+ * may change; no assumption about U/S on Win3.1 client frames. */
+static int native_guard(void *cookie)
 {
     NativePage *p=cookie;
-    if(!native_scope(p) || !code_unchanged(p)) return 0;
-    if(pal_win31_page_byte(p->map,p->lookup,p->cookie,p->ref.handle,p->page,
-                          b->address,1u,b->writing,value)!=PAL_WIN31_PAGE_HANDLED)
-        return 0;
-    return native_scope(p) && code_unchanged(p);
+    return native_scope(p) &&
+           pal_win31_v86_bind(p->io,&p->client,p->ref.handle,0) &&
+           (p->client.first_pte&0xfffff000UL)==p->first_pfn &&
+           (p->client.last_pte&0xfffff000UL)==p->last_pfn &&
+           pal_win31_v86_closed(p->io,&p->client,p->page) &&
+           code_unchanged(p) && native_scope(p);
 }
-PAL_Win31PageResult pal_win31_page_native_instruction(const RG_VideoMap *map,
-                  PAL_Win31GuestLookup lookup,void *cookie,RG_VideoVmRef ref,
-                  unsigned long page,const PAL_Win31V86Io *io,
-                  PAL_Win31PageScope scope,void *scope_cookie,
-                  unsigned restart_clear)
+static int original_guard(void *cookie)
+{
+    NativePage *p=cookie;
+    return native_guard(p) &&
+           pal_win31_v86_matches(p->io,&p->client,p->page,p->before) &&
+           native_guard(p);
+}
+static int native_event(void *cookie,const RG_V86Byte *b,rg_u8 *value)
+{
+    NativePage *p=cookie;
+    if(!original_guard(p)) return 0;
+    if(p->live)
+        return pal_win31_vdd_context_byte_checked(p->live,p->map,p->ref,p->page,
+                   b->address,1u,b->writing,value,original_guard,p)==PAL_VGA_LIVE_DONE;
+    return pal_win31_page_byte(p->map,p->lookup,p->cookie,p->ref.handle,p->page,
+                          b->address,1u,b->writing,value)==PAL_WIN31_PAGE_HANDLED;
+}
+static PAL_Win31PageResult native_instruction(const RG_VideoMap *map,
+                  PAL_Win31GuestLookup lookup,void *cookie,PAL_Win31VddContext *live,
+                  RG_VideoVmRef ref,unsigned long page,const PAL_Win31V86Io *io,
+                  PAL_Win31PageScope scope,void *scope_cookie,unsigned restart_clear)
 {
     PAL_Win31PageResult rc=pal_win31_page_fault(map,ref.handle,page);
     NativePage p;
@@ -159,29 +192,67 @@ PAL_Win31PageResult pal_win31_page_native_instruction(const RG_VideoMap *map,
     RG_V86Byte b;
     RG_V86Decode dr;
     PAL_Win31V86Completion done;
-    if(rc!=PAL_WIN31_PAGE_NEEDS_DECODE) return rc;
-    if(!io || !scope || !lookup || restart_clear>1u) return PAL_WIN31_PAGE_BAD_FRAME;
-    /* New transaction-local VMM client binding, never cached across
-     * lifetime changes or dispatch. */
+    PAL_VgaOwnerAdmission admission;
+    if(rc!=(live?PAL_WIN31_PAGE_NEEDS_PHYSICAL:PAL_WIN31_PAGE_NEEDS_DECODE)) return rc;
+    if(!io || !scope || (!live && !lookup) || restart_clear>1u) return PAL_WIN31_PAGE_BAD_FRAME;
+    if(live) {
+        if(!pal_win31_vdd_context_owner(live,map,ref.handle) ||
+           !rg_video_map_physical(map,ref)) return PAL_WIN31_PAGE_DENIED;
+    }
     p.client.vm=p.client.frame=p.client.high=0;
     p.client.detail=p.client.candidate=p.client.high_candidate=0;
     p.client.callback_frame=p.client.first_pte=p.client.last_pte=0;
     p.count=0; p.map=map; p.lookup=lookup; p.cookie=cookie; p.ref=ref;
+    p.live=live; p.before=&before;
     p.page=page; p.io=io; p.scope=scope; p.scope_cookie=scope_cookie;
     if(!native_scope(&p)) return PAL_WIN31_PAGE_DENIED;
+    if(live) {
+        admission=pal_vga_owner_map_preview(live->owner_map,page*4096UL,&live->scratch);
+        if(admission!=PAL_VGA_ADMIT_MEDIATE)
+            return admission==PAL_VGA_ADMIT_DIRECT?PAL_WIN31_PAGE_NEEDS_PHYSICAL:
+                                                   PAL_WIN31_PAGE_DENIED;
+    }
     if(!pal_win31_v86_snapshot(io,&p.client,ref.handle,&before) ||
        !pal_win31_v86_closed(io,&p.client,page)) return PAL_WIN31_PAGE_BAD_FRAME;
+    p.first_pfn=p.client.first_pte&0xfffff000UL;
+    p.last_pfn=p.client.last_pte&0xfffff000UL;
     decode=before;
     if(restart_clear) decode.flags &= ~0x10000UL;
     dr=rg_v86_byte_decode(&decode,native_fetch,&p,&b);
     if(dr==RG_V86_DECODE_FRAME) return PAL_WIN31_PAGE_BAD_FRAME;
     if(dr!=RG_V86_DECODE_OK) return PAL_WIN31_PAGE_UNSUPPORTED;
     if(b.address/4096UL!=page) return PAL_WIN31_PAGE_BAD_FRAME;
-    if(!native_scope(&p) || !code_unchanged(&p)) return PAL_WIN31_PAGE_DENIED;
-    done=pal_win31_v86_complete(io,&p.client,page,&before,&b,restart_clear,
-                                private_event,&p);
+    if(live && !pal_vga_owner_byte_ready(live->owner_map,b.address,b.writing))
+        return PAL_WIN31_PAGE_UNSUPPORTED;
+    if(!original_guard(&p)) return PAL_WIN31_PAGE_DENIED;
+    done=pal_win31_v86_complete_guarded(io,&p.client,page,&before,&b,restart_clear,
+                                native_event,&p,native_guard,&p);
     if(done==PAL_V86_COMPLETE_REFUSED) return PAL_WIN31_PAGE_BAD_FRAME;
-    if(done!=PAL_V86_COMPLETE_RETIRED || !native_scope(&p))
+    if(done!=PAL_V86_COMPLETE_RETIRED || !native_guard(&p))
         return PAL_WIN31_PAGE_TERMINAL;
     return PAL_WIN31_PAGE_NATIVE_RETIRED;
+}
+PAL_Win31PageResult pal_win31_page_native_instruction(const RG_VideoMap *map,
+                  PAL_Win31GuestLookup lookup,void *cookie,RG_VideoVmRef ref,
+                  unsigned long page,const PAL_Win31V86Io *io,
+                  PAL_Win31PageScope scope,void *scope_cookie,unsigned restart_clear)
+{
+    return native_instruction(map,lookup,cookie,0,ref,page,io,scope,scope_cookie,restart_clear);
+}
+PAL_Win31PageResult pal_win31_page_native_owner_instruction(RG_VideoMap *map,
+                  PAL_Win31VddContext *live,RG_VideoVmRef ref,unsigned long page,
+                  const PAL_Win31V86Io *io,PAL_Win31PageScope scope,void *scope_cookie,
+                  unsigned restart_clear)
+{
+    PAL_Win31PageResult rc;
+    if(!live) return PAL_WIN31_PAGE_DENIED;
+    rc=native_instruction(map,0,0,live,ref,page,io,scope,scope_cookie,restart_clear);
+    if(rc==PAL_WIN31_PAGE_TERMINAL) {
+        /* Physical byte may have completed before client proof or
+         * publication failed. Do not try it again, capture a
+         * possibly uncertain image, or map a fallback page. */
+        pal_win31_vdd_context_quarantine(live);
+        rg_video_map_quarantine(map);
+    }
+    return rc;
 }

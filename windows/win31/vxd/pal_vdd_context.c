@@ -172,13 +172,18 @@ static int indexed(unsigned port)
 {
     return port==0x3c4u || port==0x3ceu || port==0x3b4u || port==0x3d4u;
 }
-static int port_fault(PAL_Win31VddContext *c)
+void pal_win31_vdd_context_quarantine(PAL_Win31VddContext *c)
 {
+    if(!c) return;
     pal_vga_owner_map_clear(c->owner_map);
     pal_vga_scratch_forget(&c->scratch);
     pal_vga_access_invalidate(&c->access);
-    c->bus->phase=PAL_VDD_BUS_FAULT;
+    if(c->bus && c->bus->phase!=PAL_VDD_BUS_CLOSED) c->bus->phase=PAL_VDD_BUS_FAULT;
     c->port_busy=0;
+}
+static int port_fault(PAL_Win31VddContext *c)
+{
+    pal_win31_vdd_context_quarantine(c);
     return 0;
 }
 int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
@@ -224,16 +229,18 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
     return 1;
 }
 
-PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *c,
+static PAL_VgaLiveResult owner_byte(PAL_Win31VddContext *c,
                      const RG_VideoMap *map,RG_VideoVmRef ref,unsigned long page,
-                     rg_offset address,unsigned width,unsigned writing,rg_u8 *value)
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *value,
+                     PAL_Win31VddByteGuard guard,void *cookie)
 {
     PAL_VgaLiveResult rc;
     rg_u8 data;
     if(!value || width!=1u || address/4096UL!=page ||
        !pal_win31_vdd_context_owner(c,map,ref.handle) ||
        !rg_video_map_physical(map,ref) ||
-       !pal_vga_owner_byte_ready(c->owner_map,address,writing))
+       !pal_vga_owner_byte_ready(c->owner_map,address,writing) ||
+       (guard && !guard(cookie)))
         return PAL_VGA_LIVE_REFUSED;
     /* A resident transfer can temporarily change the address/pipeline
      * registers. Even a simple scalar access uses the same real
@@ -243,17 +250,39 @@ PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *c,
         (void)port_fault(c);
         return PAL_VGA_LIVE_FAULT;
     }
+    /* VMM fence calls can invalidate an earlier client/code proof.
+     * No physical aperture or register access until the fresh check. */
+    if(guard && !guard(cookie)) {
+        (void)end(c,0);
+        return PAL_VGA_LIVE_FAULT;
+    }
     data=writing?*value:0;
-    rc=pal_vga_owner_byte(c->owner_map,&c->scratch,address,writing,&data);
+    rc=guard?pal_vga_owner_byte_guarded(c->owner_map,&c->scratch,address,writing,&data,guard,cookie):
+             pal_vga_owner_byte(c->owner_map,&c->scratch,address,writing,&data);
     /* Do not publish a read on a late bus/scope/lifetime failure.
      * A refused hardware precondition after closure is conservatively
      * terminal here: no native callback may retry speculatively. */
     if(!end(c,rc==PAL_VGA_LIVE_DONE) ||
        !pal_win31_vdd_context_owner(c,map,ref.handle) ||
-       !rg_video_map_physical(map,ref)) {
+       !rg_video_map_physical(map,ref) || (guard && !guard(cookie))) {
         (void)port_fault(c);
         return PAL_VGA_LIVE_FAULT;
     }
     if(!writing) *value=data;
     return PAL_VGA_LIVE_DONE;
+}
+
+PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *c,
+                     const RG_VideoMap *map,RG_VideoVmRef ref,unsigned long page,
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *value)
+{
+    return owner_byte(c,map,ref,page,address,width,writing,value,0,0);
+}
+PAL_VgaLiveResult pal_win31_vdd_context_byte_checked(PAL_Win31VddContext *c,
+                     const RG_VideoMap *map,RG_VideoVmRef ref,unsigned long page,
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *value,
+                     PAL_Win31VddByteGuard guard,void *cookie)
+{
+    if(!guard) return PAL_VGA_LIVE_REFUSED;
+    return owner_byte(c,map,ref,page,address,width,writing,value,guard,cookie);
 }

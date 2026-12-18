@@ -95,6 +95,17 @@ static void commit(PAL_VgaOwnerMap *m,const PAL_VgaScratchCoverage *next,
                     !pal_vga_coverage_clean(&m->coverage,scratch->address))))
         pal_vga_scratch_forget(scratch);
 }
+PAL_VgaOwnerAdmission pal_vga_owner_map_preview(const PAL_VgaOwnerMap *m,rg_offset start,
+                                                const PAL_VgaScratchShadow *scratch)
+{
+    PAL_VgaScratchCoverage next;
+    int touches;
+    if(!pal_vga_owner_map_ready(m)) return PAL_VGA_ADMIT_BLOCKED;
+    if(!m || start<APERTURE_START || start>=APERTURE_END || start%BLOCK_BYTES)
+        return PAL_VGA_ADMIT_UNPROVEN;
+    return project(m,m->exposed|(1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES)),
+                   0,scratch,&next,&touches);
+}
 PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
                                                PAL_VgaScratchShadow *scratch)
 {
@@ -523,8 +534,9 @@ static PAL_VgaLiveResult live_fault(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s)
     pal_vga_scratch_forget(s);
     return PAL_VGA_LIVE_FAULT;
 }
-PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
-                                      rg_offset physical,unsigned writing,rg_u8 *value)
+static PAL_VgaLiveResult live_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
+                   rg_offset physical,unsigned writing,rg_u8 *value,
+                   PAL_VgaLiveGuard guard,void *cookie)
 {
     PAL_VgaMemAddress address;
     PAL_VgaWriteEffect effect;
@@ -559,6 +571,10 @@ PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
                effect.affected!=effect.known)
                 return live_fault(m,s);
         }
+        /* A bounded latch snapshot may itself have used the bus.
+         * Revalidate instruction authority AFTER exact repair/replay,
+         * before the actual guest byte. No hardware in this guard. */
+        if(guard && !guard(cookie)) return live_fault(m,s);
         /* Exactly one original-mapping guest write. No destination
          * preread; even a no-plane-mask write is actually forwarded.
          * Record possible writes before the bus attempt. */
@@ -571,9 +587,23 @@ PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
     } else {
         /* A real read returns the byte and loads actual hardware
          * latches. No synthetic read from the old private backing. */
-        if(!io->read(io->ports.cookie,off,&data,1u)) return live_fault(m,s);
+        if((guard && !guard(cookie)) ||
+           !io->read(io->ports.cookie,off,&data,1u)) return live_fault(m,s);
         *value=data;
     }
     *s=next;
     return PAL_VGA_LIVE_DONE;
+}
+
+PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
+                                      rg_offset physical,unsigned writing,rg_u8 *value)
+{
+    return live_byte(m,s,physical,writing,value,0,0);
+}
+PAL_VgaLiveResult pal_vga_owner_byte_guarded(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
+                   rg_offset physical,unsigned writing,rg_u8 *value,
+                   PAL_VgaLiveGuard guard,void *cookie)
+{
+    if(!guard) return PAL_VGA_LIVE_REFUSED;
+    return live_byte(m,s,physical,writing,value,guard,cookie);
 }

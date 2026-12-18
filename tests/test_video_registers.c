@@ -1753,6 +1753,13 @@ void PAL_LIFE_CALL pal_vdd_os_out16(unsigned p,unsigned word)
     }
 }
 static unsigned fence_scope,live_read_scope_loss;
+static void (*nv_mem_hook)(void),(*nv_close_hook)(void);
+static void run_hook(void (**hook)(void))
+{
+    void (*fn)(void)=*hook;
+    *hook=0;
+    if(fn) fn();
+}
 void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
 {
     assert(at>=bus_linear && at-bus_linear+n<=65536UL);
@@ -1760,6 +1767,7 @@ void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
     if(bus_model) assert(context_read(&m,(unsigned)(at-bus_linear),buf,n));
     else memcpy(buf,bus_ram+(at-bus_linear),n);
     if(live_read_scope_loss) { live_read_scope_loss=0; fence_scope=0; }
+    run_hook(&nv_mem_hook);
 }
 void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long at,const rg_u8 *buf,unsigned n)
 {
@@ -1767,6 +1775,7 @@ void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long at,const rg_u8 *buf,unsigned
     ++bus_writes;
     if(bus_model) assert(context_write(&m,(unsigned)(at-bus_linear),buf,n));
     else memcpy(bus_ram+(at-bus_linear),buf,n);
+    run_hook(&nv_mem_hook);
 }
 unsigned long PAL_LIFE_CALL pal_vdd_os_version(void)
 {
@@ -1983,6 +1992,7 @@ int PAL_LIFE_CALL pal_vdd_os_close_v86(unsigned long vm)
     assert(fence_traps==fence_closes*entry_ports.count);
     ++fence_closes;
     if(route_mode) memset(route_pte[vm-100],0,sizeof(route_pte[0]));
+    run_hook(&nv_close_hook);
     if(fence_loss) fence_scope=0;
     return vm!=fence_fail;
 }
@@ -3500,6 +3510,9 @@ static V86Code nv_code;
 static RG_VideoVmRef nv_ref;
 static unsigned long nv_vm;
 static unsigned nv_scope_ok,nv_bad_alias,nv_open,nv_stores,nv_reads,nv_bad_store;
+static unsigned nv_use_route,nv_mutation;
+static unsigned long nv_frame_pfn,nv_code_pfn;
+static void (*nv_store_hook)(void);
 static void nv_store(unsigned offset,unsigned long v)
 {
     unsigned i;
@@ -3521,7 +3534,9 @@ static void nv_init(RG_VideoVmRef ref,RG_V86Frame *f)
     for(i=0;i<6u;++i) nv_store(nv_seg[i],0xa5a50000UL|f->seg[i]);
     nv_store(0x24,f->ip); nv_store(0x2c,f->flags);
     nv_ref=ref; nv_vm=ref.handle; nv_scope_ok=1;
-    nv_bad_alias=nv_open=nv_stores=nv_reads=nv_bad_store=0;
+    nv_bad_alias=nv_open=nv_stores=nv_reads=nv_bad_store=nv_use_route=nv_mutation=0;
+    nv_frame_pfn=0x004a9000UL; nv_code_pfn=NV_PFN;
+    nv_mem_hook=nv_close_hook=nv_store_hook=0;
     nv_code.bytes[0]=0xc6; nv_code.bytes[1]=0x06;
     nv_code.bytes[2]=0x37; nv_code.bytes[3]=0x12;
     nv_code.bytes[4]=0x57; nv_code.size=5;
@@ -3533,11 +3548,15 @@ static unsigned long nv_locate(unsigned long vm,unsigned long *high)
 }
 static int nv_pte(unsigned long a,unsigned long *v)
 {
-    if(a>=NV_FRAME && a<NV_FRAME+0x1000UL) *v=0x004a9067UL;
-    else if(a>=0x20000UL && a<0x21000UL) *v=NV_PFN|7UL;
+    if(a>=NV_FRAME && a<NV_FRAME+0x1000UL) *v=nv_frame_pfn|0x67UL;
+    else if(a>=0x20000UL && a<0x21000UL) *v=nv_code_pfn|7UL;
     else if(a>=NV_HIGH+0x20000UL && a<NV_HIGH+0x21000UL)
-        *v=(NV_PFN+(nv_bad_alias?4096UL:0UL))|7UL;
-    else if(a==0xa1000UL || a==NV_HIGH+0xa1000UL ||
+        *v=(nv_code_pfn+(nv_bad_alias?4096UL:0UL))|7UL;
+    else if(nv_use_route && ((a>=0xa0000UL && a<0xc0000UL) ||
+                            (a>=NV_HIGH+0xa0000UL && a<NV_HIGH+0xc0000UL))) {
+        if(a>=NV_HIGH) a-=NV_HIGH;
+        *v=nv_open?7UL:route_pte[nv_ref.handle-100UL][(a-0xa0000UL)/4096UL];
+    } else if(a==0xa1000UL || a==NV_HIGH+0xa1000UL ||
             a==0xa0000UL || a==NV_HIGH+0xa0000UL) *v=nv_open?7UL:0;
     else return 0;
     return 1;
@@ -3555,6 +3574,7 @@ static void nv_write(unsigned long a,unsigned long v)
     assert(a==NV_FRAME+0x1cUL || a==NV_FRAME+0x24UL || a==NV_FRAME+0x2cUL);
     ++nv_stores;
     if(!nv_bad_store) nv_store((unsigned)(a-NV_FRAME),v);
+    run_hook(&nv_store_hook);
 }
 static int nv_scope(void *cookie,RG_VideoVmRef ref)
 {
@@ -3619,6 +3639,200 @@ static void native_private_test(RG_VideoMap *map,IoLookup *lookup,
     assert(lookup->calls==calls+3 && nv_stores==1 && nv_get(0x24)==f.ip &&
            clients[1].bytes[index]==initial);
     puts("PASS: reusable Win3.1 native client transaction on actual private video model, exact lifetime/code/closure, registers, RF and terminal publication");
+}
+static void nv_owner_setup(SwitchTest *s,unsigned pages,int et)
+{
+    unsigned p;
+    coverage_setup(s,pages,et);
+    native_owner_write(s,0x3c4,0x0f02,1);
+    native_owner_write(s,0x3ce,0x0001,1);
+    native_owner_write(s,0x3ce,0x0003,1);
+    native_owner_write(s,0x3ce,0xff08,1);
+    for(p=0;p<(et?16u:15u);++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    if(et) {
+        for(p=1;p<pages-1u;++p) native_owner_write(s,0x3cd,p*17u,0);
+        expect_out_closed=1;
+        native_owner_write(s,0x3cd,pages-1u,0); /* separate read bank */
+        for(p=0;p<15u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    }
+    assert(pal_vga_owner_map_preview(&s->owner_map,0xaf000UL,&s->context.scratch)==PAL_VGA_ADMIT_MEDIATE);
+    m.live_model=1;
+}
+static void nv_owner_init(SwitchTest *s,RG_V86Frame *f,unsigned reading)
+{
+    nv_init(s->vm[0].ref,f);
+    nv_use_route=1;
+    nv_code.bytes[2]=nv_code.bytes[3]=0xff;
+    if(reading) { nv_code.bytes[0]=0x8a; nv_code.bytes[1]=0x26; nv_code.size=4; }
+}
+static PAL_Win31PageResult nv_owner_run(SwitchTest *s,RG_VideoVmRef ref,unsigned long page,unsigned rf)
+{
+    return pal_win31_page_native_owner_instruction(&s->map,&s->context,ref,page,
+                                      &nv_io,nv_scope,0,rf);
+}
+static void nv_mutate(void)
+{
+    switch(nv_mutation) {
+    case 0: nv_code.bytes[2]^=1; break;
+    case 1: nv_store(nv_gpr[RG_V86_BX],0x12345678UL); break;
+    case 2: nv_frame_pfn+=4096UL; break;
+    case 3: nv_code_pfn+=4096UL; break;
+    case 4: nv_scope_ok=0; break;
+    default: nv_open=1; break;
+    }
+}
+static void native_owner_instruction(unsigned pages,int et)
+{
+    SwitchTest s;
+    RG_V86Frame f;
+    RG_VideoVmRef ref,stale;
+    PAL_VgaScratchCoverage coverage;
+    PAL_VgaScratchShadow shadow;
+    rg_u8 saved[sizeof(nv_frame)],latch[4],old[4],physical;
+    rg_offset row=(rg_offset)pages*BANK_SIZE-1UL;
+    unsigned p,i,maps,closes;
+    unsigned long reads,writes,ports,active;
+    nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+    coverage=s.owner_map.coverage; shadow=s.context.scratch;
+    active=s.owner_map.exposed; maps=route_maps; closes=fence_closes;
+    reads=m.aperture_reads; writes=m.aperture_writes; ports=m.io_count;
+    /* Pure forecast/owner preflight: no grant, dirty, frame or
+     * physical side effect, even if another direct page is mapped. */
+    for(i=0;i<9u;++i) {
+        unsigned long page=0xaf;
+        stale=ref; nv_owner_init(&s,&f,0);
+        switch(i) {
+        case 0: ++stale.generation; break;
+        case 1: nv_scope_ok=0; break;
+        case 2: nv_vm=101; break;
+        case 3: nv_open=1; break;
+        case 4: nv_bad_alias=1; break;
+        case 5: nv_store(0x2c,f.flags|0x10000UL); break;
+        case 6: nv_code.bytes[3]=0xef; break;
+        case 7: nv_code.bytes[0]=0xa3; break;
+        default: page=0xa0; break; /* pure DIRECT, not a mediation */
+        }
+        memcpy(saved,nv_frame,sizeof(saved));
+        assert(nv_owner_run(&s,stale,page,0)!=PAL_WIN31_PAGE_NATIVE_RETIRED);
+        assert(!nv_stores && !memcmp(saved,nv_frame,sizeof(saved)) &&
+               m.aperture_reads==reads && m.aperture_writes==writes && m.io_count==ports &&
+               route_maps==maps && fence_closes==closes && s.owner_map.exposed==active &&
+               !memcmp(coverage.dirty,s.owner_map.coverage.dirty,sizeof(coverage.dirty)) &&
+               s.context.scratch.known==shadow.known && s.context.scratch.address==shadow.address &&
+               !memcmp(s.context.scratch.bytes,shadow.bytes,4u) && rg_video_map_ready(&s.map));
+    }
+    /* Real mode-1 write to last clean witness: snapshot old latches
+     * using the actual live byte engine, exactly one guest write and
+     * exactly one IP publication, no physical mapping fallthrough. */
+    native_owner_write(&s,0x3ce,0x0105,1);
+    for(p=0;p<4u;++p) {
+        old[p]=m.plane[p][row]; m.latch[p]=latch[p]=(rg_u8)(0x23u+p*41u);
+    }
+    nv_owner_init(&s,&f,0); memcpy(saved,nv_frame,sizeof(saved)); saved[0x24]=5;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    assert(nv_stores==1 && !memcmp(saved,nv_frame,sizeof(saved)) &&
+           m.aperture_reads==reads+12 && m.aperture_writes==writes+14 &&
+           !s.owner_map.exposed && s.context.scratch.known==15u &&
+           s.context.scratch.address==row && !memcmp(s.context.scratch.bytes,latch,4u) &&
+           !memcmp(m.latch,latch,4u) && route_maps==maps && rg_video_map_ready(&s.map));
+    for(p=0;p<4u;++p)
+        assert(m.plane[p][row]==latch[p] && clients[0].bytes[p*(row+1UL)+row]==old[p]);
+    for(p=0;p<32u;++p) assert(!route_pte[0][p] && !route_pte[1][p]);
+    /* Actual read through read bank, AH, authorized RF only, IP last.
+     * The native code witness and frame checks are shared with private
+     * retirement. A different native instruction is initialized here. */
+    nv_owner_init(&s,&f,1); nv_store(0x2c,f.flags|0x10000UL);
+    physical=m.plane[m.gc[4]&3u][65535UL];
+    memcpy(saved,nv_frame,sizeof(saved)); saved[0x24]=4;
+    saved[0x1d]=physical; saved[0x2e]=2;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(nv_owner_run(&s,ref,0xaf,1)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    assert(nv_stores==3 && !memcmp(saved,nv_frame,sizeof(saved)) &&
+           m.aperture_reads==reads+1 && m.aperture_writes==writes && route_maps==maps);
+    for(p=0;p<4u;++p) latch[p]=m.plane[p][65535UL];
+    assert(!memcmp(m.latch,latch,4u));
+    /* Actual native-shaped IP/register publication followed by the
+     * ordinary switch/capture path sees correct witness and latches. */
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.valid && clients[0].image.scratch_address==row &&
+           !memcmp(clients[0].image.latches.bytes,latch,4u));
+    for(p=0;p<4u;++p)
+        assert(clients[0].bytes[p*(row+1UL)+row]==(rg_u8)(0x23u+p*41u));
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    for(p=0;p<4u;++p)
+        assert(m.plane[p][row]==(rg_u8)(0x23u+p*41u) && m.latch[p]==latch[p]);
+    puts("PASS: physical native MOV transaction, pure MEDIATE admission, exact write/read retirement, actual latch/witness switch");
+    /* Mutate real code/frame, stable-address PFNs or current scope
+     * INSIDE the VMM closure; no guest aperture byte follows. */
+    for(i=0;i<6u;++i) {
+        nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+        nv_owner_init(&s,&f,0); nv_mutation=i; nv_close_hook=nv_mutate;
+        reads=m.aperture_reads; writes=m.aperture_writes; ports=m.io_count; maps=route_maps;
+        assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_TERMINAL);
+        assert(!nv_stores && m.aperture_reads==reads && m.aperture_writes==writes && m.io_count==ports &&
+               s.bus.phase==PAL_VDD_BUS_FAULT && !s.context.scratch.known &&
+               s.map.phase==RG_MAP_FAULT && !rg_video_map_physical(&s.map,ref) &&
+               !rg_video_map_guest(&s.map,s.vm[1].ref) && route_maps==maps);
+    }
+    /* Change the same evidence only AFTER the real original-map
+     * write. There was one event, but never client publication,
+     * retry, implicit recovery or fallback physical grant. */
+    for(i=0;i<6u;++i) {
+        nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+        nv_owner_init(&s,&f,0); nv_mutation=i; nv_mem_hook=nv_mutate;
+        writes=m.aperture_writes; maps=route_maps;
+        assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_TERMINAL);
+        assert(!nv_stores && m.aperture_writes==writes+1 &&
+               s.bus.phase==PAL_VDD_BUS_FAULT && s.map.phase==RG_MAP_FAULT &&
+               !s.owner_map.valid && !s.context.scratch.known);
+        assert(nv_owner_run(&s,ref,0xaf,0)!=PAL_WIN31_PAGE_NATIVE_RETIRED);
+        assert(!pal_vdd_page_resolve_native(0xaf,100) && m.aperture_writes==writes+1 && route_maps==maps);
+    }
+    /* Even after the mode-1 dump has begun, code loss must not
+     * forward the original guest byte. Complete the bounded repair
+     * and replay under the still-valid hardware fence, then quarantine. */
+    nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+    native_owner_write(&s,0x3ce,0x0105,1);
+    nv_owner_init(&s,&f,0); nv_mutation=0; nv_mem_hook=nv_mutate;
+    for(p=0;p<4u;++p) { old[p]=m.plane[p][row]; latch[p]=m.latch[p]; }
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_TERMINAL);
+    assert(!nv_stores && m.aperture_reads==reads+12 && m.aperture_writes==writes+13 &&
+           s.map.phase==RG_MAP_FAULT && s.bus.phase==PAL_VDD_BUS_FAULT);
+    for(p=0;p<4u;++p) assert(m.plane[p][row]==old[p] && m.latch[p]==latch[p]);
+    /* Dropped IP store after a real write, dropped AH store after a
+     * real read, and scope/code loss during an otherwise successful
+     * AH store: never advance IP after a failed intermediate store. */
+    for(i=0;i<4u;++i) {
+        nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+        nv_owner_init(&s,&f,i!=0u);
+        if(i<2u) nv_bad_store=1;
+        else { nv_mutation=i==2u?4u:0u; nv_store_hook=nv_mutate; }
+        reads=m.aperture_reads; writes=m.aperture_writes; maps=route_maps;
+        assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_TERMINAL);
+        assert(nv_stores==1 && nv_get(0x24)==f.ip &&
+               m.aperture_writes==writes+(i==0u) && m.aperture_reads==reads+(i!=0u) &&
+               s.map.phase==RG_MAP_FAULT && s.bus.phase==PAL_VDD_BUS_FAULT &&
+               !s.context.scratch.known && route_maps==maps);
+    }
+    /* Write with authorized RF: flags are first and failure must
+     * suppress IP. An actual IP store followed by a final scope
+     * loss is still terminal, even though IP already advanced. */
+    nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+    nv_owner_init(&s,&f,0); nv_store(0x2c,f.flags|0x10000UL); nv_bad_store=1;
+    writes=m.aperture_writes;
+    assert(nv_owner_run(&s,ref,0xaf,1)==PAL_WIN31_PAGE_TERMINAL);
+    assert(nv_stores==1 && nv_get(0x2c)==(f.flags|0x10000UL) && nv_get(0x24)==f.ip &&
+           m.aperture_writes==writes+1 && s.map.phase==RG_MAP_FAULT);
+    nv_owner_setup(&s,pages,et); ref=s.vm[0].ref;
+    nv_owner_init(&s,&f,0); nv_mutation=4; nv_store_hook=nv_mutate;
+    writes=m.aperture_writes;
+    assert(nv_owner_run(&s,ref,0xaf,0)==PAL_WIN31_PAGE_TERMINAL);
+    assert(nv_stores==1 && nv_get(0x24)==f.ip+5UL && m.aperture_writes==writes+1 &&
+           s.map.phase==RG_MAP_FAULT && s.bus.phase==PAL_VDD_BUS_FAULT);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: physical native MOV fence/snapshot/event/publication failures, exact PFNs and code, terminal map/bus quarantine and no retry");
 }
 static void win31_io_dispatch(unsigned pages,int et)
 {
@@ -4462,6 +4676,7 @@ int main(void)
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
     live_owner_byte(1,0); live_owner_byte(4,1);
+    native_owner_instruction(1,0); native_owner_instruction(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);

@@ -1423,3 +1423,27 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   native owner event, packed/odd-even mediation or production
   native router qualification. Hardware-focused tests use a model.
   Native PALRET PASS is still v0272; no repeated D0 test needed.
+
+## v0275 — guarded live native owner event
+- Full `make test-all` exit 0, 409 PASS lines:
+  evidence/v0275-host-test-all.log. Final focused rerun after
+  adding explicit captured-byte comparison and reverse owner replay
+  (test-only): evidence/v0275-host-native-owner-final.log; exit 0.
+  Native-shaped VMM frame/PTE fixture combined with real live
+  sequential byte algorithm on independent physical model, both
+  IBM VGA and ET4000AX 1MiB, independent bank directions, complete
+  latched/witness state and exact frame/IP, actual frame/code PFNs.
+  Pure MEDIATE forecast, wrong-generation/page/current/alias/RF/
+  scope/opcode/DIRECT refusals; mutations inside VMM fence,
+  during latch snapshot, after guest byte, dropped GPR/flags/IP
+  stores and stale proof after actual IP store. Terminal logical
+  map and bus fault, no implicit grant or retry.
+- Prior native isolated qualification still v0272. Existing PALRET
+  success/refusal, protocol and packer host fixtures all pass.
+  No native v0275 build or runtime; production hook DIRECT-only,
+  packed/odd-even live routes and actual native scope pending.
+- Chipset-free strong-stack-protection relocatable link:
+  evidence/v0275-stack-protector-link.log. Freestanding 32-bit
+  GCC C89 syntax/type-limit check with small string/limits stand-ins:
+  evidence/v0275-freestanding-check.txt. Native inventory 176 planned
+  jobs, no tools invoked: evidence/v0275-native-list.log.

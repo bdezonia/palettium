@@ -1,0 +1,6 @@
+common/rg_video_map.c
+hardware/vga_planar/vga_owner_map.c
+windows/win31/vxd/pal_vdd_context.c
+windows/win31/vxd/pal_v86_client.c
+windows/win31/vxd/pal_vmm_page.c
+windows/win31/vxd/pal_vdd_page_route.c

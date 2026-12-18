@@ -69,6 +69,11 @@ RG_VideoMapResult rg_video_map_stop(RG_VideoMap *,RG_VideoVmRef);
  * owner fault; deliver any pending suspend/stop after re-fence, then
  * arm trapped idle policy. No automatic regrant. */
 RG_VideoMapResult rg_video_map_recover(RG_VideoMap *);
+/* Latch logical route failure after an attempted external event.
+ * No hardware/registry/VM mutation, callbacks, implicit fencing or
+ * recovery. Caller owns serialized resident fault bookkeeping
+ * and MUST prevent execution until an explicit recovery fence. */
+void rg_video_map_quarantine(RG_VideoMap *);
 int rg_video_map_ready(const RG_VideoMap *);
 RG_VideoContext *rg_video_map_guest(const RG_VideoMap *,RG_VideoVmRef);
 RG_VideoContext *rg_video_map_physical(const RG_VideoMap *,RG_VideoVmRef);

@@ -77,4 +77,18 @@ PAL_Win31V86Completion pal_win31_v86_complete(
     const PAL_Win31V86Io *,PAL_Win31V86Client *,unsigned long page,
     const RG_V86Frame *,const RG_V86Byte *,unsigned allow_restart_clear,
     PAL_Win31V86Event,void *);
+/* Validate the exact normalized original frame and both closed
+ * aliases, using the same checked native pointer binding. */
+int pal_win31_v86_matches(const PAL_Win31V86Io *,PAL_Win31V86Client *,
+                         unsigned long page,const RG_V86Frame *);
+
+/* A guarded consumer additionally proves scope, immutable code
+ * and unchanged frame backing through the event and each native
+ * publication. The guard is pure; it must not assume original
+ * GPR/IP after the first permitted native store. No default guard. */
+typedef int (*PAL_Win31V86Check)(void *);
+PAL_Win31V86Completion pal_win31_v86_complete_guarded(
+    const PAL_Win31V86Io *,PAL_Win31V86Client *,unsigned long page,
+    const RG_V86Frame *,const RG_V86Byte *,unsigned allow_restart_clear,
+    PAL_Win31V86Event,void *,PAL_Win31V86Check,void *);
 #endif

@@ -125,6 +125,10 @@ int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
  * precise, disjoint witness can replace the clean-group requirement.
  * Refused attempts cannot change history/scratch; no qualified map is
  * UNPROVEN, never an implicit permission. */
+/* Pure admission classification for a candidate fault page. No
+ * dirty ledger, exposure or witness changes even for DIRECT. */
+PAL_VgaOwnerAdmission pal_vga_owner_map_preview(const PAL_VgaOwnerMap *,rg_offset,
+                                                const PAL_VgaScratchShadow *);
 PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,
                                               PAL_VgaScratchShadow *);
 /* Predict required closure before the actual scalar or atomic
@@ -166,6 +170,14 @@ typedef enum PAL_VgaLiveResult {
 int pal_vga_owner_byte_ready(const PAL_VgaOwnerMap *,rg_offset,unsigned);
 PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *,PAL_VgaScratchShadow *,
                                       rg_offset,unsigned,rg_u8 *);
+/* Guarded consumer revalidates its external event proof immediately
+ * before the single original-mapping read/write, AFTER any snapshot
+ * and backing access. Guard must be pure and never touch hardware. */
+typedef int (*PAL_VgaLiveGuard)(void *);
+PAL_VgaLiveResult pal_vga_owner_byte_guarded(PAL_VgaOwnerMap *,
+                     PAL_VgaScratchShadow *,rg_offset,unsigned,rg_u8 *,
+                     PAL_VgaLiveGuard,void *);
+
 
 /* Shared range calculation for known monotone sequential or qualified
  * bank-zero ordinary replace layouts. Board adapter establishes

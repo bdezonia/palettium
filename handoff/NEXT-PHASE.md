@@ -1,3 +1,18 @@
+# Current v0275 checkpoint
+
+Read `handoff/HANDOFF-v0275.md` and `docs/v0275-live-native-retirement.md`.
+Staged native physical-owner MOV now shares guarded native
+client/byte completion with private route. Pure MEDIATE forecast;
+exact frame PFNs, code, closure and scope rechecked after VMM
+fence and scratch repair before guest byte. Per-store verification
+and IP last; terminal map/bus quarantine on attempted live
+event failure, including late publication. Host tested both
+board models, full latch/witness switch; production native hook
+remains DIRECT-only. Next qualify packed/odd-even live routes,
+actual native scheduler/PM/debug scope and terminal disposition
+and wire the staged routes. Actual isolated v0272 PASS stands;
+no new native test or D0 configuration needed now.
+
 # Current v0274 checkpoint
 
 Read `handoff/HANDOFF-v0274.md` and `docs/v0274-live-owner-byte.md`.

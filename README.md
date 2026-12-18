@@ -944,3 +944,14 @@ after every backing group is dirty. Production native page routing
 remains DIRECT-only; packed/odd-even live mediation and actual
 native owner-event wiring are pending.
 See [live owner mediation](docs/v0274-live-owner-byte.md).
+
+### v0275 — guarded native owner MOV transaction
+
+The staged native owner instruction entry joins the live sequential
+aperture operation to the same native Win3.1 client-frame and code
+witness used for private byte completion. Pure MEDIATE admission,
+rechecks after VMM closure and scratch repair, verified intermediate
+client stores before IP-last, and terminal map/bus quarantine prevent
+blind retry after a consumed physical event. Host-tested on both
+VGA-family models; real production page hook is still DIRECT-only.
+See [guarded native retirement](docs/v0275-live-native-retirement.md).
