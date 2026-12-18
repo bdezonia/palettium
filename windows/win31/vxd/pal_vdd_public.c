@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_ingress.h"
 #include "pal_vdd_public.h"
 #include <limits.h>
@@ -141,7 +142,9 @@ int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned ordinal,PAL_VddControl
        pal_win31_vdd_ingress_current()->kind!=PAL_VDD_INGRESS_NONE) {
         f->eflags|=1UL; return 1;
     }
-    if(!f || !pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PUBLIC,ordinal,f->ebx,f)) return 0;
+    if(!f || !pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PUBLIC,ordinal,f->ebx,f)) { PAL_TRACE(0x63u,ordinal); PAL_TRACE_FREEZE(2u); return 0; }
     ok=pal_win31_vdd_public_service(&pal_vdd_public_context,ordinal,f);
-    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PUBLIC) && ok;
+    ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PUBLIC) && ok;
+    if(!ok) { PAL_TRACE(0x63u,ordinal); PAL_TRACE_FREEZE(2u); }
+    return ok;
 }

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_ingress.h"
 #include "pal_vdd_page_route.h"
 PAL_Win31VddPageRoute pal_vdd_page_route;
@@ -97,7 +98,9 @@ int pal_win31_vdd_page_route_resolve(PAL_Win31VddPageRoute *p,
 int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long vm)
 {
     int ok;
-    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,vm,page,0)) return 0;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,vm,page,0)) { PAL_TRACE(0x60u,page); PAL_TRACE_FREEZE(2u); return 0; }
     ok=pal_win31_vdd_page_route_resolve(&pal_vdd_page_route,page,vm);
-    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PAGE) && ok;
+    ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PAGE) && ok;
+    if(!ok) { PAL_TRACE(0x60u,page); PAL_TRACE_FREEZE(2u); }
+    return ok;
 }

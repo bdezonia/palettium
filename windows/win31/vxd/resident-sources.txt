@@ -58,6 +58,7 @@ windows/win31/vxd/pal_v86_native.c
 windows/win31/vxd/pal_vdd_native_pages.c
 windows/win31/vxd/pal_vdd_crt.c
 windows/win31/vxd/pal_vdd_selected_native.c
+windows/win31/vxd/pal_vdd_lab_trace.c
 windows/win31/vxd/palvddentry.asm
 windows/win31/vxd/palvressvc.asm
 windows/win31/vxd/palvfence.asm

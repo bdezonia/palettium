@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <assert.h>
+#include <stdio.h>
+#include "pal_vdd_lab_trace.h"
+#include "pal_vdd_bus.h"
+
+static unsigned idx,reg[5],writes;
+void PAL_LIFE_CALL pal_vdd_os_out8(unsigned port,unsigned value)
+{
+    assert(value<=255u);
+    if(port==0x7a) { assert(value==0 || value==1 || value==2 || value==4); idx=value; }
+    else { assert(port==0x7b); reg[idx]=value; }
+    ++writes;
+}
+int main(void)
+{
+    unsigned old;
+    PAL_TRACE_CONTROL(1);
+    assert(reg[1]==1 && reg[4]==0x10 && reg[2]==1 && reg[0]==0);
+    PAL_TRACE(0x31,0x3c4);
+    assert(reg[4]==0x31 && reg[2]==0xc4);
+    PAL_TRACE_FREEZE(2);
+    assert(reg[0]==2);
+    old=writes;
+    PAL_TRACE_CONTROL(5);
+    PAL_TRACE(0x19,5);
+    PAL_TRACE_FREEZE(4);
+    assert(writes==old && reg[4]==0x31 && reg[2]==0xc4 && reg[0]==2);
+    puts("PASS: explicit debug-card trace uses fixed byte ports and retains first failure across exit");
+    return 0;
+}

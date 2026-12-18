@@ -1,0 +1,11 @@
+Palettium v0283 incremental overlay (apply over v0282).
+- Actual v0282 first startup: stock VGA baseline good; PALVLAB
+  shows splash then exits immediately before new BOOTLOG.
+- Explicit lab-only ISABugger trace in the real selected VDD;
+  two byte displays, green VMM control message, red frozen reason.
+- Track resource claim, allocation, bootstrap, BIOS mode, callback
+  refusals and terminal 0Dh; no change to admission/ownership policy.
+- Trace-enabled raw build/pack flags, distinct PALVDBG.386 file.
+  Actual raw v0282 regression remains byte-identical. Native trace
+  compiler/link and Windows behavior require user's test.
+- No upper-memory reservation, independent diagnostic VxD or DOS TSR.

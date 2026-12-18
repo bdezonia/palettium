@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_resource_native.h"
 #include <limits.h>
 
@@ -10,7 +11,10 @@ typedef char native_array_is_36[sizeof(unsigned long[PAL_VDD_PAGE_WORDS])==36?1:
 
 static int bad(PAL_Win31VddNative *n,PAL_VddNativeError e)
 {
-    if(n && n->error==PAL_VDD_NATIVE_NONE) n->error=e;
+    if(n && n->error==PAL_VDD_NATIVE_NONE) {
+        n->error=e;
+        PAL_TRACE(0x20u+e,n->resources.error);
+    }
     return 0;
 }
 static int live(const PAL_Win31VddNative *n)
@@ -70,8 +74,10 @@ static int check_system(PAL_Win31VddNative *n,unsigned long handle)
 #if ULONG_MAX > 0xffffffffUL
     if(handle>0xffffffffUL) return bad(n,PAL_VDD_NATIVE_SYSTEM);
 #endif
+    PAL_TRACE(0x26u,0);
     version=pal_vdd_os_version();
     if(version!=0x030aUL) return bad(n,PAL_VDD_NATIVE_VERSION);
+    PAL_TRACE(0x27u,version);
     vm=pal_vdd_os_system();
     if(!vm || vm!=handle || (n->system && n->system!=vm))
         return bad(n,PAL_VDD_NATIVE_SYSTEM);
@@ -94,6 +100,7 @@ int pal_win31_vdd_native_reserve(PAL_Win31VddNative *n,unsigned long control,
      * The selected DDB/board attestation must not rely on it. */
     (void)handle;
     n->attest=attest; n->attest_cookie=cookie; n->in_control=1;
+    PAL_TRACE(0x28u,0);
     ok=pal_win31_vdd_reserve(&n->resources,&native_ops,n,ports,control);
     n->in_control=0;
     if(!ok) return bad(n,PAL_VDD_NATIVE_POLICY);
@@ -109,6 +116,7 @@ int pal_win31_vdd_native_register(PAL_Win31VddNative *n,unsigned long control,
         return bad(n,PAL_VDD_NATIVE_SEQUENCE);
     if(!check_system(n,handle)) return 0;
     n->in_control=2;
+    PAL_TRACE(0x29u,0);
     ok=pal_win31_vdd_register(&n->resources,n->system,control);
     n->in_control=0;
     if(!ok) return bad(n,PAL_VDD_NATIVE_POLICY);

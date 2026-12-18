@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_ingress.h"
 #include "pal_vdd_entry.h"
 #include "pal_vdd_context.h"
@@ -140,7 +141,9 @@ int PAL_LIFE_CALL pal_vdd_io_dispatch_native(unsigned long *acc,
                          unsigned long vm,unsigned long type,unsigned long port)
 {
     int ok;
-    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,vm,port,0)) return 0;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,vm,port,0)) { PAL_TRACE(0x61u,port); PAL_TRACE_FREEZE(2u); return 0; }
     ok=pal_win31_vdd_io_complete(&pal_vdd_io_context,acc,vm,type,port);
-    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO) && ok;
+    ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO) && ok;
+    if(!ok) { PAL_TRACE(0x61u,port); PAL_TRACE_FREEZE(2u); }
+    return ok;
 }

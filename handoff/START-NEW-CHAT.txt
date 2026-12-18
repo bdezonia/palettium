@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0282. If using the historical v0255 full snapshot,
+snapshot, including v0283. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0282.md and docs/v0282-native-vdd-pack.md
+HANDOFF-v0283.md and docs/v0283-native-boot-trace.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,13 +22,13 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0283. Actual v0281 Watcom raw ET4K and matching MAP
-received and audited. v0282 packs PALVLAB.386: 22 preload pages,
-176 relocations, zero materialized BSS, original DDB/PM/services.
-User asked for first disposable system-only Windows 3.1 boot with
-this packed lab image (not PALVRAW), exact 1 MiB ET4000AX, standard
-VGA driver/grabber baseline to avoid spoofing the old 512 KiB OEM
-gate, replace [386Enh] display= only; no DOS guest or D000 probe.
-Read boot evidence, address actual blockers, implement essential
-matched native services/PM/display/grabber and qualify real owner
-scope/teardown, then guest support. No invented success.
+Resume with v0284. Actual v0282 native first boot with verified
+stock VGA baseline and sole PALVLAB: splash shows then Windows
+exits immediately without new bootlog. v0283 instruments actual
+replacement lab optionally with ISABugger debug card. User builds
+and packs with --board et4k --system-only-lab --trace-isabugger,
+copies distinct PALVDBG.386, selects sole [386Enh] display and
+reports emulator status bar (hex values and LED banks) before
+reset. No separate probe or D000 reservation. Repair actual
+startup blocker, then matched services/PM/display and guest
+ownership/teardown; do not pretend unsupported calls succeeded.

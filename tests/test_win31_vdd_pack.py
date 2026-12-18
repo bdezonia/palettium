@@ -24,8 +24,9 @@ BP=2
 DDB=(CP+BP)*PAGE
 
 
-def fixture(board='et4k'):
-    code=bytearray(CODE_SIZE)
+def fixture(board='et4k',trace=False):
+    size=CODE_SIZE+(5 if trace else 0)
+    code=bytearray(size)
     # Four native callback envelopes and one common fatal continuation.
     # Calls go to synthetic C entry offsets, not executable functions.
     native=bytes.fromhex(
@@ -52,6 +53,12 @@ def fixture(board='et4k'):
     struct.pack_into('<i',code,common+2,0x150-common-6)
     syms[p.SERVICES[-1]]=(1,LAB)
     code[LAB:]=bytes.fromhex('fc33c0be70000000cd20be000100ebf8')
+    if trace:
+        code[LAB+1:LAB+1]=b'\xe8'+struct.pack('<i',0x300-(LAB+6))
+        syms['_pal_vdd_lab_update_stop']=(1,0x300)
+        syms.update(_pal_vdd_lab_mark=(1,0x310),
+                    _pal_vdd_lab_control=(1,0x320),_pal_vdd_lab_freeze=(1,0x330))
+        assert len(code)==size
     for i,sym in enumerate(('_pal_vdd_platform_config','memcpy_','memset_','memmove_','memcmp_',
                             '_pal_vdd_system_board_'+board)):
         syms[sym]=(1,0x200+i*16)
@@ -61,7 +68,7 @@ def fixture(board='et4k'):
     syms.update(VDD_DDB=(3,0),PAL_VDD_SERVICES=(3,56))
     map_text='Executable Image: build/vdd-raw/'+board+'/PALVRAW.386\ncreating a Windows VxD dynamic link library\n'
     map_text+='\n'.join('%s %s %s %04x:%08x %08x'%row for row in (
-        ('_TEXT','CODE','AUTO',1,0,TEXT),('_LTEXT','CODE','AUTO',1,THUNK,CODE_SIZE-THUNK),
+        ('_TEXT','CODE','AUTO',1,0,TEXT),('_LTEXT','CODE','AUTO',1,THUNK,size-THUNK),
         ('CONST','DATA','DGROUP',2,0,0),('CONST2','DATA','DGROUP',2,0,0),
         ('_DATA','DATA','DGROUP',2,0,0),('_BSS','BSS','DGROUP',2,0,BSS_SIZE),
         ('_LDATA','DATA','AUTO',3,0,DATA_SIZE)))+'\n'
@@ -81,7 +88,7 @@ def fixture(board='et4k'):
     groups[0]+=struct.pack('<BBhBH',7,0,PAGE-2,1,0x110)
     groups[1]+=struct.pack('<BBhBH',7,0,-2,1,0x110)
     groups[0]+=struct.pack('<BBhBI',7,0x10,40,1,0x11004)
-    groups[CP-1]+=struct.pack('<BBhBH',7,0,LAB+4-(CP-1)*PAGE,3,112)
+    groups[CP-1]+=struct.pack('<BBhBH',7,0,LAB+4+(5 if trace else 0)-(CP-1)*PAGE,3,112)
     for pos,obj,dest in [(24,1,THUNK),(32,1,starts[-1]),(48,3,56)]+[
             (56+i*4,1,syms[s][1]) for i,s in enumerate(p.SERVICES)]:
         groups[CP]+=struct.pack('<BBhBI' if dest>65535 else '<BBhBH',
@@ -95,7 +102,7 @@ def fixture(board='et4k'):
         struct.pack_into('<I',hdr,field,len(hdr)+len(tables))
         tables.extend(value)
     add(0x40,b''.join(struct.pack('<6I',*o) for o in (
-        (CODE_SIZE,0x10000,0x2245,1,CP,0),(BSS_SIZE,0x23000,0x2043,CP+1,0,0),
+        (size,0x10000,0x2245,1,CP,0),(BSS_SIZE,0x23000,0x2043,CP+1,0,0),
         (DATA_SIZE,0x25000,0x2243,CP+1,1,0))))
     add(0x48,b''.join((i+1).to_bytes(3,'big')+b'\0' for i in range(CP+1)))
     add(0x58,b'\x08PALVRAW \0\0\0')
@@ -141,6 +148,19 @@ class PackTest(unittest.TestCase):
             self.assertEqual(p.audit_packed(out,parts),22)
             mutated=bytearray(out);mutated[h(0x80)+CP*PAGE]=1
             with self.assertRaises(p.AuditError):p.audit_packed(mutated,parts)
+
+    def test_traced_native_shape(self):
+        raw,mapping=fixture(trace=True)
+        out,parts=p.pack(raw,mapping,'et4k',trace=True)
+        self.assertEqual(struct.unpack_from('<I',parts.payload,LAB+9)[0],DDB+112)
+        self.assertEqual(p.audit_packed(out,parts),22)
+        with self.assertRaises(p.AuditError):p.pack(raw,mapping,'et4k')
+        with self.assertRaises(p.AuditError):p.pack(raw,mapping.replace('_pal_vdd_lab_mark','_pal_vdd_lab_bad'),'et4k',trace=True)
+        for offset in (LAB+1,LAB+2,LAB+7):
+            bad=bytearray(raw);disk=struct.unpack_from('<I',bad,LE+0x80)[0];bad[disk+offset]^=1
+            with self.assertRaises(p.AuditError):p.pack(bad,mapping,'et4k',trace=True)
+        raw,mapping=fixture()
+        with self.assertRaises(p.AuditError):p.pack(raw,mapping,'et4k',trace=True)
 
     def test_refuses_malformed_raw(self):
         raw,mapping=fixture()

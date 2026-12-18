@@ -1040,3 +1040,12 @@ original VDD DDB/service table, and rebases 176 relocations into one
 22-page permanent LE object (77 targets above FFFFh). The result
 is PALVLAB.386 for a restricted disposable system-only boot, not a
 functional replacement yet. See [native packing and boot test](docs/v0282-native-vdd-pack.md).
+
+
+### v0283 — opt-in first-boot trace in the replacement VDD
+
+Actual stock-VGA baseline plus v0282 PALVLAB boots to splash, then
+exits before a fresh boot log. Explicit ISABugger-only debug build
+preserves the actual VDD startup stage and first failure outside
+guest video/memory; ordinary builds retain no trace I/O. Distinct
+PALVDBG.386 candidate. See [trace and next test](docs/v0283-native-boot-trace.md).

@@ -39,7 +39,9 @@ def resident_sources(board):
             (board == "vga" and p != ET_BOARD and not p.startswith("hardware/tseng/"))]
 
 
-def plan(board, update):
+def plan(board, update, trace=False):
+    if trace and update != LAB_UPDATE:
+        raise ValueError("ISABugger trace requires explicit lab provider")
     sources = resident_sources(board) + [update]
     inc = ["-i=include", "-i=windows/win31/vxd", "-i=hardware/vga_planar"]
     if board == "et4k":
@@ -50,7 +52,7 @@ def plan(board, update):
     for n, source in enumerate(sources):
         obj = "%s/r%03d.obj" % (base, n)
         if source.endswith(".c"):
-            command = list(FLAGS32) + inc + ["-dPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA"), "-fo="+obj, source]
+            command = list(FLAGS32) + inc + (["-dPAL_VDD_LAB_TRACE"] if trace else []) + ["-dPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA"), "-fo="+obj, source]
         else:
             command = ["wasm", "-q", "-fo="+obj, source]
         objects.append(obj)
@@ -72,6 +74,8 @@ def main():
     parser.add_argument("--update-service", help="actual ordinal 0Dh ASM under source tree")
     parser.add_argument("--system-only-lab", action="store_true",
                         help="explicitly link the terminal unsupported ordinal 0Dh lab entry")
+    parser.add_argument("--trace-isabugger", action="store_true",
+                        help="explicit lab-only 86Box debug-card trace")
     parser.add_argument("--list", action="store_true", help="list resident sources and service role; no build")
     args = parser.parse_args()
     if args.list:
@@ -84,6 +88,8 @@ def main():
         parser.error("select either actual update service or explicit lab refusal")
     if not args.system_only_lab and not args.update_service:
         parser.error("real --update-service ASM or explicit --system-only-lab required; no raw link attempted")
+    if args.trace_isabugger and not args.system_only_lab:
+        parser.error("--trace-isabugger requires --system-only-lab")
     update=LAB_UPDATE if args.system_only_lab else args.update_service
     p=Path(update)
     if (p.is_absolute() or ".." in p.parts or p.suffix!=".asm" or
@@ -92,7 +98,7 @@ def main():
         parser.error("invalid or duplicate provider source: "+update)
     if not os.environ.get("WATCOM") or any(not shutil.which(t) for t in ("wcc386","wasm","wlink")):
         parser.error("Open Watcom environment and wcc386/wasm/wlink are required")
-    commands, raw, rsp, link = plan(args.board, update)
+    commands, raw, rsp, link = plan(args.board, update, args.trace_isabugger)
     raw_path = ROOT/raw
     raw_path.parent.mkdir(parents=True, exist_ok=True)
     raw_path.unlink(missing_ok=True)

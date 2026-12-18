@@ -20,7 +20,7 @@ if not all(shutil.which(x) for x in (cc[0],"as","ld","nm","objcopy","readelf")):
 vxd="windows/win31/vxd/"
 sources=re.search(r"^SRC = (.+)$",(root/"makefiles/Makefile.videoregisters").read_text(),re.M)[1].split()
 sources=[x for x in sources if not x.startswith("tests/")]
-sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c","pal_vdd_platform_native.c"))
+sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c","pal_vdd_platform_native.c","pal_vdd_lab_trace.c"))
 assert len(sources)==len(set(sources))
 asmfiles=[vxd+x for x in ("palvddentry.asm","palvressvc.asm","palvfence.asm",
                            "palvswitch.asm","palvbus.asm","palvpublic.asm","palmemsvc.asm")]
@@ -40,6 +40,15 @@ for board in ("vga","et4k"):
     assert all("file "+obj+"\n" in link for _,obj in commands)
     assert all("-dPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA") in c
                for c,_ in commands if c[0]=="wcc386")
+    traced,_,_,_=plan(board,LAB_UPDATE,True)
+    assert all(("-dPAL_VDD_LAB_TRACE" in cmd)==(cmd[0]=="wcc386") for cmd,_ in traced)
+    assert all("-dPAL_VDD_LAB_TRACE" not in cmd for cmd,_ in commands)
+    try:
+        plan(board, "strict-provider.asm",True)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("diagnostic enabled on strict link")
 p=subprocess.run([sys.executable,str(root/"tools/build_win31_vdd_raw.py"),"--board","vga"],
                  capture_output=True,text=True)
 assert p.returncode!=0 and "no raw link attempted" in p.stderr
@@ -91,22 +100,25 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     lab=asm_objects.pop()
     # Audit exact nonreturning lab fallback, not a simulated service.
     subprocess.run(["objcopy","-O","binary","-j",".text",str(lab),str(tmp/"lab.bin")],check=True)
-    assert (tmp/"lab.bin").read_bytes()==bytes.fromhex("fc31c0be00000000cd20be000100ebf8")
+    assert (tmp/"lab.bin").read_bytes()==bytes.fromhex("fce8fcffffff31c0be00000000cd20be000100ebf8")
     subprocess.run(["objcopy","-O","binary","-j",".data",str(lab),str(tmp/"lab-data.bin")],check=True)
     assert (tmp/"lab-data.bin").read_bytes()==b"Palettium lab: VDD Check_Update_Soon is unsupported\0"
     report=subprocess.check_output(["readelf","-rW",str(lab)],text=True)
-    assert re.search(r"00000004\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
-    for board,label in (("vga","base VGA"),("et4k","ET4000AX")):
+    assert re.search(r"00000009\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
+    assert re.search(r"00000002\s+\S+\s+R_386_PC32\s+\S+\s+_pal_vdd_lab_update_stop",report)
+    for board,label,trace in (("vga","base VGA",False),("et4k","ET4000AX",False),
+                              ("vga","base VGA trace",True),("et4k","ET4000AX trace",True)):
         objects=[]
         for i,source in enumerate(resident_sources(board)):
             if not source.endswith(".c"): continue
             obj=tmp/("%s-c%d.o"%(board,i))
             inc=["-Ihardware/tseng/et4000ax"] if board=="et4k" else []
             define="-DPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA")
-            subprocess.run(cc+opts+inc+[define,"-c",source,"-o",str(obj)],cwd=root,check=True)
+            subprocess.run(cc+opts+inc+([ "-DPAL_VDD_LAB_TRACE"] if trace else [])+[define,"-c",source,"-o",str(obj)],cwd=root,check=True)
             objects.append(obj)
         obj=tmp/"graph.o"
-        for include_lab,expected in ((False,{"PAL_VDD_CHECK_UPDATE_SOON_SVC"}),(True,set())):
+        modes=((True,set()),) if trace else ((False,{"PAL_VDD_CHECK_UPDATE_SOON_SVC"}),(True,set()))
+        for include_lab,expected in modes:
             subprocess.run(["ld","-m","elf_i386","-r","-o",str(obj)]+[str(x) for x in objects+asm_objects+([lab] if include_lab else [])],check=True)
             undefined={l.split()[-1] for l in subprocess.check_output(["nm","-u",str(obj)],text=True).splitlines() if l.strip()}
             assert undefined==expected,(label,sorted(undefined-expected),sorted(expected-undefined))
@@ -114,5 +126,6 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
                 ["nm","--defined-only",str(obj)],text=True).splitlines() if l.strip()}
             assert {"memcpy_","memset_","memmove_","memcmp_"} <= defined
             assert not {"_memcpy","_memset","_memmove","_memcmp"} & defined
+            assert ("_pal_vdd_lab_mark" in defined)==trace
             print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (ordinal 0Dh explicitly fatal)"))
     print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal")

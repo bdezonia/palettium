@@ -7,9 +7,10 @@ INC = -Iinclude -I$(VXD) -I$(VGA) -I$(ET)
 SOURCES = $(VXD)/pal_vdd_resource_native.c $(VXD)/pal_vdd_resources.c $(VGA)/vga_resource_ports.c $(ET)/et4k_resource_ports.c tests/test_vdd_resource_native.c
 HDR = $(VXD)/pal_vdd_resource_native.h $(VXD)/pal_vdd_resources.h $(VXD)/pal_vdd_abi.h $(VXD)/pallife.h $(VXD)/pal_vm_events.h $(VGA)/vga_resource_ports.h $(ET)/et4k_resource_ports.h
 .PHONY: test clean
-test: tests/exes/vddnative-test tests/exes/vddnative-pages-test
+test: tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test
 	./tests/exes/vddnative-test
 	./tests/exes/vddnative-pages-test
+	./tests/exes/vddlabtrace-test
 	python3 tests/test_vdd_resource_asm.py
 	python3 tests/test_vdd_entry_asm.py
 	python3 tests/test_vdd_fence_asm.py
@@ -24,5 +25,8 @@ tests/exes/vddnative-test: $(SOURCES) $(HDR)
 tests/exes/vddnative-pages-test: $(VXD)/pal_vdd_native_pages.c $(VXD)/pal_vmm_alloc.c $(VXD)/pal_vdd_crt.c tests/test_vdd_native_pages.c $(VXD)/pal_vdd_native_pages.h $(VXD)/pal_vmm_native.h $(VXD)/pal_vmm_alloc.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) -fno-builtin $(INC) $(filter %.c,$^) -o $@
+tests/exes/vddlabtrace-test: $(VXD)/pal_vdd_lab_trace.c $(VXD)/pal_vdd_lab_trace.h tests/test_vdd_lab_trace.c
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) -DPAL_VDD_LAB_TRACE $(INC) $(filter %.c,$^) -o $@
 clean:
-	rm -f tests/exes/vddnative-test tests/exes/vddnative-pages-test
+	rm -f tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test

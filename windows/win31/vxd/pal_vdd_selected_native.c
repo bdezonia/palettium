@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_selected.h"
 #include "pal_vdd_ingress.h"
 
@@ -12,19 +13,25 @@ static volatile unsigned shutdown_failed;
 unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *f)
 {
     unsigned rc,exit;
-    if(!f) return PAL_VDD_CONTROL_FATAL;
+    if(!f) { PAL_TRACE(0x10u,0xffu); PAL_TRACE_FREEZE(2u); return PAL_VDD_CONTROL_FATAL; }
     exit=f->eax==PAL_VM_SYS_VM_TERMINATE || f->eax==PAL_VM_SYSTEM_EXIT ||
          f->eax==PAL_VM_SYS_CRITICAL_EXIT;
+    /* Leave the actual failure visible during subsequent exit callbacks. */
+    if(exit) PAL_TRACE_FREEZE(4u);
+    else PAL_TRACE_CONTROL(f->eax);
     if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f->eax,f->ebx,f)) {
         /* VMM is already exiting. Nested failure must not invoke the
          * fatal handler recursively or attempt an unsafe restore. */
         if(exit) { shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK; }
+        PAL_TRACE(0x1eu,f->eax); PAL_TRACE_FREEZE(2u);
         return PAL_VDD_CONTROL_FATAL;
     }
     rc=pal_win31_vdd_selected_control(&selected,&pal_vdd_control_context,
         &pal_vdd_io_context,&pal_vdd_switch_context,&pal_vdd_page_route,
         &pal_vdd_public_context,&pal_vdd_pm_context,pal_vdd_platform_config,f);
     if(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL)) rc=PAL_VDD_CONTROL_FATAL;
+    if(rc!=PAL_VDD_CONTROL_OK) PAL_TRACE_FREEZE(rc);
+    else PAL_TRACE(0x19u,f->eax);
     if(exit && rc!=PAL_VDD_CONTROL_OK) {
         /* Exit notifications cannot fail; retain failed state and
          * permit VMM teardown. This is NOT a restored-hardware claim. */

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_runtime.h"
 
 static int runtime_scope(void *cookie,unsigned long current)
@@ -10,6 +11,7 @@ static int fence(void *cookie)
 {
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
+    PAL_TRACE(0x42u,0);
     if(pal_win31_vdd_fence_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED)
         return 0;
     pal_vga_owner_map_closed(&r->owner_map);
@@ -19,6 +21,7 @@ static int arm(void *cookie,const RG_VideoVmRef *ref)
 {
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
+    PAL_TRACE(0x44u,0);
     if(r->bus.phase!=PAL_VDD_BUS_IDLE ||
        (ref && (!rg_video_vm_physical(&r->registry,*ref) || !pal_vga_owner_map_ready(&r->owner_map))) ||
        (!ref && r->owner.current) ||
@@ -33,6 +36,7 @@ static const RG_VideoMapOps map_ops={fence,arm};
 static int authorize(void *cookie,RG_VideoVmRef ref)
 {
     PAL_Win31VddRuntime *r=cookie;
+    PAL_TRACE(0x41u,0);
     return r->control->stage==PAL_VDD_START_SYSTEM_INIT &&
            ref.handle==r->native.system &&
            rg_video_vm_resolve(&r->registry,ref)==&r->system.entry &&
@@ -41,6 +45,7 @@ static int authorize(void *cookie,RG_VideoVmRef ref)
 static int capture(void *cookie,void *storage)
 {
     PAL_Win31VddRuntime *r=cookie;
+    PAL_TRACE(0x43u,0);
     return storage==&r->system.image &&
            pal_win31_vdd_context_initial(&r->context,&r->system.image,r->config.initial_scratch) &&
            (!r->session.runtime || pal_win31_vdd_session_capture(&r->session));
@@ -79,18 +84,21 @@ static int device_init(PAL_Win31VddRuntime *r)
 {
     const PAL_VgaContextIo *b;
     RG_VideoStoreAllocator allocator;
+    PAL_TRACE(0x32u,0);
     if(r->prepared || !pal_win31_vdd_bus_init(&r->bus,r->control)) return 0;
+    PAL_TRACE(0x33u,0);
     b=r->config.board(r->config.cookie,&r->bus.io,&r->owner_map);
     if(!b || b->io!=&r->bus.io || r->owner_map.binding!=b ||
        r->config.initial_scratch>=b->capacity/4UL ||
-       rg_video_owner_init(&r->owner,&pal_win31_vdd_context_ops,&r->context)!=RG_VIDEO_OK ||
-       rg_video_vm_init(&r->registry,&r->owner)!=RG_VIDEO_OK ||
-       !pal_win31_page_allocator(&r->system_pages,&r->config.allocation,&allocator) ||
-       pal_vga_vm_storage_create(&r->system,&r->registry,b,r->config.system_extra,
-                       &allocator,r->native.system,1)!=PAL_VGA_VM_STORAGE_OK ||
-       !rg_video_producer_bind(&r->producer,&r->registry)) return 0;
+       (PAL_TRACE(0x34u,0), rg_video_owner_init(&r->owner,&pal_win31_vdd_context_ops,&r->context)!=RG_VIDEO_OK) ||
+       (PAL_TRACE(0x35u,0), rg_video_vm_init(&r->registry,&r->owner)!=RG_VIDEO_OK) ||
+       (PAL_TRACE(0x36u,0), !pal_win31_page_allocator(&r->system_pages,&r->config.allocation,&allocator)) ||
+       (PAL_TRACE(0x37u,0), pal_vga_vm_storage_create(&r->system,&r->registry,b,r->config.system_extra,
+                       &allocator,r->native.system,1)!=PAL_VGA_VM_STORAGE_OK) ||
+       (PAL_TRACE(0x38u,0), !rg_video_producer_bind(&r->producer,&r->registry))) return 0;
     r->fence.control=r->control; r->fence.registry=&r->registry; r->fence.producer=&r->producer;
     r->fence.scope=runtime_scope; r->fence.scope_cookie=r;
+    PAL_TRACE(0x39u,0);
     if(!pal_win31_vdd_context_bind(&r->context,&r->bus,&r->fence,b,
                   r->config.buffer,r->config.size,&r->owner_map)) return 0;
     r->prepared=1;
@@ -101,10 +109,13 @@ static int system_init(PAL_Win31VddRuntime *r)
 {
     RG_VideoMapResult result;
     if(r->booted || !r->prepared) return 0;
+    PAL_TRACE(0x40u,0);
     result=rg_video_map_bootstrap(&r->map,&r->registry,&map_ops,r,r->system.entry.ref,
                                  &boot_ops,r);
     if(r->session.runtime && !pal_win31_vdd_session_accept(&r->session,result)) return 0;
-    if(result!=RG_MAP_OK || !rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
+    if(result!=RG_MAP_OK) return 0;
+    PAL_TRACE(0x45u,0);
+    if(!rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
        !pal_win31_vdd_page_route_bind(r->page,&r->map,&r->context,
                        lookup,r,r->config.client,retire,r)) return 0;
     r->switcher->control=r->control; r->switcher->transition=&r->transition;

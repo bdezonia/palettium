@@ -31,7 +31,7 @@ DISPATCH = ('_pal_vdd_control_dispatch_native','_pal_vdd_page_resolve_native',
             '_pal_vdd_io_dispatch_native','_pal_vdd_pm_dispatch_native')
 
 
-def parse_map(mapping, board, objects):
+def parse_map(mapping, board, objects, trace=False):
     """Map is independent corroboration for native symbol/section offsets."""
     need(board in ('vga','et4k'), 'unknown selected board')
     need('creating a Windows VxD dynamic link library' in mapping and
@@ -75,6 +75,14 @@ def parse_map(mapping, board, objects):
     for sym in DISPATCH+('_pal_vdd_public_dispatch_native','_pal_vdd_platform_config',
                          'memcpy_','memset_','memmove_','memcmp_'):
         offset(sym,1,0,code)
+    markers=('_pal_vdd_lab_mark','_pal_vdd_lab_control','_pal_vdd_lab_freeze')
+    if trace:
+        for sym in markers: offset(sym,1,0,code)
+        offset('_pal_vdd_lab_update_stop',1,0,code)
+    else:
+        need(not any(sym in symbols for sym in markers), 'trace image requires --trace-isabugger')
+    if '_pal_vdd_lab_update_stop' in symbols:
+        offset('_pal_vdd_lab_update_stop',1,0,code)
     selected='_pal_vdd_system_board_'+board
     other='_pal_vdd_system_board_'+('vga' if board=='et4k' else 'et4k')
     offset(selected,1,0,code)
@@ -134,15 +142,27 @@ def audit_bridges(code, symbols, bypos):
     need(not any(p<common+6+len(tail) and p+4>common for p in bypos),
          'ring-0 call contains unexpected relocation')
     lab=svc[-1]
-    stop=take(code,lab,16)
-    need(lab+16==len(code) and stop[:4]==bytes.fromhex('fc33c0be') and
+    # v0283 adds a cdecl diagnostic call immediately following CLD;
+    # v0282 raw artifacts remain packable without the optional trace.
+    traced_stop='_pal_vdd_lab_update_stop' in symbols
+    if traced_stop:
+        need(take(code,lab,2)==b'\xfc\xe8' and
+             relative_target(code,lab+2)==symbols['_pal_vdd_lab_update_stop'],
+             'wrong lab ordinal diagnostic call')
+        prefix=5
+        stop=b'\xfc'+take(code,lab+6,15)
+    else:
+        prefix=0
+        stop=take(code,lab,16)
+    need(0<=len(code)-(lab+prefix+16)<=3 and
+         code[lab+prefix+16:]==bytes(len(code)-(lab+prefix+16)) and stop[:4]==bytes.fromhex('fc33c0be') and
          stop[8:]==bytes.fromhex('cd20be000100ebf8') and
-         bypos.get(lab+4)==(0,lab+4,7,2,DDB_SIZE+TABLE_SIZE) and
-         not any(p<lab+16 and p+4>lab and p!=lab+4 for p in bypos),
+         bypos.get(lab+prefix+4)==(0,lab+prefix+4,7,2,DDB_SIZE+TABLE_SIZE) and
+         not any(p<lab+prefix+16 and p+4>lab and p!=lab+prefix+4 for p in bypos),
          'not the explicit terminal lab ordinal 0Dh')
 
 
-def components(image, mapping, board):
+def components(image, mapping, board, trace=False):
     h=header(image,max_pages=MAX_PAGES,device_id=DEVICE)
     need(h(0x44)==3 and h(0x84)==0 and h(0x94)==2 and h(0x2c)==DATA_SIZE,
          'not observed raw CODE/BSS/DATA VDD layout')
@@ -171,7 +191,7 @@ def components(image, mapping, board):
          'unexpected data in raw code padding')
     pieces=[bytearray(code_bytes),bytearray(bss[0]),
             bytearray(take(image,h(0x80)+cp*PAGE,DATA_SIZE))]
-    syms=parse_map(mapping,board,objects)
+    syms=parse_map(mapping,board,objects,trace)
     expect=struct.pack('<IHHBBH8s9I',0,0x030a,DEVICE,1,0,0,b'VDD     ',
                        0x28000000,syms[BRIDGES[0]],0,syms[BRIDGES[3]],0,0,0,56,14)
     expect+=struct.pack('<14I',*(syms[s] for s in SERVICES))+MESSAGE
@@ -224,8 +244,8 @@ def audit_packed(image, parts):
     return len(parsed)
 
 
-def pack(image, mapping, board):
-    parts=components(image,mapping,board)
+def pack(image, mapping, board, trace=False):
+    parts=components(image,mapping,board,trace)
     packed=emit(image,parts,PROFILE,device_id=DEVICE)
     audit_packed(packed,parts)
     return packed,parts
@@ -235,6 +255,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--board',choices=('et4k','vga'),required=True)
     parser.add_argument('--system-only-lab',action='store_true',required=True)
+    parser.add_argument('--trace-isabugger',action='store_true',help='require traced lab symbols')
     parser.add_argument('--raw',type=Path)
     parser.add_argument('--map',type=Path)
     parser.add_argument('--output',type=Path)
@@ -242,12 +263,12 @@ def main():
     folder=Path('build/vdd-raw')/args.board
     raw=args.raw or folder/'PALVRAW.386'
     mapping=args.map or folder/'PALVRAW.MAP'
-    output=args.output or folder/'PALVLAB.386'
+    output=args.output or folder/('PALVDBG.386' if args.trace_isabugger else 'PALVLAB.386')
     if output.resolve() in (raw.resolve(),mapping.resolve()):
         parser.error('output must differ from raw inputs')
     try:
         output.unlink(missing_ok=True)
-        packed,parts=pack(raw.read_bytes(),mapping.read_text(),args.board)
+        packed,parts=pack(raw.read_bytes(),mapping.read_text(),args.board,args.trace_isabugger)
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_bytes(packed)
         count=audit_packed(output.read_bytes(),parts)

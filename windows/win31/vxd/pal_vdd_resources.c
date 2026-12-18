@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_resources.h"
 #include <stddef.h>
 #include <limits.h>
@@ -60,11 +61,15 @@ int pal_win31_vdd_reserve(PAL_Win31VddResources *r,
     r->phase=PAL_VDD_RES_RESERVING;
     /* Sys_Critical_Init precedes a usable system VM. The actual
      * native PALRET claim required global reservation at this phase. */
+    PAL_TRACE(0x2au,0);
     if(!ops->identity(cookie,0,&r->ports)) return fail(r,PAL_VDD_RES_ERR_IDENTITY,0);
+    PAL_TRACE(0x2bu,0);
     if(!get_mask(r,0,&global,0)) return fail(r,PAL_VDD_RES_ERR_QUERY,0);
     if(global) return fail(r,PAL_VDD_RES_ERR_CONFLICT,first_page(global));
+    PAL_TRACE(0x2cu,0);
     if(!ops->assign(cookie,PAL_VDD_APERTURE_FIRST,PAL_VDD_APERTURE_COUNT))
         return fail(r,PAL_VDD_RES_ERR_ASSIGN,PAL_VDD_APERTURE_FIRST);
+    PAL_TRACE(0x2du,0);
     r->assigned=1; /* no mapping inferred, no automatic deassign */
     if(!get_mask(r,0,&global,1) || global!=PAL_VDD_APERTURE_MASK)
         return fail(r,PAL_VDD_RES_ERR_READBACK,first_page((~global)&PAL_VDD_APERTURE_MASK));
@@ -82,22 +87,26 @@ int pal_win31_vdd_register(PAL_Win31VddResources *r,unsigned long system,unsigne
         return fail(r,PAL_VDD_RES_ERR_SEQUENCE,0);
     r->system=system;
     r->phase=PAL_VDD_RES_HOOKING;
+    PAL_TRACE(0x2eu,0);
     if(!r->ops->identity(r->cookie,system,&r->ports))
         return fail(r,PAL_VDD_RES_ERR_IDENTITY,0);
     if(!get_mask(r,0,&global,1) || global!=PAL_VDD_APERTURE_MASK)
         return fail(r,PAL_VDD_RES_ERR_READBACK,first_page((~global)&PAL_VDD_APERTURE_MASK));
     /* Global claim must have propagated to the actual system VM
      * before installing any hook; no reassign attempt on mismatch. */
+    PAL_TRACE(0x2fu,0);
     if(!get_mask(r,system,&local,1) || local!=PAL_VDD_APERTURE_MASK)
         return fail(r,PAL_VDD_RES_ERR_SYSTEM_CLAIM,first_page((~local)&PAL_VDD_APERTURE_MASK));
     for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) {
         p=PAL_VDD_APERTURE_FIRST+i;
+        PAL_TRACE(0x30u,p);
         if(!r->ops->hook_page(r->cookie,p))
             return fail(r,PAL_VDD_RES_ERR_PAGE_HOOK,p);
         ++r->hooked;
     }
     for(i=0;i<r->ports.count;++i) {
         p=r->ports.port[i];
+        PAL_TRACE(0x31u,p);
         if(!r->ops->install_port(r->cookie,p))
             return fail(r,PAL_VDD_RES_ERR_PORT_HOOK,p);
         ++r->installed;

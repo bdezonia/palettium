@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_ingress.h"
 #include "pal_vdd_pm.h"
 #include <string.h>
@@ -110,7 +111,12 @@ int pal_win31_vdd_pm_dispatch(PAL_VddPmContext *p,unsigned long vm,unsigned long
     req.ip=orig[PM_IP]; req.cs=orig[PM_CS]&0xffffUL;
     req.flags=orig[PM_FLAGS]; req.sp=orig[PM_SP]; req.ss=orig[PM_SS]&0xffffUL;
     memset(&reply,0,sizeof(reply));
-    if(!p->config.request || !p->config.request(p->config.cookie,&req,&reply) ||
+    if(!p->config.request) {
+        /* Validated frame; preserve unsupported request's AX low byte. */
+        PAL_TRACE(0x65u,req.gpr[0]); PAL_TRACE_FREEZE(2u);
+        goto fail;
+    }
+    if(!p->config.request(p->config.cookie,&req,&reply) ||
        (reply.mask&~0x7fu) || reply.carry>1u ||
        !stable(p,vm,frame,&w,orig)) goto fail;
     /* Validate every output before the first store. */
@@ -136,7 +142,9 @@ fail:
 int PAL_LIFE_CALL pal_vdd_pm_dispatch_native(unsigned long vm,unsigned long frame)
 {
     int ok;
-    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PM,vm,frame,0)) return 0;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PM,vm,frame,0)) { PAL_TRACE(0x62u,0); PAL_TRACE_FREEZE(2u); return 0; }
     ok=pal_win31_vdd_pm_dispatch(&pal_vdd_pm_context,vm,frame);
-    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PM) && ok;
+    ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PM) && ok;
+    if(!ok) { PAL_TRACE(0x62u,0); PAL_TRACE_FREEZE(2u); }
+    return ok;
 }

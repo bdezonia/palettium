@@ -1,3 +1,14 @@
+# Current v0283 checkpoint
+
+Read `handoff/HANDOFF-v0283.md` and `docs/v0283-native-boot-trace.md`.
+Confirmed stock VGA baseline and sole selected PALVLAB replacement:
+splash shows, immediate exit, no new BOOTLOG. New explicit lab-only
+ISABugger trace in the actual VDD, with first terminal refusal
+preserved through shutdown. Build/pack both with --trace-isabugger;
+enable emulator card, use only PALVDBG.386 as [386Enh] display.
+Report complete status bar before reset; fix actual blocker.
+No D000 probe, no relaxation of startup/ownership or service policy.
+
 # Current v0282 checkpoint
 
 Read `handoff/HANDOFF-v0282.md` and `docs/v0282-native-vdd-pack.md`.

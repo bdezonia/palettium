@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_system.h"
 #include <string.h>
 
@@ -108,13 +109,18 @@ static int initial(void *cookie,RG_VideoVmRef ref)
     PAL_VddSystemPlatform *p=cookie;
     BiosWitness w;
     PAL_VgaTextBios again;
+    PAL_TRACE(0x46u,0);
     if(!control(PAL_VM_SYS_VM_INIT) || !same_ref(p,ref) ||
        p->bios_valid || !bios_witness(p,&w) || !bios_read(p,&w,&p->bios) ||
        !bios_read(p,&w,&again) || memcmp(&again,&p->bios,sizeof(again))) return 0;
     /* Restricted real DOS color text startup. Do not reinterpret a
      * graphics desktop as the firmware return image. */
-    if(p->bios.low[0]!=3u || p->bios.low[1]!=80u || p->bios.low[2] ||
-       p->bios.high[0]!=24u) return 0;
+    PAL_TRACE(0x47u,p->bios.low[0]);
+    if(p->bios.low[0]!=3u) return 0;
+    PAL_TRACE(0x48u,p->bios.low[1]);
+    if(p->bios.low[1]!=80u || p->bios.low[2]) return 0;
+    PAL_TRACE(0x49u,p->bios.high[0]);
+    if(p->bios.high[0]!=24u) return 0;
     p->bios_valid=1;
     return 1;
 }

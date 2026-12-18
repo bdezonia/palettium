@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_lab_trace.h"
 #include "pal_vdd_selected.h"
 #include <string.h>
 
@@ -16,10 +17,10 @@ unsigned pal_win31_vdd_selected_control(PAL_VddSelected *s,
         if(s->attempted) return PAL_VDD_CONTROL_VETO;
         s->attempted=1;
         memset(&cfg,0,sizeof(cfg));
-        if(!provider || !provider(&cfg) ||
-           !pal_win31_vdd_runtime_bind(&s->runtime,c,io,sw,page,&cfg.runtime) ||
-           !pal_win31_vdd_public_bind(pub,&s->runtime,&cfg.public_services) ||
-           !pal_win31_vdd_pm_bind(pm,&s->runtime,&cfg.pm)) {
+        if((PAL_TRACE(0x11u,0), !provider || !provider(&cfg)) ||
+           (PAL_TRACE(0x12u,0), !pal_win31_vdd_runtime_bind(&s->runtime,c,io,sw,page,&cfg.runtime)) ||
+           (PAL_TRACE(0x13u,0), !pal_win31_vdd_public_bind(pub,&s->runtime,&cfg.public_services)) ||
+           (PAL_TRACE(0x14u,0), !pal_win31_vdd_pm_bind(pm,&s->runtime,&cfg.pm))) {
             /* No VMM resource call on incomplete composition. Never
              * retry or allow partially bound objects to start. */
             s->runtime.failed=1;
@@ -27,5 +28,6 @@ unsigned pal_win31_vdd_selected_control(PAL_VddSelected *s,
         }
         s->bound=1;
     }
+    PAL_TRACE(0x15u,f->eax);
     return pal_win31_vdd_control_step(c,f);
 }
