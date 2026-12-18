@@ -1,0 +1,7 @@
+v0269: isolated one-shot Win3.1 PALRET native diagnostic for D0
+page assignment/hook, verified client/frame and code alias, actual
+candidate frame read/write completion, fallback safety, RF logs
+and strict two-MOV result. Native recipes, LE audit and host mocks.
+Apply over v0268. No deletions/production driver changes.
+Native build and one controlled Enhanced-mode test requested;
+see docs/v0269-native-retirement-probe.md before installing.

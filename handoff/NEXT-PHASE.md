@@ -1,3 +1,14 @@
+# Current v0269 checkpoint
+
+Read `handoff/HANDOFF-v0269.md` and `docs/v0269-native-retirement-probe.md`.
+PALRET isolated one-shot D0 V86 test is prepared; host frame,
+code/PTE, exact write/read retirement, RF and refusal/fault tests.
+No native evidence yet: build both new recipes and run the
+single controlled disposable Enhanced-mode test, send PALRET.TXT.
+Do not force page reservation, do not install unaudited raw VxD.
+On native PASS bind actual client access to shared private and
+live byte/latch/scratch mediation. No production VDD changes.
+
 # Current v0268 checkpoint
 
 Read `handoff/HANDOFF-v0268.md` and `docs/v0268-v86-byte-completion.md`.

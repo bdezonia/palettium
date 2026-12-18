@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <assert.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dos.h>
+#include "../windows/win31/vxd/pal_ret_protocol.h"
+static unsigned queries,runs;
+unsigned long pal_ret_run(void)
+{
+    const char *m=getenv("PAL_RET_MOCK");
+    assert(queries==1 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
+    ++runs;
+    return !strcmp(m,"badreg")?0x1236127bUL:0x12365a7bUL;
+}
+int int86(int number,union REGS *in,union REGS *out)
+{
+    const char *m=getenv("PAL_RET_MOCK");
+    unsigned cmd=in->x.dx;
+    assert(number==0x2f);
+    if(in->x.ax==0x1600) { out->x.ax=!strcmp(m,"dos")?0:0x0a03; return 0; }
+    assert(in->x.ax==PAL_R_AX && in->x.bx==PAL_R_BX && in->x.cx==PAL_R_CX &&
+           in->x.si==PAL_R_VERSION && in->x.di==PAL_R_DI);
+    ++queries;
+    out->x.ax=PAL_R_REPLY; out->x.bx=!strcmp(m,"wrong")?0:PAL_R_VERSION;
+    if(queries==1) {
+        assert(cmd==PAL_R_QUERY && !runs);
+        out->x.cx=!strcmp(m,"refused")?PAL_R_UNAVAILABLE:PAL_R_READY;
+    } else if(queries==2) {
+        assert(cmd==PAL_R_FINISH && runs==1);
+        out->x.cx=PAL_R_PASS; out->x.dx=0x0200;
+        out->x.si=3; out->x.di=!strcmp(m,"duplicate")?0x0303:0x0203;
+    } else {
+        assert(queries==3 && cmd==PAL_R_FLAGS && runs==1);
+        out->x.cx=0x0202; out->x.dx=3; out->x.si=0x0202; out->x.di=3;
+    }
+    return 0;
+}

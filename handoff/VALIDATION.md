@@ -1280,3 +1280,27 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   unchanged, listed not executed: evidence/v0268-native-list.log.
   No Watcom build or new 86Box runtime. Native route remains DIRECT
   only. RETIRED means normalized frame, not native hook disposition.
+
+## v0269 — isolated native V86 retirement probe
+
+- Full `make test-all` exit 0, 394 PASS lines, including the
+  native-shaped C probe and LE pack fixtures (host only):
+  evidence/v0269-host-test-all.log. The subsequently added DOS
+  reporter mock and final focused suite pass separately:
+  evidence/v0269-host-retirement.log. Expected negative-case
+  DOS reporter outputs are part of the mock test, not host failures.
+- Native probe covers assignment and PTE closure, exact byte
+  write/read client register/offset and sentinels, code alias
+  refusal, RF clear/TF refusal, wrong VM/event, no retry after
+  failed publication, safe retention on revoke failure. LE
+  profile tests independent service and callback fixture bytes,
+  mutations and relocation/terminal-path audit.
+- 32-bit freestanding GCC C89 syntax checks (Watcom keyword
+  stand-ins), and strong stack-protection generic VDD link audit:
+  evidence/v0269-freestanding-check.txt and
+  evidence/v0269-stack-protector-link.log. Native inventory
+  175 planned jobs, not executed: evidence/v0269-native-list.log.
+  Watcom unavailable here; no actual native assembly/link or
+  Windows runtime. Actual D0 reservation/client-frame ABI and
+  instruction retirement are unqualified until the user runs the
+  controlled PALRET test. Do not use production VDD with this probe.

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM, PALBACK, PALPORT and PALMAP.
+"""Fail-closed Win3.1 LE compatibility packer for PALOBS, PALMEM, PALBACK, PALPORT, PALMAP and PALRET.
 
 Accept only ordinary resident Watcom CODE and CONST/DATA (DDB/zero state), internal
 32-bit offset (and near-relative) fixups, bounded pages. Flatten at page
@@ -27,6 +27,7 @@ MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,T
 BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
+RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0269 isolated V86 retirement probe',96,True)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -254,6 +255,57 @@ def audit_mapping_services(code):
     return tuple(spans)
 
 
+def audit_retirement_services(code):
+    """Fixed D0h reservation, mapping, PTE and closure shims.
+    Validate the page-only callback, its exact state/call operands,
+    retry gate and terminal refusal. No EBP-based frame access."""
+    def push(value):
+        wide=re.escape(b'\x68'+struct.pack('<i',value))
+        return (b'(?:'+re.escape(bytes((0x6a,value&255)))+b'|'+wide+b')'
+                if -128<=value<128 else wide)
+    def add(value):
+        return b'(?:'+re.escape(bytes((0x83,0xc4,value)))+b'|'+re.escape(
+            b'\x81\xc4'+struct.pack('<I',value))+b')'
+    def service(ordinal):
+        return re.escape(b'\xcd\x20'+struct.pack('<I',0x10000|ordinal))
+    start=re.escape(bytes.fromhex('9c60fc'))
+    tail=re.escape(bytes.fromhex('8944241c 619dc3'))
+    patterns=(
+        re.escape(bytes.fromhex('8b442428 8b4c242c'))+push(0)+re.escape(b'\x51\x50')+service(0x74)+add(12),
+        push(0)+push(0)+push(1)+push(0xd0)+service(0x72)+add(16),
+        re.escape(bytes.fromhex('8b442428 c1e80c 8b4c242c'))+push(0)+re.escape(b'\x51')+push(1)+re.escape(b'\x50')+service(0x61)+add(16),
+        re.escape(bytes.fromhex('8b442428 8b4c242c'))+push(0)+push(0)+push(1)+push(0xd0)+re.escape(b'\x51\x50')+service(0x5d)+add(24),
+        re.escape(bytes.fromhex('8b5c2428'))+push(0)+push(7)+push(0)+push(-8)+push(1)+push(0xd0)+re.escape(b'\x53')+service(0x60)+add(28),
+        service(0x6a),
+    )
+    spans=[]
+    for i,body in enumerate(patterns):
+        matches=list(re.finditer(start+body+tail,code,re.DOTALL))
+        need(len(matches)==1,'missing/ambiguous retirement shim %d'%i)
+        spans.append(matches[0].span())
+    m=list(re.finditer(start+service(1)+re.escape(bytes.fromhex('895c241c 619dc3')),code))
+    need(len(m)==1,'missing current VM shim')
+    spans.append(m[0].span())
+    begin=start+re.escape(bytes.fromhex('b8d0000000 e800000000 5e'))
+    delta=b'(?:\x83\xc6(?P<short>.)|\x81\xc6(?P<long>.{4}))'
+    hook=begin+delta+service(0x71)+re.escape(bytes.fromhex('0f93c0 0fb6c0'))+tail
+    callback=start+re.escape(bytes.fromhex('5350 68'))+b'(?P<state>.{4})'+re.escape(b'\xe8')+b'(?P<call>.{4})'+add(12)+(
+        b'(?:\x83\xf8\x01|\x3d\x01\x00\x00\x00)')+re.escape(bytes.fromhex('7503 619dc3 619dfc'))+(
+        b'(?:\x31\xc0|\x33\xc0)(?:\x31\xf6|\x33\xf6)')+service(0xbe)+re.escape(bytes.fromhex('ebf8'))
+    matches=list(re.finditer(hook+callback,code,re.DOTALL))
+    need(len(matches)==1,'missing/ambiguous retirement page callback')
+    m=matches[0]
+    d=m.group('short') or m.group('long')
+    ip=m.start()+13 # return address of CALL before POP ESI
+    callback_start=m.start('state')-6
+    need(ip+int.from_bytes(d,'little',signed=True)==callback_start,
+         'retirement hook target is not audited page callback')
+    spans.append(m.span())
+    need(all(b<=c or d<=a for i,(a,b) in enumerate(spans)
+             for c,d in spans[i+1:]),'overlapping retirement native services')
+    return tuple(spans),m.start('state'),m.start('call')
+
+
 def components(image,profile=OBSERVER):
     data_size=56+profile.state
     h=header(image)
@@ -303,17 +355,25 @@ def components(image,profile=OBSERVER):
         need(span[1]<=start or span[0]>=end,'port service overlaps wrapper')
         bridges.append(span)
         states+=(state,); calls+=(call,)
+    if profile==RETIREMENT:
+        retirement_spans,state,call=audit_retirement_services(code)
+        need(all(b<=start or a>=end for a,b in retirement_spans),'retirement service overlaps wrapper')
+        bridges.extend(retirement_spans)
+        states+=(state,); calls+=(call,)
     if profile.memory:
         spans=audit_memory_services(code)
         if profile==MAPPING:
             spans+=audit_mapping_services(code)
         need(all(b<=start or a>=end for a,b in spans),'page service overlaps wrapper')
-        if profile==MAPPING:
+        if profile in (MAPPING,RETIREMENT):
             need(all(b<=c or d<=a for i,(a,b) in enumerate(spans)
                      for c,d in spans[i+1:]),'overlapping allocation/mapping services')
             bridges.extend(spans)
         need(not any(obj==0 and any(a<pos+4 and pos<b for a,b in spans)
                      for obj,pos,_,_,_ in fix),'relocation inside page service')
+    if profile==RETIREMENT:
+        need(all(b<=c or d<=a for i,(a,b) in enumerate(bridges)
+                 for c,d in bridges[i+1:]),'overlapping retirement control/allocation/service spans')
     bypos={r[1]:r for r in fix if r[0]==0}
     for pos in states:
         need(bypos.get(pos)==(0,pos,7,ddbobj,ddboff+56) and
@@ -441,6 +501,9 @@ def audit_packed(image,parts,profile=OBSERVER):
     if profile==PORT:
         _,state,_=audit_port_services(payload[:code_size])
         states+=(state,)
+    if profile==RETIREMENT:
+        _,state,_=audit_retirement_services(payload[:code_size])
+        states+=(state,)
     need(all((p,off+56) in fixes for p in states),'wrong packed state pointers')
     if profile.memory: audit_memory_services(payload[:code_size])
     if profile==MAPPING: audit_mapping_services(payload[:code_size])
@@ -460,11 +523,12 @@ def main():
     modes.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
     modes.add_argument('--backing',action='store_true',help='audit PALBKRAW -> PALBACK')
     modes.add_argument('--port',action='store_true',help='audit PALPORAW -> PALPORT')
+    modes.add_argument('--retirement',action='store_true',help='audit PALRTRAW -> PALRET')
     modes.add_argument('--mapping',action='store_true',help='audit PALMPRAW -> PALMAP')
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     args=parser.parse_args()
-    profile=MAPPING if args.mapping else PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
+    profile=RETIREMENT if args.retirement else MAPPING if args.mapping else PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
     if args.input.resolve()==args.output.resolve():
         parser.error('input and output must differ')
     try:

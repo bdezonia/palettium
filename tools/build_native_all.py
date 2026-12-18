@@ -72,7 +72,7 @@ def native_recipes():
         ("et4k", "ET4KTEST.EXE"), ("planar", "PALPLAN.EXE"),
         ("s3trio", "S3TEST.EXE"), ("vctx", "PALVCTX.EXE"),
         ("vmm-query", "PALVMM.EXE"), ("vmm-observe", "PALOBS.EXE"),
-        ("vmm-memprobe", "PALMEM.EXE"), ("vmm-backprobe", "PALBACK.EXE"), ("vmm-portprobe", "PALPORT.EXE"), ("vmm-mapprobe", "PALMAP.EXE"),
+        ("vmm-memprobe", "PALMEM.EXE"), ("vmm-backprobe", "PALBACK.EXE"), ("vmm-portprobe", "PALPORT.EXE"), ("vmm-mapprobe", "PALMAP.EXE"), ("vmm-retprobe", "PALRET.EXE"),
     ):
         jobs.append(script("dos/build-"+name+".sh", (d+output,)))
     for name, outputs, nested in (
@@ -86,6 +86,7 @@ def native_recipes():
         ("backprobe", ("PALBACK.386",), ()),
         ("portprobe", ("PALPORT.386",), ()),
         ("mapprobe", ("PALMAP.386",), ()),
+        ("retprobe", ("PALRET.386",), ()),
     ):
         jobs.append(script(w+"vxd/build-"+name+".sh",
                            tuple(v+a for a in outputs),

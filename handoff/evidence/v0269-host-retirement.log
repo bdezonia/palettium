@@ -1,0 +1,22 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iinclude -Iwindows/win31/vxd -D__cdecl= -Itests/dos_stubs dos/palret.c tests/test_ret_dos_mock.c -o tests/exes/palret-dos-mock
+./tests/exes/palret-test
+PASS: one-shot D0 reservation, exact frame/byte MOV retirement, closed aliases, sentinel evidence, fallback unchanged, revoke and free
+PASS: reservation/code/client/closure refusals, RF completion, TF refusal, wrong event/VM, terminal publication fault and no free after failed revocation
+python3 tests/test_win31_ret_pack.py
+test_callback_guard (__main__.TestRetirementPack.test_callback_guard) ... ok
+test_profile (__main__.TestRetirementPack.test_profile) ... ok
+test_shims_every_byte (__main__.TestRetirementPack.test_shims_every_byte) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.065s
+
+OK
+python3 tests/test_ret_dos.py
+PASS: NATIVE V86 BYTE MOV RETIREMENT - see /tmp/tmps9lf_orz/PALRET.TXT
+FAIL/REFUSED: RETIREMENT NOT QUALIFIED - see /tmp/tmps9lf_orz/PALRET.TXT
+FAIL/REFUSED: RETIREMENT NOT QUALIFIED - see /tmp/tmps9lf_orz/PALRET.TXT
+REFUSED: DIAGNOSTIC NOT READY - see /tmp/tmps9lf_orz/PALRET.TXT
+REFUSED: DIAGNOSTIC NOT READY - see /tmp/tmps9lf_orz/PALRET.TXT
+NO RESPONSE / NOT ENHANCED MODE - see /tmp/tmps9lf_orz/PALRET.TXT
+PASS: DOS retirement reporter requires qualified version/state, exact client sentinels, two faults/two retirements and records full flags

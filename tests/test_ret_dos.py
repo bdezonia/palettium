@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+exe=Path('tests/exes/palret-dos-mock').resolve()
+with tempfile.TemporaryDirectory() as d:
+    report=Path(d)/'PALRET.TXT'
+    for mode,rc,executed in (
+        ('pass',0,True),('badreg',1,True),('duplicate',1,True),
+        ('refused',2,False),('wrong',2,False),('dos',2,False)):
+        r=subprocess.run([str(exe),str(report)],env={**os.environ,'PAL_RET_MOCK':mode})
+        txt=report.read_text()
+        assert r.returncode==rc
+        assert ('Client DX:AX=' in txt)==executed
+        if executed:
+            assert 'Fault flags first=00030202 last=00030202' in txt
+        assert ('Result: PASS:' in txt)==(rc==0)
+print('PASS: DOS retirement reporter requires qualified version/state, exact client sentinels, two faults/two retirements and records full flags')

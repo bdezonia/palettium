@@ -884,3 +884,14 @@ VGA state and advances normalized IP/register only on success.
 Native client-frame acquisition/publication and physical-owner
 mediation require further qualification; the native page hook is
 still direct-only. See [scope and next native probe](docs/v0268-v86-byte-completion.md).
+
+### v0269 — isolated native V86 retirement probe
+
+PALRET.386 / PALRET.EXE stage an opt-in, non-video one-page
+V86 test of the actual Win3.1 callback/client frame, exact two
+byte MOVs, stable code alias and normalized-to-native retirement.
+It is separate from the display/VDD code and requires a disposable
+VM with a verified unused upper-memory page. See
+[controlled build and native run](docs/v0269-native-retirement-probe.md).
+Native qualification is pending; host mocks and fixture audits
+do not prove the actual Win3.1 ABI.

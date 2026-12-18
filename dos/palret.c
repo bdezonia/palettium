@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <stdio.h>
+#include <string.h>
+#include <dos.h>
+#include "../windows/win31/vxd/pal_ret_protocol.h"
+extern unsigned long __cdecl pal_ret_run(void);
+
+static int query(unsigned cmd,union REGS *r)
+{
+    memset(r,0,sizeof(*r));
+    r->x.ax=PAL_R_AX; r->x.bx=PAL_R_BX; r->x.cx=PAL_R_CX;
+    r->x.dx=cmd; r->x.si=PAL_R_VERSION; r->x.di=PAL_R_DI;
+    int86(0x2f,r,r);
+    return r->x.ax==PAL_R_REPLY && r->x.bx==PAL_R_VERSION;
+}
+static void report(FILE *f,const char *tag,const union REGS *r)
+{
+    fprintf(f,"%s AX=%04X BX=%04X state=%u reason=%u retired=%u first_flags_hi=%04X last_flags_hi_low=%02X faults=%u\n",
+            tag,(unsigned)r->x.ax,(unsigned)r->x.bx,(unsigned)r->x.cx,
+            (unsigned)r->x.dx&255u,(unsigned)r->x.dx>>8,(unsigned)r->x.si,
+            (unsigned)r->x.di&255u,(unsigned)r->x.di>>8);
+}
+int main(int argc,char **argv)
+{
+    union REGS r;
+    unsigned long result;
+    FILE *f;
+    const char *path=argc==2?argv[1]:"PALRET.TXT";
+    const char *status="NO RESPONSE / NOT ENHANCED MODE";
+    int rc=2,ready;
+    if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
+    f=fopen(path,"w");
+    if(!f) { puts("Cannot create report"); return 3; }
+    fputs("Palettium v0269 isolated V86 retirement test\n",f);
+    memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
+    fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
+    if(r.h.al==3 && r.h.ah>=10) {
+        ready=query(PAL_R_QUERY,&r); report(f,"Before",&r);
+        status="REFUSED: DIAGNOSTIC NOT READY";
+        if(ready && r.x.cx==PAL_R_READY) {
+            /* Flush the before record even if the native test stops VM. */
+            fflush(f);
+            result=pal_ret_run();
+            fprintf(f,"Client DX:AX=%08lX expected=%04X%04X\n",result,
+                    PAL_R_EXPECT_DX,PAL_R_EXPECT_AX);
+            ready=query(PAL_R_FINISH,&r); report(f,"After",&r);
+            status="FAIL/REFUSED: RETIREMENT NOT QUALIFIED"; rc=1;
+            if(ready && r.x.cx==PAL_R_PASS && r.x.dx==0x0200u &&
+               (r.x.di>>8)==2u && result==0x12365a7bUL) {
+                status="PASS: NATIVE V86 BYTE MOV RETIREMENT"; rc=0;
+            }
+            if(query(PAL_R_FLAGS,&r))
+                fprintf(f,"Fault flags first=%04X%04X last=%04X%04X\n",
+                        (unsigned)r.x.dx,(unsigned)r.x.cx,
+                        (unsigned)r.x.di,(unsigned)r.x.si);
+        }
+    }
+    fprintf(f,"Result: %s\n",status);
+    if(ferror(f)) { fclose(f); return 3; }
+    if(fclose(f)) return 3;
+    printf("%s - see %s\n",status,path);
+    return rc;
+}
