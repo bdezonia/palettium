@@ -38,8 +38,10 @@ typedef struct PAL_Win31VddNative {
     unsigned closed;
 } PAL_Win31VddNative;
 
-/* Call from the actual DDB control entry only. Verify Get_VMM_Version
- * reports 030Ah ABI and Get_Sys_VM_Handle matches the notification.
+/* Call from the actual DDB control entry only. Global reservation
+ * at Sys_Critical_Init uses no VM handle (early EBX ignored).
+ * At Device_Init verify Get_VMM_Version reports 030Ah ABI and
+ * Get_Sys_VM_Handle matches the notification, plus inherited claim.
  * No call to the registration policy from a probe or user API.
  * A failure MUST abort Windows startup. Never retry in this object. */
 int pal_win31_vdd_native_reserve(PAL_Win31VddNative *,unsigned long control,

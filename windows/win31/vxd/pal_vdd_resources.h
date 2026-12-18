@@ -19,8 +19,10 @@
  * ABI (NOT solely SYSTEM.INI, a sample ID, or a guest capability).
  * No such native attestation is implemented by this module.
  *
- * query: copy nine DWORDs, zero VM = global; 3.0 local/global
- * ambiguity handled by also checking actual system VM before assign.
+ * query: copy nine DWORDs, zero VM = global. Early reserve checks
+ * only global; Device_Init checks actual system inherited claim
+ * separately before hook installation. identity(vm=0) certifies
+ * selected DDB/board authority, not an early system VM handle.
  * assign: global only, page number not byte address, flags=0.
  * hook_page / install_port: success iff actual native CF clear.
  * global_trap: no independent result (v0245). Not proof of execution
@@ -44,7 +46,7 @@ typedef enum PAL_VddResourcePhase {
 typedef enum PAL_VddResourceError {
     PAL_VDD_RES_ERR_NONE=0,PAL_VDD_RES_ERR_INPUT,PAL_VDD_RES_ERR_IDENTITY,
     PAL_VDD_RES_ERR_QUERY,PAL_VDD_RES_ERR_CONFLICT,PAL_VDD_RES_ERR_ASSIGN,
-    PAL_VDD_RES_ERR_READBACK,PAL_VDD_RES_ERR_PAGE_HOOK,
+    PAL_VDD_RES_ERR_READBACK,PAL_VDD_RES_ERR_SYSTEM_CLAIM,PAL_VDD_RES_ERR_PAGE_HOOK,
     PAL_VDD_RES_ERR_PORT_HOOK,PAL_VDD_RES_ERR_SEQUENCE
 } PAL_VddResourceError;
 
@@ -59,15 +61,15 @@ typedef struct PAL_Win31VddResources {
     unsigned assigned,hooked,installed,global_attempts;
 } PAL_Win31VddResources;
 
-/* Called once during Sys_Critical_Init after caller proves actual
- * system handle. Zero state at entry, stable ops/cookie until exit.
+/* Called once during Sys_Critical_Init before system VM exists.
+ * Zero state at entry, stable ops/cookie until exit.
  * Full legacy 128KiB is reserved (mono and color windows included).
  * Probe/auxiliary device must not call this; identity must refuse.
  * A false result is a fatal startup failure, not a retry invitation. */
 int pal_win31_vdd_reserve(PAL_Win31VddResources *,
         const PAL_Win31VddResourceOps *,void *,const PAL_VgaResourcePorts *,
-        unsigned long system,unsigned long control);
-/* Device_Init only, same system. Recheck identity and reserved bitmap
+        unsigned long control);
+/* Device_Init only, actual system. Recheck identity and both bitmaps
  * before installing any page/port hook. Does not map any page.
  * Every successful hook is retained in exact partial-progress counts. */
 int pal_win31_vdd_register(PAL_Win31VddResources *,unsigned long system,

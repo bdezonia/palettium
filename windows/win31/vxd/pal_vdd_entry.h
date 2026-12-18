@@ -20,7 +20,7 @@ enum { PAL_VDD_CONTROL_OK=0, PAL_VDD_CONTROL_VETO=1,
 /* The actual platform router performs additional global initialization,
  * startup consistency checks, system bootstrap, VM lifecycle, message
  * mode and shutdown. It must never claim success for unimplemented work.
- * No default router or real device context is supplied.
+ * Runtime composes system startup; actual platform must provide remaining policy.
  */
 typedef unsigned (*PAL_VddControlRoute)(void *,const PAL_VddControlFrame *);
 typedef enum PAL_VddStartupStage {
@@ -51,8 +51,8 @@ extern PAL_Win31VddControlContext pal_vdd_control_context;
 unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *);
 
 /* Only a completed, independently verified fault resolution can return 1.
- * The physical-owner mapper is now supplied by pal_vdd_page_route;
- * virtual-guest completion remains unresolved.
+ * The router distinguishes direct owner mapping and checked private/
+ * mediated retirement when the actual V86 scope is supplied.
  * Hook_V86_Page gives a page number (not CR2 or a client frame).
  * No guessed address, no blank page substitution, no success stub.
  */
@@ -89,9 +89,9 @@ int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *,
                          unsigned long type,unsigned long port);
 
 /* Supplied ONLY by the actual selected replacement VDD. Intentionally
- * unresolved in this milestone; no fabricated production context.
+ * configured once by selected runtime; no fabricated production context.
  */
-extern const PAL_Win31VddIoContext pal_vdd_io_context;
+extern PAL_Win31VddIoContext pal_vdd_io_context;
 int PAL_LIFE_CALL pal_vdd_io_dispatch_native(unsigned long *acc,
                          unsigned long vm,unsigned long type,unsigned long port);
 #endif

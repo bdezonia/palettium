@@ -1,0 +1,184 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_runtime.h"
+
+static int runtime_scope(void *cookie,unsigned long current)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r && !r->failed && r->prepared && r->config.fence_scope(r->config.cookie,current);
+}
+static int fence(void *cookie)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    PAL_VddFenceReport report;
+    if(pal_win31_vdd_fence_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED)
+        return 0;
+    pal_vga_owner_map_closed(&r->owner_map);
+    return 1;
+}
+static int arm(void *cookie,const RG_VideoVmRef *ref)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    PAL_VddFenceReport report;
+    if(r->bus.phase!=PAL_VDD_BUS_IDLE ||
+       (ref && (!rg_video_vm_physical(&r->registry,*ref) || r->context.scratch.known!=15u)) ||
+       (!ref && r->owner.current) ||
+       pal_win31_vdd_audit_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
+       !r->config.routes(r->config.cookie,ref)) return 0;
+    /* Post-platform proof fresh audit. Never enable a raw client
+     * page or port in the arm operation. */
+    return pal_win31_vdd_audit_v86(&r->fence,&report)==PAL_VDD_FENCE_V86_CLOSED;
+}
+static const RG_VideoMapOps map_ops={fence,arm};
+static int authorize(void *cookie,RG_VideoVmRef ref)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r->control->stage==PAL_VDD_START_SYSTEM_INIT &&
+           ref.handle==r->native.system &&
+           rg_video_vm_resolve(&r->registry,ref)==&r->system.entry &&
+           runtime_scope(r,ref.handle) && r->config.boot_authorize(r->config.cookie,ref);
+}
+static int capture(void *cookie,void *storage)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return storage==&r->system.image &&
+           pal_win31_vdd_context_initial(&r->context,&r->system.image,r->config.initial_scratch);
+}
+static const RG_VideoBootOps boot_ops={authorize,capture};
+static int current_io(void *cookie,unsigned long vm)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r && r->booted && !r->failed &&
+           r->control->stage==PAL_VDD_START_SYSTEM && !r->control->busy &&
+           !r->page->busy && !r->switcher->busy &&
+           !pal_vdd_sched_reentry() && pal_vdd_sched_current()==vm &&
+           r->config.io_scope(r->config.cookie,vm);
+}
+static int retire(void *cookie,RG_VideoVmRef ref)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r && r->booted && !r->failed && !r->control->busy &&
+           !r->switcher->busy && r->page->busy &&
+           r->config.retire_scope(r->config.cookie,ref);
+}
+static const PAL_Win31GuestBinding *lookup(void *cookie,RG_VideoVmRef ref)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r->config.lookup(r->config.cookie,ref);
+}
+static int transition_routes(void *cookie,const RG_VideoVmRef *ref)
+{
+    return arm(cookie,ref);
+}
+static int device_init(PAL_Win31VddRuntime *r)
+{
+    const PAL_VgaContextIo *b;
+    RG_VideoStoreAllocator allocator;
+    if(r->prepared || !pal_win31_vdd_bus_init(&r->bus,r->control)) return 0;
+    b=r->config.board(r->config.cookie,&r->bus.io,&r->owner_map);
+    if(!b || b->io!=&r->bus.io || r->owner_map.binding!=b ||
+       r->config.initial_scratch>=b->capacity/4UL ||
+       rg_video_owner_init(&r->owner,&pal_win31_vdd_context_ops,&r->context)!=RG_VIDEO_OK ||
+       rg_video_vm_init(&r->registry,&r->owner)!=RG_VIDEO_OK ||
+       !pal_win31_page_allocator(&r->system_pages,&r->config.allocation,&allocator) ||
+       pal_vga_vm_storage_create(&r->system,&r->registry,b,r->config.system_extra,
+                       &allocator,r->native.system,1)!=PAL_VGA_VM_STORAGE_OK ||
+       !rg_video_producer_bind(&r->producer,&r->registry)) return 0;
+    r->fence.control=r->control; r->fence.registry=&r->registry; r->fence.producer=&r->producer;
+    r->fence.scope=runtime_scope; r->fence.scope_cookie=r;
+    if(!pal_win31_vdd_context_bind(&r->context,&r->bus,&r->fence,b,
+                  r->config.buffer,r->config.size,&r->owner_map)) return 0;
+    r->prepared=1;
+    return 1;
+}
+static int switch_scope(void *,PAL_VddSwitchOrigin,unsigned long,const PAL_VddControlFrame *);
+static int system_init(PAL_Win31VddRuntime *r)
+{
+    if(r->booted || !r->prepared ||
+       rg_video_map_bootstrap(&r->map,&r->registry,&map_ops,r,r->system.entry.ref,
+                              &boot_ops,r)!=RG_MAP_OK ||
+       !rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
+       !pal_win31_vdd_page_route_bind(r->page,&r->map,&r->context,
+                       lookup,r,r->config.client,retire,r)) return 0;
+    r->switcher->control=r->control; r->switcher->transition=&r->transition;
+    r->switcher->scope=switch_scope;
+    r->switcher->routes=transition_routes; r->switcher->cookie=r;
+    r->io->native=&r->native; r->io->map=&r->map;
+    r->io->lookup=lookup; r->io->lookup_cookie=r;
+    r->io->verify_current=current_io; r->io->proof_cookie=r;
+    r->io->physical=&r->context;
+    r->booted=1;
+    return 1;
+}
+static int switch_scope(void *cookie,PAL_VddSwitchOrigin origin,
+                        unsigned long vm,const PAL_VddControlFrame *frame)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    return r && r->booted && !r->failed && !r->page->busy &&
+           r->config.switch_scope(r->config.cookie,origin,vm,frame);
+}
+static unsigned fail(PAL_Win31VddRuntime *r,unsigned result)
+{
+    r->failed=1;
+    if(r->map.phase!=RG_MAP_UNINITIALIZED) {
+        rg_video_map_quarantine(&r->map);
+        rg_video_transition_fault(&r->transition);
+        pal_win31_vdd_context_quarantine(&r->context);
+    }
+    /* Leases stay resident on uncertain failure; no access or
+     * release across unqualified lifecycle. VMM teardown owns it. */
+    return result;
+}
+static unsigned route(void *cookie,const PAL_VddControlFrame *f)
+{
+    PAL_Win31VddRuntime *r=cookie;
+    PAL_VddSwitchResult sr;
+    unsigned rc;
+    if(!r || !f || !r->control->busy) return PAL_VDD_CONTROL_FATAL;
+    switch(f->eax) {
+    case PAL_VM_SYS_CRITICAL_INIT:
+        return !r->failed && !r->prepared &&
+             r->native.resources.phase==PAL_VDD_RES_RESERVED?PAL_VDD_CONTROL_OK:
+             fail(r,PAL_VDD_CONTROL_VETO);
+    case PAL_VM_DEVICE_INIT:
+        return !r->failed && device_init(r)?PAL_VDD_CONTROL_OK:fail(r,PAL_VDD_CONTROL_VETO);
+    case PAL_VM_INIT_COMPLETE:
+        return !r->failed && r->prepared && !r->booted &&
+               r->bus.phase==PAL_VDD_BUS_IDLE && r->registry.system==&r->system.entry?
+               PAL_VDD_CONTROL_OK:fail(r,PAL_VDD_CONTROL_VETO);
+    case PAL_VM_SYS_VM_INIT:
+        if(r->failed || !system_init(r)) return fail(r,PAL_VDD_CONTROL_FATAL);
+        return PAL_VDD_CONTROL_OK;
+    case PAL_VM_SET_DEVICE_FOCUS:
+        if(!r->booted || r->failed) return fail(r,PAL_VDD_CONTROL_FATAL);
+        sr=pal_win31_vdd_switch_focus(r->switcher,f);
+        return sr==PAL_SWITCH_FATAL?fail(r,PAL_VDD_CONTROL_FATAL):PAL_VDD_CONTROL_OK;
+    default:
+        /* Explicit real lifecycle policy; no invented success even
+         * for unknown notifications. It owns actual VM destruction,
+         * seeding, message mode and teardown. */
+        rc=r->config.lifecycle(r->config.cookie,f);
+        return rc==PAL_VDD_CONTROL_FATAL?fail(r,rc):rc;
+    }
+}
+int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *r,
+    PAL_Win31VddControlContext *c,PAL_Win31VddIoContext *io,
+    PAL_Win31VddSwitch *sw,PAL_Win31VddPageRoute *page,
+    const PAL_Win31VddRuntimeConfig *cfg)
+{
+    if(!r || r->control || !c || c->native || c->route || c->stage || c->busy ||
+       !io || io->native || io->map || !sw || sw->control || sw->transition ||
+       sw->busy || sw->handle || sw->closed || sw->failed ||
+       !page || page->map || page->busy || page->failed ||
+       !cfg || !pal_vga_resource_ports_complete_base(cfg->ports) ||
+       !cfg->attest || !cfg->board || !cfg->allocation.allocate ||
+       !cfg->allocation.release || !cfg->buffer || cfg->size<2u || cfg->size>65535UL ||
+       !cfg->fence_scope || !cfg->boot_authorize || !cfg->routes ||
+       !cfg->switch_scope || !cfg->io_scope || !cfg->lookup || !cfg->client ||
+       !cfg->client->current || !cfg->client->locate || !cfg->client->pte ||
+       !cfg->client->read || !cfg->client->write32 ||
+       !cfg->retire_scope || !cfg->lifecycle) return 0;
+    r->config=*cfg; r->control=c; r->io=io; r->switcher=sw; r->page=page;
+    c->native=&r->native; c->ports=cfg->ports; c->attest=cfg->attest;
+    c->attest_cookie=cfg->cookie; c->route=route; c->route_cookie=r;
+    return 1;
+}

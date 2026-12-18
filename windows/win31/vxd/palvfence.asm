@@ -13,6 +13,7 @@ public _pal_vdd_sched_critical
 public _pal_vdd_os_close_v86
 public _pal_vdd_os_v86_ptes
 public _pal_vdd_os_trap_local
+public _pal_vdd_os_client_pte
 
 _pal_vdd_sched_current proc near
     pushfd
@@ -144,5 +145,26 @@ _pal_vdd_os_trap_local proc near
     popfd
     ret
 _pal_vdd_os_trap_local endp
+; Actual selected VDD's guarded client witness, one PTE only.
+; Same _CopyPageTable ABI as PALRET; no diagnostic address or mapping.
+_pal_vdd_os_client_pte proc near
+    pushfd
+    pushad
+    cld
+    mov eax,[esp+40]
+    shr eax,12
+    mov ecx,[esp+44]
+    push 0
+    push ecx
+    push 1
+    push eax
+    int 20h
+    dd 00010061h
+    add esp,16
+    mov [esp+28],eax
+    popad
+    popfd
+    ret
+_pal_vdd_os_client_pte endp
 _LTEXT ends
 end

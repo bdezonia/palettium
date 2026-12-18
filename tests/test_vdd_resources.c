@@ -19,7 +19,7 @@ typedef struct Mock {
 static int identity(void *cookie,unsigned long sys,const PAL_VgaResourcePorts *p)
 {
     Mock *m=cookie;
-    assert(sys==SYS && !pal_win31_vdd_registered(&m->r));
+    assert(sys==(m->identities?SYS:0UL) && !pal_win31_vdd_registered(&m->r));
     assert(pal_vga_resource_ports_complete_base(p));
     return ++m->identities!=m->deny_identity;
 }
@@ -34,17 +34,17 @@ static int query(void *cookie,unsigned long vm,unsigned long *b)
     if(m->queries==m->omit_query) return 1; /* incomplete write */
     for(i=0;i<PAL_VDD_PAGE_WORDS;++i) b[i]=0;
     b[PAL_VDD_APERTURE_WORD]=vm?m->local:m->global;
-    if(m->drop_readback && m->queries>=3) b[PAL_VDD_APERTURE_WORD]&=~(1UL<<31);
+    if(m->drop_readback && m->queries>=2) b[PAL_VDD_APERTURE_WORD]&=~(1UL<<31);
     return 1;
 }
 static int assign(void *cookie,unsigned page,unsigned count)
 {
     Mock *m=cookie;
-    assert(page==0xa0 && count==32 && m->queries==2 && !m->global && !m->local);
+    assert(page==0xa0 && count==32 && m->queries==1 && !m->global);
     assert(!pal_win31_vdd_registered(&m->r) && !m->pages && !m->ports);
     ++m->assigns;
     if(m->deny_assign) return 0;
-    m->global=0xffffffffUL;
+    m->global=m->local=0xffffffffUL;
     return 1;
 }
 static int page(void *cookie,unsigned p)
@@ -80,7 +80,7 @@ static void reset(Mock *m,int et)
 }
 static int reserve(Mock *m)
 {
-    return pal_win31_vdd_reserve(&m->r,&ops,m,&m->plan,SYS,PAL_VM_SYS_CRITICAL_INIT);
+    return pal_win31_vdd_reserve(&m->r,&ops,m,&m->plan,PAL_VM_SYS_CRITICAL_INIT);
 }
 static int setup(Mock *m)
 {
@@ -90,7 +90,7 @@ static void reserved(Mock *m)
 {
     assert(reserve(m));
     assert(m->r.phase==PAL_VDD_RES_RESERVED && m->r.assigned==1);
-    assert(!pal_win31_vdd_registered(&m->r) && m->queries==3 && m->assigns==1);
+    assert(!pal_win31_vdd_registered(&m->r) && m->queries==2 && m->assigns==1 && !m->r.system);
     assert(!m->pages && !m->ports);
 }
 static void failed(Mock *m,PAL_VddResourceError err,unsigned detail)
@@ -142,9 +142,10 @@ int main(void)
     failed(&m,PAL_VDD_RES_ERR_IDENTITY,0); assert(!m.queries);
     reset(&m,0); m.global=1UL; assert(!reserve(&m));
     failed(&m,PAL_VDD_RES_ERR_CONFLICT,0xa0); assert(!m.assigns);
-    reset(&m,0); m.local=1UL<<31; assert(!reserve(&m));
-    failed(&m,PAL_VDD_RES_ERR_CONFLICT,0xbf); assert(!m.assigns);
-    for(i=1;i<=2;++i) {
+    reset(&m,0); reserved(&m); m.local=0x7fffffffUL; assert(!setup(&m));
+    failed(&m,PAL_VDD_RES_ERR_SYSTEM_CLAIM,0xbf); assert(!m.pages);
+    {
+        i=1;
         reset(&m,0); m.deny_query=i; assert(!reserve(&m));
         failed(&m,PAL_VDD_RES_ERR_QUERY,0); assert(!m.assigns);
         reset(&m,0); m.omit_query=i; assert(!reserve(&m));
@@ -154,13 +155,17 @@ int main(void)
     failed(&m,PAL_VDD_RES_ERR_ASSIGN,0xa0); assert(!m.r.assigned);
     reset(&m,0); m.drop_readback=1; assert(!reserve(&m));
     failed(&m,PAL_VDD_RES_ERR_READBACK,0xbf); assert(m.r.assigned);
-    reset(&m,0); m.omit_query=3; assert(!reserve(&m));
+    reset(&m,0); m.omit_query=2; assert(!reserve(&m));
     failed(&m,PAL_VDD_RES_ERR_READBACK,0xa0); assert(m.r.assigned);
-    reset(&m,0); reserved(&m); m.omit_query=4; assert(!setup(&m));
+    reset(&m,0); reserved(&m); m.omit_query=3; assert(!setup(&m));
     failed(&m,PAL_VDD_RES_ERR_READBACK,0xa0); assert(!m.pages);
+    reset(&m,0); reserved(&m); m.omit_query=4; assert(!setup(&m));
+    failed(&m,PAL_VDD_RES_ERR_SYSTEM_CLAIM,0xa0); assert(!m.pages);
+    reset(&m,0); reserved(&m); m.deny_query=4; assert(!setup(&m));
+    failed(&m,PAL_VDD_RES_ERR_SYSTEM_CLAIM,0xa0); assert(!m.pages);
     reset(&m,0); reserved(&m); m.deny_identity=2; assert(!setup(&m));
     failed(&m,PAL_VDD_RES_ERR_IDENTITY,0); assert(!m.pages);
-    reset(&m,0); reserved(&m); assert(!pal_win31_vdd_register(&m.r,SYS+1,PAL_VM_DEVICE_INIT));
+    reset(&m,0); reserved(&m); assert(!pal_win31_vdd_register(&m.r,0,PAL_VM_DEVICE_INIT));
     failed(&m,PAL_VDD_RES_ERR_SEQUENCE,0);
     puts("PASS: incumbent identity, local/global conflicts, partial query, failed assignment/readback and invalid phase abort before hook");
     for(i=0;i<32;++i) {

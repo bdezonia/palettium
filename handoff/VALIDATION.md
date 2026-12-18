@@ -1472,3 +1472,21 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   real selected-VDD B800 mapping, production hook mediation, or
   native PM/scheduler/debug scope qualification at v0276.
   Production hook DIRECT-only; no repeat D0 test requested.
+
+## v0277 — integrated startup and guarded native page dispatch
+- Focused integration run: evidence/v0277-host-runtime.log (83 PASS lines).
+  Actual control-to-system bootstrap and page-hook dispatch on IBM VGA and
+  ET4000AX host models; native-shaped client frame, direct mapping, physical
+  mediation, private read/write, scope and RF refusal, attempted completion
+  quarantine, early global claim followed by actual late system proof.
+- Generic strong-stack-protection relocatable link:
+  evidence/v0277-stack-protector-link.log. Freestanding 32-bit GCC C89 checks
+  on six changed/new native C units: evidence/v0277-freestanding-check.txt.
+  Native inventory 178 planned jobs, not executed:
+  evidence/v0277-native-list.log.
+- No Watcom build or actual selected-VDD runtime. Isolated v0272 PALRET
+  retirement evidence stands; no repeat D000 diagnostic requested. Native
+  selected board/scheduler/PM/debug scope, public services and lifecycle,
+  terminal disposition and audited LE link are still required.
+- Complete final `make test-all` exit 0, 418 PASS lines:
+  evidence/v0277-host-test-all.log.

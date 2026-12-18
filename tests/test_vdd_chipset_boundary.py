@@ -21,6 +21,7 @@ assert "windows/win31/vxd/pal_vdd_context.c" in sources
 assert "hardware/vga_planar/vga_owner_map.c" in sources
 assert "hardware/vga_planar/vga_guest_profile.c" in sources
 assert "hardware/vga_planar/vga_context.c" in sources
+sources.append("windows/win31/vxd/pal_v86_native.c")
 assert len(sources) == len(set(sources))
 cc = shlex.split(os.environ.get("CC", "cc"))
 opts = ["-std=c89", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
@@ -57,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-base-link-") as tmp:
         "pal_vdd_os_map_resident_a000", "pal_vdd_os_map_resident_b800", "pal_vdd_os_in8", "pal_vdd_os_out8",
         "pal_vdd_os_out16", "pal_vdd_os_read8s", "pal_vdd_os_write8s",
         "pal_vdd_os_close_v86", "pal_vdd_os_trap_local", "pal_vdd_os_v86_ptes",
-        "pal_vdd_os_map_owner_page", "pal_vdd_os_schedule_switch",
+        "pal_vdd_os_map_owner_page", "pal_vdd_os_client_pte", "pal_vdd_os_schedule_switch",
         "pal_vdd_os_cancel_switch", "pal_vdd_os_query", "pal_vdd_os_version",
         "pal_vdd_os_system", "pal_vdd_os_enable_global", "pal_vdd_os_assign",
         "pal_vdd_os_install_port", "pal_vdd_os_hook_page", "pal_vdd_sched_current",

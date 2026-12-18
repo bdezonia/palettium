@@ -22,6 +22,7 @@ CODE = {
     "os_close_v86": PRO+"8b5c24286a006a076a006af86a2068a000000053cd206000010083c41c"+END,
     "os_v86_ptes": PRO+"8b5c24288b4c242c31c085db74188b4304a9ff0f000075273d0000100072203d0000f4ff7719c1e80c05a00000006a00516a2050cd206100010083c410eb0231c0"+END,
     "os_trap_local": PRO+"8b5c24288b54242ccd2098000100619dc3",
+    "os_client_pte": PRO+"8b442428c1e80c8b4c242c6a00516a0150cd206100010083c410"+END,
 }
 
 def translate():
@@ -71,7 +72,7 @@ def main():
         assert actual==expected,(actual.hex(),expected.hex())
         rel=subprocess.check_output(["readelf","-rW",str(obj)],text=True)
         assert "There are no relocations" in rel,rel
-    print("PASS: seven VMM fence shims: exact service bytes, arguments, branches, saved registers and no relocations")
+    print("PASS: eight VMM fence shims: exact service bytes, arguments, branches, saved registers and no relocations")
 
 if __name__=="__main__":
     main()

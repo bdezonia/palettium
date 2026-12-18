@@ -1,0 +1,6 @@
+windows/win31/vxd/pal_vdd_resources.c
+windows/win31/vxd/pal_vdd_resource_native.c
+windows/win31/vxd/pal_vdd_entry.c
+windows/win31/vxd/pal_vdd_page_route.c
+windows/win31/vxd/pal_v86_native.c
+windows/win31/vxd/pal_vdd_runtime.c

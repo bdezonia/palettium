@@ -1,3 +1,15 @@
+# Current v0277 checkpoint
+
+Read `handoff/HANDOFF-v0277.md` and `docs/v0277-selected-runtime.md`.
+Shared startup composition now joins control/resource claim, resident backing
+and system capture/replay, map and native port/page/switch routes; page hook
+C dispatcher supports qualified DIRECT, MEDIATE and private V86 routes.
+Early claim no longer assumes system identity before Device_Init. Host tests
+on both VGA-family models; actual isolated PALRET v0272 PASS stands.
+Next selected board/native proof composition, Win3.1 public VDD service and
+PM/V86 contract, lifecycle and terminal disposition, real audited LE link,
+then first system boot. No installable VDD yet; do not repeat D000 probe.
+
 # Current v0276 checkpoint
 
 Read `handoff/HANDOFF-v0276.md` and `docs/v0276-routed-live-byte.md`.

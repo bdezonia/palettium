@@ -1,0 +1,9 @@
+Palettium v0277 incremental overlay (apply over v0276).
+- Split early global resource reservation from late system identity proof.
+- Shared resident selected-runtime composition: system capture, restore,
+  fence/arm, native I/O, page dispatcher and deferred switch wiring.
+- C page hook now routes qualified DIRECT/MEDIATE/private native bytes;
+  explicit scope required, uncertain or consumed faults quarantine.
+- Selected native client and CopyPageTable shim; no D000 dependency.
+- Host qualification only; selected native platform/public API, lifecycle,
+  LE link and actual system boot still pending. No new emulator test requested.

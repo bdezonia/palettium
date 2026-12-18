@@ -43,25 +43,26 @@ static unsigned first_page(unsigned long bits)
 }
 int pal_win31_vdd_reserve(PAL_Win31VddResources *r,
         const PAL_Win31VddResourceOps *ops,void *cookie,
-        const PAL_VgaResourcePorts *p,unsigned long system,unsigned long control)
+        const PAL_VgaResourcePorts *p,unsigned long control)
 {
     unsigned i;
-    unsigned long global=0,local=0;
+    unsigned long global=0;
     if(!r || r->phase==PAL_VDD_RES_FAILED || r->phase==PAL_VDD_RES_CLOSED) return 0;
     if(r->phase!=PAL_VDD_RES_EMPTY) return fail(r,PAL_VDD_RES_ERR_SEQUENCE,0);
-    if(control!=PAL_VM_SYS_CRITICAL_INIT || !system_valid(system) ||
+    if(control!=PAL_VM_SYS_CRITICAL_INIT || r->system ||
        !ops_valid(ops) || !pal_vga_resource_ports_complete_base(p))
         return fail(r,PAL_VDD_RES_ERR_INPUT,0);
     /* Snapshot complete inventory; do not allow caller's mutable
      * configuration to alter the set between initialization phases. */
     r->ports.count=p->count;
     for(i=0;i<p->count;++i) r->ports.port[i]=p->port[i];
-    r->system=system; r->ops=ops; r->cookie=cookie;
+    r->ops=ops; r->cookie=cookie;
     r->phase=PAL_VDD_RES_RESERVING;
-    if(!ops->identity(cookie,system,&r->ports)) return fail(r,PAL_VDD_RES_ERR_IDENTITY,0);
-    if(!get_mask(r,0,&global,0) || !get_mask(r,system,&local,0))
-        return fail(r,PAL_VDD_RES_ERR_QUERY,0);
-    if(global || local) return fail(r,PAL_VDD_RES_ERR_CONFLICT,first_page(global|local));
+    /* Sys_Critical_Init precedes a usable system VM. The actual
+     * native PALRET claim required global reservation at this phase. */
+    if(!ops->identity(cookie,0,&r->ports)) return fail(r,PAL_VDD_RES_ERR_IDENTITY,0);
+    if(!get_mask(r,0,&global,0)) return fail(r,PAL_VDD_RES_ERR_QUERY,0);
+    if(global) return fail(r,PAL_VDD_RES_ERR_CONFLICT,first_page(global));
     if(!ops->assign(cookie,PAL_VDD_APERTURE_FIRST,PAL_VDD_APERTURE_COUNT))
         return fail(r,PAL_VDD_RES_ERR_ASSIGN,PAL_VDD_APERTURE_FIRST);
     r->assigned=1; /* no mapping inferred, no automatic deassign */
@@ -73,17 +74,22 @@ int pal_win31_vdd_reserve(PAL_Win31VddResources *r,
 int pal_win31_vdd_register(PAL_Win31VddResources *r,unsigned long system,unsigned long control)
 {
     unsigned i,p;
-    unsigned long global=0;
+    unsigned long global=0,local=0;
     if(!r || r->phase==PAL_VDD_RES_FAILED || r->phase==PAL_VDD_RES_CLOSED) return 0;
     if(r->phase!=PAL_VDD_RES_RESERVED || control!=PAL_VM_DEVICE_INIT ||
-       system!=r->system || !r->assigned ||
+       !system_valid(system) || r->system || !r->assigned ||
        !ops_valid(r->ops) || !pal_vga_resource_ports_complete_base(&r->ports))
         return fail(r,PAL_VDD_RES_ERR_SEQUENCE,0);
+    r->system=system;
     r->phase=PAL_VDD_RES_HOOKING;
     if(!r->ops->identity(r->cookie,system,&r->ports))
         return fail(r,PAL_VDD_RES_ERR_IDENTITY,0);
     if(!get_mask(r,0,&global,1) || global!=PAL_VDD_APERTURE_MASK)
         return fail(r,PAL_VDD_RES_ERR_READBACK,first_page((~global)&PAL_VDD_APERTURE_MASK));
+    /* Global claim must have propagated to the actual system VM
+     * before installing any hook; no reassign attempt on mismatch. */
+    if(!get_mask(r,system,&local,1) || local!=PAL_VDD_APERTURE_MASK)
+        return fail(r,PAL_VDD_RES_ERR_SYSTEM_CLAIM,first_page((~local)&PAL_VDD_APERTURE_MASK));
     for(i=0;i<PAL_VDD_APERTURE_COUNT;++i) {
         p=PAL_VDD_APERTURE_FIRST+i;
         if(!r->ops->hook_page(r->cookie,p))

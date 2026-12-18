@@ -9,7 +9,7 @@ static PAL_Win31VddNative n;
 static PAL_VgaResourcePorts plan,snapshot;
 static unsigned long version,system,global;
 static unsigned versions,systems,identities,queries,assigns,pages,ports,enables;
-static unsigned deny_identity,deny_page,deny_port;
+static unsigned deny_identity,deny_page,deny_port,deny_local;
 static unsigned calls(void)
 {
     return versions+systems+identities+queries+assigns+pages+ports+enables;
@@ -19,7 +19,7 @@ static void reset(int et)
     memset(&n,0,sizeof(n));
     version=0x030aUL; system=SYS; global=0;
     versions=systems=identities=queries=assigns=pages=ports=enables=0;
-    deny_identity=deny_page=deny_port=0;
+    deny_identity=deny_page=deny_port=deny_local=0;
     assert(et?pal_et4k_resource_ports(&plan):pal_vga_resource_ports_base(&plan));
     snapshot=plan;
 }
@@ -34,16 +34,16 @@ unsigned long PAL_LIFE_CALL pal_vdd_os_system(void)
 int PAL_LIFE_CALL pal_vdd_os_query(unsigned long vm,unsigned long *b)
 {
     unsigned i;
-    assert(n.in_control==(queries<3?1u:2u));
-    assert(vm==(queries==1?SYS:0));
+    assert(n.in_control==(queries<2?1u:2u));
+    assert(vm==(queries==3?SYS:0));
     ++queries;
     for(i=0;i<PAL_VDD_PAGE_WORDS;++i) b[i]=0;
-    b[PAL_VDD_APERTURE_WORD]=vm?0:global;
+    b[PAL_VDD_APERTURE_WORD]=vm && deny_local?0:global;
     return 1;
 }
 int PAL_LIFE_CALL pal_vdd_os_assign(void)
 {
-    assert(n.in_control==1 && queries==2 && assigns==0 && !global);
+    assert(n.in_control==1 && queries==1 && assigns==0 && !global);
     ++assigns; global=PAL_VDD_APERTURE_MASK; return 1;
 }
 int PAL_LIFE_CALL pal_vdd_os_hook_page(unsigned page)
@@ -67,7 +67,7 @@ void PAL_LIFE_CALL pal_vdd_os_enable_global(unsigned port)
 static int attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
 {
     unsigned i;
-    assert(cookie==&n && vm==SYS && n.in_control==identities+1);
+    assert(cookie==&n && vm==(identities?SYS:0) && n.in_control==identities+1);
     assert(!pal_win31_vdd_native_registered(&n) && p==&n.resources.ports);
     assert(p->count==snapshot.count);
     for(i=0;i<p->count;++i) assert(p->port[i]==snapshot.port[i]);
@@ -75,7 +75,7 @@ static int attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
 }
 static int reserve(void)
 {
-    return pal_win31_vdd_native_reserve(&n,PAL_VM_SYS_CRITICAL_INIT,SYS,&plan,attest,&n);
+    return pal_win31_vdd_native_reserve(&n,PAL_VM_SYS_CRITICAL_INIT,0,&plan,attest,&n);
 }
 static int reg(void)
 {
@@ -94,11 +94,11 @@ int main(void)
     int et;
     for(et=0;et<2;++et) {
         reset(et); assert(reserve());
-        assert(versions==1 && systems==1 && identities==1 && queries==3 && assigns==1);
+        assert(versions==0 && systems==0 && identities==1 && queries==2 && assigns==1);
         assert(!pages && !ports && !pal_win31_vdd_native_registered(&n));
         plan.count=0; /* retained immutable copy */
         assert(reg() && pal_win31_vdd_native_registered(&n));
-        assert(versions==2 && systems==2 && identities==2 && queries==4 && assigns==1);
+        assert(versions==1 && systems==1 && identities==2 && queries==4 && assigns==1);
         assert(pages==32 && ports==snapshot.count && enables==ports);
         pal_win31_vdd_native_close(&n);
         assert(!pal_win31_vdd_native_registered(&n));
@@ -110,17 +110,16 @@ int main(void)
     assert(calls()==0); no_retry(PAL_VDD_NATIVE_SEQUENCE);
     reset(0); assert(!pal_win31_vdd_native_reserve(&n,PAL_VM_SYS_CRITICAL_INIT,SYS,&plan,0,&n));
     assert(calls()==0); no_retry(PAL_VDD_NATIVE_INPUT);
-    reset(0); version=0x0400; assert(!reserve() && versions==1 && calls()==1);
-    no_retry(PAL_VDD_NATIVE_VERSION);
-    reset(0); system=SYS+1; assert(!reserve() && versions==1 && systems==1 && calls()==2);
-    no_retry(PAL_VDD_NATIVE_SYSTEM);
     reset(0); deny_identity=1; assert(!reserve() && !queries && !assigns);
     no_retry(PAL_VDD_NATIVE_POLICY);
-    reset(0); assert(reserve()); version=0x0400; assert(!reg() && !pages && queries==3);
+    reset(0); assert(reserve()); version=0x0400; assert(!reg() && !pages && queries==2);
     no_retry(PAL_VDD_NATIVE_VERSION);
-    reset(0); assert(reserve()); system=SYS+1; assert(!reg() && !pages && queries==3);
+    reset(0); assert(reserve()); system=SYS+1; assert(!reg() && !pages && queries==2);
     no_retry(PAL_VDD_NATIVE_SYSTEM);
-    reset(0); assert(reserve()); deny_identity=2; assert(!reg() && !pages && queries==3);
+    reset(0); assert(reserve()); deny_identity=2; assert(!reg() && !pages && queries==2);
+    no_retry(PAL_VDD_NATIVE_POLICY);
+    reset(0); assert(reserve()); deny_local=1; assert(!reg() && !pages && queries==4);
+    assert(n.resources.error==PAL_VDD_RES_ERR_SYSTEM_CLAIM);
     no_retry(PAL_VDD_NATIVE_POLICY);
     puts("PASS: wrong lifecycle, VMM ABI, actual system handle, or attestation fail closed without registration");
     reset(1); assert(reserve()); deny_page=0xa5; assert(!reg());

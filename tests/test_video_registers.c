@@ -21,6 +21,7 @@
 #include "pal_vdd_page_route.h"
 #include "pal_vdd_switch.h"
 #include "pal_vdd_context.h"
+#include "pal_vdd_runtime.h"
 #include "et4k_owner_map.h"
 #include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
@@ -1715,7 +1716,7 @@ static void io_event(const RG_VideoMap *mapping,IoLookup *map,
 static PAL_Win31VddNative entry_native;
 static PAL_VgaResourcePorts entry_ports;
 PAL_Win31VddControlContext pal_vdd_control_context;
-const PAL_Win31VddIoContext pal_vdd_io_context={0};
+PAL_Win31VddIoContext pal_vdd_io_context={0};
 static unsigned entry_versions,entry_systems,entry_assigned,entry_pages;
 static unsigned entry_installed,entry_enabled,entry_routes;
 static unsigned entry_route_result;
@@ -1841,7 +1842,7 @@ int PAL_LIFE_CALL pal_vdd_os_query(unsigned long vm,unsigned long *b)
     unsigned i;
     assert(vm==0 || vm==100UL);
     for(i=0;i<PAL_VDD_PAGE_WORDS;++i) b[i]=0;
-    if(!vm && entry_assigned) b[PAL_VDD_APERTURE_WORD]=PAL_VDD_APERTURE_MASK;
+    if(entry_assigned) b[PAL_VDD_APERTURE_WORD]=PAL_VDD_APERTURE_MASK;
     return 1;
 }
 int PAL_LIFE_CALL pal_vdd_os_assign(void)
@@ -1865,7 +1866,7 @@ void PAL_LIFE_CALL pal_vdd_os_enable_global(unsigned p)
 }
 static int entry_attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
 {
-    assert(cookie==&entry_native && vm==100UL && p->count==entry_ports.count);
+    assert(cookie==&entry_native && vm==(entry_native.in_control==1u?0UL:100UL) && p->count==entry_ports.count);
     return 1;
 }
 static unsigned entry_route(void *cookie,const PAL_VddControlFrame *f)
@@ -1904,7 +1905,7 @@ static unsigned entry_control(unsigned long msg,unsigned long vm)
 static void entry_init(int et)
 {
     entry_reset(et);
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
     assert(pal_vdd_control_context.stage==PAL_VDD_START_RESERVED && !entry_pages);
     assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(pal_vdd_control_context.stage==PAL_VDD_START_HOOKED);
@@ -1912,7 +1913,7 @@ static void entry_init(int et)
     assert(pal_vdd_control_context.stage==PAL_VDD_START_CHECKED);
     assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(pal_vdd_control_context.stage==PAL_VDD_START_SYSTEM);
-    assert(entry_versions==2 && entry_systems==2 && entry_routes==4);
+    assert(entry_versions==1 && entry_systems==1 && entry_routes==4);
     assert(entry_pages==32 && entry_installed==entry_ports.count && entry_enabled==entry_installed);
 }
 static void text_bus_mapping_tests(void)
@@ -1927,7 +1928,7 @@ static void text_bus_mapping_tests(void)
         bus_linear=0x500000UL; bus_b800_linear=addresses[i];
         bus_maps=bus_b800_maps=bus_reads=bus_writes=bus_ports=0;
         entry_bus=&b;
-        assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+        assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
         accepted=i<2u || i>=7u;
         assert(entry_control(PAL_VM_DEVICE_INIT,100)==
                     (accepted?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_VETO));
@@ -1945,20 +1946,20 @@ static void entry_control_tests(void)
     entry_reset(0);
     assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_VETO);
     assert(!entry_versions && !entry_routes && entry_native.closed);
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_VETO);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_VETO);
     assert(entry_control(PAL_VM_SYSTEM_EXIT,100)==PAL_VDD_CONTROL_OK && entry_routes==1);
     entry_reset(0);
     entry_route_result=PAL_VDD_CONTROL_VETO;
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_VETO);
-    assert(entry_assigned && entry_native.closed && entry_versions==1);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_VETO);
+    assert(entry_assigned && entry_native.closed && !entry_versions && !entry_systems);
     assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_VETO && !entry_pages);
     entry_reset(0);
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
     assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(entry_control(PAL_VM_INIT_COMPLETE,101)==PAL_VDD_CONTROL_VETO);
     assert(entry_native.closed && entry_routes==2 && entry_pages==32);
     entry_reset(0);
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
     assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(entry_control(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
     entry_route_result=PAL_VDD_CONTROL_VETO;
@@ -3158,8 +3159,8 @@ static void coverage_readback_admission(void)
     coverage_setup(&s,1,0); route_fail=1;
     assert(!pal_vdd_page_resolve_native(0xa0,100) &&
            pal_vdd_page_route.admission==PAL_VGA_ADMIT_DIRECT && pal_vdd_page_route.failed &&
-           !pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
-           pal_vga_coverage_clean(&s.owner_map.coverage,4096));
+           s.map.phase==RG_MAP_FAULT && s.bus.phase==PAL_VDD_BUS_FAULT &&
+           !s.owner_map.coverage.store && !s.context.scratch.known);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: post-OUT actual reach rechecked before continuation, pre/post fence failures terminal, attempted direct map marks conservatively");
 }
@@ -3754,6 +3755,81 @@ static PAL_Win31PageResult nv_owner_run(SwitchTest *s,RG_VideoVmRef ref,unsigned
     return pal_win31_page_native_owner_instruction(&s->map,&s->context,ref,page,
                                       &nv_io,nv_scope,0,rf);
 }
+/* Exercise the actual page-hook C entry, rather than calling the
+ * staged native-completion functions directly. Simulated VMM still
+ * supplies independently controlled callback proof and frame I/O. */
+static void nv_router_paths(unsigned pages,int et)
+{
+    SwitchTest s;
+    RG_V86Frame f;
+    IoLookup lookup;
+    PAL_VgaGuestVm vm={0};
+    RG_VideoVmRef ref;
+    unsigned long writes,reads,maps;
+    rg_offset index;
+    rg_u8 initial;
+    unsigned i;
+    /* Real coverage grants first; bind retirement after exhaustion
+     * without changing any live map or dirty history. */
+    nv_owner_setup(&s,pages,et);
+    memset(&lookup,0,sizeof(lookup)); memset(&pal_vdd_page_route,0,sizeof(pal_vdd_page_route));
+    assert(bind_guest(&vm,1,et));
+    lookup.selected.ref=s.vm[1].ref; lookup.selected.guest=&vm;
+    assert(pal_win31_vdd_page_route_bind(&pal_vdd_page_route,&s.map,&s.context,
+                   io_lookup,&lookup,&nv_io,nv_scope,0));
+    assert(!pal_win31_vdd_page_route_bind(&pal_vdd_page_route,&s.map,&s.context,
+                   io_lookup,&lookup,&nv_io,nv_scope,0));
+    ref=s.vm[0].ref; nv_owner_init(&s,&f,0);
+    writes=m.aperture_writes; maps=route_maps; reads=m.aperture_reads;
+    assert(pal_vdd_page_resolve_native(0xaf,100) && nv_stores==1 &&
+           nv_get(0x24)==f.ip+5UL && m.aperture_writes==writes+1 &&
+           m.aperture_reads==reads && route_maps==maps && !lookup.calls &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_MEDIATE &&
+           pal_vdd_page_route.completion==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    /* Configure exact private sequential route for non-owner. */
+    vm_reg_write(&vm,0x3c4,4,6); vm_reg_write(&vm,0x3c4,2,8);
+    vm_reg_write(&vm,0x3ce,1,0); vm_reg_write(&vm,0x3ce,3,0);
+    vm_reg_write(&vm,0x3ce,4,3); vm_reg_write(&vm,0x3ce,5,0);
+    vm_reg_write(&vm,0x3ce,6,5); vm_reg_write(&vm,0x3ce,8,255);
+    if(et) assert(pal_vga_guest_vm_out(&vm,0x3cd,1,0)==PAL_VGA_GUEST_OK);
+    index=3UL*pages*BANK_SIZE+0x1237UL;
+    initial=clients[1].bytes[index];
+    ref=s.vm[1].ref; vap_current=101; nv_init(ref,&f); nv_use_route=1;
+    assert(pal_vdd_page_resolve_native(0xa1,101) && nv_stores==1 &&
+           nv_get(0x24)==f.ip+5UL && clients[1].bytes[index]==0x57 &&
+           m.aperture_writes==writes+1 && m.aperture_reads==reads &&
+           route_maps==maps && lookup.calls==1 &&
+           pal_vdd_page_route.completion==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    nv_init(ref,&f); nv_use_route=1; nv_code.bytes[0]=0x8a;
+    nv_code.bytes[1]=0x26; nv_code.size=4;
+    assert(pal_vdd_page_resolve_native(0xa1,101) && nv_stores==2 &&
+           nv_get(0x24)==f.ip+4UL && ((nv_get(0x1c)>>8)&255u)==0x57 &&
+           m.aperture_reads==reads && m.aperture_writes==writes+1);
+    /* Late native publication fault quarantines both the map and bus,
+     * and a repeated hook cannot re-execute the guest byte. */
+    nv_init(ref,&f); nv_use_route=1; nv_code.bytes[4]=initial; nv_bad_store=1;
+    assert(!pal_vdd_page_resolve_native(0xa1,101) && nv_stores==1 &&
+           pal_vdd_page_route.completion==PAL_WIN31_PAGE_TERMINAL &&
+           clients[1].bytes[index]==initial && s.map.phase==RG_MAP_FAULT &&
+           s.bus.phase==PAL_VDD_BUS_FAULT);
+    assert(!pal_vdd_page_resolve_native(0xa1,101) && nv_stores==1 &&
+           route_maps==maps && m.aperture_writes==writes+1);
+    pal_vga_guest_vm_unbind(&vm);
+    /* No actual V86 retirement authority, no native event or frame
+     * publication, even with valid current VM and map. */
+    for(i=0;i<2u;++i) {
+        nv_owner_setup(&s,pages,et); memset(&pal_vdd_page_route,0,sizeof(pal_vdd_page_route));
+        assert(pal_win31_vdd_page_route_bind(&pal_vdd_page_route,&s.map,&s.context,
+                          io_lookup,&lookup,&nv_io,nv_scope,0));
+        nv_owner_init(&s,&f,0); writes=m.aperture_writes; maps=route_maps;
+        if(i==0) nv_scope_ok=0; else nv_store(0x2c,f.flags|0x10000UL);
+        assert(!pal_vdd_page_resolve_native(0xaf,100) && !nv_stores &&
+               m.aperture_writes==writes && route_maps==maps &&
+               pal_vdd_page_route.failed && !pal_vdd_page_route.busy);
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: actual page-hook router direct/mediated/private native byte dispatch, scope and RF refusal, consumed fault quarantine");
+}
 static void nv_mutate(void)
 {
     switch(nv_mutation) {
@@ -3910,6 +3986,162 @@ static void native_routed_owner(int et,int text)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts(text?"PASS: native-shaped B800 odd/even mediation, exact byte/plane mask, witness, real latch and switch":
               "PASS: native-shaped chain4 mediation, exact original bank and byte, witness, real latch and switch");
+}
+/* Traverse the actual Win386 C control entry, system allocation,
+ * initial capture/restore, native I/O and owner page hook using the
+ * new single startup composition. The hardware and VMM are mocks;
+ * independent platform scope and public services are not supplied
+ * by production code in this fixture. */
+typedef struct RuntimeFixture {
+    PAL_Win31VddRuntime run;
+    ET4K_OwnerMapState et_owner;
+    ET4K_ExtRegisters extra;
+    unsigned pages,et,allocs,free_count,deny_boot,deny_arm,route_checks,lifecycle_calls;
+} RuntimeFixture;
+static RuntimeFixture runtime_fixture;
+static rg_u8 runtime_memory[MAX_VRAM];
+static int runtime_attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
+{
+    RuntimeFixture *t=cookie;
+    assert(vm==(t->run.native.in_control==1u?0UL:100UL) && p->count==entry_ports.count);
+    return 1;
+}
+static const PAL_VgaContextIo *runtime_board(void *cookie,const PAL_VgaPlaneIo *io,
+                                              PAL_VgaOwnerMap *map)
+{
+    RuntimeFixture *t=cookie;
+    if(t->et) {
+        assert(et4k_context_init(&extended,io,t->pages*PAL_VGA_MEMORY_BYTES,&m,context_key));
+        assert(et4k_owner_map_bind(map,&t->et_owner,&extended));
+        return &extended.base;
+    }
+    base.io=io;
+    assert(pal_vga_owner_map_bind_ibm(map,&base));
+    return &base;
+}
+static unsigned long runtime_alloc(void *cookie,unsigned long pages,rg_u8 **linear)
+{
+    RuntimeFixture *t=cookie;
+    assert(!t->allocs && pages*4096UL==t->pages*PAL_VGA_MEMORY_BYTES);
+    ++t->allocs; memset(runtime_memory,0,pages*4096UL); *linear=runtime_memory;
+    return 0x56780000UL;
+}
+static int runtime_free(void *cookie,unsigned long handle)
+{
+    RuntimeFixture *t=cookie;
+    assert(handle==0x56780000UL && !t->free_count);
+    ++t->free_count; return 1;
+}
+static int runtime_fence_scope(void *cookie,unsigned long current)
+{
+    RuntimeFixture *t=cookie;
+    return t==&runtime_fixture && current==100UL && fence_scope;
+}
+static int runtime_boot_authorize(void *cookie,RG_VideoVmRef ref)
+{
+    RuntimeFixture *t=cookie;
+    return !t->deny_boot && ref.handle==100UL && ref.generation==1UL;
+}
+static int runtime_routes(void *cookie,const RG_VideoVmRef *ref)
+{
+    RuntimeFixture *t=cookie;
+    unsigned p;
+    ++t->route_checks;
+    assert(ref && rg_video_vm_physical(&t->run.registry,*ref));
+    for(p=0;p<32u;++p) assert(!route_pte[0][p] && !route_pte[1][p]);
+    return !t->deny_arm;
+}
+static int runtime_switch_scope(void *cookie,PAL_VddSwitchOrigin type,
+                                unsigned long vm,const PAL_VddControlFrame *f)
+{
+    (void)type; (void)f;
+    return runtime_fence_scope(cookie,vm);
+}
+static int runtime_retire_scope(void *cookie,RG_VideoVmRef ref)
+{
+    return runtime_fence_scope(cookie,ref.handle) && nv_scope(0,ref);
+}
+static const PAL_Win31GuestBinding *runtime_lookup(void *cookie,RG_VideoVmRef ref)
+{
+    (void)cookie; (void)ref; return 0; /* no DOS VM in first-system fixture */
+}
+static unsigned runtime_lifecycle(void *cookie,const PAL_VddControlFrame *f)
+{
+    RuntimeFixture *t=cookie;
+    ++t->lifecycle_calls;
+    /* Test policy: never invent successful DOS VM/service behavior. */
+    return f->eax==PAL_VM_CREATE?PAL_VDD_CONTROL_VETO:PAL_VDD_CONTROL_FATAL;
+}
+static void runtime_boot_tests(unsigned pages,int et)
+{
+    RuntimeFixture *t=&runtime_fixture;
+    PAL_Win31VddRuntime *r=&t->run;
+    PAL_Win31VddRuntimeConfig cfg;
+    unsigned i,p;
+    unsigned long reads,writes,acc;
+    for(i=0;i<3u;++i) {
+        context_setup_profile_policy(pages,et,1,et);
+        memset(t,0,sizeof(*t)); t->pages=pages; t->et=et;
+        t->deny_boot=i==1u; t->deny_arm=i==2u;
+        entry_reset(et);
+        memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
+        memset(&pal_vdd_io_context,0,sizeof(pal_vdd_io_context));
+        memset(&pal_vdd_switch_context,0,sizeof(pal_vdd_switch_context));
+        owner_route_reset(); route_single=1; bus_model=1;
+        bus_linear=0x500000UL; bus_b800_linear=0x600000UL; bus_maps=bus_b800_maps=0;
+        memset(&cfg,0,sizeof(cfg)); cfg.ports=&entry_ports; cfg.attest=runtime_attest;
+        cfg.cookie=t; cfg.board=runtime_board; cfg.system_extra=et?&t->extra:0;
+        cfg.allocation.cookie=t; cfg.allocation.allocate=runtime_alloc;
+        cfg.allocation.release=runtime_free; cfg.buffer=transfer_buf;
+        cfg.size=sizeof(transfer_buf); cfg.initial_scratch=17;
+        cfg.fence_scope=runtime_fence_scope; cfg.boot_authorize=runtime_boot_authorize;
+        cfg.routes=runtime_routes; cfg.switch_scope=runtime_switch_scope;
+        cfg.io_scope=runtime_fence_scope; cfg.lookup=runtime_lookup;
+        cfg.client=&nv_io; cfg.retire_scope=runtime_retire_scope; cfg.lifecycle=runtime_lifecycle;
+        assert(pal_win31_vdd_runtime_bind(r,&pal_vdd_control_context,&pal_vdd_io_context,
+                   &pal_vdd_switch_context,&pal_vdd_page_route,&cfg));
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
+               !entry_systems && !entry_versions && !t->allocs && !bus_maps &&
+               entry_assigned && !entry_pages && !r->system.entry.ref.handle);
+        assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK &&
+               entry_pages==32 && t->allocs==1 && r->prepared && !r->booted &&
+               !r->system.image.valid && r->registry.system==&r->system.entry &&
+               bus_maps==1 && bus_b800_maps==1 && !pal_vdd_page_route.map &&
+               m.aperture_reads==reads && m.aperture_writes==writes);
+        assert(entry_control(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+        if(i) {
+            assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL &&
+                   r->failed && !r->booted && !pal_vdd_page_route.map && !pal_vdd_io_context.map);
+            if(i==1u) assert(m.aperture_reads==reads && m.aperture_writes==writes);
+            else assert(r->map.phase==RG_MAP_FAULT && t->route_checks==1);
+            continue;
+        }
+        assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK &&
+               r->booted && r->system.image.valid && r->context.scratch.known==15u &&
+               r->bus.phase==PAL_VDD_BUS_IDLE && t->route_checks==1 &&
+               rg_video_map_physical(&r->map,r->system.entry.ref) &&
+               pal_vdd_page_route.map==&r->map && pal_vdd_io_context.map==&r->map);
+        for(p=0;p<4u;++p) assert(!memcmp(runtime_memory+p*pages*BANK_SIZE,
+                                      m.plane[p],pages*BANK_SIZE));
+        /* Actual registered owner I/O adapter and direct page hook,
+         * not an artificial grant by the startup test. */
+        acc=0xaabbcc00UL;
+        assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc) &&
+               acc==(0xaabbcc00UL|m.misc));
+        acc=0x0604; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3c4));
+        acc=0x0005; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3ce));
+        acc=0x0506; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3ce));
+        if(et) { acc=0; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_OUT,0x3cd)); }
+        assert(pal_vdd_page_resolve_native(0xa0,100) && route_maps==1 && route_pte[0][0]==0xa0007UL);
+        assert(entry_control(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO && t->lifecycle_calls==1);
+        assert(rg_video_map_ready(&r->map));
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
+    memset(&pal_vdd_io_context,0,sizeof(pal_vdd_io_context));
+    memset(&pal_vdd_switch_context,0,sizeof(pal_vdd_switch_context));
+    puts("PASS: composed selected-VDD startup through actual control entry, resident allocation/VRAM restore, route publication, native owner I/O/page and boot/arm refusal");
 }
 static void native_owner_instruction(unsigned pages,int et)
 {
@@ -4907,6 +5139,8 @@ int main(void)
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
     live_owner_byte(1,0); live_owner_byte(4,1);
     native_owner_instruction(1,0); native_owner_instruction(4,1);
+    nv_router_paths(1,0); nv_router_paths(4,1);
+    runtime_boot_tests(1,0); runtime_boot_tests(4,1);
     native_routed_owner(0,0); native_routed_owner(1,0);
     native_routed_owner(0,1); native_routed_owner(1,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();

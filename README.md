@@ -967,3 +967,14 @@ replace writes update the exact scratch witness with no destination
 preread. A000 bulk transfers are unchanged. Host-tested with native
 frame/guard/retirement and reverse owner replay; real VDD router
 remains DIRECT-only. See [routed live bytes](docs/v0276-routed-live-byte.md).
+
+### v0277 — integrated VDD startup and page-hook composition
+
+Shared resident startup now connects the global resource claim, late system
+identity and port/hook installation, actual system image capture/replay, mapping
+audit, native I/O, page routing and deferred switcher. The C page hook can
+dispatch direct mapping, guarded physical owner bytes and private V86 bytes
+when the native proofs are supplied. Both board models are host-qualified.
+The actual selected native platform binding, public services, PM/V86 lifecycle
+and LE link remain incomplete; this is not an installable independent VDD yet.
+See [selected runtime integration](docs/v0277-selected-runtime.md).

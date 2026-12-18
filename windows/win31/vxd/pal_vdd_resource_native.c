@@ -90,10 +90,11 @@ int pal_win31_vdd_native_reserve(PAL_Win31VddNative *n,unsigned long control,
         return bad(n,PAL_VDD_NATIVE_SEQUENCE);
     if(!attest || !pal_vga_resource_ports_complete_base(ports))
         return bad(n,PAL_VDD_NATIVE_INPUT);
-    if(!check_system(n,handle)) return 0;
+    /* EBX is not an established VM handle in Sys_Critical_Init.
+     * The selected DDB/board attestation must not rely on it. */
+    (void)handle;
     n->attest=attest; n->attest_cookie=cookie; n->in_control=1;
-    ok=pal_win31_vdd_reserve(&n->resources,&native_ops,n,ports,
-                             n->system,control);
+    ok=pal_win31_vdd_reserve(&n->resources,&native_ops,n,ports,control);
     n->in_control=0;
     if(!ok) return bad(n,PAL_VDD_NATIVE_POLICY);
     return live(n);
