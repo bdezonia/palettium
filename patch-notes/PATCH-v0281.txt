@@ -1,0 +1,7 @@
+Palettium v0281 incremental overlay (apply over v0280).
+- Correct Watcom native resident memory ABI: include string.h and use
+  __watcall for memcpy/memmove/memset/memcmp on 32-bit Watcom.
+- Keep -ecc for VDD bridges and nodefaultlibs for the raw VxD linker.
+- GNU resident graph uses deliberately header-decorated memory symbols
+  to detect missing shared declarations; does not prove Watcom ABI.
+- Retry identical native raw link, no Windows install or tests yet.

@@ -68,7 +68,16 @@ def translate(file):
 with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     tmp=Path(tmp)
     (tmp/"limits.h").write_text("#define CHAR_BIT __CHAR_BIT__\n#define UINT_MAX (__INT_MAX__*2U+1U)\n#define ULONG_MAX (__LONG_MAX__*2UL+1UL)\n#define INT_MAX __INT_MAX__\n#define LONG_MAX __LONG_MAX__\n")
-    (tmp/"string.h").write_text("#include <stddef.h>\nvoid *memcpy(void *,const void *,size_t);\nvoid *memset(void *,int,size_t);\nvoid *memmove(void *,const void *,size_t);\nint memcmp(const void *,const void *,size_t);\n")
+    # Deliberately give the header-declared memory functions distinct linker
+    # names, as Watcom does under -ecc. This catches definitions that omit
+    # the same header as their callers. GNU is only a name/graph proxy,
+    # NOT verification of Watcom's register calling convention.
+    (tmp/"string.h").write_text(
+        "#include <stddef.h>\n"
+        'void *memcpy(void *,const void *,size_t) __asm__("memcpy_");\n'
+        'void *memset(void *,int,size_t) __asm__("memset_");\n'
+        'void *memmove(void *,const void *,size_t) __asm__("memmove_");\n'
+        'int memcmp(const void *,const void *,size_t) __asm__("memcmp_");\n')
     sysinc=subprocess.check_output(cc+["-print-file-name=include"],text=True).strip()
     opts=["-m32","-ffreestanding","-fno-pie","-fno-stack-protector","-fleading-underscore",
           "-nostdinc","-isystem",sysinc,"-I"+str(tmp),"-std=c89","-Os",
@@ -101,5 +110,9 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
             subprocess.run(["ld","-m","elf_i386","-r","-o",str(obj)]+[str(x) for x in objects+asm_objects+([lab] if include_lab else [])],check=True)
             undefined={l.split()[-1] for l in subprocess.check_output(["nm","-u",str(obj)],text=True).splitlines() if l.strip()}
             assert undefined==expected,(label,sorted(undefined-expected),sorted(expected-undefined))
+            defined={l.split()[-1] for l in subprocess.check_output(
+                ["nm","--defined-only",str(obj)],text=True).splitlines() if l.strip()}
+            assert {"memcpy_","memset_","memmove_","memcmp_"} <= defined
+            assert not {"_memcpy","_memset","_memmove","_memcmp"} & defined
             print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (ordinal 0Dh explicitly fatal)"))
     print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal")

@@ -1,9 +1,9 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0280. If using the historical v0255 full snapshot,
+snapshot, including v0281. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0280.md and docs/v0280-native-system-lab.md FIRST. An older
-full-package checksum applies only to that original snapshot; use the
+HANDOFF-v0281.md, HANDOFF-v0280.md and docs/v0280-native-system-lab.md
+FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
 Our goal remains a self-contained, reusable C89 legacy Windows
@@ -22,7 +22,9 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0281. Obtain actual Watcom raw image and map via
+Resume with v0282. The v0280 Watcom link failed on memcmp_, memset_,
+memcpy_; v0281 corrects the local CRT calling convention. Retry and
+obtain the actual Watcom raw image and map via
 python3 tools/build_win31_vdd_raw.py --board et4k --system-only-lab
 (DO NOT INSTALL). Develop and audit replacement-specific LE packer.
 Qualify actual ordinary owner aperture and scheduler proof, required

@@ -1020,3 +1020,13 @@ not fake service success. Native raw build:
 Do not install the raw image. Actual Watcom/LE qualification and supported
 service behavior remain pending. See
 [concrete selected native system lab](docs/v0280-native-system-lab.md).
+
+
+### v0281 — resident Watcom memory ABI
+
+Native v0280 raw build exposed mismatched memory symbol decoration.
+The resident C memory definitions now follow the callers' string.h
+declarations and explicitly use Watcom's 32-bit register calling
+convention. The VDD remains freestanding with no linked C runtime.
+The raw build command and installation restriction are unchanged.
+See [v0281 handoff](handoff/HANDOFF-v0281.md).

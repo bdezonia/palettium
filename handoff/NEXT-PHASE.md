@@ -1,3 +1,14 @@
+# Current v0281 checkpoint
+
+Read `handoff/HANDOFF-v0281.md`. Actual Watcom v0280 ET4K raw link
+reached WLINK but failed on trailing-underscore memory symbols.
+v0281 matches the callers' string.h declarations and explicitly uses
+32-bit Watcom's register ABI on the four resident memory primitives.
+No external CRT dependency or change to -ecc bridge flags. GNU graph
+regression now checks header-dependent linker decoration. Retry raw
+Watcom link as below; obtain raw image and map or error output.
+DO NOT INSTALL. No change to v0280 architectural roadmap.
+
 # Current v0280 checkpoint
 
 Read `handoff/HANDOFF-v0280.md` and `docs/v0280-native-system-lab.md`.
