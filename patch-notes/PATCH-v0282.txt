@@ -1,0 +1,13 @@
+Palettium v0282 incremental overlay (apply over v0281).
+- Actual v0281 Watcom ET4000AX raw and MAP received; native memory ABI
+  corrected, 176 internal relocations, exact VDD DDB/14 ring-0 entries.
+- Original replacement-specific compatibility packer: match the map,
+  audit raw callbacks and terminal lab service; materialize BSS; preserve
+  original virtual placement and rebase into one 22-page resident LE.
+- Extend shared LE helpers with optional assigned ID/bounded larger
+  object and wide targets; legacy probe formats unchanged.
+- Structural positive/malformed fixtures including BSS and wide and
+  cross-page source relocation; actual raw/packed audit evidence.
+- First disposable single-system boot only. PALVLAB.386 is experimental.
+  No raw install, no DOS VM, no OEM or existing display gate spoofing,
+  and no D000 diagnostic.

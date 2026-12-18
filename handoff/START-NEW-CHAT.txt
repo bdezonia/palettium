@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0281. If using the historical v0255 full snapshot,
+snapshot, including v0282. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0281.md, HANDOFF-v0280.md and docs/v0280-native-system-lab.md
+HANDOFF-v0282.md and docs/v0282-native-vdd-pack.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,14 +22,13 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0282. The v0280 Watcom link failed on memcmp_, memset_,
-memcpy_; v0281 corrects the local CRT calling convention. Retry and
-obtain the actual Watcom raw image and map via
-python3 tools/build_win31_vdd_raw.py --board et4k --system-only-lab
-(DO NOT INSTALL). Develop and audit replacement-specific LE packer.
-Qualify actual ordinary owner aperture and scheduler proof, required
-PM/service policy and shutdown with native evidence. Attempt
-first system-only boot before DOS guest/focus tests. No invented
-success or unqualified native access; use actual VMM/hardware proof
-rather than adding speculative generic abstraction. Do not repeat
-successful historical PALRET or other D000 upper-memory probes.
+Resume with v0283. Actual v0281 Watcom raw ET4K and matching MAP
+received and audited. v0282 packs PALVLAB.386: 22 preload pages,
+176 relocations, zero materialized BSS, original DDB/PM/services.
+User asked for first disposable system-only Windows 3.1 boot with
+this packed lab image (not PALVRAW), exact 1 MiB ET4000AX, standard
+VGA driver/grabber baseline to avoid spoofing the old 512 KiB OEM
+gate, replace [386Enh] display= only; no DOS guest or D000 probe.
+Read boot evidence, address actual blockers, implement essential
+matched native services/PM/display/grabber and qualify real owner
+scope/teardown, then guest support. No invented success.

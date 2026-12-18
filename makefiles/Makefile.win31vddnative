@@ -17,6 +17,7 @@ test: tests/exes/vddnative-test tests/exes/vddnative-pages-test
 	python3 tests/test_vdd_switch_asm.py
 	python3 tests/test_vdd_public_asm.py
 	CC="$(CC)" python3 tests/test_vdd_link_graph.py
+	python3 tests/test_win31_vdd_pack.py
 tests/exes/vddnative-test: $(SOURCES) $(HDR)
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SOURCES) -o $@

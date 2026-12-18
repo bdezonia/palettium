@@ -42,18 +42,18 @@ def ddb(name,control,order):
                        name.ljust(8),order,control,0,0,0,0,0,0,0)
 
 
-def header(image):
+def header(image, *, max_pages=MAX_PAGES, device_id=0):
     need(take(image,0,2)==b'MZ' and u32(image,0x3c)==LE and
          take(image,LE,4)==b'LE\0\0','not a direct little-endian Watcom LE')
     take(image,LE,HEADER)
     h=lambda off:u32(image,LE+off)
     need(h(8)==0x40002 and h(0x10)==0x8020 and h(0x28)==PAGE and
-         2<=h(0x14)<=MAX_PAGES,'not a bounded static Win3.1 LE')
+         2<=h(0x14)<=max_pages,'not a bounded static Win3.1 LE')
     for k in (4,0xc,0x18,0x1c,0x20,0x24,0x34,0x3c,0x4c,0x54,
               0x60,0x64,0x74,0x7c,0x90,0x98,0x9c,0xa0,0xa4,
               0xa8,0xac,0xb0,0xb4,0xb8,0xbc):
         need(h(k)==0,'unsupported optional LE header field %02x'%k)
-    need(h(0xc0) in (0,0x030a0000),'wrong SDK or assigned device ID')
+    need(h(0xc0) in ((0,0x030a0000) if device_id==0 else (0x030a0000|device_id,)),'wrong SDK or assigned device ID')
     need(h(0x40)==HEADER and 1<=h(0x44)<=4,'unexpected object table')
     need(h(0x48)==HEADER+24*h(0x44),'unexpected page map offset')
     endmap=h(0x48)+4*h(0x14)
@@ -426,15 +426,17 @@ def encode_fixups(fixes,pages):
         need(0<=pos<=pages*PAGE-4 and 0<=dest<pages*PAGE,
              'packed relocation out of range')
         for page in sorted({pos//PAGE,(pos+3)//PAGE}):
-            # Bound ensures a two-byte target is sufficient.
-            groups[page].extend(struct.pack('<BBhBH',7,0,pos-page*PAGE,1,dest))
+            # Wider resident images require the 32-bit internal target form.
+            wide=dest>0xffff
+            groups[page].extend(struct.pack('<BBhBI' if wide else '<BBhBH',
+                                           7,0x10 if wide else 0,pos-page*PAGE,1,dest))
     index=[0]
     for g in groups:
         index.append(index[-1]+len(g))
     return struct.pack('<%dI'%len(index),*index),b''.join(groups)
 
 
-def emit(image,parts,profile=OBSERVER):
+def emit(image,parts,profile=OBSERVER, *, device_id=0):
     payload,off,control,fixes,_=parts
     pages=align(len(payload),PAGE)//PAGE
     last=len(payload)-(pages-1)*PAGE
@@ -457,7 +459,7 @@ def emit(image,parts,profile=OBSERVER):
     for field,value in {0x10:0x8020,0x14:pages,0x28:PAGE,0x2c:last,
             0x30:HEADER+len(tables)-fixstart,0x38:fixstart-HEADER,
             0x44:1,0x80:data_start,0x84:pages,0x88:data_start+len(payload),
-            0x8c:len(desc),0xc0:0x030a0000}.items():
+            0x8c:len(desc),0xc0:0x030a0000|device_id}.items():
         p32(hdr,field,value)
     stub=bytearray(image[:LE])
     length=data_start+len(payload)+len(desc)

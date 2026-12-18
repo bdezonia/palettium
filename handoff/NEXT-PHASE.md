@@ -1,3 +1,16 @@
+# Current v0282 checkpoint
+
+Read `handoff/HANDOFF-v0282.md` and `docs/v0282-native-vdd-pack.md`.
+User's real native ET4K v0281 raw link passes. Replacement packer
+validates raw native MAP and DDB, materializes BSS and preserves all
+176 fixups (77 wide) in 22-file-page PALVLAB.386. Actual raw and
+packed audit evidence recorded; loader/runtime still unqualified.
+First disposable system-only ET4000AX 1 MiB boot with standard VGA
+display/grabber baseline, replace only [386Enh] display=PALVLAB.386.
+No raw install, old gate spoofing, DOS VMs or D000 probe. Resolve
+actual boot evidence, then native matched PM/display/grabber/services
+and teardown/guest policy.
+
 # Current v0281 checkpoint
 
 Read `handoff/HANDOFF-v0281.md`. Actual Watcom v0280 ET4K raw link

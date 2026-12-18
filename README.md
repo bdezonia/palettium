@@ -1030,3 +1030,13 @@ declarations and explicitly use Watcom's 32-bit register calling
 convention. The VDD remains freestanding with no linked C runtime.
 The raw build command and installation restriction are unchanged.
 See [v0281 handoff](handoff/HANDOFF-v0281.md).
+
+
+### v0282 — actual Watcom raw VDD and packed laboratory candidate
+
+User's ET4000AX native raw link succeeds. The replacement-specific
+packer audits the actual MAP, materializes zero BSS, preserves the
+original VDD DDB/service table, and rebases 176 relocations into one
+22-page permanent LE object (77 targets above FFFFh). The result
+is PALVLAB.386 for a restricted disposable system-only boot, not a
+functional replacement yet. See [native packing and boot test](docs/v0282-native-vdd-pack.md).
