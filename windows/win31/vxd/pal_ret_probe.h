@@ -15,6 +15,7 @@ typedef struct PAL_RetProbe {
     unsigned long high,client,code,code_pfn,code_cs,code_ip;
     unsigned long faults,steps,first_flags,last_flags,value,mapped,busy;
     unsigned long preflight,observed,global_claim,system_claim,prior_pte;
+    unsigned long early_claim,early_readback;
 } PAL_RetProbe;
 
 enum { PAL_R_REASON_NONE=0, PAL_R_REASON_RESERVATION, PAL_R_REASON_ALLOC,

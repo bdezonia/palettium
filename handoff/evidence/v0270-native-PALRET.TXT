@@ -1,0 +1,6 @@
+Palettium v0270 isolated V86 retirement test
+Enhanced detection AX=0A03
+Before AX=5254 BX=0270 state=5 reason=1 retired=0 first_flags_hi=0000 last_flags_hi_low=00 faults=0
+Reservation detail=4 (global claim set) observed=007F prior_D0_PTE=0012B267
+Preassignment global_C0_DF=FFFFFF00 system_C0_DF=FFFFFF00
+Result: REFUSED: DIAGNOSTIC NOT READY

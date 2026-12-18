@@ -1327,3 +1327,27 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   Native inventory 175 planned jobs, not executed:
   evidence/v0270-native-list.log. v0270 native Watcom and
   86Box runtime still pending; same controlled test only.
+
+## v0271 — early global claim, late VM verification
+
+- Actual v0270 native report: matching Enhanced mode/version,
+  global/system C0–DF words FFFFFF00, D0 PTE 0012B267, refusal
+  before any page access, fault or retirement. User confirmed
+  EMM386 disabled and exclusion configured. Original report:
+  evidence/v0270-native-PALRET.TXT.
+- Full `make test-all` exit 0, 397 PASS lines:
+  evidence/v0271-host-test-all.log. Focused suite:
+  evidence/v0271-host-retirement.log. Mock native phase tests
+  verify early global-only assignment, no system services,
+  missing/partial reservation and duplicate init refusal, late
+  current/exact system and global/system bitmap checks,
+  untouched system PTE, and mandatory guest claim at VM_Init
+  and ARM. Existing exact client/fault/retirement, fallback and
+  revoke tests remain passing. Reporter and pack fixtures passed.
+- Freestanding 32-bit GCC C89 syntax/type-limit checks (Watcom
+  stand-ins): evidence/v0271-freestanding-check.txt. Strong
+  stack-protection generic VDD boundary link:
+  evidence/v0271-stack-protector-link.log. Native inventory 175
+  planned jobs, not executed: evidence/v0271-native-list.log.
+  Actual Watcom build and native Win3.1 runtime are still
+  unverified for v0271; no actual retirement qualification.

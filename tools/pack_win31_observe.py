@@ -27,7 +27,7 @@ MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,T
 BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
-RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0270 isolated V86 retirement probe',116,True)
+RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0271 isolated V86 retirement probe',124,True)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 

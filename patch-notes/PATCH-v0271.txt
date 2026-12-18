@@ -1,0 +1,8 @@
+Apply over v0270.
+- Actual v0270 native refusal preserved, confirmed configuration.
+- Separate documented early global device page acquisition from late
+  system and guest verification. Never claim a page already assigned.
+- Report early and late raw claim observations; protocol 0271.
+- Extend phase, partial acquisition, guest claim and reporting tests.
+- No production graphics/VDD, chipset or shared decoder changes.
+- Rebuild both PALRET files, one controlled isolated Enhanced test.

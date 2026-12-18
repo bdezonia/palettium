@@ -25,18 +25,23 @@ static void reservation_report(FILE *f)
     union REGS r;
     static const char *labels[]={
         "pending","eligible","not current system VM",
-        "global query failed","global claim set",
+        "global query failed","early global claim set",
         "system query failed","system claim set","PTE query failed",
-        "present writable PTE","present foreign PTE","assignment refused cleanly"
+        "legacy writable PTE","legacy foreign PTE","assignment refused cleanly",
+        "early reservation missing","late global claim lost",
+        "late system claim lost","guest claim not proven"
     };
     if(query(PAL_R_DIAG,&r)) {
         unsigned detail=(unsigned)r.x.cx;
-        fprintf(f,"Reservation detail=%u (%s) observed=%04X prior_D0_PTE=%04X%04X\n",
+        fprintf(f,"Reservation detail=%u (%s) observed=%04X system_D0_PTE=%04X%04X\n",
                 detail,detail<sizeof(labels)/sizeof(labels[0])?labels[detail]:"unknown",
                 (unsigned)r.x.dx,(unsigned)r.x.di,(unsigned)r.x.si);
     }
     if(query(PAL_R_CLAIMS,&r))
-        fprintf(f,"Preassignment global_C0_DF=%04X%04X system_C0_DF=%04X%04X\n",
+        fprintf(f,"Device_Init global_C0_DF=%04X%04X system_C0_DF=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+    if(query(PAL_R_EARLY,&r))
+        fprintf(f,"Critical_Init pre_C0_DF=%04X%04X post_C0_DF=%04X%04X\n",
                 (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
 }
 
@@ -52,7 +57,7 @@ int main(int argc,char **argv)
     if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0270 isolated V86 retirement test\n",f);
+    fputs("Palettium v0271 isolated V86 retirement test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {

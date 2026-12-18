@@ -8,7 +8,7 @@ static unsigned queries,runs;
 unsigned long pal_ret_run(void)
 {
     const char *m=getenv("PAL_RET_MOCK");
-    assert(queries==3 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
+    assert(queries==4 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
     ++runs;
     return !strcmp(m,"badreg")?0x1236127bUL:0x12365a7bUL;
 }
@@ -28,18 +28,22 @@ int int86(int number,union REGS *in,union REGS *out)
     } else if(queries==2) {
         assert(cmd==PAL_R_DIAG && !runs);
         out->x.cx=!strcmp(m,"refused")?PAL_R_PF_GLOBAL_CLAIM:PAL_R_PF_OK;
-        out->x.dx=!strcmp(m,"refused")?0x7f:0x3ff;
+        out->x.dx=!strcmp(m,"refused")?0x47f:0x1fff;
         out->x.si=1; out->x.di=0xd;
     } else if(queries==3) {
         assert(cmd==PAL_R_CLAIMS && !runs);
-        out->x.cx=0; out->x.dx=!strcmp(m,"refused")?1:0;
-        out->x.si=0; out->x.di=!strcmp(m,"refused")?1:0;
+        out->x.cx=0; out->x.dx=1;
+        out->x.si=0; out->x.di=1;
     } else if(queries==4) {
+        assert(cmd==PAL_R_EARLY && !runs);
+        out->x.cx=0; out->x.dx=!strcmp(m,"refused")?1:0;
+        out->x.si=0; out->x.di=!strcmp(m,"refused")?0:1;
+    } else if(queries==5) {
         assert(cmd==PAL_R_FINISH && runs==1);
         out->x.cx=PAL_R_PASS; out->x.dx=0x0200;
         out->x.si=3; out->x.di=!strcmp(m,"duplicate")?0x0303:0x0203;
     } else {
-        assert(queries==5 && cmd==PAL_R_FLAGS && runs==1);
+        assert(queries==6 && cmd==PAL_R_FLAGS && runs==1);
         out->x.cx=0x0202; out->x.dx=3; out->x.si=0x0202; out->x.di=3;
     }
     return 0;

@@ -1,3 +1,16 @@
+# Current v0271 checkpoint
+
+Read `handoff/HANDOFF-v0271.md`, `docs/v0271-retirement-early-claim.md`
+and v0269 controlled native procedure. Real v0270 refusal shows D0
+already claimed at Device_Init despite confirmed EMM386 disable and
+exclusion. Now reserve at Sys_Critical_Init (global query/assignment/
+readback only), verify actual system VM/claims at Device_Init and
+guest claim at VM_Init/ARM. No system D0 mapping or access, no late
+assignment or other-page search. Rebuild both PALRET files (0271),
+same isolated native test once. If early conflict, reconsider the
+test route, not safety gates. On PASS resume shared live owner
+byte/latch/scratch mediation and separately audit selected VDD phase.
+
 # Current v0270 checkpoint
 
 Read `handoff/HANDOFF-v0270.md`, `docs/v0270-retirement-init-phase.md`

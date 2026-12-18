@@ -903,3 +903,11 @@ v0270 performs PALRET's reservation checks at Device_Init, with no
 early system/current-VM assumption; reports distinct reservation
 details and actual claim/PTE observations without weakening the
 page safeguards. See [native result and corrected probe](docs/v0270-retirement-init-phase.md).
+
+### v0271 — early global reservation, late VM verification
+
+The actual v0270 test found the fixed isolated D0 page already claimed
+at Device_Init, despite the confirmed configuration. Reserve only a
+globally unclaimed D0 during Sys_Critical_Init, require verified
+ownership in the later system and exact guest contexts, and leave the
+system mapping untouched. See [phase split and native evidence](docs/v0271-retirement-early-claim.md).
