@@ -20,6 +20,10 @@ static const unsigned char program[]={0x26,0xc6,0x06,0x21,0,0x5a,0x42,
                                      0x26,0x8a,0x26,0x21,0,0x42};
 static unsigned long current,access,mapping,client_address;
 static unsigned assigned,conflict,hook,allocs,free_count,closes,maps,stores,reads;
+static unsigned system_conflict,fail_global,fail_system,fail_pte,fail_assigned,assign_partial;
+static unsigned allow_init_services,queries,pte_queries,current_queries;
+static unsigned silent_global,silent_pte,silent_readback;
+static unsigned long init_pte;
 static unsigned bad_code_alias,bad_close,bad_map,bad_store,bad_nul;
 static unsigned long last_store;
 static PAL_RetProbe p;
@@ -38,17 +42,30 @@ static unsigned long rawget(unsigned offset)
 }
 int pal_ret_native_query(unsigned long vm,unsigned long *bits)
 {
-    assert(!vm || vm==SYS);
+    assert(allow_init_services && (!vm || vm==SYS)); ++queries;
+    if((!vm && fail_global) || (vm && fail_system)) return 0;
+    if(!vm && (silent_global || (assigned && silent_readback))) return 1;
     memset(bits,0,9*sizeof(*bits));
-    if(assigned || conflict) bits[6]=0x10000UL;
+    if(assigned || conflict || (vm && system_conflict)) bits[6]=0x10000UL;
     return 1;
 }
-int pal_ret_native_assign(void) { assert(!assigned && !conflict); assigned=1; return 1; }
+int pal_ret_native_assign(void) {
+    assert(allow_init_services && !assigned && !conflict && !system_conflict);
+    if(fail_assigned) { if(assign_partial) assigned=1; return 0; }
+    assigned=1; return 1;
+}
 int pal_ret_native_hook(void) { assert(assigned && !hook); hook=1; return 1; }
-unsigned long pal_ret_native_current(void) { return current; }
+unsigned long pal_ret_native_current(void) {
+    assert(allow_init_services); ++current_queries; return current;
+}
 int pal_ret_native_pte(unsigned long a,unsigned long *v)
 {
-    if(a>=FRAME && a<FRAME+0x1000UL) *v=0xfa000UL|3UL;
+    assert(allow_init_services); ++pte_queries;
+    if(a==PAL_R_LINEAR && current==SYS && !assigned) {
+        if(fail_pte) return 0;
+        if(silent_pte) return 1;
+        *v=init_pte;
+    } else if(a>=FRAME && a<FRAME+0x1000UL) *v=0xfa000UL|3UL;
     else if(a>=BACK && a<BACK+0x1000UL) *v=BPF|3UL;
     else if(a>=CODE-0x100UL && a<CODE+0xf00UL) *v=CPF|7UL;
     else if(a>=HIGH+CODE-0x100UL && a<HIGH+CODE+0xf00UL)
@@ -117,15 +134,22 @@ static void reset(void)
     memset(back,0,sizeof(back)); memcpy(code,program,sizeof(code));
     assigned=hook=conflict=allocs=free_count=closes=maps=stores=reads=0;
     bad_code_alias=bad_close=bad_map=bad_store=bad_nul=0;
-    current=SYS; mapping=0; access=0; client_address=FRAME; last_store=0;
+    system_conflict=fail_global=fail_system=fail_pte=fail_assigned=assign_partial=0;
+    allow_init_services=queries=pte_queries=current_queries=0;
+    silent_global=silent_pte=silent_readback=0;
+    init_pte=0; current=SYS; mapping=0; access=0; client_address=FRAME; last_store=0;
     raw32(0x28,0x2000); raw32(0x24,0x80); raw32(0x2c,0x20202);
     raw32(0x38,PAL_R_SEG);
 }
 static void setup(void)
 {
     reset();
-    assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,SYS,0)==PAL_Q_OK && p.reserved);
-    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL && p.hooked);
+    /* No VM exists at SYS_CRITICAL_INIT. Mocks reject any service call. */
+    assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,0,0)==PAL_Q_OK && !p.reserved);
+    assert(p.observed==PAL_R_OB_CRITICAL && !queries && !pte_queries && !current_queries);
+    allow_init_services=1;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL && p.hooked && p.reserved);
+    assert(p.observed==0x3ffu && p.preflight==PAL_R_PF_OK);
     assert(pal_ret_control(&p,PAL_VM_CREATE,VM,0)==PAL_Q_OK && allocs==1);
     assert(pal_ret_control(&p,PAL_VM_INIT,VM,0)==PAL_Q_OK && p.state==PAL_R_READY);
     current=VM;
@@ -173,9 +197,12 @@ static void refusals(void)
 {
     unsigned char saved[sizeof(frame)];
     reset(); conflict=1;
-    assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,SYS,0)==PAL_Q_OK && !assigned);
+    assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,0,0)==PAL_Q_OK && !assigned);
+    allow_init_services=1;
     assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL && !hook);
     assert(issue(PAL_R_QUERY)==PAL_R_UNAVAILABLE && !maps);
+    assert(issue(PAL_R_DIAG)==PAL_R_PF_GLOBAL_CLAIM && q.edx==0x7fu);
+    assert(issue(PAL_R_CLAIMS)==0 && q.edx==1 && q.esi==0 && q.edi==1);
     setup(); bad_code_alias=1;
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && !maps && p.reason==PAL_R_REASON_CODE);
     setup(); code[5]^=1;
@@ -214,7 +241,49 @@ static void refusals(void)
     assert(pal_ret_control(&p,PAL_VM_DESTROY,VM,0)==PAL_Q_OK && !free_count);
     puts("PASS: reservation/code/client/closure refusals, RF completion, TF refusal, wrong event/VM, terminal publication fault and no free after failed revocation");
 }
+static void reservation_observations(void)
+{
+    unsigned test,expected;
+    for(test=0;test<8u;++test) {
+        reset();
+        assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,0,0)==PAL_Q_OK);
+        allow_init_services=1;
+        switch(test) {
+        case 0: current=VM; expected=PAL_R_PF_CONTEXT; break;
+        case 1: fail_global=1; expected=PAL_R_PF_GLOBAL_QUERY; break;
+        case 2: fail_system=1; expected=PAL_R_PF_SYSTEM_QUERY; break;
+        case 3: system_conflict=1; expected=PAL_R_PF_SYSTEM_CLAIM; break;
+        case 4: fail_pte=1; expected=PAL_R_PF_PTE_QUERY; break;
+        case 5: init_pte=PAL_R_LINEAR|7UL; expected=PAL_R_PF_PTE_WRITABLE; break;
+        case 6: init_pte=0x7f000UL|1UL; expected=PAL_R_PF_PTE_FOREIGN; break;
+        default: fail_assigned=1; expected=PAL_R_PF_ASSIGN_REFUSED; break;
+        }
+        assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL);
+        assert(!assigned && !hook && !p.reserved && p.reason==PAL_R_REASON_RESERVATION);
+        assert(issue(PAL_R_DIAG)==expected && q.edx==p.observed &&
+               ((q.edi<<16)|q.esi)==p.prior_pte);
+        assert(issue(PAL_R_CLAIMS)==(p.global_claim&0xffffUL) &&
+               ((q.edx<<16)|q.ecx)==p.global_claim &&
+               ((q.edi<<16)|q.esi)==p.system_claim);
+        assert(!stores && !maps && !allocs);
+    }
+    reset(); allow_init_services=1; fail_assigned=assign_partial=1;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_FAIL && assigned && !hook);
+    reset(); allow_init_services=1; silent_global=1;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL &&
+           !assigned && !hook && p.preflight==PAL_R_PF_GLOBAL_CLAIM);
+    reset(); allow_init_services=1; silent_pte=1;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL &&
+           !assigned && !hook && p.preflight==PAL_R_PF_PTE_WRITABLE);
+    reset(); allow_init_services=1; silent_readback=1;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_FAIL && assigned && !hook);
+    reset(); allow_init_services=1; init_pte=PAL_R_LINEAR|1UL;
+    assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL && p.reserved && hook);
+    assert(p.prior_pte==(PAL_R_LINEAR|1UL));
+    puts("PASS: Device_Init-only reservation, all eight preflight refusals, read-only diagnostics, unwritten buffers and partial assignment veto");
+}
+
 int main(void)
 {
-    retire_success(); refusals(); return 0;
+    retire_success(); refusals(); reservation_observations(); return 0;
 }

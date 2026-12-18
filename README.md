@@ -895,3 +895,11 @@ VM with a verified unused upper-memory page. See
 [controlled build and native run](docs/v0269-native-retirement-probe.md).
 Native qualification is pending; host mocks and fixture audits
 do not prove the actual Win3.1 ABI.
+
+### v0270 — native retirement initialization phase
+
+v0269 responded natively but refused before any instruction fault.
+v0270 performs PALRET's reservation checks at Device_Init, with no
+early system/current-VM assumption; reports distinct reservation
+details and actual claim/PTE observations without weakening the
+page safeguards. See [native result and corrected probe](docs/v0270-retirement-init-phase.md).

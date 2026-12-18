@@ -20,6 +20,26 @@ static void report(FILE *f,const char *tag,const union REGS *r)
             (unsigned)r->x.dx&255u,(unsigned)r->x.dx>>8,(unsigned)r->x.si,
             (unsigned)r->x.di&255u,(unsigned)r->x.di>>8);
 }
+static void reservation_report(FILE *f)
+{
+    union REGS r;
+    static const char *labels[]={
+        "pending","eligible","not current system VM",
+        "global query failed","global claim set",
+        "system query failed","system claim set","PTE query failed",
+        "present writable PTE","present foreign PTE","assignment refused cleanly"
+    };
+    if(query(PAL_R_DIAG,&r)) {
+        unsigned detail=(unsigned)r.x.cx;
+        fprintf(f,"Reservation detail=%u (%s) observed=%04X prior_D0_PTE=%04X%04X\n",
+                detail,detail<sizeof(labels)/sizeof(labels[0])?labels[detail]:"unknown",
+                (unsigned)r.x.dx,(unsigned)r.x.di,(unsigned)r.x.si);
+    }
+    if(query(PAL_R_CLAIMS,&r))
+        fprintf(f,"Preassignment global_C0_DF=%04X%04X system_C0_DF=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+}
+
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -27,17 +47,20 @@ int main(int argc,char **argv)
     FILE *f;
     const char *path=argc==2?argv[1]:"PALRET.TXT";
     const char *status="NO RESPONSE / NOT ENHANCED MODE";
+    unsigned probe_state;
     int rc=2,ready;
     if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0269 isolated V86 retirement test\n",f);
+    fputs("Palettium v0270 isolated V86 retirement test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {
         ready=query(PAL_R_QUERY,&r); report(f,"Before",&r);
         status="REFUSED: DIAGNOSTIC NOT READY";
-        if(ready && r.x.cx==PAL_R_READY) {
+        probe_state=(unsigned)r.x.cx;
+        if(ready) reservation_report(f);
+        if(ready && probe_state==PAL_R_READY) {
             /* Flush the before record even if the native test stops VM. */
             fflush(f);
             result=pal_ret_run();

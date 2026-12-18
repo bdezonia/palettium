@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #ifdef __WATCOMC__
-typedef char state_size[sizeof(PAL_RetProbe)==96?1:-1];
+typedef char state_size[sizeof(PAL_RetProbe)==116?1:-1];
 typedef char frame_size[(sizeof(PAL_QueryFrame)==32 &&
     offsetof(PAL_QueryFrame,eax)==28 && offsetof(PAL_QueryFrame,edi)==0)?1:-1];
 #endif
@@ -229,31 +229,80 @@ static void prepare(PAL_RetProbe *p,unsigned long vm)
     p->state=PAL_R_PREPARED;
 }
 
+/* System VM handle and current low alias are meaningful at Device_Init.
+ * Collect read-only observations even on a conflicting claim. A failed
+ * query never certifies a page. No assignment until every check passes. */
+static unsigned long preflight(PAL_RetProbe *p,unsigned long vm)
+{
+    unsigned long bits[9];
+    unsigned i;
+    if(pal_ret_native_current()!=vm) return PAL_R_PF_CONTEXT;
+    p->observed|=PAL_R_OB_CURRENT;
+    /* Poison readbacks with claimed/unsafe values. No unwritten
+     * buffer can accidentally provide an affirmative free-page proof. */
+    for(i=0;i<9u;++i) bits[i]=0xffffffffUL;
+    if(pal_ret_native_query(0,bits)) {
+        p->global_claim=bits[PAGE_WORD]; p->observed|=PAL_R_OB_GLOBAL;
+    }
+    for(i=0;i<9u;++i) bits[i]=0xffffffffUL;
+    if(pal_ret_native_query(vm,bits)) {
+        p->system_claim=bits[PAGE_WORD]; p->observed|=PAL_R_OB_SYSTEM;
+    }
+    p->prior_pte=0xffffffffUL;
+    if(pal_ret_native_pte(PAL_R_LINEAR,&p->prior_pte))
+        p->observed|=PAL_R_OB_PTE;
+    if(!(p->observed&PAL_R_OB_GLOBAL)) return PAL_R_PF_GLOBAL_QUERY;
+    if(p->global_claim&PAGE_MASK) return PAL_R_PF_GLOBAL_CLAIM;
+    if(!(p->observed&PAL_R_OB_SYSTEM)) return PAL_R_PF_SYSTEM_QUERY;
+    if(p->system_claim&PAGE_MASK) return PAL_R_PF_SYSTEM_CLAIM;
+    if(!(p->observed&PAL_R_OB_PTE)) return PAL_R_PF_PTE_QUERY;
+    if(p->prior_pte&1UL) {
+        if(p->prior_pte&2UL) return PAL_R_PF_PTE_WRITABLE;
+        if((p->prior_pte&PTE_FRAME)!=PAL_R_LINEAR) return PAL_R_PF_PTE_FOREIGN;
+    }
+    return PAL_R_PF_OK;
+}
+
 int PAL_LIFE_CALL pal_ret_control(PAL_RetProbe *p,unsigned long msg,
                                  unsigned long vm,unsigned long checked)
 {
     unsigned long bits[9],entry,nul,low_entry;
+    unsigned i;
     if(!p) return PAL_Q_FAIL;
     if(msg==PAL_VM_SYS_CRITICAL_INIT) {
+        /* No assumption about EBX, system VM or current page tables
+         * before Device_Init (Win3.1 period control contract). */
+        if(p->observed&PAL_R_OB_DEVICE) return PAL_Q_FAIL;
+        p->observed|=PAL_R_OB_CRITICAL;
         p->state=PAL_R_UNAVAILABLE;
-        if(!vm || pal_ret_native_current()!=vm ||
-           !pal_ret_native_query(0,bits) || (bits[PAGE_WORD]&PAGE_MASK) ||
-           !pal_ret_native_query(vm,bits) || (bits[PAGE_WORD]&PAGE_MASK) ||
-           !pal_ret_native_pte(PAL_R_LINEAR,&entry) ||
-           ((entry&1UL) && ((entry&2UL) || (entry&PTE_FRAME)!=PAL_R_LINEAR))) {
-            p->reason=PAL_R_REASON_RESERVATION; return PAL_Q_OK;
-        }
-        if(!pal_ret_native_assign() || !pal_ret_native_query(0,bits) ||
-           !(bits[PAGE_WORD]&PAGE_MASK)) return PAL_Q_FAIL;
-        p->system=vm; p->reserved=1; return PAL_Q_OK;
+        return PAL_Q_OK;
     }
     if(msg==PAL_VM_DEVICE_INIT) {
-        if(!vm || vm!=checked || (p->reserved && p->system!=vm)) return PAL_Q_FAIL;
-        p->system=vm;
-        if(p->reserved) {
-            if(!pal_ret_native_hook()) return PAL_Q_FAIL;
-            p->hooked=1;
+        if((p->observed&PAL_R_OB_DEVICE) || !vm || vm!=checked) return PAL_Q_FAIL;
+        p->observed|=PAL_R_OB_DEVICE|PAL_R_OB_HANDLE;
+        p->state=PAL_R_UNAVAILABLE; p->system=vm;
+        p->preflight=preflight(p,vm);
+        if(p->preflight!=PAL_R_PF_OK) {
+            p->reason=PAL_R_REASON_RESERVATION; return PAL_Q_INSTALL;
         }
+        if(!pal_ret_native_assign()) {
+            /* A clean refusal is reportable only when a fresh global
+             * readback shows no assignment. Unknown/partial claim
+             * still vetoes startup; never install an unowned hook. */
+            for(i=0;i<9u;++i) bits[i]=0xffffffffUL;
+            if(!pal_ret_native_query(0,bits) || (bits[PAGE_WORD]&PAGE_MASK))
+                return PAL_Q_FAIL;
+            p->preflight=PAL_R_PF_ASSIGN_REFUSED;
+            p->reason=PAL_R_REASON_RESERVATION; return PAL_Q_INSTALL;
+        }
+        p->observed|=PAL_R_OB_ASSIGNED;
+        for(i=0;i<9u;++i) bits[i]=0;
+        if(!pal_ret_native_query(0,bits) || !(bits[PAGE_WORD]&PAGE_MASK))
+            return PAL_Q_FAIL;
+        p->observed|=PAL_R_OB_READBACK;
+        p->reserved=1;
+        if(!pal_ret_native_hook()) return PAL_Q_FAIL;
+        p->hooked=1; p->observed|=PAL_R_OB_HOOKED;
         return PAL_Q_INSTALL;
     }
     if(msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_SYSTEM_EXIT ||
@@ -301,8 +350,26 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
     if(cmd==PAL_R_ARM) {
         armed=(unsigned)arm(p,vm,pal_ret_native_frame_address(q),low(q->esi),low(q->edi));
     } else {
-        if((cmd!=PAL_R_QUERY && cmd!=PAL_R_FINISH && cmd!=PAL_R_FLAGS) ||
+        if((cmd!=PAL_R_QUERY && cmd!=PAL_R_FINISH && cmd!=PAL_R_FLAGS &&
+            cmd!=PAL_R_DIAG && cmd!=PAL_R_CLAIMS) ||
            low(q->esi)!=PAL_R_VERSION || low(q->edi)!=PAL_R_DI) return 0;
+        if(cmd==PAL_R_DIAG || cmd==PAL_R_CLAIMS) {
+            /* Read-only boot observations, also available when the
+             * probe deliberately did not hook or allocate a page. */
+            put(&q->eax,PAL_R_REPLY); put(&q->ebx,PAL_R_VERSION);
+            if(cmd==PAL_R_DIAG) {
+                put(&q->ecx,low(p->preflight));
+                put(&q->edx,low(p->observed));
+                put(&q->esi,low(p->prior_pte));
+                put(&q->edi,low(p->prior_pte>>16));
+            } else {
+                put(&q->ecx,low(p->global_claim));
+                put(&q->edx,low(p->global_claim>>16));
+                put(&q->esi,low(p->system_claim));
+                put(&q->edi,low(p->system_claim>>16));
+            }
+            return 1;
+        }
         if(cmd==PAL_R_FLAGS) {
             put(&q->eax,PAL_R_REPLY); put(&q->ebx,PAL_R_VERSION);
             put(&q->ecx,vm==p->guest?low(p->first_flags):0);

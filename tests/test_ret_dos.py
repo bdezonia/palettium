@@ -17,5 +17,11 @@ with tempfile.TemporaryDirectory() as d:
         assert ('Client DX:AX=' in txt)==executed
         if executed:
             assert 'Fault flags first=00030202 last=00030202' in txt
+            assert 'Reservation detail=1 (eligible) observed=03FF prior_D0_PTE=000D0001' in txt
+        if mode=='refused':
+            assert 'Reservation detail=4 (global claim set) observed=007F' in txt
+            assert 'global_C0_DF=00010000 system_C0_DF=00010000' in txt
+        if mode in ('wrong','dos'):
+            assert 'Reservation detail=' not in txt
         assert ('Result: PASS:' in txt)==(rc==0)
 print('PASS: DOS retirement reporter requires qualified version/state, exact client sentinels, two faults/two retirements and records full flags')

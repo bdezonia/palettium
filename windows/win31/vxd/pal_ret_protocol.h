@@ -8,7 +8,28 @@
 #define PAL_R_ARM 0x4152u
 #define PAL_R_FINISH 0x464eu
 #define PAL_R_FLAGS 0x464cu
-#define PAL_R_VERSION 0x0269u
+#define PAL_R_DIAG 0x4447u
+#define PAL_R_CLAIMS 0x434cu
+/* Preflight result and observed facts; no value is authoritative
+ * unless its corresponding successful-query bit is set. */
+enum {
+    PAL_R_PF_PENDING=0, PAL_R_PF_OK, PAL_R_PF_CONTEXT,
+    PAL_R_PF_GLOBAL_QUERY, PAL_R_PF_GLOBAL_CLAIM,
+    PAL_R_PF_SYSTEM_QUERY, PAL_R_PF_SYSTEM_CLAIM,
+    PAL_R_PF_PTE_QUERY, PAL_R_PF_PTE_WRITABLE,
+    PAL_R_PF_PTE_FOREIGN, PAL_R_PF_ASSIGN_REFUSED
+};
+#define PAL_R_OB_CRITICAL 0x0001u
+#define PAL_R_OB_DEVICE 0x0002u
+#define PAL_R_OB_HANDLE 0x0004u
+#define PAL_R_OB_CURRENT 0x0008u
+#define PAL_R_OB_GLOBAL 0x0010u
+#define PAL_R_OB_SYSTEM 0x0020u
+#define PAL_R_OB_PTE 0x0040u
+#define PAL_R_OB_ASSIGNED 0x0080u
+#define PAL_R_OB_READBACK 0x0100u
+#define PAL_R_OB_HOOKED 0x0200u
+#define PAL_R_VERSION 0x0270u
 #define PAL_R_DI 0xa96du
 #define PAL_R_REPLY 0x5254u
 #define PAL_R_PAGE 0xd0UL

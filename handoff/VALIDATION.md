@@ -1304,3 +1304,26 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   Windows runtime. Actual D0 reservation/client-frame ABI and
   instruction retirement are unqualified until the user runs the
   controlled PALRET test. Do not use production VDD with this probe.
+
+## v0270 — native refusal and initialization phase correction
+
+- Actual user v0269 native PALRET result: Enhanced recognized,
+  versioned VxD reply, state=5 reason=1, zero faults/retirements;
+  reservation refused, no native instruction qualification.
+  evidence/v0269-native-PALRET.TXT.
+- Full `make test-all` exit 0, 397 PASS lines:
+  evidence/v0270-host-test-all.log. Decoder suite checks widened
+  fields remain refused on LP64. Final focused rerun after adding
+  poisoned preflight/readback buffers also passed:
+  evidence/v0270-host-retirement.log. Checks cover invalid early
+  handle/no early services, Device_Init-only gated assignment,
+  all distinct refusal paths, report snapshots, unwritten
+  buffers and partial assignment veto, unchanged controlled
+  native-shaped instruction tests and LE packer fixtures.
+- Freestanding 32-bit GCC C89 syntax/type-limit checks PASS
+  (Watcom keyword stand-ins, warning-free):
+  evidence/v0270-freestanding-check.txt. Strong stack-protection
+  generic VDD audit PASS: evidence/v0270-stack-protector-link.log.
+  Native inventory 175 planned jobs, not executed:
+  evidence/v0270-native-list.log. v0270 native Watcom and
+  86Box runtime still pending; same controlled test only.

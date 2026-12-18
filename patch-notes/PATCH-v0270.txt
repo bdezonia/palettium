@@ -1,0 +1,6 @@
+v0270: v0269 native refusal evidence; move isolated PALRET
+reservation from Sys_Critical_Init to Device_Init, distinct
+read-only refusal diagnostics, retain all claim/PTE safeguards.
+Guard C89 widened-field checks by limits to avoid Watcom W124.
+Apply over v0269, no deletions or production VDD changes.
+Rebuild both components and repeat controlled native PALRET test.

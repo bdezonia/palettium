@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "rg_v86_byte.h"
+#include <limits.h>
 
 typedef struct Decode {
     const RG_V86Frame *frame;
@@ -46,15 +47,23 @@ RG_V86Decode rg_v86_byte_decode(const RG_V86Frame *f,RG_V86Fetch fetch,
 {
     Decode d;
     RG_V86Byte b;
-    unsigned i,op,override,seg,modrm,mod,rm,disp;
+    unsigned op,override,seg,modrm,mod,rm,disp;
+#if ULONG_MAX > 0xffffffffUL || UINT_MAX > 0xffffU
+    unsigned i;
+#endif
     unsigned long off=0;
     /* TF and RF are not reproduced by the first completion boundary.
      * VM must be set. No high native-state bits may disappear. */
     if(!f || !fetch || !out || f->ip>0xffffUL ||
-       f->flags>0xffffffffUL || !(f->flags&0x20000UL) ||
+       !(f->flags&0x20000UL) ||
        (f->flags&0x10100UL)) return RG_V86_DECODE_FRAME;
+#if ULONG_MAX > 0xffffffffUL
+    if(f->flags>0xffffffffUL) return RG_V86_DECODE_FRAME;
     for(i=0;i<8u;++i) if(f->gpr[i]>0xffffffffUL) return RG_V86_DECODE_FRAME;
+#endif
+#if UINT_MAX > 0xffffU
     for(i=0;i<6u;++i) if(f->seg[i]>0xffffUL) return RG_V86_DECODE_FRAME;
+#endif
     d.frame=f; d.fetch=fetch; d.cookie=cookie; d.n=0; d.error=RG_V86_DECODE_OK;
     op=next(&d); override=segment(op);
     if(override<6u) op=next(&d);

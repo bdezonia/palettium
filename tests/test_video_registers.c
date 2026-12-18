@@ -3267,6 +3267,25 @@ static void v86_decoder_tests(void)
     assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
     f.flags=0x30202;
     assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    /* Watcom 32-bit omits tautological bounds, LP64 hosts must
+     * still refuse any widened frame field outside native limits. */
+    v86_frame(&f,&c); c.bytes[0]=0xa0; c.bytes[1]=0x34;
+    c.bytes[2]=0x12; c.size=3;
+#if ULONG_MAX > 0xffffffffUL
+    f.flags|=0xffffffffUL+1UL;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    v86_frame(&f,&c); c.bytes[0]=0xa0; c.bytes[1]=0x34;
+    c.bytes[2]=0x12; c.size=3;
+    f.gpr[RG_V86_DI]=0xffffffffUL+1UL;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    f.gpr[RG_V86_DI]=0;
+#endif
+#if UINT_MAX > 0xffffU
+    f.seg[RG_V86_GS]=0x10000U;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    f.seg[RG_V86_GS]=0;
+#endif
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_OK);
     puts("PASS: V86 byte MOV decoder, all ModRM addresses/byte registers/segment defaults and overrides, truncations, wrap and prefix refusals");
 }
 

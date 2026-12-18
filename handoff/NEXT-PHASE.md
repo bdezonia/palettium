@@ -1,3 +1,15 @@
+# Current v0270 checkpoint
+
+Read `handoff/HANDOFF-v0270.md`, `docs/v0270-retirement-init-phase.md`
+and v0269 controlled native procedure. v0269 native reply valid
+but reservation refused before any fault. Correct init-phase
+assumption: Device_Init has valid system VM handle; observe
+only at Sys_Critical_Init. New distinct claim/query/PTE details
+without any safeguard bypass. Rebuild both PALRET files, version
+0270, and repeat the isolated test once. On native PASS bind actual
+client access to shared private and live byte/latch/scratch mediation.
+Audit staged production VDD init assumptions separately.
+
 # Current v0269 checkpoint
 
 Read `handoff/HANDOFF-v0269.md` and `docs/v0269-native-retirement-probe.md`.
