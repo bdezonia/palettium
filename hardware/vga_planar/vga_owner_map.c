@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "vga_owner_map.h"
+#include <string.h>
 #include "vga_guest_profile.h"
 
 #define APERTURE_START 0xa0000UL
@@ -55,7 +56,8 @@ static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
  * live backing epoch. The projection is the same for page admission,
  * prospective mapping changes and actual readback. */
 static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask,
-                           const PAL_VgaOwnerWrite *candidate,PAL_VgaScratchCoverage *next)
+                           const PAL_VgaOwnerWrite *candidate,const PAL_VgaScratchShadow *scratch,
+                           PAL_VgaScratchCoverage *next,int *touches)
 {
     rg_offset start,first,last,addr,limit;
     unsigned j;
@@ -64,6 +66,7 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
        !m->coverage.store || m->coverage.store->capacity!=m->binding->capacity)
         return PAL_VGA_ADMIT_UNPROVEN;
     *next=m->coverage;
+    *touches=0;
     for(j=0;j<BLOCKS;++j) {
         if(!(mask&(1UL<<j))) continue;
         start=APERTURE_START+(rg_offset)j*BLOCK_BYTES;
@@ -71,17 +74,25 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
                          start,start+BLOCK_BYTES-1UL,&first,&last) ||
            !pal_vga_coverage_mark(next,first,last))
             return PAL_VGA_ADMIT_UNPROVEN;
+        if(scratch && scratch->address>=first && scratch->address<=last) *touches=1;
     }
     limit=next->store->capacity/4UL;
+    /* An exact tracked row is stronger than the coarse backing
+     * ledger. It remains usable even if EVERY group is dirty,
+     * provided no candidate CPU block can write that exact row. */
+    if(scratch && scratch->known==15u && scratch->address<limit && !*touches)
+        return PAL_VGA_ADMIT_DIRECT;
     for(addr=0;addr<limit;addr+=PAL_VGA_ROW_GROUP)
         if(pal_vga_coverage_clean(next,addr)) return PAL_VGA_ADMIT_DIRECT;
     return PAL_VGA_ADMIT_MEDIATE;
 }
 static void commit(PAL_VgaOwnerMap *m,const PAL_VgaScratchCoverage *next,
-                   PAL_VgaScratchShadow *scratch)
+                   PAL_VgaScratchShadow *scratch,int touches)
 {
     m->coverage=*next;
-    if(scratch && !pal_vga_coverage_clean(&m->coverage,scratch->address))
+    if(scratch && (touches || scratch->address>=m->binding->capacity/4UL ||
+                   (scratch->known!=15u &&
+                    !pal_vga_coverage_clean(&m->coverage,scratch->address))))
         pal_vga_scratch_forget(scratch);
 }
 PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
@@ -90,13 +101,14 @@ PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset star
     PAL_VgaScratchCoverage next;
     PAL_VgaOwnerAdmission result;
     unsigned long mask;
+    int touches;
     if(!pal_vga_owner_map_ready(m)) return PAL_VGA_ADMIT_BLOCKED;
     if(!m || start<APERTURE_START || start>=APERTURE_END || start%BLOCK_BYTES)
         return PAL_VGA_ADMIT_UNPROVEN;
     mask=m->exposed|(1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES));
-    result=project(m,mask,0,&next);
+    result=project(m,mask,0,scratch,&next,&touches);
     if(result==PAL_VGA_ADMIT_DIRECT) {
-        commit(m,&next,scratch);
+        commit(m,&next,scratch,touches);
         m->ever_exposed=1; m->exposed=mask;
     }
     return result;
@@ -190,7 +202,7 @@ static PAL_VgaOwnerConfig next_config(const PAL_VgaOwnerMap *m,
  * Use only a single temporary standard register byte, not a full
  * palette image, and the board's own pure hypothetical decoder. */
 int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a,
-                                 unsigned port,unsigned width,unsigned value)
+                                 const PAL_VgaScratchShadow *scratch,unsigned port,unsigned width,unsigned value)
 {
     PAL_VgaOwnerWrite w;
     PAL_VgaScratchCoverage candidate;
@@ -198,7 +210,7 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
     PAL_VgaOwnerConfig next;
     PAL_VgaOwnerAdmission result;
     rg_u8 *field=0,old;
-    int ext;
+    int ext,touches;
     if(!m || !m->valid || !m->regs) return 0;
     r=m->regs;
     if(!data_out(r,port,width,value,&w)) return 1;
@@ -208,12 +220,12 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
     if(m->config==PAL_VGA_CONFIG_RESET && next==PAL_VGA_CONFIG_RESET &&
        w.port==0x3c5u && w.index==0u && (w.value&3u)==3u) return 1;
     if(!m->exposed) return 0;
-    if(ext) return project(m,m->exposed,&w,&candidate)!=PAL_VGA_ADMIT_DIRECT;
+    if(ext) return project(m,m->exposed,&w,scratch,&candidate,&touches)!=PAL_VGA_ADMIT_DIRECT;
     if(w.port==0x3c5u && w.index>=2u && w.index<5u) field=&r->seq[w.index];
     else if(w.port==0x3cfu && w.index<9u) field=&r->gc[w.index];
     if(!field || *field==w.value) return 0;
     old=*field; *field=w.value;
-    result=project(m,m->exposed,0,&candidate);
+    result=project(m,m->exposed,0,scratch,&candidate,&touches);
     *field=old;
     return result!=PAL_VGA_ADMIT_DIRECT;
 }
@@ -400,7 +412,7 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
                               unsigned port,int writing,rg_u8 value)
 {
     PAL_VgaScratchCoverage next;
-    int changed;
+    int changed,touches;
     if(!m) return PAL_VGA_OBSERVE_OK;
     if(!m->valid) return m->exposed?PAL_VGA_OBSERVE_CLOSE:PAL_VGA_OBSERVE_OK;
     changed=writing?observe_write(m,io,a,s,port,value):observe_read(m,io,a,s,port,value);
@@ -412,9 +424,9 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     if(m->exposed) {
         if(!m->valid || !pal_vga_owner_map_ready(m)) return PAL_VGA_OBSERVE_CLOSE;
         if(changed) {
-            if(project(m,m->exposed,0,&next)!=PAL_VGA_ADMIT_DIRECT)
+            if(project(m,m->exposed,0,s,&next,&touches)!=PAL_VGA_ADMIT_DIRECT)
                 return PAL_VGA_OBSERVE_CLOSE;
-            commit(m,&next,s);
+            commit(m,&next,s,touches);
         }
     }
     /* Trigger once, on actual checked release, not on the selector
@@ -471,8 +483,97 @@ static int base_rows(const void *state,const PAL_VgaRegisterState *r,
     return !candidate && pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_IBM_256,cap),
                    r,cap,0,1,start,end,first,last);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0};
+static int base_byte(const void *state,const PAL_VgaRegisterState *r,rg_offset cap,
+                       rg_offset physical,int writing,PAL_VgaMemAddress *address)
+{
+    (void)state; (void)writing;
+    return pal_vga_memory_sequential(r,cap,physical,0,address);
+}
+static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
+                       const PAL_VgaLatchScratch *scratch,PAL_VgaLatchImage *latches)
+{
+    (void)state;
+    return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
+}
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);
+}
+
+static int live_address(const PAL_VgaOwnerMap *m,rg_offset physical,
+                         unsigned writing,PAL_VgaMemAddress *a)
+{
+    return m && m->valid && pal_vga_owner_map_ready(m) && m->regs &&
+           m->binding && m->binding->io && m->ops && m->ops->byte &&
+           m->coverage.store && m->coverage.store->capacity==m->binding->capacity &&
+           physical>=0xa0000UL && physical<0xb0000UL && writing<=1u &&
+           (writing?m->binding->io->write!=0:m->binding->io->read!=0) &&
+           m->ops->byte(m->board,m->regs,m->binding->capacity,physical,writing!=0,a) &&
+           a->address<m->binding->capacity/4UL && a->read_plane<4u && !(a->write_planes&~15u);
+}
+int pal_vga_owner_byte_ready(const PAL_VgaOwnerMap *m,rg_offset physical,unsigned writing)
+{
+    PAL_VgaMemAddress address;
+    return live_address(m,physical,writing,&address);
+}
+static PAL_VgaLiveResult live_fault(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s)
+{
+    pal_vga_owner_map_clear(m);
+    pal_vga_scratch_forget(s);
+    return PAL_VGA_LIVE_FAULT;
+}
+PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
+                                      rg_offset physical,unsigned writing,rg_u8 *value)
+{
+    PAL_VgaMemAddress address;
+    PAL_VgaWriteEffect effect;
+    PAL_VgaLatchScratch scratch;
+    PAL_VgaLatchImage latches;
+    PAL_VgaScratchShadow next;
+    const PAL_VgaPlaneIo *io;
+    rg_u8 data;
+    unsigned off;
+    if(!s || !value || !live_address(m,physical,writing,&address) || m->exposed)
+        return PAL_VGA_LIVE_REFUSED;
+    io=m->binding->io;
+    /* Choose an untouched row only if the existing exact witness was
+     * forgotten. Once established it remains authoritative even
+     * when its group becomes dirty via precise writes. */
+    next=*s;
+    if(next.known!=15u && !pal_vga_owner_map_choose(m,&next,m->coverage.store))
+        return PAL_VGA_LIVE_REFUSED;
+    if(next.address>=m->binding->capacity/4UL) return PAL_VGA_LIVE_REFUSED;
+    off=(unsigned)(physical-0xa0000UL);
+    data=writing?*value:0;
+    if(writing) {
+        if(!pal_vga_memory_effect(m->regs,&address,0,data,&effect))
+            return PAL_VGA_LIVE_REFUSED;
+        if(address.address==next.address && effect.affected!=effect.known) {
+            if(!m->ops->snapshot) return PAL_VGA_LIVE_REFUSED;
+            scratch.address=next.address;
+            memcpy(scratch.original,next.bytes,4u);
+            if(!m->ops->snapshot(m->board,m->binding,&scratch,&latches) ||
+               !latches.valid ||
+               !pal_vga_memory_effect(m->regs,&address,&latches,data,&effect) ||
+               effect.affected!=effect.known)
+                return live_fault(m,s);
+        }
+        /* Exactly one original-mapping guest write. No destination
+         * preread; even a no-plane-mask write is actually forwarded.
+         * Record possible writes before the bus attempt. */
+        if(effect.affected && !pal_vga_coverage_mark(&m->coverage,address.address,address.address))
+            return live_fault(m,s);
+        m->ever_exposed=1;
+        if(!io->write(io->ports.cookie,off,&data,1u)) return live_fault(m,s);
+        pal_vga_scratch_observe(&next,address.address,effect.affected,effect.known,effect.bytes);
+        if(next.known!=15u) return live_fault(m,s);
+    } else {
+        /* A real read returns the byte and loads actual hardware
+         * latches. No synthetic read from the old private backing. */
+        if(!io->read(io->ports.cookie,off,&data,1u)) return live_fault(m,s);
+        *value=data;
+    }
+    *s=next;
+    return PAL_VGA_LIVE_DONE;
 }

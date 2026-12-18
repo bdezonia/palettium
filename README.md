@@ -931,3 +931,16 @@ alias/closure and once-only event/publication logic, independent of
 chipset and temporary D0 probe. Physical-owner mediation and real
 native VDD routing remain pending.
 See [native PASS and shared transaction](docs/v0273-native-client-transaction.md).
+
+### v0274 — live sequential owner byte and exact scratch witness
+
+A staged fenced resident byte operation now forwards actual
+sequential VGA reads and writes, including independent extension
+read/write banks, without reading stale backing or exposing a
+new guest page. A latch-dependent write to the exact scratch
+row uses bounded live latch dump/replay and updates the four-plane
+witness. Direct admission can use an exact disjoint witness even
+after every backing group is dirty. Production native page routing
+remains DIRECT-only; packed/odd-even live mediation and actual
+native owner-event wiring are pending.
+See [live owner mediation](docs/v0274-live-owner-byte.md).

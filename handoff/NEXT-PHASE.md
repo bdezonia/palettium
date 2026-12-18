@@ -1,3 +1,18 @@
+# Current v0274 checkpoint
+
+Read `handoff/HANDOFF-v0274.md` and `docs/v0274-live-owner-byte.md`.
+Actual v0272 isolated native retirement PASS stays qualified; no
+repeat D0 run. Shared live sequential A000 read/write operation,
+bounded real latch snapshot and exact scratch-write effect now
+host-tested on IBM VGA and independent ET4000 read/write banks.
+Full dirty group coverage supported by exact witness; disjoint
+pages remain DIRECT, unsafe actual/prospective reach fences.
+Win3.1 staged decoded byte entry uses all-VM fence/audited bus.
+Next share v0273 native client completion with actual live event
+and terminal disposition, then qualified packed/odd-even routes
+and real native scheduler/PM-alias/router scope. Production
+native page callback remains DIRECT-only. No new native run.
+
 # Current v0273 checkpoint
 
 Read `handoff/HANDOFF-v0273.md`, `docs/v0273-native-client-transaction.md`

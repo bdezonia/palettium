@@ -1,0 +1,11 @@
+Palettium v0274 incremental overlay (apply over v0273).
+- Exact witness row can survive dirty backing groups; disjoint
+  page grants remain available; forecast and readback share rule.
+- Fenced live owner sequential byte operations for IBM VGA and
+  ET4000AX, independent read/write banks, real hardware latches.
+- Reuse bounded latch dump/replay for dependent scratch writes;
+  preserve hidden phases and update final plane bytes.
+- Host validation includes full dirty coverage, owner switch,
+  mapping/fence/scope failure quarantine and no retry.
+- Staged decoded byte entry only; production native callback
+  still DIRECT-only. No native build/run or temporary D0 test.

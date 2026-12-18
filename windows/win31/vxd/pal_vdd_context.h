@@ -49,4 +49,13 @@ int pal_win31_vdd_context_initial(PAL_Win31VddContext *,PAL_VgaContextImage *,rg
 int pal_win31_vdd_context_owner(const PAL_Win31VddContext *,const RG_VideoMap *,unsigned long);
 int pal_win31_vdd_context_port(PAL_Win31VddContext *,const RG_VideoMap *,
                              unsigned long,unsigned long,unsigned,unsigned long *);
+/* Staged live-owner decoded byte, not a native instruction callback.
+ * Caller proves serialized current exact lifetime and safe retirement
+ * scope including PM aliases. All V86 pages are fenced before real
+ * aperture access; no direct mapping or native frame publication.
+ * FAULT is terminal even if failure occurred during closure. */
+PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *,
+                     const RG_VideoMap *,RG_VideoVmRef,unsigned long page,
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *);
+
 #endif

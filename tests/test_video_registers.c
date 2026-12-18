@@ -48,7 +48,7 @@ typedef struct Mock {
     rg_offset capacity;
     rg_u8 vram[MAX_VRAM];
     rg_u8 plane[4][4UL*BANK_SIZE], latch[4];
-    unsigned context_pages, context_et, key, key_count, drop_unblank, cr22;
+    unsigned context_pages, context_et, key, key_count, drop_unblank, cr22, live_model;
 } Mock;
 
 static Mock m;
@@ -714,10 +714,12 @@ static int context_key(void *cookie)
 static rg_offset plane_address(unsigned off,int write)
 {
     unsigned page;
-    assert(m.seq[1]&32u);
     assert((m.seq[4]&14u)==6u && (m.gc[6]&15u)==5u);
-    assert(!(m.gc[5]&0x18u) && !(m.gc[1]&15u) &&
-           !(m.gc[3]&31u) && m.gc[8]==255u);
+    if(!m.live_model) {
+        assert(m.seq[1]&32u);
+        assert(!(m.gc[5]&0x18u) && !(m.gc[1]&15u) &&
+               !(m.gc[3]&31u) && m.gc[8]==255u);
+    }
     page=!m.context_et?0u:write?m.bank&15u:m.bank>>4;
     if(m.context_et) assert(m.key);
     assert(page<m.context_pages);
@@ -730,7 +732,13 @@ static int context_read(void *cookie,unsigned off,rg_u8 *buf,unsigned n)
     assert(cookie==&m && n && (rg_offset)off+n<=BANK_SIZE);
     while(n--) {
         for(p=0;p<4u;++p) m.latch[p]=m.plane[p][pos];
-        *buf++=m.latch[m.gc[4]&3u];
+        if(m.gc[5]&8u) {
+            rg_u8 v=255;
+            assert(m.live_model);
+            for(p=0;p<4u;++p) if(m.gc[7]&(1u<<p))
+                v &= (rg_u8)~(m.latch[p]^((m.gc[2]&(1u<<p))?255u:0u));
+            *buf++=v;
+        } else *buf++=m.latch[m.gc[4]&3u];
         ++pos; ++m.aperture_reads;
     }
     return 1;
@@ -739,10 +747,27 @@ static int context_write(void *cookie,unsigned off,const rg_u8 *buf,unsigned n)
 {
     rg_offset pos=plane_address(off,1);
     unsigned p,mode=m.gc[5]&3u;
-    assert(cookie==&m && n && (rg_offset)off+n<=BANK_SIZE && mode<=1u);
+    assert(cookie==&m && n && (rg_offset)off+n<=BANK_SIZE && (m.live_model || mode<=1u));
     while(n--) {
-        for(p=0;p<4u;++p) if(m.seq[2]&(1u<<p))
-            m.plane[p][pos]=mode?m.latch[p]:*buf;
+        for(p=0;p<4u;++p) if(m.seq[2]&(1u<<p)) {
+            if(!m.live_model || mode==1u) m.plane[p][pos]=mode?m.latch[p]:*buf;
+            else {
+                unsigned j,bit,src,l,mask,result=0,rot=m.gc[3]&7u,op=(m.gc[3]>>3)&3u;
+                for(j=0;j<8u;++j) {
+                    bit=1u<<j; l=(m.latch[p]&bit)!=0;
+                    src=(*buf&(1u<<((j+rot)&7u)))!=0;
+                    mask=(m.gc[8]&bit)!=0;
+                    if(mode==3u) { mask &= src; src=(m.gc[0]>>p)&1u; }
+                    else if(mode==2u) src=(*buf>>p)&1u;
+                    else if(m.gc[1]&(1u<<p)) src=(m.gc[0]>>p)&1u;
+                    if(op==1u) src &= l;
+                    else if(op==2u) src |= l;
+                    else if(op==3u) src ^= l;
+                    if(mask?src:l) result |= bit;
+                }
+                m.plane[p][pos]=(rg_u8)result;
+            }
+        }
         ++pos; ++buf; ++m.aperture_writes;
     }
     return 1;
@@ -1727,12 +1752,14 @@ void PAL_LIFE_CALL pal_vdd_os_out16(unsigned p,unsigned word)
         mock_out(&m,p+1u,(rg_u8)(word>>8));
     }
 }
+static unsigned fence_scope,live_read_scope_loss;
 void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
 {
     assert(at>=bus_linear && at-bus_linear+n<=65536UL);
     ++bus_reads;
     if(bus_model) assert(context_read(&m,(unsigned)(at-bus_linear),buf,n));
     else memcpy(buf,bus_ram+(at-bus_linear),n);
+    if(live_read_scope_loss) { live_read_scope_loss=0; fence_scope=0; }
 }
 void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long at,const rg_u8 *buf,unsigned n)
 {
@@ -1900,7 +1927,7 @@ static void entry_io_tests(const RG_VideoMap *mapping,IoLookup *lookup,int et)
 }
 /* Native boundary mocks, exercising the real registry/map, real control
  * gate and producer admission logic. No VMM or physical I/O here. */
-static unsigned fence_scope, fence_reentry, fence_list, fence_queries;
+static unsigned fence_reentry, fence_list, fence_queries;
 static unsigned fence_closes, fence_traps, fence_reads, fence_loss;
 static unsigned long fence_fail, fence_badpte;
 static unsigned fence_partial, fence_badlow;
@@ -2615,6 +2642,178 @@ static void coverage_owner_capture(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: unsupported intermediate layout refuses direct page without destroying old coverage");
 }
+/* Full-capacity sequential owner mediation uses actual aperture
+ * operations, not backing emulation. Independent physical model;
+ * exact scratch survives after EVERY old backing group is dirty. */
+static void live_owner_byte(unsigned pages,int et)
+{
+    SwitchTest s;
+    RG_VideoVmRef ref,bad;
+    rg_offset row,size=(rg_offset)pages*BANK_SIZE,readrow;
+    rg_u8 value,latch[4],original[4],expected[4],seq[5],gc[9],index,gi,bank;
+    unsigned p,j,maps,phase,dacpos,key_count;
+    unsigned long reads,writes,ports;
+    coverage_setup(&s,pages,et);
+    ref=s.vm[0].ref; bad=ref; ++bad.generation;
+    native_owner_write(&s,0x3c4,0x0f02,1);
+    native_owner_write(&s,0x3ce,0x0001,1);
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    for(p=0;p<(et?16u:15u);++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    if(et) {
+        for(p=1;p<pages-1u;++p) native_owner_write(&s,0x3cd,p*17u,0);
+        expect_out_closed=1;
+        native_owner_write(&s,0x3cd,pages-1u,0); /* read bank 0, last write bank */
+        for(p=0;p<15u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    }
+    assert(pal_vga_owner_map_expose(&s.owner_map,0xaf000UL,&s.context.scratch)==PAL_VGA_ADMIT_MEDIATE);
+    maps=route_maps; row=size-1UL; readrow=65534UL;
+    for(p=0;p<4u;++p) original[p]=m.plane[p][row];
+    m.live_model=1;
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    value=0x99;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,bad,0xaf,0xafffeUL,1,0,&value)==PAL_VGA_LIVE_REFUSED);
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xae,0xafffeUL,1,0,&value)==PAL_VGA_LIVE_REFUSED);
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xafffeUL,2,0,&value)==PAL_VGA_LIVE_REFUSED);
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xb8,0xb8000UL,1,0,&value)==PAL_VGA_LIVE_REFUSED);
+    assert(value==0x99 && m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(pal_vga_owner_byte(&s.owner_map,&s.context.scratch,0xafffeUL,0,&value)==PAL_VGA_LIVE_REFUSED);
+    /* Read from actual physical read bank, not the write bank or old image. */
+    for(p=0;p<4u;++p) latch[p]=m.plane[p][readrow];
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xafffeUL,1,0,&value)==PAL_VGA_LIVE_DONE);
+    assert(value==latch[m.gc[4]&3u] && !memcmp(m.latch,latch,4u) &&
+           m.aperture_reads==reads+1 && m.aperture_writes==writes && !s.owner_map.exposed &&
+           s.context.scratch.address==row && s.context.scratch.known==15u &&
+           !memcmp(s.context.scratch.bytes,original,4u) && route_maps==maps);
+    for(j=0;j<2u;++j) for(p=0;p<32u;++p) assert(!route_pte[j][p]);
+    value=0x6b;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xafffeUL,1,1,&value)==PAL_VGA_LIVE_DONE);
+    assert(m.aperture_reads==reads+1 && m.aperture_writes==writes+1 && !memcmp(m.latch,latch,4u));
+    for(p=0;p<4u;++p) assert(m.plane[p][row-1UL]==0x6b && m.plane[p][row]==original[p]);
+    for(row=0;row<size;row+=4096UL) assert(!pal_vga_coverage_clean(&s.owner_map.coverage,row));
+    row=size-1UL;
+    /* The exact row, not its entire dirty group, is the witness.
+     * Other pages can still be granted directly. No global slowdown. */
+    assert(pal_vdd_page_resolve_native(0xa0,100) && s.context.scratch.known==15u);
+    assert(pal_vga_owner_map_expose(&s.owner_map,0xaf000UL,&s.context.scratch)==PAL_VGA_ADMIT_MEDIATE);
+    if(et) {
+        native_owner_write(&s,0x3cd,0,0);
+        assert(pal_vdd_page_resolve_native(0xaf,100));
+        assert(s.context.scratch.known==15u);
+        expect_out_closed=1;
+        native_owner_write(&s,0x3cd,pages-1u,0);
+        assert(!expect_out_closed && !s.owner_map.exposed && s.context.scratch.known==15u);
+    }
+    /* Dependent write to the actual witness. Preserve old latches even
+     * across bank changes: mode1 ignores CPU data, mask selects planes. */
+    native_owner_write(&s,0x3c4,0x0b02,1);
+    native_owner_write(&s,0x3ce,0x0105,1);
+    /* Deliberately leave hidden AC and DAC phases noncanonical. */
+    native_owner_write(&s,0x3c0,0x25,0);
+    native_owner_write(&s,0x3c8,123,0);
+    native_owner_write(&s,0x3c9,12,0);
+    assert(m.ac_data && m.dac_pos%3u==1u);
+    native_owner_write(&s,0x3c4,(unsigned long)(m.seq[1]&~0x20u)*256UL+1UL,1);
+    memcpy(seq,m.seq,5); memcpy(gc,m.gc,9);
+    index=m.seq_index; gi=m.gc_index; bank=m.bank;
+    phase=m.ac_data; dacpos=m.dac_pos; key_count=m.key_count;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    value=0xe1;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xaffffUL,1,1,&value)==PAL_VGA_LIVE_DONE);
+    for(p=0;p<4u;++p) {
+        expected[p]=(0xbu&(1u<<p))?latch[p]:original[p];
+        assert(m.plane[p][row]==expected[p] && s.context.scratch.bytes[p]==expected[p]);
+    }
+    assert(!memcmp(m.latch,latch,4u) && m.aperture_reads==reads+12 && m.aperture_writes==writes+14 &&
+           !memcmp(seq,m.seq,5) && !memcmp(gc,m.gc,9) && index==m.seq_index && gi==m.gc_index &&
+           bank==m.bank && phase==m.ac_data && dacpos==m.dac_pos && key_count==m.key_count);
+    assert(s.context.scratch.known==15u && s.context.scratch.address==row &&
+           s.owner_map.coverage.store==clients[0].image.store && s.bus.phase==PAL_VDD_BUS_IDLE);
+    for(p=0;p<4u;++p) assert(clients[0].bytes[p*size+row]==original[p]);
+    /* Mode zero with partial mask + XOR consumes old latches;
+     * modes two and three also use the same real byte path. */
+    native_owner_write(&s,0x3c4,(unsigned long)(m.seq[1]|0x20u)*256UL+1UL,1);
+    native_owner_write(&s,0x3c4,0x0f02,1);
+    native_owner_write(&s,0x3ce,0x0005,1);
+    native_owner_write(&s,0x3ce,0x1803,1);
+    native_owner_write(&s,0x3ce,0x3c08,1);
+    value=0xa5;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xaffffUL,1,1,&value)==PAL_VGA_LIVE_DONE);
+    for(p=0;p<4u;++p) {
+        expected[p]=(rg_u8)(latch[p]^(0xa5u&0x3cu));
+        assert(s.context.scratch.bytes[p]==expected[p] && m.plane[p][row]==expected[p]);
+    }
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0x0205,1);
+    value=5;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xaffffUL,1,1,&value)==PAL_VGA_LIVE_DONE);
+    for(p=0;p<4u;++p) {
+        expected[p]=(rg_u8)((((5u>>p)&1u)?0x3cu:0u)|(latch[p]&0xc3u));
+        assert(s.context.scratch.bytes[p]==expected[p] && m.plane[p][row]==expected[p]);
+    }
+    native_owner_write(&s,0x3ce,0x0au*256u,1);
+    native_owner_write(&s,0x3ce,0x0305,1);
+    value=0x0f;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xaffffUL,1,1,&value)==PAL_VGA_LIVE_DONE);
+    for(p=0;p<4u;++p) {
+        expected[p]=(rg_u8)((((10u>>p)&1u)?0x0cu:0u)|(latch[p]&0xf3u));
+        assert(s.context.scratch.bytes[p]==expected[p] && m.plane[p][row]==expected[p]);
+    }
+    assert(!memcmp(m.latch,latch,4u));
+    /* Real read mode 1 changes actual latches and returns a compare,
+     * independent of the CPU data previously written to the witness. */
+    native_owner_write(&s,0x3ce,0x0502,1);
+    native_owner_write(&s,0x3ce,0x0f07,1);
+    native_owner_write(&s,0x3ce,0x0805,1);
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xaf,0xafffeUL,1,0,&value)==PAL_VGA_LIVE_DONE);
+    {
+        rg_u8 compare=255;
+        for(p=0;p<4u;++p) {
+            latch[p]=m.plane[p][readrow];
+            compare &= (rg_u8)~(latch[p]^((5u&(1u<<p))?255u:0u));
+        }
+        assert(value==compare && !memcmp(m.latch,latch,4u));
+    }
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.scratch_address==row && clients[0].image.valid &&
+           !memcmp(clients[0].image.latches.bytes,latch,4u));
+    for(p=0;p<4u;++p) assert(clients[0].bytes[p*size+row]==expected[p]);
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    for(p=0;p<4u;++p) assert(m.plane[p][row]==expected[p] && m.latch[p]==latch[p]);
+    puts("PASS: live sequential owner byte, all write modes/read compare, complete dirty coverage, exact scratch and latch/VRAM switch roundtrip");
+    /* Scope/fence failure prevents any hardware access, and latch
+     * snapshot cleanup/readback failure never executes guest write. */
+    coverage_setup(&s,pages,et); ref=s.vm[0].ref;
+    reads=m.aperture_reads; writes=m.aperture_writes; ports=m.io_count;
+    fence_fail=100;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xa0,0xa0011UL,1,0,&value)==PAL_VGA_LIVE_FAULT);
+    assert(m.aperture_reads==reads && m.aperture_writes==writes && m.io_count==ports &&
+           s.bus.phase==PAL_VDD_BUS_FAULT && !s.owner_map.valid && !s.context.scratch.known);
+    coverage_setup(&s,pages,et); ref=s.vm[0].ref;
+    native_owner_write(&s,0x3c4,0x0f02,1);
+    native_owner_write(&s,0x3ce,0x0105,1);
+    native_owner_write(&s,0x3ce,0x7f08,1);
+    m.drop_gc=1; m.live_model=1; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xa0,0xa0011UL,1,1,&value)==PAL_VGA_LIVE_FAULT);
+    assert(m.aperture_reads==reads && m.aperture_writes==writes &&
+           s.bus.phase==PAL_VDD_BUS_FAULT && !s.owner_map.valid && !s.context.scratch.known);
+    coverage_setup(&s,pages,et); ref=s.vm[0].ref;
+    native_owner_write(&s,0x3c4,0x0f02,1);
+    native_owner_write(&s,0x3ce,0x0105,1);
+    native_owner_write(&s,0x3c4,(unsigned long)(m.seq[1]&~0x20u)*256UL+1UL,1);
+    m.drop_unblank=1; m.live_model=1; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xa0,0xa0011UL,1,1,&value)==PAL_VGA_LIVE_FAULT);
+    assert(m.aperture_reads==reads+12 && m.aperture_writes==writes+13 &&
+           s.bus.phase==PAL_VDD_BUS_FAULT && !s.context.scratch.known);
+    coverage_setup(&s,pages,et); ref=s.vm[0].ref;
+    m.live_model=1; reads=m.aperture_reads; writes=m.aperture_writes;
+    live_read_scope_loss=1; value=0x77;
+    assert(pal_win31_vdd_context_byte(&s.context,&s.map,ref,0xa0,0xa0011UL,1,0,&value)==PAL_VGA_LIVE_FAULT);
+    assert(m.aperture_reads==reads+1 && m.aperture_writes==writes && value==0x77 &&
+           s.bus.phase==PAL_VDD_BUS_FAULT && !s.owner_map.valid && !s.context.scratch.known);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication");
+}
 static void coverage_routed(unsigned pages,int et)
 {
     SwitchTest s;
@@ -2792,7 +2991,7 @@ static void coverage_standard_exhaustion(void)
     {
         PAL_VgaScratchCoverage before=s.owner_map.coverage;
         unsigned long io_before=m.io_count,active=s.owner_map.exposed;
-        assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3c5,1,6) &&
+        assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,&s.context.scratch,0x3c5,1,6) &&
                s.owner_map.regs->seq[4]==0x0e && s.owner_map.exposed==active &&
                m.io_count==io_before && !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
     }
@@ -2824,8 +3023,8 @@ static void coverage_readback_admission(void)
     packed_near_exhaustion(&s);
     before=s.owner_map.coverage; closes=fence_closes; mem=m.aperture_writes;
     ports=m.io_count;
-    assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3cd,1,15) &&
-           !pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3cd,1,14) &&
+    assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,&s.context.scratch,0x3cd,1,15) &&
+           !pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,&s.context.scratch,0x3cd,1,14) &&
            s.et_owner.regs.bank==14 && s.owner_map.exposed==0xffffUL &&
            m.io_count==ports && s.owner_map.coverage.store==before.store &&
            !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
@@ -4262,6 +4461,7 @@ int main(void)
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
+    live_owner_byte(1,0); live_owner_byte(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);

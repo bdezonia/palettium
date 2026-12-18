@@ -198,7 +198,7 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
      * Use the actual VMM fence BEFORE the requested OUT. Keep the
      * logical owner and backing; only the normal page route can
      * grant again, once configuration is ready. No chipset rules. */
-    if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,&c->access,port,
+    if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,&c->access,&c->scratch,port,
              type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc) &&
        !close_owner_pages(c,map,vm)) {
         /* Failed prospective closure: no OUT. */
@@ -222,4 +222,38 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
     }
     c->port_busy=0;
     return 1;
+}
+
+PAL_VgaLiveResult pal_win31_vdd_context_byte(PAL_Win31VddContext *c,
+                     const RG_VideoMap *map,RG_VideoVmRef ref,unsigned long page,
+                     rg_offset address,unsigned width,unsigned writing,rg_u8 *value)
+{
+    PAL_VgaLiveResult rc;
+    rg_u8 data;
+    if(!value || width!=1u || address/4096UL!=page ||
+       !pal_win31_vdd_context_owner(c,map,ref.handle) ||
+       !rg_video_map_physical(map,ref) ||
+       !pal_vga_owner_byte_ready(c->owner_map,address,writing))
+        return PAL_VGA_LIVE_REFUSED;
+    /* A resident transfer can temporarily change the address/pipeline
+     * registers. Even a simple scalar access uses the same real
+     * all-client fence and audited bus as context transfer. */
+    if(!close_owner_pages(c,map,ref.handle) || !rg_video_map_physical(map,ref) ||
+       !pal_win31_vdd_bus_begin(c->bus,c->fence)) {
+        (void)port_fault(c);
+        return PAL_VGA_LIVE_FAULT;
+    }
+    data=writing?*value:0;
+    rc=pal_vga_owner_byte(c->owner_map,&c->scratch,address,writing,&data);
+    /* Do not publish a read on a late bus/scope/lifetime failure.
+     * A refused hardware precondition after closure is conservatively
+     * terminal here: no native callback may retry speculatively. */
+    if(!end(c,rc==PAL_VGA_LIVE_DONE) ||
+       !pal_win31_vdd_context_owner(c,map,ref.handle) ||
+       !rg_video_map_physical(map,ref)) {
+        (void)port_fault(c);
+        return PAL_VGA_LIVE_FAULT;
+    }
+    if(!writing) *value=data;
+    return PAL_VGA_LIVE_DONE;
 }

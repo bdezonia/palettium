@@ -18,4 +18,10 @@ int et4k_restore_planes(const PAL_VgaPlaneIo *, rg_offset capacity,
                         int key_confirmed, const RG_VideoStore *,
                         rg_u8 *, unsigned, rg_offset, const PAL_VgaLatchImage *);
 
+/* Live snapshot uses already established KEY; never reacquire KEY
+ * or normalize hidden phases during a guest byte operation. */
+int et4k_snapshot_latches(const PAL_VgaPlaneIo *,rg_offset capacity,
+                        int key_confirmed,rg_u8 observed_bank,
+                        const PAL_VgaLatchScratch *,PAL_VgaLatchImage *);
+
 #endif

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "et4k_owner_map.h"
 #include "et4k_memory.h"
+#include "et4k_planes.h"
 #include "vga_guest_profile.h"
 
 #define BANK_PORT 0x3cdu
@@ -57,7 +58,22 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data};
+static int byte(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
+                  rg_offset physical,int writing,PAL_VgaMemAddress *address)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    return s && et4k_memory_sequential(r,&s->regs,cap,physical,writing,address);
+}
+static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
+                   const PAL_VgaLatchScratch *scratch,PAL_VgaLatchImage *latches)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    /* The restored epoch established KEY; unobserved extension
+     * or reset activity invalidates the owner map. No KEY write. */
+    return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
+                                      s->regs.bank,scratch,latches);
+}
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

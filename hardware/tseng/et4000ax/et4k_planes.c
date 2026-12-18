@@ -85,3 +85,19 @@ int et4k_restore_planes(const PAL_VgaPlaneIo *io, rg_offset capacity,
     ok = pal_vga_restore_banked_planes(io, &banks, store, buf, n, address, latches);
     return ok && b.io->in_port(b.io->cookie, BANK_PORT) == b.original;
 }
+
+int et4k_snapshot_latches(const PAL_VgaPlaneIo *io,rg_offset capacity,
+                          int key,rg_u8 observed_bank,
+                          const PAL_VgaLatchScratch *scratch,PAL_VgaLatchImage *latches)
+{
+    Banks b;
+    PAL_VgaPlaneBanks banks;
+    int ok;
+    if(!latches) return 0;
+    latches->valid=0;
+    if(!setup(io,capacity,key,&b,&banks) || b.original!=observed_bank) return 0;
+    ok=pal_vga_snapshot_banked_latches(io,&banks,scratch,latches);
+    if(b.io->in_port(b.io->cookie,BANK_PORT)!=b.original) ok=0;
+    latches->valid=ok!=0;
+    return ok;
+}

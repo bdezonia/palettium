@@ -93,4 +93,14 @@ int pal_vga_restore_banked_planes(const PAL_VgaPlaneIo *,
                                   const RG_VideoStore *, rg_u8 *, unsigned,
                                   rg_offset, const PAL_VgaLatchImage *);
 
+/* Live latch snapshot, with all aliases fenced and a known exact
+ * scratch row. Uses the existing dump/replay algorithm, no backing
+ * copy. Temporarily blanks and restores the checked clock byte;
+ * restores all mapping fields/banks/selectors and exact VRAM/latches.
+ * Never reads the aperture before the mode-1 dump. Any attempted
+ * failure is terminal; no guest access until recovery. */
+int pal_vga_snapshot_banked_latches(const PAL_VgaPlaneIo *,
+                     const PAL_VgaPlaneBanks *,const PAL_VgaLatchScratch *,
+                     PAL_VgaLatchImage *);
+
 #endif

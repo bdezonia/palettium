@@ -330,3 +330,48 @@ int pal_vga_restore_planes(const PAL_VgaPlaneIo *io, const RG_VideoStore *s,
 {
     return pal_vga_restore_banked_planes(io, NULL, s, buf, n, address, latches);
 }
+
+/* Do not call capture/restore of the register image: AC and DAC
+ * phases belong to the live guest. Only the blank bit is borrowed. */
+int pal_vga_snapshot_banked_latches(const PAL_VgaPlaneIo *io,
+                  const PAL_VgaPlaneBanks *banks,const PAL_VgaLatchScratch *scratch,
+                  PAL_VgaLatchImage *latches)
+{
+    Mapping m;
+    rg_u8 index,clock=0,reset;
+    int ok,have_clock=0,have_mapping=0;
+    if(latches) latches->valid=0;
+    if(!io || !io->ports.in_port || !io->ports.out_port || !io->read ||
+       !io->write || !scratch || !latches ||
+       (banks && (!banks->pages || banks->pages>16u || !banks->select || !banks->finish)) ||
+       scratch->address>=plane_bytes(banks)) return 0;
+    index=input(io,SEQ);
+    ok=(input(io,0x3ccu)&2u) && get_reg(io,SEQ,0,&reset) &&
+       (reset&3u)==3u && get_reg(io,SEQ,1,&clock);
+    if(ok) {
+        have_clock=1;
+        output(io,SEQ+1u,(rg_u8)(clock|0x20u));
+        ok=input(io,SEQ+1u)==(rg_u8)(clock|0x20u);
+    }
+    if(!select_index(io,SEQ,index)) ok=0;
+    if(ok) {
+        have_mapping=save_mapping(io,&m);
+        ok=have_mapping && enter_mapping(io,&m) &&
+           select_page(banks,scratch->address) &&
+           dump_latches(io,&m,scratch,latches->bytes);
+        if(ok) ok=load_latches(io,&m,(unsigned)(scratch->address&65535UL),
+                             latches->bytes,scratch->original);
+        if(banks && have_mapping && !banks->finish(banks->cookie)) ok=0;
+        if(have_mapping && !exit_mapping(io,&m)) ok=0;
+    }
+    if(have_clock) {
+        if(!select_index(io,SEQ,1u)) ok=0;
+        else {
+            output(io,SEQ+1u,clock);
+            if(input(io,SEQ+1u)!=clock) ok=0;
+        }
+        if(!select_index(io,SEQ,index)) ok=0;
+    }
+    latches->valid=ok!=0;
+    return ok;
+}

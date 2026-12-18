@@ -1402,3 +1402,24 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   The isolated v0272 native result does not qualify a production
   VDD callback or live hardware mediation. Production physical
   owner routing remains DIRECT-only; D0 is diagnostic-only.
+
+## v0274 — staged live sequential owner byte and exact scratch witness
+- Full `make test-all` exit 0, 405 PASS lines:
+  evidence/v0274-host-test-all.log. Focused live-byte test:
+  evidence/v0274-host-live-owner.log. Actual physical host model
+  on IBM VGA and ET4000AX 1MiB, separate read/write banks, all
+  write modes and both read modes, immutable backing, dirty
+  every canonical group, exact witness write, disjoint direct
+  grants, bank pre-fence, full capture/replay with exact latches
+  and updated memory. Hidden AC/DAC phases and selector/bank/clock
+  replay verified. Failed closure, mapping setup, failed unblank
+  after snapshot, late read scope loss and no read publication.
+- Generic chipset-free strong-stack-protection link succeeds:
+  evidence/v0274-stack-protector-link.log. Freestanding 32-bit
+  GCC C89 syntax check using a small string-header stand-in:
+  evidence/v0274-freestanding-check.txt.
+- Native build inventory 176 planned jobs, not executed:
+  evidence/v0274-native-list.log. No actual Watcom build, physical
+  native owner event, packed/odd-even mediation or production
+  native router qualification. Hardware-focused tests use a model.
+  Native PALRET PASS is still v0272; no repeated D0 test needed.

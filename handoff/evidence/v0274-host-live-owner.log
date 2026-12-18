@@ -1,0 +1,74 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -Iwindows/win31/vxd -Iinclude -Ihardware/vga_planar -Ihardware/tseng/et4000ax windows/win31/vxd/pal_v86_client.c common/rg_v86_byte.c hardware/vga_planar/vga_owner_map.c hardware/tseng/et4000ax/et4k_owner_map.c windows/win31/vxd/pal_vdd_context.c windows/win31/vxd/pal_vdd_bus.c windows/win31/vxd/pal_vdd_page_route.c common/rg_video_transition.c windows/win31/vxd/pal_vdd_switch.c common/rg_video_producer.c windows/win31/vxd/pal_vdd_fence.c windows/win31/vxd/pal_vdd_entry.c windows/win31/vxd/pal_vdd_resource_native.c windows/win31/vxd/pal_vdd_resources.c hardware/vga_planar/vga_resource_ports.c hardware/tseng/et4000ax/et4k_resource_ports.c hardware/vga_planar/vga_text_seed.c hardware/vga_planar/vga_vm_storage.c hardware/vga_planar/vga_vm_storage_publish.c hardware/vga_planar/vga_vm_storage_seed.c common/rg_video_map.c common/rg_video_bootstrap.c windows/win31/vxd/pal_vmm_guest.c windows/win31/vxd/pal_vmm_page.c windows/win31/vxd/pal_vmm_io.c common/rg_video_vm.c hardware/vga_planar/vga_guest_vm.c hardware/tseng/et4000ax/et4k_guest_vm.c hardware/vga_planar/vga_guest_profile.c hardware/vga_planar/vga_timing.c hardware/tseng/et4000ax/et4k_guest_ports.c hardware/vga_planar/vga_guest_ports.c hardware/vga_planar/vga_guest_memory.c hardware/tseng/et4000ax/et4k_memory.c hardware/vga_planar/vga_memory.c hardware/vga_planar/vga_state.c hardware/vga_planar/vga_access.c hardware/tseng/et4000ax/et4k_state.c hardware/vga_planar/vga_planes.c hardware/vga_planar/vga_context.c hardware/tseng/et4000ax/et4k_planes.c hardware/tseng/et4000ax/et4k_context.c common/rg_video_owner.c tests/test_video_registers.c -o tests/exes/video-registers-test
+./tests/exes/video-registers-test
+PASS: VGA normalized register/DAC images, CRTC protection, color/mono, blanked replay and verification failures
+PASS: ET4000AX extension inventory requires explicit access and writes no configuration
+PASS: compatible ET4000AX extension inventory gates verified bank replay; all configuration differences refused
+PASS: full packed ET4000AX banked 256/512/1024KiB transfer, cache reconciliation, storage/mapping/alias failures
+PASS: tracked AC/DAC partial phases survive capture, owner change and replay (48 immediate/buffered cases, RGB wrap)
+PASS: unknown/lost hidden state, wrong DAC direction, active status, mismatched selectors, blank and replay faults
+PASS: composite IBM VGA two-owner switch, scratch and hidden phases
+PASS: composite ET4000AX 256/512/1024KiB two-owner switch, KEY reacquire, unequal banks, scratch and hidden phases
+PASS: composite fault boundary (wrong binding, backing read/write, final clock, ET extension mismatch)
+PASS: private virtual writes/latches survive actual owner grant; failed private backing revokes saved permission
+PASS: private indexed VGA ports, conservative writes, AC phase, both DAC commit models and atomic refusals
+PASS: owner-gated port and memory service, private register-driven routing, real grant and AC/DAC continuation
+PASS: private ET4K banks at every capacity, independent read/write, actual grant, KEY refusal and fault isolation
+PASS: normalized VGA raster timing, all frame positions, overflow fields, modular clock and independent VM phase
+PASS: explicit v0216/v0221 board profiles, triplet DAC, status bit7 polarity and restricted routed writes
+PASS: virtual raster status through IBM and ET4K ownership gates, AC reset, wrong VM refusal and physical isolation
+PASS: per-VM dispatch, width refusals, fractional clock conversion, ownership epoch and extension fault isolation
+PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings
+PASS: real v0248 resource startup wired to DDB control envelope; ordered init, veto, fatal, forwarded lifecycle and shutdown
+PASS: V86 byte MOV decoder, all ModRM addresses/byte registers/segment defaults and overrides, truncations, wrap and prefix refusals
+PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O
+PASS: documented resident VGA R0 bus and owner-only native demand page mapper; range, inventory, alias audits and terminal fault
+PASS: reusable Win3.1 native client transaction on actual private video model, exact lifetime/code/closure, registers, RF and terminal publication
+PASS: native page resolver permits switched foreground DOS VM, not former system owner
+PASS: producer drain and native V86 fence: actual registry, roster, partial failures, readback, no physical I/O
+PASS: documented resident VGA R0 bus and owner-only native demand page mapper; range, inventory, alias audits and terminal fault
+PASS: reusable Win3.1 native client transaction on actual private video model, exact lifetime/code/closure, registers, RF and terminal publication
+PASS: native page resolver permits switched foreground DOS VM, not former system owner
+PASS: byte MOV completion against private IBM/ET4K images, exact IP/registers, wrong-page/stale/code refusals, backing fault without retirement
+PASS: deferred VDD selection: focus schedules once, coalesces, resident bus initial capture, full VRAM and reverse capture/restore, reverse grant, stale target/ticket, cancel and terminal failures
+PASS: deferred VDD selection: focus schedules once, coalesces, resident bus initial capture, full VRAM and reverse capture/restore, reverse grant, stale target/ticket, cancel and terminal failures
+PASS: resident foreground byte/word port dispatch, current owner and AL gate, DAC/AC continuation across two switches
+PASS: missing owner route refuses direct mapping before VRAM access, retains known scratch
+PASS: resident foreground byte/word port dispatch, current owner and AL gate, DAC/AC continuation across two switches
+PASS: missing owner route refuses direct mapping before VRAM access, retains known scratch
+PASS: qualified owner page and bank exposure chooses an untouched backing row, exact latch and VRAM roundtrip
+PASS: sequential last-clean admission refuses direct page without consuming history, pre-fences last bank and retains exact capture/replay
+PASS: unsupported intermediate layout refuses direct page without destroying old coverage
+PASS: qualified owner page and bank exposure chooses an untouched backing row, exact latch and VRAM roundtrip
+PASS: sequential last-clean admission refuses direct page without consuming history, pre-fences last bank and retains exact capture/replay
+PASS: unsupported intermediate layout refuses direct page without destroying old coverage
+PASS: live sequential owner byte, all write modes/read compare, complete dirty coverage, exact scratch and latch/VRAM switch roundtrip
+PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication
+PASS: live sequential owner byte, all write modes/read compare, complete dirty coverage, exact scratch and latch/VRAM switch roundtrip
+PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication
+PASS: qualified bank-zero packed/aligned and odd-even exposure, unsupported bank pre-fenced, contradictory read poisons evidence
+PASS: qualified bank-zero packed/aligned and odd-even exposure, unsupported bank pre-fenced, contradictory read poisons evidence
+PASS: qualified nonzero packed physical owner banks, independent read/write coverage, untouched scratch and exact high-bank VRAM/latch roundtrip
+PASS: packed last-bank collective coverage fences before OUT and denies only last clean group, read-bank fast path preserved
+PASS: unqualified packed pipeline refuses page, contradictory bank observation still loses provenance and closes mappings
+PASS: qualified standard mapping change consuming final group fences before scalar OUT
+PASS: post-OUT actual reach rechecked before continuation, pre/post fence failures terminal, attempted direct map marks conservatively
+PASS: ordinary layout transition fences obsolete pages before OUT, retains old dirty rows, remaps new aperture and captures/restores exact VRAM/latches
+PASS: transition fence failures suppress actual OUT; scalar data path, contradictory observation and partial mapping cannot regain provenance
+PASS: ordinary layout transition fences obsolete pages before OUT, retains old dirty rows, remaps new aperture and captures/restores exact VRAM/latches
+PASS: transition fence failures suppress actual OUT; scalar data path, contradictory observation and partial mapping cannot regain provenance
+PASS: blanked synchronous reset fences entry/release, selector-preserving fresh mapping readback, preserved history, exact VRAM/latches and AC/DAC continuation
+PASS: reset release rechecks fresh low alias, failed closure suppresses OUT and failed selector refresh restores selector then faults
+PASS: pending reset and unqualified reset forms cannot map or capture, dropped release cannot requalify, even when scratch was known
+PASS: unqualified extension reset and configuration fence first, cannot refresh from standard state alone, no KEY or aperture probe
+PASS: direct latch snapshot and full verification are aperture-read-only, backing failure invalidates image
+PASS: direct latch snapshot and full verification are aperture-read-only, backing failure invalidates image
+PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof
+PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults
+PASS: Win3.1 page fault classification, exact decoded byte read/write, latch retention, mapping gate and private page image fault
+PASS: captured IBM VGA initial seed, full copy/verify, fault retry, no implicit grant, guest dispatch
+PASS: captured ET4000AX 1MiB initial seed, private extension clone, physical-source refusal and isolation
+PASS: first system VGA/ET4K bootstrap from untracked hardware, full VRAM, deterministic latches, no aperture writes in capture, backing write/read/alias faults quarantined
+PASS: independent firmware text startup seed, matching BIOS data, active glyphs only, full clean private VRAM, backing faults and recycled guest isolation
+CC="cc" python3 tests/test_vdd_chipset_boundary.py
+PASS: generic VDD and common VGA relocatable link without any chipset header/source or unresolved chipset symbol

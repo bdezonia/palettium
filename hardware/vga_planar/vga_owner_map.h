@@ -1,7 +1,7 @@
 #ifndef PAL_VGA_OWNER_MAP_H
 #define PAL_VGA_OWNER_MAP_H
 /* SPDX-License-Identifier: Apache-2.0 */
-#include "vga_context.h"
+#include "vga_memory.h"
 
 /* Platform-neutral observed physical-owner routing, not an emulator
  * or a hardware grant. The platform serializes actual port events and
@@ -23,7 +23,9 @@ typedef enum PAL_VgaOwnerMapEvent {
 
 /* Prospective direct exposure is not a physical grant. Only DIRECT
  * permits the platform to attempt one; MEDIATE is a known range
- * that would exhaust clean scratch, not an implemented emulation. */
+ * that would leave neither a clean group nor a disjoint exact witness.
+ * A staged live byte event is available for qualified sequential
+ * access, but MEDIATE alone is never native callback success. */
 typedef enum PAL_VgaOwnerAdmission {
     PAL_VGA_ADMIT_UNPROVEN=0,
     PAL_VGA_ADMIT_DIRECT,
@@ -84,6 +86,16 @@ typedef struct PAL_VgaOwnerMapOps {
      * NULL means no such write is admitted. */
     int (*extension_data)(const void *,const PAL_VgaRegisterState *,
                           const PAL_VgaAccessState *,const PAL_VgaOwnerWrite *);
+    /* Exact decoded live byte through the existing resident A000
+     * window. Direction-specific canonical address; only qualified
+     * pipeline semantics. No I/O. Separate from range admission. */
+    int (*byte)(const void *,const PAL_VgaRegisterState *,rg_offset,
+                    rg_offset,int,PAL_VgaMemAddress *);
+    /* Snapshot live latches using exact scratch; same device,
+     * no hidden AC/DAC or KEY transition. Optional; without it a
+     * latch-dependent scratch write cannot be completed. */
+    int (*snapshot)(const void *,const PAL_VgaContextIo *,
+                    const PAL_VgaLatchScratch *,PAL_VgaLatchImage *);
 } PAL_VgaOwnerMapOps;
 
 /* One object per exclusive physical device; zero-init before bind.
@@ -109,8 +121,9 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
                             PAL_VgaRegisterState *);
 /* Transactional admission before the independent physical grant.
- * Only DIRECT commits potential writes and active exposure. Refused
- * attempts cannot change history/scratch; no qualified map is
+ * Only DIRECT commits potential writes and active exposure; a
+ * precise, disjoint witness can replace the clean-group requirement.
+ * Refused attempts cannot change history/scratch; no qualified map is
  * UNPROVEN, never an implicit permission. */
 PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,
                                               PAL_VgaScratchShadow *);
@@ -119,7 +132,7 @@ PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,
  * of the final clean group, including projected extension changes.
  * No hardware, board-state or ledger changes. */
 int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
-                                 unsigned port,unsigned width,unsigned value);
+                                 const PAL_VgaScratchShadow *,unsigned port,unsigned width,unsigned value);
 /* After any required verified closure, before actual OUT. Suspend
  * direct grants during reset or unqualified configuration. */
 void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
@@ -140,6 +153,19 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_Vg
                               unsigned,int,rg_u8);
 int pal_vga_owner_map_choose(const PAL_VgaOwnerMap *,PAL_VgaScratchShadow *,
                               const RG_VideoStore *);
+
+/* Live event, not an instruction or physical mapping grant.
+ * All physical producers and aliases must be fenced, exposed==0.
+ * Ready is pure; call before acquiring the transfer scope.
+ * The backing remains immutable. Exact witness survives dirtying
+ * its group; capture uses the shadow rather than rereading backing.
+ * FAULT means possible physical effects, evidence discarded. */
+typedef enum PAL_VgaLiveResult {
+    PAL_VGA_LIVE_REFUSED=0,PAL_VGA_LIVE_DONE,PAL_VGA_LIVE_FAULT
+} PAL_VgaLiveResult;
+int pal_vga_owner_byte_ready(const PAL_VgaOwnerMap *,rg_offset,unsigned);
+PAL_VgaLiveResult pal_vga_owner_byte(PAL_VgaOwnerMap *,PAL_VgaScratchShadow *,
+                                      rg_offset,unsigned,rg_u8 *);
 
 /* Shared range calculation for known monotone sequential or qualified
  * bank-zero ordinary replace layouts. Board adapter establishes
