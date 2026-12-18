@@ -47,6 +47,9 @@ int pal_win31_vdd_switch_event(PAL_Win31VddSwitch *,unsigned long vm,
                                unsigned long ticket);
 /* Qualified teardown only; cancel live handle once. Never cancel a
  * consumed event, clear outstanding lease, or restore hardware. */
+/* Cancel only an exact queued lifetime before mandatory halt.
+ * Caller holds actual lifecycle scope and drained producer. */ 
+int pal_win31_vdd_switch_forget(PAL_Win31VddSwitch *,RG_VideoVmRef);
 int pal_win31_vdd_switch_close(PAL_Win31VddSwitch *);
 /* Real selected platform provides this stable resident instance.
  * No link recipe/affirmative proof/actual public router yet. */

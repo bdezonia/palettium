@@ -2,9 +2,10 @@
 #define PAL_WIN31_VDD_ABI_H
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Public Windows 3.1 VDD service ordinals, corroborated by RBIL and
- * Thielen/Woodruff (see v0247 docs). These are ABI numbers ONLY:
- * no service table, implementation, ABI readiness or claimed ID.
- * Do not add a stub table and allow Windows to boot against it. */
+ * Thielen/Woodruff (see v0247 docs). The v0278 resident table
+ * and thirteen documented service bridges use these exact ordinals.
+ * The numbers alone do not establish service/API readiness; never
+ * assemble a fake complete replacement from missing implementations. */
 #define PAL_VDD_DEVICE_ID 0x000au
 typedef enum PAL_Win31VddService {
     PAL_VDD_GET_VERSION=0x00,

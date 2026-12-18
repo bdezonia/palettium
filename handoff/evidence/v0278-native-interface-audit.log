@@ -1,0 +1,25 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -fno-builtin -Iinclude -Iwindows/win31/vxd -Ihardware/vga_planar -Ihardware/tseng/et4000ax windows/win31/vxd/pal_vdd_native_pages.c windows/win31/vxd/pal_vmm_alloc.c windows/win31/vxd/pal_vdd_crt.c tests/test_vdd_native_pages.c -o tests/exes/vddnative-pages-test
+./tests/exes/vddnative-test
+PASS: Win386 native adapter gates exact system, reservation, immutable VGA/ET4K hooks and global enables
+PASS: wrong lifecycle, VMM ABI, actual system handle, or attestation fail closed without registration
+PASS: partial registrations retain precise counts; errors and closed adapters never retry
+./tests/exes/vddnative-pages-test
+PASS: resident freestanding memory primitives, zero length, overlapping copies and unsigned comparison
+PASS: selected native PG_SYS allocator validates size/address, retains malformed lease and exact free handle
+python3 tests/test_vdd_resource_asm.py
+PASS: seven VMM assembly shims: exact instructions, argument layout, saved registers and two fixed handler relocations
+python3 tests/test_vdd_entry_asm.py
+PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O return and fatal paths
+python3 tests/test_vdd_fence_asm.py
+PASS: eight VMM fence shims: exact service bytes, arguments, branches, saved registers and no relocations
+python3 tests/test_vdd_owner_bus_asm.py
+PASS: eight resident bus/owner page shims: exact service bytes, arguments, saved registers and no relocations
+python3 tests/test_vdd_switch_asm.py
+PASS: fixed global event schedule/cancel ordinals, callback ticket ABI, exact bytes and fixed relocations
+python3 tests/test_vdd_public_asm.py
+PASS: thirteen ring-0 VDD thunks, exact ordinals, frame preservation, result and fatal paths
+CC="cc" python3 tests/test_vdd_link_graph.py
+base VGA: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC, PAL_VDD_PM_API, PAL_VDD_V86_API, _pal_vdd_control_context, _pal_vdd_io_context, _pal_vdd_switch_context
+ET4000AX: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC, PAL_VDD_PM_API, PAL_VDD_V86_API, _pal_vdd_control_context, _pal_vdd_io_context, _pal_vdd_switch_context
+PASS: real 32-bit C/assembly resident graphs for base VGA and ET4000AX; six exact selected-platform/public-API blockers, no C runtime or other unresolved symbols

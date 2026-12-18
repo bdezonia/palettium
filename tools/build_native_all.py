@@ -100,6 +100,7 @@ SHARED_INCLUDES = (
 )
 VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
                   "windows/win31/vxd/palvddentry.asm",
+                  "windows/win31/vxd/palvpublic.asm",
                   "windows/win31/vxd/palvfence.asm",
                   "windows/win31/vxd/palvswitch.asm",
                   "windows/win31/vxd/palvbus.asm")

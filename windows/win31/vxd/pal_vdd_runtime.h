@@ -5,6 +5,7 @@
 #include "pal_vdd_switch.h"
 #include "pal_vmm_alloc.h"
 #include "vga_vm_storage.h"
+#include "pal_vdd_session.h"
 
 /* Shared selected-VDD startup composition. Hardware profile and
  * independent actual platform proofs are supplied by its native
@@ -29,9 +30,12 @@ typedef struct PAL_Win31VddRuntimeConfig {
     const PAL_Win31V86Io *client;
     PAL_Win31PageScope retire_scope;
     /* Remaining real lifecycle and public-message policy, including
-     * shutdown and any seeding of new VM BIOS/VRAM/raster state.
-     * Does not replace Sys_Critical_Init..Sys_VM_Init or focus. */
+     * shutdown. If no session is configured, also all DOS VM lifetime
+     * handling. Does not replace Sys_Critical_Init..Sys_VM_Init/focus. */
     PAL_VddControlRoute lifecycle;
+    /* Optional real guest lifetime integration; board and BIOS proofs
+     * are still independent selected-platform responsibilities. */
+    const PAL_VddSessionConfig *session;
 } PAL_Win31VddRuntimeConfig;
 
 typedef struct PAL_Win31VddRuntime {
@@ -52,6 +56,7 @@ typedef struct PAL_Win31VddRuntime {
     RG_VideoTransition transition;
     PAL_Win31PageBlock system_pages;
     PAL_VgaVmStorage system;
+    PAL_VddSession session;
     unsigned prepared,booted,failed;
 } PAL_Win31VddRuntime;
 
@@ -62,4 +67,6 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *,
     PAL_Win31VddControlContext *,PAL_Win31VddIoContext *,
     PAL_Win31VddSwitch *,PAL_Win31VddPageRoute *,
     const PAL_Win31VddRuntimeConfig *);
+/* Full closed-route audit for newly attached guest, unchanged owner. */
+int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *);
 #endif

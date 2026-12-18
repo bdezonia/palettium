@@ -20,10 +20,11 @@ static int arm(void *cookie,const RG_VideoVmRef *ref)
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
     if(r->bus.phase!=PAL_VDD_BUS_IDLE ||
-       (ref && (!rg_video_vm_physical(&r->registry,*ref) || r->context.scratch.known!=15u)) ||
+       (ref && (!rg_video_vm_physical(&r->registry,*ref) || !pal_vga_owner_map_ready(&r->owner_map))) ||
        (!ref && r->owner.current) ||
        pal_win31_vdd_audit_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
-       !r->config.routes(r->config.cookie,ref)) return 0;
+       (!r->config.routes(r->config.cookie,ref)) ||
+       (r->session.runtime && !pal_win31_vdd_session_refresh(&r->session))) return 0;
     /* Post-platform proof fresh audit. Never enable a raw client
      * page or port in the arm operation. */
     return pal_win31_vdd_audit_v86(&r->fence,&report)==PAL_VDD_FENCE_V86_CLOSED;
@@ -41,7 +42,8 @@ static int capture(void *cookie,void *storage)
 {
     PAL_Win31VddRuntime *r=cookie;
     return storage==&r->system.image &&
-           pal_win31_vdd_context_initial(&r->context,&r->system.image,r->config.initial_scratch);
+           pal_win31_vdd_context_initial(&r->context,&r->system.image,r->config.initial_scratch) &&
+           (!r->session.runtime || pal_win31_vdd_session_capture(&r->session));
 }
 static const RG_VideoBootOps boot_ops={authorize,capture};
 static int current_io(void *cookie,unsigned long vm)
@@ -63,11 +65,15 @@ static int retire(void *cookie,RG_VideoVmRef ref)
 static const PAL_Win31GuestBinding *lookup(void *cookie,RG_VideoVmRef ref)
 {
     PAL_Win31VddRuntime *r=cookie;
+    if(r->session.runtime && ref.handle!=r->native.system)
+        return pal_win31_vdd_session_lookup(&r->session,ref);
     return r->config.lookup(r->config.cookie,ref);
 }
 static int transition_routes(void *cookie,const RG_VideoVmRef *ref)
 {
-    return arm(cookie,ref);
+    /* Even a no-op focus request may leave direct pages exposed.
+     * Reclose before asserting the post-transition route contract. */
+    return fence(cookie) && arm(cookie,ref);
 }
 static int device_init(PAL_Win31VddRuntime *r)
 {
@@ -93,10 +99,12 @@ static int device_init(PAL_Win31VddRuntime *r)
 static int switch_scope(void *,PAL_VddSwitchOrigin,unsigned long,const PAL_VddControlFrame *);
 static int system_init(PAL_Win31VddRuntime *r)
 {
-    if(r->booted || !r->prepared ||
-       rg_video_map_bootstrap(&r->map,&r->registry,&map_ops,r,r->system.entry.ref,
-                              &boot_ops,r)!=RG_MAP_OK ||
-       !rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
+    RG_VideoMapResult result;
+    if(r->booted || !r->prepared) return 0;
+    result=rg_video_map_bootstrap(&r->map,&r->registry,&map_ops,r,r->system.entry.ref,
+                                 &boot_ops,r);
+    if(r->session.runtime && !pal_win31_vdd_session_accept(&r->session,result)) return 0;
+    if(result!=RG_MAP_OK || !rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
        !pal_win31_vdd_page_route_bind(r->page,&r->map,&r->context,
                        lookup,r,r->config.client,retire,r)) return 0;
     r->switcher->control=r->control; r->switcher->transition=&r->transition;
@@ -133,6 +141,7 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddSwitchResult sr;
     unsigned rc;
+    int handled;
     if(!r || !f || !r->control->busy) return PAL_VDD_CONTROL_FATAL;
     switch(f->eax) {
     case PAL_VM_SYS_CRITICAL_INIT:
@@ -156,6 +165,11 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
         /* Explicit real lifecycle policy; no invented success even
          * for unknown notifications. It owns actual VM destruction,
          * seeding, message mode and teardown. */
+        if(r->session.runtime) {
+            rc=pal_win31_vdd_session_control(&r->session,f,&handled);
+            if(handled) return rc==PAL_VDD_CONTROL_FATAL?fail(r,rc):rc;
+            if(f->eax==PAL_VM_SYS_VM_TERMINATE) r->session.closing=1;
+        }
         rc=r->config.lifecycle(r->config.cookie,f);
         return rc==PAL_VDD_CONTROL_FATAL?fail(r,rc):rc;
     }
@@ -177,8 +191,34 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *r,
        !cfg->client->current || !cfg->client->locate || !cfg->client->pte ||
        !cfg->client->read || !cfg->client->write32 ||
        !cfg->retire_scope || !cfg->lifecycle) return 0;
+    if(cfg->session) {
+        unsigned i;
+        if(cfg->session->seed_extra && cfg->session->seed_extra==cfg->system_extra)
+            return 0;
+        if(!cfg->session->records || (!!cfg->system_extra!=!!cfg->session->seed_extra))
+            return 0;
+        for(i=0;i<cfg->session->count;++i)
+            if(cfg->system_extra && cfg->session->records[i].extra==cfg->system_extra)
+                return 0;
+        if(!pal_win31_vdd_session_bind(&r->session,r,cfg->session)) return 0;
+    }
     r->config=*cfg; r->control=c; r->io=io; r->switcher=sw; r->page=page;
     c->native=&r->native; c->ports=cfg->ports; c->attest=cfg->attest;
     c->attest_cookie=cfg->cookie; c->route=route; c->route_cookie=r;
     return 1;
+}
+
+int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *r)
+{
+    const RG_VideoVm *v;
+    const RG_VideoVmRef *ref=0;
+    if(!r || r->failed || !r->booted || !rg_video_map_ready(&r->map) ||
+       !r->control->busy || !rg_video_producer_drained(&r->producer,&r->registry))
+        return 0;
+    if(r->owner.current) {
+        for(v=r->registry.head;v;v=v->next)
+            if(v->slot==r->owner.current) { ref=&v->ref; break; }
+        if(!ref) return 0;
+    }
+    return fence(r) && arm(r,ref);
 }

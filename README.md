@@ -978,3 +978,17 @@ when the native proofs are supplied. Both board models are host-qualified.
 The actual selected native platform binding, public services, PM/V86 lifecycle
 and LE link remain incomplete; this is not an installable independent VDD yet.
 See [selected runtime integration](docs/v0277-selected-runtime.md).
+
+### v0278 — VM lifecycle, ring-0 service ABI and resident link graph
+
+The selected runtime can now integrate qualified firmware text seed,
+per-VM allocation and BIOS/image initialization, private guest binding,
+suspend/resume, stop/destruction and exact queued-focus cancellation.
+Explicit missing text provenance permits system-only bootstrap, not invented
+DOS startup data. Thirteen ring-0 VDD public service bridges and a checked
+native PG_SYS page provider connect previously staged entry symbols.
+The actual 32-bit freestanding C/assembly graphs on both board profiles
+have six intentional unresolved symbols and no C runtime dependencies.
+Native selected-platform authority, actual PM/remaining service and grabber
+providers, shutdown and LE link still remain. See
+[VM lifecycle and service integration](docs/v0278-session-services.md).

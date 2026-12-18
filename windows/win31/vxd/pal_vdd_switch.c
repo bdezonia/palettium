@@ -128,3 +128,22 @@ int PAL_LIFE_CALL pal_vdd_switch_event_native(unsigned long vm,unsigned long tic
 {
     return pal_win31_vdd_switch_event(&pal_vdd_switch_context,vm,ticket);
 }
+
+int pal_win31_vdd_switch_forget(PAL_Win31VddSwitch *c,RG_VideoVmRef ref)
+{
+    RG_VideoTransition *t;
+    unsigned long h;
+    if(!c || !live(c) || c->busy || c->closed || c->failed ||
+       !rg_video_producer_drained(c->transition->producer,c->transition->map->registry))
+        return 0;
+    t=c->transition;
+    if(t->phase!=RG_TRANS_IDLE && t->phase!=RG_TRANS_READY) return 0;
+    if(!t->has_target || t->target.handle!=ref.handle ||
+       t->target.generation!=ref.generation) return 1;
+    if(t->phase!=RG_TRANS_READY || !c->handle) return 0;
+    h=c->handle; c->handle=0;
+    t->has_target=0; t->target.handle=t->target.generation=0;
+    t->phase=RG_TRANS_IDLE;
+    pal_vdd_os_cancel_switch(h);
+    return !c->failed && t->phase==RG_TRANS_IDLE;
+}

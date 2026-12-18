@@ -1,3 +1,18 @@
+# Current v0278 checkpoint
+
+Read `handoff/HANDOFF-v0278.md` and `docs/v0278-session-services.md`.
+Runtime now integrates firmware-derived guest seed, full per-VM backing,
+verified BIOS/ready and visibility lifecycle, suspend/stop/destroy, exact
+generation cancellation and recycled handle isolation. Explicit unavailable
+text seed permits system-only bootstrap (DOS creation veto). Actual native
+PG_SYS provider and 13 documented ring-0 entry bridges with verified
+register envelope and explicit platform providers. Full 32-bit C/assembly
+GNU relocatable graphs for VGA/ET4K have exactly six unresolved symbols:
+three selected resident globals, PM/V86 API and CHECK_UPDATE_SOON.
+Do not use dummy implementations. Next selected platform scope and real
+public/PM contract, shutdown/terminal disposition and native LE link, then
+first system boot. No installable VDD or repeat D000 probe at this stage.
+
 # Current v0277 checkpoint
 
 Read `handoff/HANDOFF-v0277.md` and `docs/v0277-selected-runtime.md`.

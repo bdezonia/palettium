@@ -1,0 +1,205 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_session.h"
+#include "pal_vdd_runtime.h"
+
+static int same(RG_VideoVmRef a,RG_VideoVmRef b)
+{
+    return a.handle==b.handle && a.generation==b.generation;
+}
+int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
+                              const PAL_VddSessionConfig *c)
+{
+    unsigned i,j;
+    if(!s || s->runtime || !r || !c || !c->records || !c->count ||
+       !c->seed || c->seed->pending || c->seed->valid ||
+       !c->scope || !c->startup_bios || !c->guest_bios ||
+       !c->guest_prepare || !c->refresh ||
+       (!!c->seed_extra!=!!c->seed_copy)) return 0;
+    for(i=0;i<c->count;++i) {
+        PAL_VddGuestRecord *g=&c->records[i];
+        if(g->storage.phase || g->pages.handle || g->binding.guest ||
+           g->critical || g->initialized || g->terminating ||
+           (!!g->extra!=!!c->seed_extra) || (g->extra && g->extra==c->seed_extra))
+            return 0;
+        for(j=0;j<i;++j)
+            if(g->extra && g->extra==c->records[j].extra) return 0;
+    }
+    s->runtime=r; s->config=*c;
+    return 1;
+}
+int pal_win31_vdd_session_capture(PAL_VddSession *s)
+{
+    PAL_VgaTextBios bios;
+    PAL_Win31VddRuntime *r=s->runtime;
+    RG_VideoVmRef ref=r->system.entry.ref;
+    int status=s->config.startup_bios(s->config.cookie,ref,&bios);
+    if(status==PAL_VDD_FIRMWARE_UNAVAILABLE) {
+        s->seed_unavailable=1;
+        return 1;
+    }
+    return status==PAL_VDD_FIRMWARE_TEXT &&
+           pal_vga_text_seed_capture(s->config.seed,&r->map,&r->system,ref,
+                                      &bios,s->config.seed_extra,s->config.seed_copy);
+}
+int pal_win31_vdd_session_accept(PAL_VddSession *s,RG_VideoMapResult rc)
+{
+    if(s->seed_unavailable) return rc==RG_MAP_OK && !s->config.seed->valid &&
+                                    !s->config.seed->pending;
+    return pal_vga_text_seed_accept(s->config.seed,&s->runtime->map,rc);
+}
+PAL_VddGuestRecord *pal_win31_vdd_session_find(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    unsigned i;
+    if(!s || !s->runtime || !ref.handle || !ref.generation) return 0;
+    for(i=0;i<s->config.count;++i) {
+        PAL_VddGuestRecord *g=&s->config.records[i];
+        if(g->storage.phase==PAL_VGA_VM_STORAGE_ATTACHED &&
+           same(g->storage.entry.ref,ref) &&
+           rg_video_vm_resolve(&s->runtime->registry,ref)==&g->storage.entry)
+            return g;
+    }
+    return 0;
+}
+const PAL_Win31GuestBinding *pal_win31_vdd_session_lookup(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
+    if(!g || !g->critical || !same(g->binding.ref,ref) ||
+       g->binding.guest!=&g->storage.guest) return 0;
+    return &g->binding;
+}
+static void metadata_clear(PAL_VddGuestRecord *g)
+{
+    g->binding.ref.handle=g->binding.ref.generation=0;
+    g->binding.guest=0;
+    g->critical=g->initialized=g->terminating=0;
+    g->pif=g->hidden=g->windowed=g->track=0;
+}
+static unsigned create(PAL_VddSession *s,unsigned long handle)
+{
+    PAL_Win31VddRuntime *r=s->runtime;
+    RG_VideoStoreAllocator alloc;
+    PAL_VddGuestRecord *g=0;
+    unsigned i;
+    if(s->closing || !handle || handle==r->native.system ||
+       rg_video_vm_find(&r->registry,handle)) return PAL_VDD_CONTROL_FATAL;
+    /* Empty records only. Pending detached leases cannot be evicted. */
+    for(i=0;i<s->config.count;++i)
+        if(s->config.records[i].storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
+           !s->config.records[i].pages.handle) { g=&s->config.records[i]; break; }
+    if(!g || s->seed_unavailable || !s->config.seed->valid) return PAL_VDD_CONTROL_VETO;
+    metadata_clear(g);
+    if(!pal_win31_page_allocator(&g->pages,&r->config.allocation,&alloc) ||
+       pal_vga_vm_storage_create(&g->storage,&r->registry,r->system.binding,
+                      g->extra,&alloc,handle,0)!=PAL_VGA_VM_STORAGE_OK)
+        return PAL_VDD_CONTROL_VETO;
+    /* New native entry is now in the exact roster. Close and audit
+     * before the first native callback that can run its client. */
+    if(!pal_win31_vdd_runtime_refence(r)) return PAL_VDD_CONTROL_FATAL;
+    return PAL_VDD_CONTROL_OK;
+}
+static unsigned critical(PAL_VddSession *s,PAL_VddGuestRecord *g)
+{
+    PAL_Win31VddRuntime *r=s->runtime;
+    PAL_VgaVmStorage *v=&g->storage;
+    RG_VideoVmRef ref=v->entry.ref;
+    PAL_VgaTextBios observed;
+    const PAL_VgaTextBios *bios=pal_vga_text_seed_bios(s->config.seed);
+    if(g->critical || v->entry.state!=RG_VM_CREATING || !bios) return PAL_VDD_CONTROL_FATAL;
+    if(!s->config.guest_bios(s->config.cookie,ref,bios,&observed) ||
+       pal_vga_vm_storage_seed_text(v,ref,s->config.seed,&observed,
+             r->config.buffer,r->config.size)!=PAL_VGA_VM_STORAGE_OK ||
+       pal_vga_vm_storage_publish(v,ref)!=PAL_VGA_VM_STORAGE_OK ||
+       !s->config.guest_prepare(s->config.cookie,v) ||
+       v->guest.memory.slot!=&v->slot || v->guest.binding!=v->binding ||
+       rg_video_vm_ready(&r->registry,ref)!=RG_VIDEO_OK)
+        return PAL_VDD_CONTROL_VETO;
+    g->binding.ref=ref; g->binding.guest=&v->guest;
+    g->critical=1;
+    /* No grant: registry ready merely permits private dispatch. */
+    return PAL_VDD_CONTROL_OK;
+}
+static int stop(PAL_VddSession *s,PAL_VddGuestRecord *g,int suspend)
+{
+    PAL_Win31VddRuntime *r=s->runtime;
+    RG_VideoVmRef ref=g->storage.entry.ref;
+    /* Cancel exact voluntary selection if this lifetime is halted.
+     * Other latest targets survive; a canceled ticket cannot act. */
+    if(!pal_win31_vdd_switch_forget(r->switcher,ref)) return 0;
+    return (suspend?rg_video_map_suspend(&r->map,ref):
+                    rg_video_map_stop(&r->map,ref))==RG_MAP_OK &&
+           pal_win31_vdd_session_refresh(s);
+}
+int pal_win31_vdd_session_refresh(PAL_VddSession *s)
+{
+    unsigned i;
+    for(i=0;i<s->config.count;++i) {
+        PAL_VddGuestRecord *g=&s->config.records[i];
+        PAL_VgaVmStorage *v=&g->storage;
+        if(g->critical && v->entry.state==RG_VM_RUNNABLE &&
+           rg_video_vm_guest(&s->runtime->registry,v->entry.ref) &&
+           v->guest.timing_serial!=v->slot.snapshot_serial &&
+           (!s->config.refresh(s->config.cookie,v) ||
+            v->guest.timing_serial!=v->slot.snapshot_serial)) return 0;
+    }
+    return 1;
+}
+unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFrame *f,int *handled)
+{
+    PAL_Win31VddRuntime *r=s->runtime;
+    const RG_VideoVm *v;
+    PAL_VddGuestRecord *g;
+    PAL_VgaVmStorageResult rc;
+    *handled=1;
+    switch(f->eax) {
+    case PAL_VM_CREATE: case PAL_VM_CRITICAL_INIT: case PAL_VM_INIT:
+    case PAL_VM_TERMINATE: case PAL_VM_NOT_EXECUTABLE: case PAL_VM_DESTROY:
+    case PAL_VM_SUSPEND: case PAL_VM_RESUME: break;
+    default: *handled=0; return PAL_VDD_CONTROL_FATAL;
+    }
+    if(!r->booted || r->failed || !rg_video_map_ready(&r->map) ||
+       !s->config.scope(s->config.cookie,f) || r->page->busy || r->switcher->busy ||
+       !rg_video_producer_drained(&r->producer,&r->registry)) return PAL_VDD_CONTROL_FATAL;
+    if(f->eax==PAL_VM_CREATE) return create(s,f->ebx);
+    v=rg_video_vm_find(&r->registry,f->ebx);
+    if(!v || !(g=pal_win31_vdd_session_find(s,v->ref))) {
+        /* An earlier Create_VM veto (including another device's veto)
+         * may leave no record. Only destruction/stop can be harmless:
+         * scope attests actual native lifetime, no live binding. */
+        return !v && (f->eax==PAL_VM_NOT_EXECUTABLE || f->eax==PAL_VM_DESTROY)?
+                     PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+    }
+    switch(f->eax) {
+    case PAL_VM_CRITICAL_INIT: return critical(s,g);
+    case PAL_VM_INIT:
+        if(!g->critical || g->initialized || v->state!=RG_VM_RUNNABLE) break;
+        g->initialized=1; return PAL_VDD_CONTROL_OK;
+    case PAL_VM_TERMINATE:
+        /* Real mode cleanup can still execute after this notification. */
+        if(!g->critical || v->state==RG_VM_STOPPED) break;
+        g->terminating=1; return PAL_VDD_CONTROL_OK;
+    case PAL_VM_SUSPEND:
+        return stop(s,g,1)?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+    case PAL_VM_RESUME:
+        if(!g->critical) break;
+        /* Native v0232 observed an initial resume without suspend. */
+        if(v->state==RG_VM_SUSPENDED &&
+           rg_video_vm_resume(&r->registry,v->ref)!=RG_VIDEO_OK)
+            return PAL_VDD_CONTROL_VETO;
+        if(v->state==RG_VM_RUNNABLE && pal_win31_vdd_session_refresh(s))
+            return PAL_VDD_CONTROL_OK;
+        break;
+    case PAL_VM_NOT_EXECUTABLE:
+        return stop(s,g,0)?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+    case PAL_VM_DESTROY:
+        if(!stop(s,g,0)) break;
+        pal_vga_guest_vm_unbind(&g->storage.guest);
+        metadata_clear(g);
+        rc=pal_vga_vm_storage_destroy(&g->storage,v->ref);
+        /* Failed release retains detached metadata/lease. It cannot
+         * be reused, but the stopped native VM can be destroyed. */
+        return rc==PAL_VGA_VM_STORAGE_OK || rc==PAL_VGA_VM_STORAGE_RELEASE_PENDING?
+                   PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+    default: break;
+    }
+    return PAL_VDD_CONTROL_FATAL;
+}

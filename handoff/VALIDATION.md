@@ -1490,3 +1490,26 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   terminal disposition and audited LE link are still required.
 - Complete final `make test-all` exit 0, 418 PASS lines:
   evidence/v0277-host-test-all.log.
+
+## v0278 — VM lifecycle, ring-0 services and resident link graph
+- Final full `make test-all` exit 0, 428 PASS lines:
+  evidence/v0278-host-test-all.log. Focused 89 PASS lines:
+  evidence/v0278-host-session-services.log. Both hardware models run
+  the selected control startup, guest BIOS/seed/image readiness, actual
+  private I/O callback, suspension/resumption/stop/destroy, recycled
+  generation, missing BIOS and explicit no-text-source system-only
+  cases. Public service output/flags, policy/provider gates, exact
+  deferred focus cancellation and query denial tested.
+- Native interface audit (host): evidence/v0278-native-interface-audit.log.
+  13 exact service thunk byte/ordinal paths, real native PG_SYS size/
+  address/free-handle checks and byte memory primitives. GNU 32-bit
+  freestanding C plus assembly relocatable graph: base VGA and ET4K,
+  exactly six deliberate unresolved symbols (three selected contexts,
+  0Dh service, PM and V86 API); no other unresolved symbols, no stubs.
+- Strong-stack-protection generic link: evidence/v0278-stack-protector-link.log.
+  Native build inventory 183 jobs listed, not executed:
+  evidence/v0278-native-list.log.
+- Actual selected VDD scope, native providers (BIOS, scheduler, clock,
+  PM, message mode, grabber, shutdown), final API/ordinal contract and
+  Watcom LE link still pending. No native build or runtime claim.
+  Isolated PALRET v0272 PASS unchanged; no new D000 diagnostic.

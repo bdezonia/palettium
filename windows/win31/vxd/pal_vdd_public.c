@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_public.h"
+#include <limits.h>
+
+PAL_VddPublicContext pal_vdd_public_context;
+
+static int dword(unsigned long v)
+{
+#if ULONG_MAX > 0xffffffffUL
+    return v<=0xffffffffUL;
+#else
+    (void)v;
+    return 1;
+#endif
+}
+int pal_win31_vdd_public_bind(PAL_VddPublicContext *p,PAL_Win31VddRuntime *r,
+                             const PAL_VddPublicConfig *c)
+{
+    unsigned i;
+    if(!p || p->runtime || p->busy || !r || !r->session.runtime || !c ||
+       !c->version || c->version>0xffffu || !c->scope || !c->vm_policy ||
+       !c->mod_time || !c->grab || !c->message || !c->query_access) return 0;
+    for(i=0;i<8u;++i) if(c->identity[i]<' ' || c->identity[i]>'~') return 0;
+    p->runtime=r; p->config=*c;
+    return 1;
+}
+static int runtime_live(const PAL_Win31VddRuntime *r)
+{
+    return r && r->booted && !r->failed && r->session.runtime==r &&
+           r->control && r->control->stage==PAL_VDD_START_SYSTEM &&
+           !r->control->busy && !r->page->busy && !r->switcher->busy &&
+           r->bus.phase==PAL_VDD_BUS_IDLE &&
+           !pal_vdd_sched_reentry() && pal_win31_vdd_native_registered(&r->native) &&
+           rg_video_map_ready(&r->map) && rg_video_producer_drained(&r->producer,&r->registry);
+}
+static int query(PAL_VddPublicContext *p,PAL_VddControlFrame *f)
+{
+    PAL_Win31VddRuntime *r=p?p->runtime:0;
+    const RG_VideoVm *v;
+    int allow=0; /* documented denial even with no qualified context */
+    if(p && !p->busy && r && p->config.scope &&
+       p->config.scope(p->config.cookie,PAL_VDD_QUERY_ACCESS,f) &&
+       runtime_live(r) && f->ebx==pal_vdd_sched_current() &&
+       (v=rg_video_vm_find(&r->registry,f->ebx)) &&
+       rg_video_map_physical(&r->map,v->ref)) {
+        p->busy=1;
+        if(p->config.query_access(p->config.cookie,v->ref) &&
+           runtime_live(r) && f->ebx==pal_vdd_sched_current() &&
+           rg_video_map_physical(&r->map,v->ref))
+            allow=1;
+        p->busy=0;
+    }
+    f->eflags=allow?f->eflags&~1UL:f->eflags|1UL;
+    return 1;
+}
+static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddControlFrame *f)
+{
+    PAL_Win31VddRuntime *r=p->runtime;
+    const RG_VideoVm *v;
+    PAL_VddGuestRecord *g;
+    unsigned long a,b;
+    unsigned *pif,*hidden,*windowed,*track;
+    if(service==PAL_VDD_GET_VERSION) {
+        /* Ring-0 identity of this implementation, not grabber ABI
+         * negotiation or claim of hardware/PM readiness. */
+        if(!r->control || r->failed || r->native.closed) return 0;
+        f->eax=(f->eax&0xffff0000UL)|p->config.version;
+        f->esi=(unsigned long)p->config.identity;
+        f->eflags&=~1UL;
+        return 1;
+    }
+    if(!runtime_live(r)) return 0;
+    if(service==PAL_VDD_GET_GRAB_RTN) {
+        a=p->config.grab(p->config.cookie);
+        if(!a || !dword(a)) return 0;
+        f->esi=a; return 1;
+    }
+    v=rg_video_vm_find(&r->registry,f->ebx);
+    if(!v || v->state==RG_VM_STOPPED) return 0;
+    g=pal_win31_vdd_session_find(&r->session,v->ref);
+    if(g) { pif=&g->pif; hidden=&g->hidden; windowed=&g->windowed; track=&g->track; }
+    else if(v==r->registry.system) {
+        pif=&p->system_pif; hidden=&p->system_hidden;
+        windowed=&p->system_windowed; track=&p->system_track;
+    } else return 0;
+    switch(service) {
+    case PAL_VDD_PIF_STATE:
+        if(!p->config.vm_policy(p->config.cookie,v->ref,service,f->eax&0xffffUL)) return 0;
+        *pif=(unsigned)(f->eax&0xffffUL); return 1;
+    case PAL_VDD_HIDE_CURSOR:
+        *hidden=f->eax!=0; return 1;
+    case PAL_VDD_SET_VM_TYPE:
+        if(!p->config.vm_policy(p->config.cookie,v->ref,service,f->eax!=0)) return 0;
+        *windowed=f->eax!=0; return 1;
+    case PAL_VDD_SET_HCUR_TRACK:
+        *track=1; return 1;
+    case PAL_VDD_GET_MOD_TIME:
+        a=0;
+        /* The provider must write an exact timer value on success;
+         * all 32-bit values (including zero and wrap) are valid. */
+        if(!p->config.mod_time(p->config.cookie,v->ref,&a) || !dword(a)) return 0;
+        f->eax=a; return 1;
+    case PAL_VDD_MSG_CLEAR: case PAL_VDD_MSG_FOREGROUND: case PAL_VDD_MSG_BACKGROUND:
+    case PAL_VDD_MSG_TEXT: case PAL_VDD_MSG_CURSOR:
+        if(service==PAL_VDD_MSG_TEXT && (!f->esi || !f->ecx ||
+             !dword(f->esi) || !dword(f->ecx) || f->ecx-1UL>0xffffffffUL-f->esi)) return 0;
+        a=b=0;
+        if(!p->config.message(p->config.cookie,v->ref,service,f,&a,&b)) return 0;
+        if(service==PAL_VDD_MSG_CLEAR) {
+            if(!a || !b || a>0xffffUL || b>0xffffUL) return 0;
+            f->eax=a; f->edx=b;
+        }
+        return 1;
+    default: return 0;
+    }
+}
+int pal_win31_vdd_public_service(PAL_VddPublicContext *p,unsigned service,PAL_VddControlFrame *f)
+{
+    PAL_VddControlFrame out;
+    int ok;
+    if(!f || service>=PAL_VDD_SERVICE_COUNT) return 0;
+    if(service==PAL_VDD_QUERY_ACCESS) return query(p,f);
+    if(!p || !p->runtime || p->busy || service==PAL_VDD_CHECK_UPDATE_SOON ||
+       !p->config.scope || !p->config.scope(p->config.cookie,(PAL_Win31VddService)service,f))
+        return 0;
+    p->busy=1; out=*f;
+    ok=execute(p,(PAL_Win31VddService)service,&out);
+    if(ok) *f=out;
+    p->busy=0;
+    return ok;
+}
+int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned ordinal,PAL_VddControlFrame *f)
+{
+    return pal_win31_vdd_public_service(&pal_vdd_public_context,ordinal,f);
+}

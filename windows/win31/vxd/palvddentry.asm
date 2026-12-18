@@ -1,7 +1,8 @@
 ; SPDX-License-Identifier: Apache-2.0
 ; Staged Win386 VDD DDB/service layout and resident native entry bridges.
-; No LE link recipe or installable image. All service implementations,
-; PM/V86 public APIs and selected control router intentionally unresolved.
+; No LE link recipe or installable image. Thirteen ring-0 service
+; thunks are in palvpublic.asm; ordinal 0Dh, PM/V86 public APIs
+; and selected control context intentionally unresolved.
 ; Init order 28000000h is candidate (see v0249 docs), not qualified.
 .386p
 .model flat

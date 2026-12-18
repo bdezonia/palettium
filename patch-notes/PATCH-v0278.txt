@@ -1,0 +1,9 @@
+Palettium v0278 incremental overlay (apply over v0277).
+- Integrated actual VM lifecycle from seed and allocation through destruction.
+- Optional explicit no-text-source system-only startup; no fabricated BIOS data.
+- Exact focus cancellation before halt; per-generation private dispatch.
+- 13 documented ring-0 service bridges, qualified providers, exact outputs.
+- Native PG_SYS provider and resident memory primitives; complete GNU 32-bit
+  source graph audit for both profiles, six remaining deliberate symbols.
+- No actual native selected scope, complete grabber, PM/remaining service,
+  shutdown, Watcom LE link or new runtime proof. No repeat D000 probe.
