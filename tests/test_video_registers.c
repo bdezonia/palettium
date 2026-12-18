@@ -39,6 +39,7 @@ typedef struct Mock {
     rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
     unsigned ac_data, dac_read, dac_pos;
     unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
+    unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release;
     rg_u8 rgb[3];
     unsigned long io_count, data_writes, aperture_reads, aperture_writes;
     unsigned long bank_writes, block_reads, block_writes;
@@ -110,7 +111,9 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     if (port == crtc_port() + 1u) {
         ++v->data_writes;
         assert(v->seq[1] & 0x20u);
-        assert(v->crtc_index <= 0x18u); /* no extension writes */
+        /* Only an explicit negative owner-configuration test accepts
+         * an extension write in this strict model. */
+        assert(v->crtc_index <= 0x18u || v->allow_owner_ext);
         if (v->crtc_index < 8u && (v->crtc[0x11] & 0x80u)) return;
         if (v->crtc_index == 0x11u && !(value & 0x80u) && v->drop_unlock) return;
         v->crtc[v->crtc_index] = value;
@@ -137,12 +140,18 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         if (v->seq_index == 1u && ((v->seq[1] ^ value) & ~0x20u))
             assert((v->seq[0] & 3u) == 1u);
         if(v->context_pages && v->seq_index==0u && (value&3u)==1u) v->key=0;
+        if(v->seq_index==0u && (v->seq[0]&3u)==1u && (value&3u)==3u) {
+            if(v->drop_reset_release) break;
+            /* Hypothetical reset-dependent mapping change, to prove
+             * refresh uses actual readback rather than old shadow. */
+            if(v->reset_map_change) v->gc[6]=0x0eu;
+        }
         if(v->drop_unblank && v->seq_index==1u && !(value&0x20u)) break;
         v->seq[v->seq_index] = value;
         break;
     case 0x3ce:
         assert(value < 9u);
-        v->gc_index = value;
+        if(!v->drop_gc_select || value!=2u) v->gc_index = value;
         break;
     case 0x3cf:
         ++v->data_writes;
@@ -2778,6 +2787,195 @@ static void coverage_mode_transition(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: transition fence failures suppress actual OUT; scalar data path, contradictory observation and partial mapping cannot regain provenance");
 }
+/* Recheck only in a profile with no unknown extension state,
+ * after blanked synchronous reset. Exact real-shaped fences on entry
+ * and release; no aperture, hidden register or data-write probe. */
+static void blank_owner(SwitchTest *s)
+{
+    native_owner_write(s,0x3c4,((unsigned long)(m.seq[1]|0x20u)<<8)|1u,1);
+}
+static void coverage_reset_recheck(void)
+{
+    SwitchTest s;
+    rg_u8 changed[4],second[4],latch[4],rgb[3];
+    rg_offset row=4096UL+8UL;
+    unsigned i,closes,words,ci,gi,dacpos,ac;
+    unsigned long acc,reads,writes,data;
+    coverage_setup(&s,1,0);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    blank_owner(&s);
+    /* Keep an incomplete AC data phase and buffered DAC triplet.
+     * The refresh itself must not normalize either. */
+    acc=0;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3da,&acc));
+    native_owner_write(&s,0x3c0,0x13,0);
+    native_owner_write(&s,0x3c8,77,0);
+    native_owner_write(&s,0x3c9,11,0);
+    native_owner_write(&s,0x3c9,22,0);
+    for(i=0;i<4u;++i) {
+        m.plane[i][17]=changed[i]=(rg_u8)(0x12u+i*31u);
+        m.latch[i]=latch[i]=(rg_u8)(0x91u+i*13u);
+    }
+    dacpos=m.dac_pos; ac=m.ac_data; memcpy(rgb,m.rgb,3u);
+    reads=m.aperture_reads; writes=m.aperture_writes; closes=fence_closes;
+    expect_out_closed=1;
+    native_owner_write(&s,0x3c4,0x0100,1);
+    assert(!expect_out_closed && fence_closes==closes+2u && !s.owner_map.exposed &&
+           s.owner_map.config==PAL_VGA_CONFIG_RESET && s.owner_map.valid &&
+           !pal_vga_owner_map_ready(&s.owner_map) && s.owner_map.coverage.store &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,row));
+    /* Ordinary Misc/clock and mapping reprogramming while closed.
+     * Host exercises a clock bit; not new physical timing approval. */
+    native_owner_write(&s,0x3c2,m.misc^4u,0);
+    native_owner_write(&s,0x3c4,((unsigned long)(m.seq[1]^1u)<<8)|1u,1);
+    native_owner_write(&s,0x3c4,0x0204,1);
+    native_owner_write(&s,0x3ce,0x0001,1);
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    native_owner_write(&s,0x3ce,0x1005,1);
+    assert(fence_closes==closes+2u && s.owner_map.config==PAL_VGA_CONFIG_RESET &&
+           s.owner_map.regs->gc[6]==5u && !s.owner_map.exposed);
+    /* Prove the fresh GC read wins over the stale shadow. */
+    m.reset_map_change=1;
+    ci=m.crtc_index; gi=m.gc_index; data=m.data_writes; words=bus_words;
+    expect_out_closed=1;
+    native_owner_write(&s,0x3c4,0x0300,1);
+    m.reset_map_change=0;
+    assert(!expect_out_closed && fence_closes==closes+4u && bus_words==words+1 &&
+           m.data_writes==data+1 && s.owner_map.config==PAL_VGA_CONFIG_STABLE &&
+           s.owner_map.valid && s.owner_map.coverage.store && !s.owner_map.exposed &&
+           s.owner_map.regs->misc==m.misc && !memcmp(s.owner_map.regs->seq,m.seq,5u) &&
+           !memcmp(s.owner_map.regs->gc,m.gc,9u) &&
+           s.owner_map.regs->gc[6]==0x0e && m.gc_index==gi && m.crtc_index==ci &&
+           m.seq_index==0 && s.owner_map.regs->seq_index==0);
+    assert(m.aperture_reads==reads && m.aperture_writes==writes &&
+           !memcmp(m.latch,latch,4u) && m.dac_pos==dacpos && m.ac_data==ac &&
+           !memcmp(m.rgb,rgb,3u) && s.context.access.dac_component==2 &&
+           s.context.access.attr_data && s.context.access.attr_index==0x13);
+    assert(pal_vdd_page_resolve_native(0xb9,100) && route_maps==2 &&
+           !route_pte[0][0] && route_pte[0][0x19]==0xb9007UL &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,row));
+    for(i=0;i<4u;++i) m.plane[i][row]=second[i]=(rg_u8)(0xc1u+i*7u);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(s.owner_map.valid && s.owner_map.config==PAL_VGA_CONFIG_STABLE &&
+           !s.owner_map.ever_exposed && !memcmp(m.latch,latch,4u) &&
+           m.dac_pos==dacpos && m.ac_data==ac);
+    for(i=0;i<4u;++i) assert(m.plane[i][17]==changed[i] && m.plane[i][row]==second[i]);
+    native_owner_write(&s,0x3c9,33,0);
+    native_owner_write(&s,0x3c0,7,0);
+    assert(m.dac[77u*3u]==11 && m.dac[77u*3u+1u]==22 &&
+           m.dac[77u*3u+2u]==33 && m.attr[0x13]==7 && !m.ac_data);
+    puts("PASS: blanked synchronous reset fences entry/release, selector-preserving fresh mapping readback, preserved history, exact VRAM/latches and AC/DAC continuation");
+    /* Scalar reset data OUTs with no previous exposure. Only the
+     * reset events need closure, not an ordinary blank-bit change. */
+    coverage_setup(&s,1,0); closes=fence_closes; blank_owner(&s);
+    assert(fence_closes==closes);
+    native_owner_write(&s,0x3c4,0,0);
+    native_owner_write(&s,0x3c5,1,0);
+    native_owner_write(&s,0x3c5,3,0);
+    assert(s.owner_map.config==PAL_VGA_CONFIG_STABLE && s.context.scratch.known==15u &&
+           fence_closes==closes+4u && pal_vdd_page_resolve_native(0xa0,100));
+    /* A failed entry must suppress OUT even with no old exposure. */
+    coverage_setup(&s,1,0); blank_owner(&s);
+    fence_fail=100; acc=0x0100; data=m.io_count; words=bus_words;
+    assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_WORD_OUT,0x3c4,&acc) &&
+           m.io_count==data && bus_words==words && m.seq[0]==3 && s.bus.phase==PAL_VDD_BUS_FAULT);
+    /* A new failed closure at release likewise stops before OUT. */
+    coverage_setup(&s,1,0); blank_owner(&s);
+    native_owner_write(&s,0x3c4,0x0100,1);
+    native_owner_write(&s,0x3c4,0,0);
+    fence_badlow=1; acc=3; data=m.io_count;
+    assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_OUT,0x3c5,&acc) &&
+           m.io_count==data && m.seq[0]==1 && s.bus.phase==PAL_VDD_BUS_FAULT);
+    /* Fresh readback failure after actual release attempts selector
+     * restoration, then faults rather than completing the trap. */
+    coverage_setup(&s,1,0); blank_owner(&s);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    native_owner_write(&s,0x3c4,0x0100,1);
+    native_owner_write(&s,0x3ce,6,0);
+    m.drop_gc_select=1; acc=0x0300; data=m.data_writes; reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_WORD_OUT,0x3c4,&acc) &&
+           m.seq[0]==3 && m.seq_index==0 && m.gc_index==6 && m.data_writes==data+1 &&
+           m.aperture_reads==reads && m.aperture_writes==writes &&
+           s.bus.phase==PAL_VDD_BUS_FAULT && !s.context.port_busy &&
+           !s.owner_map.coverage.store && !s.context.scratch.known);
+    assert(!pal_vdd_page_resolve_native(0xa0,100));
+    puts("PASS: reset release rechecks fresh low alias, failed closure suppresses OUT and failed selector refresh restores selector then faults");
+    /* Pending/blocked configuration must gate both mapping and
+     * capture, even with no historical exposure or known scratch. */
+    coverage_setup(&s,1,0); blank_owner(&s);
+    native_owner_write(&s,0x3c4,0x0100,1);
+    assert(s.context.scratch.known==15 &&
+           !pal_vga_owner_map_expose(&s.owner_map,0xa0000UL,&s.context.scratch) &&
+           !s.owner_map.exposed && !s.owner_map.ever_exposed && s.context.scratch.known==15 &&
+           !pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_vdd_page_route.failed && !route_maps && s.owner_map.coverage.store);
+    coverage_setup(&s,1,0); blank_owner(&s);
+    native_owner_write(&s,0x3c4,0x0100,1);
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(s.context.scratch.known==15 && switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED &&
+           !switch_deliver(&s) && m.aperture_reads==reads && m.aperture_writes==writes &&
+           !clients[0].image.valid && s.map.phase==RG_MAP_FAULT);
+    coverage_setup(&s,1,0); blank_owner(&s);
+    native_owner_write(&s,0x3c4,0x0100,1);
+    m.drop_reset_release=1;
+    native_owner_write(&s,0x3c4,0x0300,1);
+    assert(m.seq[0]==1 && s.owner_map.config==PAL_VGA_CONFIG_BLOCKED &&
+           !pal_vdd_page_resolve_native(0xa0,100) && !route_maps);
+    /* Unblanked entry or asynchronous reset is not certified. */
+    coverage_setup(&s,1,0);
+    native_owner_write(&s,0x3c4,((unsigned long)(m.seq[1]&~0x20u)<<8)|1u,1);
+    native_owner_write(&s,0x3c4,0x0100,1);
+    native_owner_write(&s,0x3c4,0x0300,1);
+    assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !pal_vdd_page_resolve_native(0xa0,100));
+    coverage_setup(&s,1,0); blank_owner(&s);
+    native_owner_write(&s,0x3c4,0x0000,1);
+    native_owner_write(&s,0x3c4,0x0300,1);
+    assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !pal_vdd_page_resolve_native(0xa0,100));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: pending reset and unqualified reset forms cannot map or capture, dropped release cannot requalify, even when scratch was known");
+}
+
+static void coverage_extended_config(void)
+{
+    SwitchTest s;
+    unsigned closes,keys;
+    unsigned long reads,writes,data;
+    coverage_setup(&s,4,1); blank_owner(&s);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    closes=fence_closes; keys=m.key_count;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    expect_out_closed=1;
+    native_owner_write(&s,0x3c4,0x0100,1);
+    assert(!expect_out_closed && fence_closes==closes+2u && !m.key &&
+           s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.owner_map.exposed &&
+           s.owner_map.coverage.store && !pal_vga_coverage_clean(&s.owner_map.coverage,17));
+    data=m.data_writes;
+    native_owner_write(&s,0x3c4,0x0300,1);
+    assert(m.seq[0]==3 && m.data_writes==data+1 && m.key_count==keys &&
+           s.owner_map.config==PAL_VGA_CONFIG_BLOCKED &&
+           !pal_vdd_page_resolve_native(0xa0,100) && route_maps==1 &&
+           m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !switch_deliver(&s) &&
+           m.aperture_reads==reads && m.aperture_writes==writes);
+    /* Any unknown extension data OUT needs closure, not just an
+     * ordinary standard register transition. No extension replay. */
+    coverage_setup(&s,4,1); blank_owner(&s);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    closes=fence_closes;
+    native_owner_write(&s,0x3d4,0x36,0);
+    assert(fence_closes==closes && route_pte[0][0]==0xa0007UL);
+    m.allow_owner_ext=1; expect_out_closed=1;
+    native_owner_write(&s,0x3d5,0x53,0);
+    assert(!expect_out_closed && fence_closes==closes+2u && !s.owner_map.exposed &&
+           m.crtc[0x36]==0x53 && s.owner_map.config==PAL_VGA_CONFIG_BLOCKED &&
+           !s.owner_map.coverage.store && !pal_vdd_page_resolve_native(0xa0,100));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: unqualified extension reset and configuration fence first, cannot refresh from standard state alone, no KEY or aperture probe");
+}
 static void direct_capture_readonly(unsigned pages,int et)
 {
     unsigned p;
@@ -3603,6 +3801,7 @@ int main(void)
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
+    coverage_reset_recheck(); coverage_extended_config();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

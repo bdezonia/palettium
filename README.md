@@ -856,3 +856,13 @@ scratch provenance for remapping during the same owner epoch. Uses
 the shared board decoder and actual VMM-shaped fence with no chipset
 rules in Windows. See [transition scope and remaining gates](docs/v0265-ordinary-layout-transition.md).
 Includes host stack-protector link-check portability fix.
+
+### v0266 — closed-aperture configuration requalification
+
+Separate configuration readiness from historical scratch coverage.
+Fence before configuration entry and checked synchronous-reset
+release; refresh standard mapping registers without touching
+VRAM/latches or AC/DAC phases. Block direct page grants and capture
+during unqualified configuration, including extended-board reset
+without an established proof. See
+[configuration scope, tests and next steps](docs/v0266-configuration-recheck.md).

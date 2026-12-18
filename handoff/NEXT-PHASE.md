@@ -1,3 +1,14 @@
+# Current v0266 checkpoint
+
+Read `handoff/HANDOFF-v0266.md` and `docs/v0266-configuration-recheck.md`.
+Configuration entry and admitted synchronous-reset release require
+fresh fences; mapping/capture blocked until checked requalification.
+Base VGA host refresh reads standard mapping fields and restores
+selectors; extended profile reset/configuration deliberately blocked
+without qualified extension proof. Next prioritize shared prospective
+scratch admission at page grant and mapping/bank OUT, followed by
+transparent mediation for full-capacity DOS. No native repeat.
+
 # Current v0265 checkpoint
 
 Read `handoff/HANDOFF-v0265.md` and `docs/v0265-ordinary-layout-transition.md`.

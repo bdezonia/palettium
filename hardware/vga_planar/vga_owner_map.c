@@ -20,6 +20,7 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
 {
     if(!m) return;
     m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
+    m->config=PAL_VGA_CONFIG_STABLE;
     pal_vga_coverage_forget(&m->coverage);
 }
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
@@ -40,6 +41,7 @@ int pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
 static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
 {
     m->valid=0;
+    if(m->config!=PAL_VGA_CONFIG_STABLE) m->config=PAL_VGA_CONFIG_BLOCKED;
     /* A contradiction/unknown event after previous exposure might
      * indicate lost history, even if those pages were since closed.
      * Unlike an observed ordinary layout transition, do not infer
@@ -54,7 +56,7 @@ static void mark(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
     rg_offset start,first,last;
     unsigned j;
     if(!m->exposed) return;
-    if(!m->coverage.store || !m->valid) {
+    if(!m->coverage.store || !m->valid || !pal_vga_owner_map_ready(m)) {
         pal_vga_coverage_forget(&m->coverage);
         pal_vga_scratch_forget(scratch);
         return;
@@ -72,48 +74,129 @@ static void mark(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
     if(scratch && !pal_vga_coverage_clean(&m->coverage,scratch->address))
         pal_vga_scratch_forget(scratch);
 }
-void pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
+int pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
                               PAL_VgaScratchShadow *scratch)
 {
+    if(!pal_vga_owner_map_ready(m)) return 0;
     if(!m || !m->binding) {
         pal_vga_scratch_forget(scratch);
-        return;
+        return 1;
     }
     if(start<APERTURE_START || start>=APERTURE_END || start%BLOCK_BYTES) {
         lose(m,scratch);
         pal_vga_coverage_forget(&m->coverage);
         pal_vga_scratch_forget(scratch);
-        return;
+        return 0;
     }
     m->ever_exposed=1;
     m->exposed|=1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES);
     mark(m,scratch);
+    return 1;
 }
-/* Test only ordinary mapping/pipeline register writes. The board's
- * existing pure row decoder is the authority for prospective reach.
- * No large register-image stack copy: the caller serializes this
- * temporary single-byte shadow change, restored before return. */
-int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,unsigned port,unsigned width,unsigned value)
+/* Normalize an atomic indexed word without replaying two actual
+ * OUTs. For a scalar data OUT use the last observed selector. */
+static int data_out(const PAL_VgaRegisterState *r,unsigned *port,unsigned width,
+                    unsigned *value,unsigned *index)
+{
+    if(width==2u) {
+        if(*port!=0x3c4u && *port!=0x3ceu && *port!=0x3b4u && *port!=0x3d4u)
+            return 0;
+        *index=*value&255u; *value=(*value>>8)&255u; ++*port;
+        return 1;
+    }
+    if(width!=1u) return 0;
+    *value&=255u;
+    switch(*port) {
+    case 0x3c5u: *index=r->seq_index; return 1;
+    case 0x3cfu: *index=r->gc_index; return 1;
+    case 0x3b5u: case 0x3d5u: *index=r->crtc_index; return 1;
+    default: *index=0; return 1;
+    }
+}
+
+/* Decide what kind of transition a known write can begin. Unknown
+ * extension configuration is not a recoverable reset. Merely
+ * selecting a register has no memory/configuration effect. */
+static PAL_VgaOwnerConfig next_config(const PAL_VgaOwnerMap *m,
+                  const PAL_VgaAccessState *a,unsigned port,unsigned width,unsigned value)
+{
+    const PAL_VgaRegisterState *r=m->regs;
+    unsigned index,active=(r->misc&1u)?0x3d4u:0x3b4u;
+    PAL_VgaOwnerConfig state=m->config;
+    if(state==PAL_VGA_CONFIG_BLOCKED) return state;
+    if(!data_out(r,&port,width,&value,&index)) return PAL_VGA_CONFIG_BLOCKED;
+    switch(port) {
+    case 0x3c5u:
+        if(index==0u) {
+            if((value&3u)==3u)
+                return (r->seq[0]&3u)==3u || state==PAL_VGA_CONFIG_RESET ?
+                       state:PAL_VGA_CONFIG_BLOCKED;
+            if((value&3u)==1u && (r->seq[1]&0x20u) && m->ops->standard_reset &&
+               ((r->seq[0]&3u)==3u || state==PAL_VGA_CONFIG_RESET))
+                return PAL_VGA_CONFIG_RESET;
+            return PAL_VGA_CONFIG_BLOCKED;
+        }
+        if(index==1u) {
+            if(state==PAL_VGA_CONFIG_RESET && !(value&0x20u))
+                return PAL_VGA_CONFIG_BLOCKED;
+            if(((r->seq[1]^value)&~0x20u) && state!=PAL_VGA_CONFIG_RESET)
+                return PAL_VGA_CONFIG_BLOCKED;
+            return state;
+        }
+        if(index<5u) return state;
+        break;
+    case 0x3c2u:
+        return value==r->misc || state==PAL_VGA_CONFIG_RESET ?
+               state:PAL_VGA_CONFIG_BLOCKED;
+    case 0x3cfu:
+        if(index<9u) return state;
+        break;
+    case 0x3b5u: case 0x3d5u:
+        if(port==active+1u && index<25u) return state;
+        break;
+    case 0x3c0u:
+        if(a && (a->known&(PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC))==
+           (PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC) &&
+           (!a->attr_data || (a->attr_index&31u)<=0x14u)) return state;
+        break;
+    case 0x3c4u: case 0x3ceu:
+    case 0x3b4u: case 0x3d4u:
+    case 0x3c6u: case 0x3c7u: case 0x3c8u: case 0x3c9u:
+    case 0x3bau: case 0x3dau:
+        return state;
+    default:
+        break;
+    }
+    if(m->ops->extension_data && m->ops->extension_data(m->board,r,a,port,index,(rg_u8)value))
+        return state;
+    return PAL_VGA_CONFIG_BLOCKED;
+}
+
+/* The board's existing pure row decoder is the authority for
+ * prospective ordinary reach. No large register-image stack copy. */
+int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a,
+                                 unsigned port,unsigned width,unsigned value)
 {
     PAL_VgaRegisterState *r;
     rg_u8 *field=0,old;
     unsigned index,j;
     rg_offset start,first,last;
+    PAL_VgaOwnerConfig next;
     int close=0;
-    if(!m || !m->valid || !m->regs || !m->exposed || !m->coverage.store) return 0;
+    if(!m || !m->valid || !m->regs) return 0;
     r=m->regs;
-    if(width==2u) {
-        /* One actual atomic indexed OUT, not two separately exposed
-         * bus operations. Use the selector carried by that word. */
-        if(port!=0x3c4u && port!=0x3ceu) return 0;
-        index=value&255u; value=(value>>8)&255u; ++port;
-    } else if(width==1u) {
-        index=port==0x3c5u?r->seq_index:r->gc_index;
-    } else return 0;
+    next=next_config(m,a,port,width,value);
+    /* Starting a configuration episode always proves real closure,
+     * including when no exposure was recorded. A release that will
+     * refresh selectors gets fresh proof in its own callback. */
+    if(next!=PAL_VGA_CONFIG_STABLE &&
+       (m->config==PAL_VGA_CONFIG_STABLE || m->exposed)) return 1;
+    if(!data_out(r,&port,width,&value,&index)) return 0;
+    if(m->config==PAL_VGA_CONFIG_RESET && next==PAL_VGA_CONFIG_RESET &&
+       port==0x3c5u && index==0u && (value&3u)==3u) return 1;
+    if(!m->exposed || !m->coverage.store) return 0;
     if(port==0x3c5u && index>=2u && index<5u) field=&r->seq[index];
     else if(port==0x3cfu && index<9u) field=&r->gc[index];
-    /* Misc Output/clock and sequencer reset may affect extended
-     * state. They require a separate requalification contract. */
     if(!field || *field==(rg_u8)value) return 0;
     old=*field; *field=(rg_u8)value;
     for(j=0;j<BLOCKS;++j) {
@@ -125,6 +208,22 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,unsigned port,unsigned widt
     *field=old;
     return close;
 }
+void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a,
+                               unsigned port,unsigned width,unsigned value)
+{
+    if(!m || !m->valid || !m->regs) return;
+    m->config=next_config(m,a,port,width,value);
+    /* Defensive: a pending config must never have direct exposure.
+     * The platform proves closure BEFORE preparing the actual OUT. */
+    if(!pal_vga_owner_map_ready(m) && m->exposed) {
+        m->config=PAL_VGA_CONFIG_BLOCKED;
+        pal_vga_coverage_forget(&m->coverage);
+    }
+}
+int pal_vga_owner_map_ready(const PAL_VgaOwnerMap *m)
+{
+    return !m || m->config==PAL_VGA_CONFIG_STABLE;
+}
 void pal_vga_owner_map_closed(PAL_VgaOwnerMap *m)
 {
     if(m) m->exposed=0;
@@ -132,7 +231,10 @@ void pal_vga_owner_map_closed(PAL_VgaOwnerMap *m)
 int pal_vga_owner_map_choose(const PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *s,
                               const RG_VideoStore *store)
 {
-    return m && pal_vga_coverage_choose(&m->coverage,s,store);
+    if(!m || !pal_vga_owner_map_ready(m)) {
+        pal_vga_scratch_forget(s); return 0;
+    }
+    return pal_vga_coverage_choose(&m->coverage,s,store);
 }
 
 static int read_eq(const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 value)
@@ -180,7 +282,9 @@ static void observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
         if(!read_eq(io,port-1u,(rg_u8)index)) { lose(m,scratch); return; }
         if(index>=5u) break;
         if(!read_byte(io,port,&r->seq[index]) ||
-           (index==0u && (r->seq[0]&3u)!=3u)) { lose(m,scratch); return; }
+           (index==0u && (r->seq[0]&3u)!=(value&3u)) ||
+           (index==1u && m->config==PAL_VGA_CONFIG_RESET &&
+            !(r->seq[1]&0x20u))) { lose(m,scratch); return; }
         mark(m,scratch); return;
     case 0x3cfu:
         index=r->gc_index;
@@ -189,7 +293,7 @@ static void observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
         if(!read_byte(io,port,&r->gc[index])) { lose(m,scratch); return; }
         mark(m,scratch); return;
     case 0x3c2u:
-        if(!read_byte(io,0x3ccu,&r->misc) || (r->misc&1u)!=(value&1u) ||
+        if(!read_byte(io,0x3ccu,&r->misc) || r->misc!=value ||
            !read_byte(io,(r->misc&1u)?0x3d4u:0x3b4u,&r->crtc_index)) {
             lose(m,scratch); return;
         }
@@ -241,13 +345,46 @@ static void observe_read(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     }
     expand(m,io,a,scratch,port,0,value);
 }
-void pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
+/* Refresh all ordinary mapping/pipeline fields with only reversible
+ * index selection. Always attempt restoration, even on a failed
+ * intermediate selector or data read. No AC/DAC/status/VRAM access. */
+static int refresh_group(const PAL_VgaOwnerReadIo *io,unsigned port,
+                         rg_u8 saved,rg_u8 *data,unsigned count)
+{
+    unsigned i;
+    int ok;
+    if(!io || !io->select || !read_eq(io,port,saved)) return 0;
+    for(i=0,ok=1;i<count && ok;++i)
+        ok=io->select(io->cookie,port,(rg_u8)i) &&
+           read_eq(io,port,(rg_u8)i) && read_byte(io,port+1u,data+i);
+    if(!io->select(io->cookie,port,saved) || !read_eq(io,port,saved)) return 0;
+    return ok;
+}
+static int refresh_standard(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io)
+{
+    PAL_VgaRegisterState *r=m->regs;
+    return !m->exposed && m->ops->standard_reset &&
+           read_eq(io,0x3ccu,r->misc) &&
+           read_eq(io,(r->misc&1u)?0x3d4u:0x3b4u,r->crtc_index) &&
+           refresh_group(io,0x3c4u,r->seq_index,r->seq,5u) &&
+           (r->seq[0]&3u)==3u && (r->seq[1]&0x20u) &&
+           refresh_group(io,0x3ceu,r->gc_index,r->gc,9u);
+}
+int pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
                               const PAL_VgaAccessState *a,PAL_VgaScratchShadow *s,
                               unsigned port,int writing,rg_u8 value)
 {
-    if(!m || !m->valid) return;
+    if(!m || !m->valid) return 1;
     if(writing) observe_write(m,io,a,s,port,value);
     else observe_read(m,io,a,s,port,value);
+    /* Trigger once, on actual checked release, not on the selector
+     * half of an atomic word. An unsupported profile stays blocked. */
+    if(m->valid && m->config==PAL_VGA_CONFIG_RESET && writing &&
+       port==0x3c5u && m->regs->seq_index==0u && (m->regs->seq[0]&3u)==3u) {
+        if(!refresh_standard(m,io)) { lose(m,s); return 0; }
+        m->config=PAL_VGA_CONFIG_STABLE;
+    }
+    return 1;
 }
 
 /* Existing qualified mappings are monotone inside one CPU block.
@@ -293,7 +430,7 @@ static int base_rows(const void *state,const PAL_VgaRegisterState *r,rg_offset c
     return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_IBM_256,cap),
                    r,cap,0,1,start,end,first,last);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);

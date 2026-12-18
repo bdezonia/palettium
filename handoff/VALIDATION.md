@@ -1221,3 +1221,22 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   Watcom keywords (evidence/v0265-freestanding-check.txt).
   No actual Open Watcom v0265 compilation or 86Box execution here.
   No new hardware qualification and no new native test requested.
+
+## v0266 — closed-aperture configuration requalification
+- Focused video-registers suite exit 0, 57 PASS lines:
+  evidence/v0266-host-video-registers.log. IBM blanked synchronous
+  reset entry/release, actual VMM fence, fresh SEQ/GC mapping
+  readback/restored selectors, exact VRAM/latch and pending AC/DAC
+  roundtrip. Failed closure or refresh, pending/blocked direct page
+  and capture refusal, dropped reset release, ET4000 unqualified
+  reset and extension configuration blocked before mapping.
+- Full final make test-all exit 0, 385 PASS lines;
+  evidence/v0266-host-test-all.log. The strict base-only relocatable
+  link check also passes with explicit strong stack protection
+  (evidence/v0266-stack-protector-link.log).
+- Native inventory 169 planned jobs, not executed;
+  evidence/v0266-native-list.log. Freestanding 32-bit GCC C89 syntax
+  checks pass all four changed implementation units, with Watcom
+  keyword/limits stand-ins; evidence/v0266-freestanding-check.txt.
+  No actual Watcom v0266 build or 86Box Windows runtime test here,
+  no newly supplied hardware qualification, no repeat requested.

@@ -7,16 +7,25 @@
  * or a hardware grant. The platform serializes actual port events and
  * reports every writable CPU aperture exposure before granting it.
  * This interface may read approved ordinary registers only, never
- * aperture, AC/DAC/status or a hidden side-effect register. No OUT. */
+ * aperture, AC/DAC/status or a hidden side-effect register. Selector
+ * writes are permitted ONLY during closed-aperture revalidation,
+ * with exact selector readback/restoration; never register data OUT. */
 typedef struct PAL_VgaOwnerReadIo {
     void *cookie;
     int (*read)(void *,unsigned,rg_u8 *);
+    int (*select)(void *,unsigned,rg_u8);
 } PAL_VgaOwnerReadIo;
 typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNKNOWN=0,
     PAL_VGA_OWNER_UNCHANGED,
     PAL_VGA_OWNER_CHANGED
 } PAL_VgaOwnerMapEvent;
+
+typedef enum PAL_VgaOwnerConfig {
+    PAL_VGA_CONFIG_STABLE=0,
+    PAL_VGA_CONFIG_RESET, /* qualified synchronous reset in progress */
+    PAL_VGA_CONFIG_BLOCKED /* no recovery within this backing epoch */
+} PAL_VgaOwnerConfig;
 
 /* Each chipset supplies actual qualified code for the existing
  * same-device binding. seed copies relevant state from a successfully
@@ -36,6 +45,19 @@ typedef struct PAL_VgaOwnerMapOps {
     PAL_VgaOwnerMapEvent (*extension)(void *,const PAL_VgaRegisterState *,
               const PAL_VgaAccessState *,const PAL_VgaOwnerReadIo *,
               unsigned,int,rg_u8);
+    /* Explicit capability: during a blanked synchronous reset and
+     * ordinary clock/Misc programming, all VRAM stays unchanged
+     * with CPU apertures closed; only standard mapping fields
+     * need fresh readback at release. Never assume for extensions. */
+    unsigned standard_reset;
+    /* Only a recognized non-configuration extension data write
+     * handled by the existing observer, e.g. a bank selector.
+     * Must be pure. Gets normalized data port, effective indexed
+     * selector (including selector from an atomic word), and value.
+     * The supplied register/access state is still pre-event.
+     * NULL means no such write is admitted. */
+    int (*extension_data)(const void *,const PAL_VgaRegisterState *,
+                          const PAL_VgaAccessState *,unsigned port,unsigned index,rg_u8 value);
 } PAL_VgaOwnerMapOps;
 
 /* One object per exclusive physical device; zero-init before bind.
@@ -51,6 +73,7 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
     unsigned valid, ever_exposed;
+    PAL_VgaOwnerConfig config;
 } PAL_VgaOwnerMap;
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,
@@ -59,19 +82,30 @@ int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *,const PAL_VgaContextIo *);
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
                             PAL_VgaRegisterState *);
-void pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,PAL_VgaScratchShadow *);
-/* Before an ordinary standard VGA OUT (width=1 or atomic indexed
- * width=2), predict whether any currently exposed block would lose
- * its qualified write-row decoder. Pure prospective check; does
- * not write hardware or coverage. Neither extension changes nor
- * sequencer reset are certified by this path. */
-int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,unsigned port,unsigned width,unsigned value);
+/* Record potential writes before the platform's independent grant.
+ * Returns zero for suspended configuration or invalid block. This
+ * is admission bookkeeping, never physical authority; NULL retains
+ * the prior conservative unknown-map fallback. */
+int pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,PAL_VgaScratchShadow *);
+/* Predict required closure before the actual scalar or atomic
+ * indexed OUT. Includes potentially unqualified configuration
+ * writes and ordinary mapping changes. No hardware or ledger changes. */
+int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
+                                 unsigned port,unsigned width,unsigned value);
+/* After any required verified closure, before actual OUT. Suspend
+ * direct grants during reset or unqualified configuration. */
+void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
+                               unsigned port,unsigned width,unsigned value);
+/* Pending/blocked configuration cannot grant a page or capture. */
+int pal_vga_owner_map_ready(const PAL_VgaOwnerMap *);
 /* Only after actual complete aperture revocation/readback under
  * the same serialized physical-owner scope, BEFORE the OUT.
  * End current exposure, not the immutable backing/dirty-row epoch.
  * Do not call on an attempted or incomplete revoke. */
 void pal_vga_owner_map_closed(PAL_VgaOwnerMap *);
-void pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_VgaOwnerReadIo *,
+/* Return zero on failed closed-aperture refresh transport; caller
+ * must fault the serialized physical route, even after actual OUT. */
+int pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_VgaOwnerReadIo *,
                               const PAL_VgaAccessState *,PAL_VgaScratchShadow *,
                               unsigned,int,rg_u8);
 int pal_vga_owner_map_choose(const PAL_VgaOwnerMap *,PAL_VgaScratchShadow *,

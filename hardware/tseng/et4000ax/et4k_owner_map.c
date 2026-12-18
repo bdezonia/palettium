@@ -42,7 +42,15 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
         return PAL_VGA_OWNER_UNKNOWN;
     return PAL_VGA_OWNER_CHANGED;
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension};
+static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
+                          const PAL_VgaAccessState *a,unsigned port,unsigned index,rg_u8 value)
+{
+    (void)cookie; (void)r; (void)a; (void)index; (void)value;
+    return port==BANK_PORT;
+}
+/* Reset persistence of the complete extension configuration has
+ * not been established. Do not certify standard-only refresh. */
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

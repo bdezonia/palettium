@@ -35,8 +35,9 @@ int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
     PAL_VgaOwnerMap *);
 /* Before an actual direct mapping attempt. Current serialized
  * owner association is checked by the page hook. Unknown mappings
- * poison the ledger; no memory read or new physical grant here. */
-void pal_win31_vdd_context_page(PAL_Win31VddContext *,unsigned long);
+ * poison the ledger. Pending/blocked configuration refuses BEFORE
+ * any mapping attempt; no memory read or new physical grant here. */
+int pal_win31_vdd_context_page(PAL_Win31VddContext *,unsigned long);
 extern const RG_VideoOps pal_win31_vdd_context_ops;
 /* Startup capture callback, only after real bootstrap authorization
  * and native map fence. Does not publish or restore the image. */

@@ -1,0 +1,6 @@
+v0266: shared stable/reset/blocked configuration state, actual
+entry and release fences, standard selector-preserving mapping
+refresh, pending-configuration page/capture admission gate. IBM
+host requalification; extension reset/config blocked without proof.
+Known normal bank route unchanged, no Windows chipset rules.
+Apply over v0265. No deletions or native VM test requested.

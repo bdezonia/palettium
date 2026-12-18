@@ -17,8 +17,11 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
     p->busy=1;
     /* Record possible writes BEFORE even attempting the mapping.
      * Unknown routes still lose all evidence. Known physical reach
-     * preserves other rows of the last verified private store. */
-    pal_win31_vdd_context_page(p->context,page);
+     * preserves other rows of the last verified private store.
+     * Suspended configuration must not reach the mapping service. */
+    if(!pal_win31_vdd_context_page(p->context,page)) {
+        p->busy=0; p->failed=1; return 0;
+    }
     rc=pal_win31_vdd_owner_page(p->fence,p->map,vm,page,&p->report);
     p->busy=0;
     if(p->failed || rc!=PAL_VDD_FENCE_OWNER_PAGE) {

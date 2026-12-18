@@ -16,16 +16,16 @@ int pal_win31_vdd_context_bind(PAL_Win31VddContext *c,PAL_Win31VddBus *b,
     pal_vga_scratch_forget(&c->scratch);
     return 1;
 }
-void pal_win31_vdd_context_page(PAL_Win31VddContext *c,unsigned long page)
+int pal_win31_vdd_context_page(PAL_Win31VddContext *c,unsigned long page)
 {
-    if(!c) return;
+    if(!c || !pal_vga_owner_map_ready(c->owner_map)) return 0;
     if(page<PAL_VDD_APERTURE_FIRST ||
        page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT) {
         pal_vga_owner_map_clear(c->owner_map);
         pal_vga_scratch_forget(&c->scratch);
-        return;
+        return 0;
     }
-    pal_vga_owner_map_expose(c->owner_map,(rg_offset)page*4096UL,&c->scratch);
+    return pal_vga_owner_map_expose(c->owner_map,(rg_offset)page*4096UL,&c->scratch);
 }
 
 /* Observation may perform only approved readbacks while the already
@@ -41,12 +41,30 @@ static int owner_readback(void *cookie,unsigned port,rg_u8 *out)
     *out=(rg_u8)pal_vdd_os_in8(port);
     return 1;
 }
-static void observe(PAL_Win31VddContext *c,unsigned port,int writing,rg_u8 value)
+/* A closed, serialized refresh may write ordinary index selectors,
+ * not data, control, palette or aperture. Keep OS permission checks
+ * independent of board-specific requalification policy. */
+static int owner_select(void *cookie,unsigned port,rg_u8 value)
+{
+    PAL_Win31VddContext *c=cookie;
+    if(!c || !c->owner_map || c->owner_map->exposed ||
+       pal_vga_owner_map_ready(c->owner_map) || !c->port_busy ||
+       !c->bus || c->bus->phase!=PAL_VDD_BUS_IDLE || !c->bus->control ||
+       !c->bus->control->native ||
+       (port!=0x3c4u && port!=0x3ceu) ||
+       !pal_vga_resource_ports_contains(&c->bus->control->native->resources.ports,port) ||
+       !pal_vga_resource_ports_contains(&c->bus->control->native->resources.ports,port+1u))
+        return 0;
+    pal_vdd_os_out8(port,value);
+    return 1;
+}
+static int observe(PAL_Win31VddContext *c,unsigned port,int writing,rg_u8 value)
 {
     PAL_VgaOwnerReadIo io;
-    io.cookie=c; io.read=owner_readback;
-    pal_vga_owner_map_observe(c->owner_map,&io,&c->access,&c->scratch,port,writing,value);
+    io.cookie=c; io.read=owner_readback; io.select=owner_select;
+    if(!pal_vga_owner_map_observe(c->owner_map,&io,&c->access,&c->scratch,port,writing,value)) return 0;
     pal_vga_access_observe(&c->access,port,writing,value);
+    return 1;
 }
 
 static int begin(PAL_Win31VddContext *c,const PAL_VgaContextImage *i)
@@ -75,6 +93,10 @@ static int capture(void *cookie,void *storage)
     PAL_VgaContextImage *i=storage;
     int ok;
     if(!begin(c,i)) return 0;
+    if(!pal_vga_owner_map_ready(c->owner_map)) {
+        i->valid=0; i->latches.valid=0;
+        return end(c,0);
+    }
     if(c->scratch.known!=15u)
         (void)pal_vga_owner_map_choose(c->owner_map,&c->scratch,i->store);
     /* Every active board uses the proven scratch path. */
@@ -136,6 +158,15 @@ static int indexed(unsigned port)
 {
     return port==0x3c4u || port==0x3ceu || port==0x3b4u || port==0x3d4u;
 }
+static int port_fault(PAL_Win31VddContext *c)
+{
+    pal_vga_owner_map_clear(c->owner_map);
+    pal_vga_scratch_forget(&c->scratch);
+    pal_vga_access_invalidate(&c->access);
+    c->bus->phase=PAL_VDD_BUS_FAULT;
+    c->port_busy=0;
+    return 0;
+}
 int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
                          unsigned long vm,unsigned long type,unsigned port,unsigned long *acc)
 {
@@ -148,12 +179,12 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
         if(!indexed(port) || !pal_vga_resource_ports_contains(ports,port+1u)) return 0;
     } else if(type!=PAL_WIN31_IO_BYTE_IN && type!=PAL_WIN31_IO_BYTE_OUT) return 0;
     c->port_busy=1;
-    /* The hardware-side decoder predicts an unsupported prospective
-     * layout for existing direct pages. Close them with the actual
-     * VMM fence BEFORE issuing the requested OUT. Keep the logical
-     * owner and verified backing; demand mapping will resume only
-     * through the existing native page route. No chipset rules here. */
-    if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,port,
+    /* The hardware-side map requests closure for unsupported
+     * prospective reach, new configuration and reset requalification.
+     * Use the actual VMM fence BEFORE the requested OUT. Keep the
+     * logical owner and backing; only the normal page route can
+     * grant again, once configuration is ready. No chipset rules. */
+    if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,&c->access,port,
              type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc)) {
         PAL_VddFenceReport report;
         const RG_VideoVm *entry;
@@ -162,26 +193,24 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
            !(entry=rg_video_vm_find(map->registry,vm)) || !rg_video_map_physical(map,entry->ref)) {
             /* No OUT on failed/partial closure; no continuation or
              * optimistic rescue of an uncertain physical mapping. */
-            pal_vga_owner_map_clear(c->owner_map);
-            pal_vga_scratch_forget(&c->scratch);
-            pal_vga_access_invalidate(&c->access);
-            c->bus->phase=PAL_VDD_BUS_FAULT;
-            c->port_busy=0;
-            return 0;
+            return port_fault(c);
         }
         pal_vga_owner_map_closed(c->owner_map);
     }
+    if(type!=PAL_WIN31_IO_BYTE_IN)
+        pal_vga_owner_map_prepare(c->owner_map,&c->access,port,
+               type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc);
     if(type==PAL_WIN31_IO_WORD_OUT) {
         pal_vdd_os_out16(port,(unsigned)(*acc&0xffffUL));
-        observe(c,port,1,(rg_u8)*acc);
-        observe(c,port+1u,1,(rg_u8)(*acc>>8));
+        if(!observe(c,port,1,(rg_u8)*acc) ||
+           !observe(c,port+1u,1,(rg_u8)(*acc>>8))) return port_fault(c);
     } else if(type==PAL_WIN31_IO_BYTE_OUT) {
         value=(rg_u8)*acc;
         pal_vdd_os_out8(port,value);
-        observe(c,port,1,value);
+        if(!observe(c,port,1,value)) return port_fault(c);
     } else {
         value=(rg_u8)pal_vdd_os_in8(port);
-        observe(c,port,0,value);
+        if(!observe(c,port,0,value)) return port_fault(c);
         *acc=(*acc&0xffffff00UL)|value;
     }
     c->port_busy=0;
