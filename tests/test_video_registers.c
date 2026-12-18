@@ -23,6 +23,7 @@
 #include "pal_vdd_context.h"
 #include "pal_vdd_runtime.h"
 #include "pal_vdd_public.h"
+#include "pal_vdd_selected.h"
 #include "et4k_owner_map.h"
 #include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
@@ -1717,6 +1718,12 @@ static void io_event(const RG_VideoMap *mapping,IoLookup *map,
 static PAL_Win31VddNative entry_native;
 static PAL_VgaResourcePorts entry_ports;
 PAL_Win31VddControlContext pal_vdd_control_context;
+/* Host fixtures bind explicit contexts; selected bootstrap is tested separately. */
+unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *f)
+{
+    return pal_win31_vdd_control_step(&pal_vdd_control_context,f);
+}
+
 PAL_Win31VddIoContext pal_vdd_io_context={0};
 static unsigned entry_versions,entry_systems,entry_assigned,entry_pages;
 static unsigned entry_installed,entry_enabled,entry_routes;
@@ -4003,7 +4010,7 @@ static void native_routed_owner(int et,int text)
  * independent platform scope and public services are not supplied
  * by production code in this fixture. */
 typedef struct RuntimeFixture {
-    PAL_Win31VddRuntime run;
+    PAL_VddSelected selected;
     ET4K_OwnerMapState et_owner;
     ET4K_ExtRegisters extra;
     unsigned pages,et,allocs,free_count,deny_boot,deny_arm,route_checks,lifecycle_calls;
@@ -4013,7 +4020,7 @@ static rg_u8 runtime_memory[MAX_VRAM];
 static int runtime_attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *p)
 {
     RuntimeFixture *t=cookie;
-    assert(vm==(t->run.native.in_control==1u?0UL:100UL) && p->count==entry_ports.count);
+    assert(vm==(t->selected.runtime.native.in_control==1u?0UL:100UL) && p->count==entry_ports.count);
     return 1;
 }
 static const PAL_VgaContextIo *runtime_board(void *cookie,const PAL_VgaPlaneIo *io,
@@ -4057,7 +4064,7 @@ static int runtime_routes(void *cookie,const RG_VideoVmRef *ref)
     RuntimeFixture *t=cookie;
     unsigned p;
     ++t->route_checks;
-    assert(ref && rg_video_vm_physical(&t->run.registry,*ref));
+    assert(ref && rg_video_vm_physical(&t->selected.runtime.registry,*ref));
     for(p=0;p<32u;++p) assert(!route_pte[0][p] && !route_pte[1][p]);
     return !t->deny_arm;
 }
@@ -4085,7 +4092,7 @@ static unsigned runtime_lifecycle(void *cookie,const PAL_VddControlFrame *f)
 static void runtime_boot_tests(unsigned pages,int et)
 {
     RuntimeFixture *t=&runtime_fixture;
-    PAL_Win31VddRuntime *r=&t->run;
+    PAL_Win31VddRuntime *r=&t->selected.runtime;
     PAL_Win31VddRuntimeConfig cfg;
     unsigned i,p;
     unsigned long reads,writes,acc;
@@ -5248,10 +5255,108 @@ static void public_tests(void)
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_PIF_STATE,&f) && !memcmp(&f,&before,sizeof(f)));
     public_deny=0;
 }
+static PAL_VddSelectedConfig chosen;
+static unsigned selected_calls,pm_calls,pm_mode;
+static int select_config(PAL_VddSelectedConfig *out)
+{
+    ++selected_calls; *out=chosen; return 1;
+}
+static int pm_scope(void *cookie,unsigned long vm,unsigned long frame)
+{
+    return cookie==&runtime_fixture && vm==100UL && frame==NV_FRAME && nv_scope_ok;
+}
+static int pm_reply(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmReply *reply)
+{
+    assert(cookie==&runtime_fixture && req->gpr[PAL_PM_EAX]==0x12345678UL);
+    assert(req->gpr[PAL_PM_EBX]==0x11223344UL && req->ip==0x8765UL &&
+           req->cs==0x1237u && req->ss==0x5677u && req->flags==0x202UL);
+    ++pm_calls;
+    if(pm_mode==1) return 0;
+    reply->mask=(1u<<PAL_PM_EAX)|PAL_PM_CF;
+    reply->gpr[PAL_PM_EAX]=0x12340100UL; reply->carry=1;
+    if(pm_mode==2) reply->mask|=0x80u;
+    if(pm_mode==3) nv_frame_pfn+=4096UL;
+    if(pm_mode==4) nv_store(0x24,0x1234UL);
+    if(pm_mode==5) {
+        unsigned i;
+        reply->mask=0x7fu; reply->carry=0;
+        for(i=0;i<PAL_PM_GPRS;++i) reply->gpr[i]=0xabcdef00UL+i;
+    }
+    return 1;
+}
+static unsigned selected_entry(unsigned long msg,unsigned long vm)
+{
+    PAL_VddControlFrame f;
+    memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm;
+    return pal_win31_vdd_selected_control(&runtime_fixture.selected,
+        &pal_vdd_control_context,&pal_vdd_io_context,&pal_vdd_switch_context,
+        &pal_vdd_page_route,&pal_vdd_public_context,&pal_vdd_pm_context,select_config,&f);
+}
+static void pm_write(unsigned long a,unsigned long v)
+{
+    assert(a==NV_FRAME+0x1cUL || a==NV_FRAME+0x10UL ||
+           a==NV_FRAME+0x18UL || a==NV_FRAME+0x14UL ||
+           a==NV_FRAME+0x04UL || a==NV_FRAME ||
+           a==NV_FRAME+0x2cUL);
+    ++nv_stores;
+    if(!nv_bad_store) nv_store((unsigned)(a-NV_FRAME),v);
+    run_hook(&nv_store_hook);
+}
+static const PAL_Win31V86Io pm_io={nv_current,nv_locate,nv_pte,nv_read,pm_write};
+static void pm_frame(PAL_Win31VddRuntime *r)
+{
+    RG_V86Frame f;
+    nv_init(r->system.entry.ref,&f);
+    nv_store(0x1c,0x12345678UL); nv_store(0x10,0x11223344UL);
+    nv_store(0x24,0x8765UL); nv_store(0x28,0x1237UL);
+    nv_store(0x34,0x5677UL); nv_store(0x2c,0x202UL);
+}
+static void pm_mutate_frame(void) { nv_frame_pfn+=4096UL; }
+static void pm_tests(PAL_Win31VddRuntime *r)
+{
+    PAL_VddPmContext trial;
+    rg_u8 saved[sizeof(nv_frame)];
+    unsigned i;
+    pm_mode=pm_calls=0;
+    pm_frame(r); memcpy(saved,nv_frame,sizeof(saved));
+    assert(pal_vdd_pm_dispatch_native(100,NV_FRAME) && pm_calls==1 && nv_stores==2);
+    saved[0x1c]=0; saved[0x1d]=1; saved[0x2c]=3;
+    assert(!memcmp(saved,nv_frame,sizeof(saved)));
+    for(i=0;i<10u;++i) {
+        trial=pal_vdd_pm_context;
+        pm_mode=i<4u?i+1u:0;
+        pm_frame(r);
+        if(i==4u) nv_store(0x2c,0x20202UL); /* V86 mode refused */
+        if(i==5u) nv_scope_ok=0;
+        if(i==6u) nv_bad_store=1;
+        if(i==7u) nv_store_hook=pm_mutate_frame;
+        if(i==8u) vap_current=101;
+        memcpy(saved,nv_frame,sizeof(saved));
+        pm_calls=0;
+        assert(!pal_win31_vdd_pm_dispatch(&trial,100,i==9u?NV_FRAME+4:NV_FRAME) &&
+               trial.failed && !trial.busy);
+        if(i!=6u && i!=7u) assert(!nv_stores);
+        if(i>=4u && i!=6u && i!=7u) assert(!pm_calls);
+        if(i!=3u && i!=7u) assert(!memcmp(saved,nv_frame,sizeof(saved)));
+        assert(!pal_win31_vdd_pm_dispatch(&trial,100,NV_FRAME));
+        vap_current=100;
+    }
+    pm_mode=5; pm_frame(r);
+    memcpy(saved,nv_frame,sizeof(saved));
+    assert(pal_vdd_pm_dispatch_native(100,NV_FRAME) && nv_stores==6);
+    for(i=0;i<PAL_PM_GPRS;++i) {
+        static const unsigned pm_off[]={0x1c,0x10,0x18,0x14,0x04,0x00};
+        assert(nv_get(pm_off[i])==0xabcdef00UL+i);
+        memcpy(saved+pm_off[i],nv_frame+pm_off[i],4);
+    }
+    assert(!memcmp(saved,nv_frame,sizeof(saved)));
+    pm_mode=0;
+    puts("PASS: PM callback actual current frame, exact GPR/CF-only reply, V86/foreign frame refusal, pre/post-publication PTE and mutation faults terminal");
+}
 static void session_tests(unsigned pages,int et,int no_seed)
 {
     RuntimeFixture *t=&runtime_fixture;
-    PAL_Win31VddRuntime *r=&t->run;
+    PAL_Win31VddRuntime *r=&t->selected.runtime;
     PAL_Win31VddRuntimeConfig cfg;
     PAL_VddSessionConfig sc;
     PAL_VddPublicConfig pc;
@@ -5280,32 +5385,50 @@ static void session_tests(unsigned pages,int et,int no_seed)
     cfg.fence_scope=runtime_fence_scope; cfg.boot_authorize=runtime_boot_authorize;
     cfg.routes=runtime_routes; cfg.switch_scope=runtime_switch_scope;
     cfg.io_scope=life_current_scope; cfg.lookup=runtime_lookup;
-    cfg.client=&nv_io; cfg.retire_scope=runtime_retire_scope; cfg.lifecycle=runtime_lifecycle;
+    cfg.client=&pm_io; cfg.retire_scope=runtime_retire_scope; cfg.lifecycle=runtime_lifecycle;
     memset(&sc,0,sizeof(sc)); sc.records=&life_guest; sc.count=1; sc.seed=&life_seed;
     sc.cookie=t; sc.seed_extra=et?&life_seed_extra:0; sc.seed_copy=et?et4k_context_seed_text_extra:0;
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.guest_bios=life_guest_bios;
     sc.guest_prepare=life_prepare; sc.refresh=life_refresh;
     cfg.session=&sc;
-    assert(pal_win31_vdd_runtime_bind(r,&pal_vdd_control_context,&pal_vdd_io_context,
-                   &pal_vdd_switch_context,&pal_vdd_page_route,&cfg));
     memset(&pc,0,sizeof(pc)); memset(&pal_vdd_public_context,0,sizeof(pal_vdd_public_context));
     pc.cookie=t; pc.version=0x0100; memcpy(pc.identity,"PALTEST ",8);
     pc.scope=public_scope; pc.vm_policy=public_vm_policy; pc.mod_time=public_time;
     pc.grab=public_grab; pc.message=public_message; pc.query_access=public_access;
-    assert(pal_win31_vdd_public_bind(&pal_vdd_public_context,r,&pc));
-    assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
-    assert(entry_control(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
-    assert(entry_control(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
-    assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
+    memset(&pal_vdd_pm_context,0,sizeof(pal_vdd_pm_context));
+    memset(&chosen,0,sizeof(chosen));
+    chosen.runtime=cfg; chosen.public_services=pc;
+    chosen.pm.cookie=t; chosen.pm.scope=pm_scope; chosen.pm.request=pm_reply;
+    selected_calls=0;
+    /* Reject unexpected init and incomplete selected config without
+     * committing hardware resources; never retry the rejected lifetime. */
+    assert(selected_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_FATAL && !selected_calls);
+    chosen.pm.request=0;
+    assert(selected_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_VETO &&
+           selected_calls==1 && !entry_assigned && !entry_pages && !life_allocs);
+    chosen.pm.request=pm_reply;
+    assert(selected_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_VETO && selected_calls==1);
+    memset(&t->selected,0,sizeof(t->selected));
+    memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
+    memset(&pal_vdd_public_context,0,sizeof(pal_vdd_public_context));
+    selected_calls=0;
+    assert(selected_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
+           selected_calls==1 && t->selected.bound);
+    assert(selected_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(selected_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+    assert(selected_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(selected_calls==1);
+    pm_tests(r);
+    puts("PASS: selected initial DDB binds all resident routes once before reservation; incomplete platform terminally vetoed");
     if(no_seed) {
         assert(r->session.seed_unavailable && !life_seed.valid &&
                rg_video_map_physical(&r->map,r->system.entry.ref));
         route_single=0;
-        assert(entry_control(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO &&
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO &&
                life_allocs==1 && rg_video_map_ready(&r->map) && !life_guest.storage.phase);
-        assert(entry_control(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
-        assert(entry_control(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
         puts("PASS: explicit unavailable firmware text seed permits system-only bootstrap and vetoes DOS creation without allocation or grant");
         return;
@@ -5314,19 +5437,19 @@ static void session_tests(unsigned pages,int et,int no_seed)
     physical=m.plane[0][0]; old.handle=old.generation=0;
     for(i=0;i<3u;++i) {
         route_single=0; route_pte[1][0]=0xa0007UL;
-        assert(entry_control(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK);
         ref=life_guest.storage.entry.ref;
         assert(ref.handle==101 && ref.generation>old.generation &&
                life_guest.storage.entry.state==RG_VM_CREATING && !route_pte[1][0]);
         assert(!pal_win31_vdd_session_lookup(&r->session,ref));
         life_bad_bios=i==2;
         if(life_bad_bios) {
-            assert(entry_control(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_VETO);
+            assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_VETO);
             assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
         } else {
-            assert(entry_control(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_OK);
-            assert(entry_control(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
-            assert(entry_control(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
+            assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_OK);
+            assert(selected_entry(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
+            assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
             assert(rg_video_map_guest(&r->map,ref) && rg_video_map_physical(&r->map,r->system.entry.ref));
             assert(pal_win31_vdd_session_lookup(&r->session,ref)==&life_guest.binding);
             if(old.handle) assert(!pal_win31_vdd_session_lookup(&r->session,old));
@@ -5342,16 +5465,16 @@ static void session_tests(unsigned pages,int et,int no_seed)
             vap_current=100;
             acc=0;
             assert(pal_win31_vdd_io_complete(&pal_vdd_io_context,&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
-            assert(entry_control(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK &&
+            assert(selected_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK &&
                    !rg_video_map_guest(&r->map,ref));
-            assert(entry_control(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK &&
+            assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK &&
                    rg_video_map_guest(&r->map,ref));
-            assert(entry_control(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK &&
+            assert(selected_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK &&
                    rg_video_map_guest(&r->map,ref)); /* still executing cleanup */
         }
-        assert(entry_control(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
         assert(!rg_video_map_guest(&r->map,ref));
-        assert(entry_control(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
         route_single=1;
         assert(life_frees==i+1 && life_guest.storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
                !rg_video_vm_find(&r->registry,101) && !pal_win31_vdd_session_lookup(&r->session,ref));

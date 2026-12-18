@@ -1,0 +1,11 @@
+Palettium v0279 incremental overlay (apply over v0278).
+- Actual selected DDB initializes/owns resident control, I/O and switch
+  contexts, binds runtime and public/PM routes before reservation.
+- Protected-mode client frame callback and guarded GPR/CF publication;
+  no invented API functions or V86 API advertisement.
+- DDB is resident DATA; exact updated entry bytes and relocations.
+- Shared explicit native source manifest and fail-closed Watcom raw-link
+  recipe with actual selected C and ordinal 0Dh ASM mandatory.
+- Both 32-bit resident graphs have exactly two unresolved symbols.
+- No native Watcom, compatibility pack, actual platform/PM policy or
+  installable independent VDD yet; no new DOS/Windows user test.

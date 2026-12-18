@@ -1,47 +1,29 @@
-Continue Palettium from the attached v0198 full source snapshot.
-Read handoff/NEXT-PHASE.md, handoff/HANDOFF-v0198.md,
-handoff/VALIDATION.md, README.md and relevant build/source files first.
-HISTORY-v0198.txt and the historical handoffs are available for context.
+Continue Palettium development from the latest complete source tree or
+snapshot, including v0279. If using the historical v0255 full snapshot,
+first apply each later incremental overlay in order; do not reapply
+overlays already included in a newer snapshot. Read NEXT-PHASE.md,
+HANDOFF-v0279.md and docs/v0279-selected-entry-pm.md FIRST. An older
+full-package checksum applies only to that original snapshot; use the
+per-version overlay checksums for subsequent changes.
 
-We are changing focus. Stop pursuing S3 accelerated DOS switching
-against the proprietary OEM VDD. v0198 still failed natively; do not
-resume that debugging cycle. v0195 S3 Enhanced software mode and
-v0196 with S3Accel=0 passed multiple DOS round trips. v0198 is the
-latest source, not a native-certified accelerated baseline.
+Our goal remains a self-contained, reusable C89 legacy Windows
+graphics framework targeting Windows 3.1, WfW 3.11, 95 and 98.
+Keep donor-free default resources, common algorithms, ordinary PM
+display-driver access where qualified, and small chipset backends.
+No VESA, no special-case architecture for Tseng or S3.
 
-New phase: make Palettium self-contained and easier to build/install.
+The shared VDD now has resident resource/fence/bus, system startup,
+private guest lifecycle, owner switching, page/I/O dispatch, public
+ring-0 services and selected DDB/PM client transport through host
+regression tests. GNU 32-bit link graphs for base VGA and ET4000AX
+have two explicit unresolved symbols: actual selected platform
+configuration and Win3.1 Check_Update_Soon. Raw Watcom link recipe
+exists but no installable independent VDD or matched grabber yet.
 
-1. Audit the current Win16 resource dependency. Identify the required
-   NE resource IDs, payload formats, memory flags and consumers.
-   Develop original build-generated resources (.RC/.RES and assets),
-   including any needed OEMBIN/FONTS data, rather than distributing
-   Microsoft VGA.DRV content. Eliminate the donor VGA.DRV build argument
-   after the replacement is validated. Preserve native Windows UI,
-   fonts, cursor, splash/startup and existing driver audits.
-2. Investigate VDD and grabber independence as separate deliverables.
-   Understand public DDK contracts, mode/ownership notifications,
-   virtualized register access, fullscreen and windowed DOS, and
-   grabber formats. Compare feasible approaches (stock compatibility,
-   small independent companion, full VDD). Decide on an architectural
-   plan based on evidence before coding. No proliferating private
-   OEM-specific fixes or unsupported assumptions. Retain native
-   known-good configurations as controls and replace one dependency at
-   a time. No VESA.
-3. Simplify the build and Windows 3.1 install experience, including
-   original resources, driver names, minimal SYSTEM.INI, safe defaults,
-   install/rollback workflow, and eventually Windows Setup support.
-   The end goal is no third-party driver path or manual transplantation
-   of a vendor configuration for supported Palettium hardware.
-
-Architecture: portable C89 shared raster, small chipset backends,
-OS-specific adapters; future Win3.11/95/98 matter. Preserve elegance.
-Avoid depth-specific or chipset-specific forks in generic rendering;
-keep temporary experiments isolated, consolidate or remove as possible.
-Hardware acceleration is optional; S3 Enhanced acceleration stays
-off by default until future ownership implementation supports it.
-Bare-metal speed testing is a separate follow-up.
-Keep ET4000 and S3 software baselines, 8.3 naming, C:\PALLOG.TXT,
-8 KiB code-segment reserve, KERNEL-only early imports, Open Watcom.
-Batch host-tested changes before requesting native Enhanced tests;
-no routine maps or duplicate Standard tests. Ask about stale DRV
-or log first if version markers disagree.
+Resume with v0280. Prioritize real native selected platform/board
+authority, ordinary owner aperture and scheduler proof, required
+actual PM/service policy, shutdown and raw LE audit/pack. Attempt
+first system-only boot before DOS guest/focus tests. No invented
+success or unqualified native access; use actual VMM/hardware proof
+rather than adding speculative generic abstraction. Do not repeat
+successful historical PALRET or other D000 upper-memory probes.

@@ -89,11 +89,6 @@ unsigned pal_win31_vdd_control_step(PAL_Win31VddControlContext *c,
     return rc;
 }
 
-unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *f)
-{
-    return pal_win31_vdd_control_step(&pal_vdd_control_context,f);
-}
-
 int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *c,
                          unsigned long *acc,unsigned long vm,
                          unsigned long type,unsigned long port)

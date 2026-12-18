@@ -4,7 +4,7 @@
 #include "pal_v86_client.h"
 
 /* Production-side native client service adapter. Only the actual
- * guarded page-router is a consumer. This is the same _CopyPageTable
+ * guarded page-router and PM API gateway are consumers. Same _CopyPageTable
  * and VMCB client/high-alias layout established by isolated PALRET.
  * No page reservation, guest mapping, multiplex API or D0 access.
  * The table is not a scope proof and must not be exposed to clients. */

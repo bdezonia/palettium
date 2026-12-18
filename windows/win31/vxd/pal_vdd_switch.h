@@ -51,8 +51,8 @@ int pal_win31_vdd_switch_event(PAL_Win31VddSwitch *,unsigned long vm,
  * Caller holds actual lifecycle scope and drained producer. */ 
 int pal_win31_vdd_switch_forget(PAL_Win31VddSwitch *,RG_VideoVmRef);
 int pal_win31_vdd_switch_close(PAL_Win31VddSwitch *);
-/* Real selected platform provides this stable resident instance.
- * No link recipe/affirmative proof/actual public router yet. */
+/* Stable resident instance owned by pal_vdd_selected_native.c.
+ * Its configuration still requires the real selected platform. */
 extern PAL_Win31VddSwitch pal_vdd_switch_context;
 int PAL_LIFE_CALL pal_vdd_switch_event_native(unsigned long,unsigned long);
 #endif

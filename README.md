@@ -992,3 +992,16 @@ have six intentional unresolved symbols and no C runtime dependencies.
 Native selected-platform authority, actual PM/remaining service and grabber
 providers, shutdown and LE link still remain. See
 [VM lifecycle and service integration](docs/v0278-session-services.md).
+
+### v0279 — selected native entry and PM transport
+
+The selected resident DDB now owns and binds its contexts before native
+resource reservation, rather than leaving the three entry globals
+unresolved. The PM API has checked client-frame transport (not a matched
+API implementation); the V86 API is not advertised. The actual GNU
+resident graphs for base VGA and ET4000AX now have only two explicit
+dependencies, selected platform configuration and the unqualified
+Windows 3.1 update-soon service. A shared source manifest defines a raw
+Watcom link recipe. It requires both real implementations and emits
+only a noninstallable raw LE. See
+[selected native entry and PM transport](docs/v0279-selected-entry-pm.md).

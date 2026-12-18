@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: Apache-2.0
 ; Ring-0 service entries. Exact input/output frame belongs to PUSHAD.
-; The undocumented 0Dh and user API entries remain unresolved.
+; The undocumented 0Dh remains unresolved; PM entry is independent.
 .386p
 .model flat
 extrn _pal_vdd_public_dispatch_native:near

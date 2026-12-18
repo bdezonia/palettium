@@ -1,0 +1,5 @@
+PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O/PM return and fatal paths
+PASS: shared native raw-link source manifest, exact board separation, resident flags and mandatory provider preflight
+base VGA: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC, _pal_vdd_platform_config
+ET4000AX: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC, _pal_vdd_platform_config
+PASS: real 32-bit C/assembly resident graphs for base VGA and ET4000AX; two exact selected-platform/service blockers, no C runtime or other unresolved symbols

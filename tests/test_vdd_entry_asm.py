@@ -20,9 +20,9 @@ SERVICES=(
 )
 SVC_SYMBOLS=["PAL_VDD_"+s+"_SVC" for s in SERVICES]
 CALLS=["_pal_vdd_control_dispatch_native","_pal_vdd_page_resolve_native",
-       "_pal_vdd_io_dispatch_native"]
-ENTRIES=["PAL_VDD_CONTROL","PAL_VDD_PAGE_FAULT","PAL_VDD_IO_TRAP"]
-APIS=["PAL_VDD_V86_API","PAL_VDD_PM_API"]
+       "_pal_vdd_io_dispatch_native","_pal_vdd_pm_dispatch_native"]
+ENTRIES=["PAL_VDD_CONTROL","PAL_VDD_PAGE_FAULT","PAL_VDD_IO_TRAP","PAL_VDD_PM_API"]
+APIS=["PAL_VDD_PM_API"]
 
 def translate():
     out=[".intel_syntax noprefix",".code32"]
@@ -32,7 +32,7 @@ def translate():
         if not line or line in (".386p",".model flat","assume cs:_LTEXT",
                                  "_LDATA ends","_LTEXT ends","end"):
             continue
-        if line=="_LDATA segment dword public use32 'CODE'":
+        if line=="_LDATA segment dword public use32 'DATA'":
             out.append(".section .data")
         elif line=="_LTEXT segment dword public use32 'CODE'":
             out.append(".text")
@@ -59,7 +59,7 @@ def translate():
             line=re.sub(r"^dw ",".short ",line)
             line=re.sub(r"^db ",".byte ",line)
             out.append(line)
-    assert externs==CALLS+APIS+SVC_SYMBOLS
+    assert externs==CALLS+SVC_SYMBOLS
     assert labels==["VDD_DDB","PAL_VDD_SERVICES"]
     assert publics==labels+ENTRIES and entries==ENTRIES
     return "\n".join(out)+"\n"
@@ -103,20 +103,21 @@ def main():
                 groups[section].append((int(m[1],16),m[2],m[3]))
         assert set(groups)=={".rel.data",".rel.text"},rel
         data_rels=groups[".rel.data"]
-        assert data_rels[:3]==[(24,"R_386_32","PAL_VDD_CONTROL"),(28,"R_386_32",APIS[0]),(32,"R_386_32",APIS[1])]
-        assert data_rels[3] in ((48,"R_386_32","PAL_VDD_SERVICES"),(48,"R_386_32",".data"))
-        assert data_rels[4:]==[(56+4*i,"R_386_32",s) for i,s in enumerate(SVC_SYMBOLS)]
+        assert data_rels[:2]==[(24,"R_386_32","PAL_VDD_CONTROL"),(32,"R_386_32",APIS[0])] and data[28:32]==bytes(4)
+        assert data_rels[2] in ((48,"R_386_32","PAL_VDD_SERVICES"),(48,"R_386_32",".data"))
+        assert data_rels[3:]==[(56+4*i,"R_386_32",s) for i,s in enumerate(SVC_SYMBOLS)]
         # Exact code bytes fixture, including branch displacements.
         expected=bytes.fromhex(
-            "9c60fc89e050e8fcffffff83c40485c0740783f8017406eb38"
+            "9c60fc89e050e8fcffffff83c40485c0740783f8017406eb4d"
             "619df8c3619df9c3"
-            "9c60fc5350e8fcffffff83c40883f801751e619dc3"
-            "9c60fc8d44241c52515350e8fcffffff83c41083f8017503619dc3"
+            "9c60fc5350e8fcffffff83c40883f8017533619dc3"
+            "9c60fc8d44241c52515350e8fcffffff83c41083f8017518619dc3"
+            "9c60fc5553e8fcffffff83c40883f8017503619dc3"
             "619dfc31c031f6cd20be000100ebf8")
         assert blobs[".text"]==expected,(blobs[".text"].hex(),expected.hex())
         assert groups[".rel.text"]==[(i,"R_386_PC32",s) for i,s in zip(
-            [7,39,66],CALLS)],rel
-    print("PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O return and fatal paths")
+            [7,39,66,87],CALLS)],rel
+    print("PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O/PM return and fatal paths")
 
 if __name__=="__main__":
     main()

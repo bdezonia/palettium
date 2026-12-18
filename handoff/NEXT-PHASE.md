@@ -1,3 +1,18 @@
+# Current v0279 checkpoint
+
+Read `handoff/HANDOFF-v0279.md` and `docs/v0279-selected-entry-pm.md`.
+Selected native entry owns resident contexts; binds runtime, service and
+PM gateway exactly once at Sys_Critical_Init before resource claims.
+PM callback has checked common CRS transport with exact GPR/CF reply,
+not a completed matched API. V86 entry absent for this PM-only candidate.
+Shared raw-link manifest/recipe and both GNU 32-bit graphs have precisely
+two unresolved symbols, actual `_pal_vdd_platform_config` and
+`PAL_VDD_CHECK_UPDATE_SOON_SVC`. The real selected platform remains
+substantive work. Next implement native selected scope and board binding,
+essential real PM/service policy, shutdown and raw LE audit/pack, followed
+by actual first system-only boot, then guest lifetime/focus testing.
+No fake provider, installable VDD or repeat D000 test.
+
 # Current v0278 checkpoint
 
 Read `handoff/HANDOFF-v0278.md` and `docs/v0278-session-services.md`.
