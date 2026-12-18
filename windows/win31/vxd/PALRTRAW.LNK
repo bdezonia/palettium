@@ -2,7 +2,7 @@ system win_vxd
 option nodefaultlibs
 option quiet
 name build/vxd/PALRTRAW.386
-file build/vxd/palrtent.obj,build/vxd/palrtsvc.obj,build/vxd/palrtmem.obj,build/vxd/palrtcore.obj,build/vxd/palrtnat.obj,build/vxd/palrtcpu.obj
+file build/vxd/palrtent.obj,build/vxd/palrtsvc.obj,build/vxd/palrtmem.obj,build/vxd/palrtcore.obj,build/vxd/palrtclt.obj,build/vxd/palrtnat.obj,build/vxd/palrtcpu.obj
 export PAL_DDB.1
 segment class 'CODE' preload resident nondiscardable
 segment class 'DATA' preload resident nondiscardable

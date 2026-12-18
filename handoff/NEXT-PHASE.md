@@ -1,3 +1,16 @@
+# Current v0273 checkpoint
+
+Read `handoff/HANDOFF-v0273.md`, `docs/v0273-native-client-transaction.md`
+and v0267 scratch admission plan. Actual matching v0272 native PALRET
+PASS, exact two faults and two retirements, expected DX:AX, real
+VMCB/callback and U/S observations. No repeat D0 test; remove
+temporary diagnostic/config and return to normal Windows. v0273
+extracts reusable Win3.1 native client/frame/byte transaction and
+binds staged private native completion to both hardware models
+(host checked; not deployed). Next implement real live owner byte/
+latch/scratch mediation and then actual native VDD router/serialized
+scope. Native owner page path remains DIRECT-only until qualified.
+
 # Current v0272 checkpoint
 
 Read `handoff/HANDOFF-v0272.md`, `docs/v0272-retirement-backing-proof.md`

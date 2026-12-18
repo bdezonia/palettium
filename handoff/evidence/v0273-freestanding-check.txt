@@ -1,0 +1,5 @@
+common/rg_v86_byte.c
+windows/win31/vxd/pal_ret_probe.c
+windows/win31/vxd/pal_ret_native.c
+windows/win31/vxd/pal_v86_client.c
+windows/win31/vxd/pal_vmm_page.c

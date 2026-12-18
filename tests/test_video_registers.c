@@ -3289,6 +3289,138 @@ static void v86_decoder_tests(void)
     puts("PASS: V86 byte MOV decoder, all ModRM addresses/byte registers/segment defaults and overrides, truncations, wrap and prefix refusals");
 }
 
+/* Native-shaped Win3.1 frame and VMM service fixture. The actual
+ * private image operation below is not mocked. */
+#define NV_FRAME 0x80666000UL
+#define NV_HIGH 0x83c00000UL
+#define NV_PFN 0x004b2000UL
+static const unsigned nv_gpr[8]={0x1c,0x18,0x14,0x10,0x30,0x08,0x04,0};
+static const unsigned nv_seg[6]={0x38,0x28,0x34,0x3c,0x40,0x44};
+static rg_u8 nv_frame[0x48];
+static V86Code nv_code;
+static RG_VideoVmRef nv_ref;
+static unsigned long nv_vm;
+static unsigned nv_scope_ok,nv_bad_alias,nv_open,nv_stores,nv_reads,nv_bad_store;
+static void nv_store(unsigned offset,unsigned long v)
+{
+    unsigned i;
+    for(i=0;i<4u;++i) nv_frame[offset+i]=(rg_u8)(v>>(8u*i));
+}
+static unsigned long nv_get(unsigned offset)
+{
+    unsigned i;
+    unsigned long v=0;
+    for(i=0;i<4u;++i) v|=(unsigned long)nv_frame[offset+i]<<(8u*i);
+    return v;
+}
+static void nv_init(RG_VideoVmRef ref,RG_V86Frame *f)
+{
+    unsigned i;
+    v86_frame(f,&nv_code);
+    memset(nv_frame,0xa5,sizeof(nv_frame));
+    for(i=0;i<8u;++i) nv_store(nv_gpr[i],f->gpr[i]);
+    for(i=0;i<6u;++i) nv_store(nv_seg[i],0xa5a50000UL|f->seg[i]);
+    nv_store(0x24,f->ip); nv_store(0x2c,f->flags);
+    nv_ref=ref; nv_vm=ref.handle; nv_scope_ok=1;
+    nv_bad_alias=nv_open=nv_stores=nv_reads=nv_bad_store=0;
+    nv_code.bytes[0]=0xc6; nv_code.bytes[1]=0x06;
+    nv_code.bytes[2]=0x37; nv_code.bytes[3]=0x12;
+    nv_code.bytes[4]=0x57; nv_code.size=5;
+}
+static unsigned long nv_current(void) { return nv_vm; }
+static unsigned long nv_locate(unsigned long vm,unsigned long *high)
+{
+    assert(vm==nv_vm); *high=NV_HIGH; return NV_FRAME;
+}
+static int nv_pte(unsigned long a,unsigned long *v)
+{
+    if(a>=NV_FRAME && a<NV_FRAME+0x1000UL) *v=0x004a9067UL;
+    else if(a>=0x20000UL && a<0x21000UL) *v=NV_PFN|7UL;
+    else if(a>=NV_HIGH+0x20000UL && a<NV_HIGH+0x21000UL)
+        *v=(NV_PFN+(nv_bad_alias?4096UL:0UL))|7UL;
+    else if(a==0xa1000UL || a==NV_HIGH+0xa1000UL ||
+            a==0xa0000UL || a==NV_HIGH+0xa0000UL) *v=nv_open?7UL:0;
+    else return 0;
+    return 1;
+}
+static rg_u8 nv_read(unsigned long a)
+{
+    ++nv_reads;
+    if(a>=NV_FRAME && a<NV_FRAME+sizeof(nv_frame)) return nv_frame[a-NV_FRAME];
+    if(a>=NV_HIGH+nv_code.start && a<NV_HIGH+nv_code.start+nv_code.size)
+        return nv_code.bytes[a-NV_HIGH-nv_code.start];
+    assert(0); return 0;
+}
+static void nv_write(unsigned long a,unsigned long v)
+{
+    assert(a==NV_FRAME+0x1cUL || a==NV_FRAME+0x24UL || a==NV_FRAME+0x2cUL);
+    ++nv_stores;
+    if(!nv_bad_store) nv_store((unsigned)(a-NV_FRAME),v);
+}
+static int nv_scope(void *cookie,RG_VideoVmRef ref)
+{
+    assert(!cookie);
+    return nv_scope_ok && nv_ref.handle==ref.handle && nv_ref.generation==ref.generation;
+}
+static const PAL_Win31V86Io nv_io={nv_current,nv_locate,nv_pte,nv_read,nv_write};
+static PAL_Win31PageResult nv_run(RG_VideoMap *map,IoLookup *lookup,
+                                 RG_VideoVmRef ref,unsigned long page,unsigned rf)
+{
+    return pal_win31_page_native_instruction(map,io_lookup,lookup,ref,page,
+                                             &nv_io,nv_scope,NULL,rf);
+}
+static void native_private_test(RG_VideoMap *map,IoLookup *lookup,
+                               RG_VideoVmRef ref,rg_offset index)
+{
+    RG_V86Frame f;
+    RG_VideoVmRef stale=ref;
+    unsigned calls=lookup->calls,i;
+    rg_u8 initial=clients[1].bytes[index],saved[sizeof(nv_frame)];
+    PAL_VgaLatchImage latch=clients[1].image.latches;
+    for(i=0;i<7u;++i) {
+        nv_init(ref,&f); memcpy(saved,nv_frame,sizeof(saved));
+        stale=ref;
+        switch(i) {
+        case 0: stale.generation+=1; break;
+        case 1: nv_scope_ok=0; break;
+        case 2: nv_vm=ref.handle+1; break;
+        case 3: nv_open=1; break;
+        case 4: nv_bad_alias=1; break;
+        case 5: nv_store(0x2c,f.flags|0x10000UL); memcpy(saved,nv_frame,sizeof(saved)); break;
+        default: break;
+        }
+        assert(nv_run(map,lookup,stale,i==6u?0xa0UL:0xa1UL,0)!=PAL_WIN31_PAGE_NATIVE_RETIRED);
+        assert(lookup->calls==calls && !nv_stores && clients[1].bytes[index]==initial &&
+               !memcmp(saved,nv_frame,sizeof(saved)) &&
+               !memcmp(&latch,&clients[1].image.latches,sizeof(latch)));
+    }
+    /* Real binding refusal is terminal to the native transaction:
+     * no model operation and no native retirement. */
+    nv_init(ref,&f); lookup->absent=1;
+    assert(nv_run(map,lookup,ref,0xa1,0)==PAL_WIN31_PAGE_TERMINAL);
+    assert(lookup->calls==calls+1 && !nv_stores && clients[1].bytes[index]==initial);
+    lookup->absent=0; ++calls;
+    /* Actual model write, exact IP only, latches unchanged. */
+    nv_init(ref,&f); memcpy(saved,nv_frame,sizeof(saved)); saved[0x24]=5;
+    assert(nv_run(map,lookup,ref,0xa1,0)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    assert(nv_stores==1 && lookup->calls==calls+1 && !memcmp(saved,nv_frame,sizeof(saved)));
+    assert(clients[1].bytes[index]==0x57 && !memcmp(&latch,&clients[1].image.latches,sizeof(latch)));
+    /* Actual model read returns AH and advances IP; RF is allowed only
+     * when the caller explicitly establishes single MOV restart proof. */
+    nv_init(ref,&f); nv_store(0x2c,f.flags|0x10000UL);
+    nv_code.bytes[0]=0x8a; nv_code.bytes[1]=0x26; nv_code.size=4;
+    memcpy(saved,nv_frame,sizeof(saved)); saved[0x24]=4; saved[0x1d]=0x57; saved[0x2e]=2;
+    assert(nv_run(map,lookup,ref,0xa1,1)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    assert(nv_stores==3 && lookup->calls==calls+2 && !memcmp(saved,nv_frame,sizeof(saved)));
+    assert(nv_get(0x1c)==((f.gpr[RG_V86_AX]&0xffff00ffUL)|0x5700UL));
+    /* Write accepted by model, failed IP publication is terminal; no
+     * second byte operation or physical mapping. */
+    nv_init(ref,&f); nv_bad_store=1; nv_code.bytes[4]=initial;
+    assert(nv_run(map,lookup,ref,0xa1,0)==PAL_WIN31_PAGE_TERMINAL);
+    assert(lookup->calls==calls+3 && nv_stores==1 && nv_get(0x24)==f.ip &&
+           clients[1].bytes[index]==initial);
+    puts("PASS: reusable Win3.1 native client transaction on actual private video model, exact lifetime/code/closure, registers, RF and terminal publication");
+}
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -3440,6 +3572,7 @@ static void win31_io_dispatch(unsigned pages,int et)
             assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_RETIRED);
             assert(clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)]==0xd3);
         }
+        native_private_test(&mapping,&map,b,3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL));
         assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
     }
     assert(rg_video_map_select(&mapping,&b)==RG_MAP_OK);

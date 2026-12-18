@@ -1,0 +1,13 @@
+Apply over v0272.
+- Preserve actual v0272 native PALRET PASS (two faults/retirements,
+  exact client DX:AX and actual frame; U/S set, RF not set).
+- Extract reusable Win3.1 native client/alias/closed-page proof
+  and once-only byte event/publication. Probe retains fixed
+  isolated diagnostic address, not an upper-memory requirement
+  for production.
+- Bind staged private native byte MOV completion to actual shared
+  VGA-family image models. Explicit native scope and lifetime,
+  checked conventional code witness, terminal post-event failures.
+- Host tests cover both models and shared transaction negative cases.
+- No production native physical mapping/mediation changes. No
+  repeat D0 test. Return VM to normal configuration.

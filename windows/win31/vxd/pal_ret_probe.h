@@ -4,7 +4,7 @@
 #include "pal_ret_protocol.h"
 #include "palquery.h"
 #include "pal_vm_events.h"
-#include "rg_v86_byte.h"
+#include "pal_v86_client.h"
 #include "pal_vmm_native.h"
 
 /* One-shot isolated probe, one guest lifetime only. No production route.
@@ -12,13 +12,13 @@
 typedef struct PAL_RetProbe {
     unsigned long system,guest,live,reserved,hooked,closing;
     unsigned long state,reason,block,backing,pfn;
-    unsigned long high,client,code,code_pfn,code_cs,code_ip;
+    unsigned long code,code_pfn,code_cs,code_ip;
     unsigned long faults,steps,first_flags,last_flags,value,mapped,busy;
     unsigned long preflight,observed,global_claim,system_claim,prior_pte;
     unsigned long early_claim,early_readback;
     unsigned long alloc_detail,alloc_linear,alloc_checked,alloc_count,alloc_pte;
-    unsigned long client_detail,client_candidate,high_candidate,callback_frame;
-    unsigned long frame_first_pte,frame_last_pte,arm_stage;
+    PAL_Win31V86Client client;
+    unsigned long arm_stage;
 } PAL_RetProbe;
 
 enum { PAL_R_REASON_NONE=0, PAL_R_REASON_RESERVATION, PAL_R_REASON_ALLOC,

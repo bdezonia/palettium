@@ -2,7 +2,7 @@
 #define PAL_VMM_PAGE_H
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vmm_guest.h"
-#include "rg_v86_byte.h"
+#include "pal_v86_client.h"
 
 typedef enum PAL_Win31PageResult {
     PAL_WIN31_PAGE_HANDLED=0, /* decoded byte only, not instruction retirement */
@@ -13,7 +13,9 @@ typedef enum PAL_Win31PageResult {
     PAL_WIN31_PAGE_NEEDS_PHYSICAL,
     PAL_WIN31_PAGE_UNSUPPORTED,
     PAL_WIN31_PAGE_IMAGE_FAULT,
-    PAL_WIN31_PAGE_RETIRED /* normalized instruction completion only */
+    PAL_WIN31_PAGE_RETIRED, /* normalized instruction completion only */
+    PAL_WIN31_PAGE_NATIVE_RETIRED, /* actual checked native frame published */
+    PAL_WIN31_PAGE_TERMINAL /* event attempted or native publication uncertain */
 } PAL_Win31PageResult;
 
 /* Hook_V86_Page supplies PAGE NUMBER and VM handle, not byte offset,
@@ -45,4 +47,17 @@ PAL_Win31PageResult pal_win31_page_byte(const RG_VideoMap *,
 PAL_Win31PageResult pal_win31_page_instruction(const RG_VideoMap *,
                   PAL_Win31GuestLookup,void *,RG_VideoVmRef,
                   unsigned long page,RG_V86Frame *,RG_V86Fetch,void *);
+/* A native private-page transaction, not a physical-owner route.
+ * The caller must establish real serialized current-VM/lifetime,
+ * stable code, no debug/interrupt shadow and exclusion of competing
+ * producers for the entire operation. Scope is checked repeatedly;
+ * there is no default approval. Explicit restart_clear is used only
+ * with independently qualified ordinary MOV restart semantics.
+ * All VMM operations are supplied through the real native client IO
+ * boundary. No mapping, physical bus fallback, or D0 dependency. */
+typedef int (*PAL_Win31PageScope)(void *,RG_VideoVmRef);
+PAL_Win31PageResult pal_win31_page_native_instruction(const RG_VideoMap *,
+                  PAL_Win31GuestLookup,void *,RG_VideoVmRef,unsigned long page,
+                  const PAL_Win31V86Io *,PAL_Win31PageScope,void *,
+                  unsigned restart_clear);
 #endif

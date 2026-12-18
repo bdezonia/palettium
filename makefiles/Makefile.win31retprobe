@@ -2,8 +2,8 @@ CC = cc
 CFLAGS = -std=c89 -O2 -Wall -Wextra -Werror -pedantic
 VXD = windows/win31/vxd
 INC = -Iinclude -I$(VXD)
-SRC = $(VXD)/pal_ret_probe.c common/rg_v86_byte.c
-HDR = $(VXD)/pal_ret_probe.h $(VXD)/pal_ret_protocol.h $(VXD)/palquery.h $(VXD)/pal_vm_events.h $(VXD)/pal_vmm_native.h include/rg_v86_byte.h
+SRC = $(VXD)/pal_ret_probe.c $(VXD)/pal_v86_client.c common/rg_v86_byte.c
+HDR = $(VXD)/pal_ret_probe.h $(VXD)/pal_v86_client.h $(VXD)/pal_ret_protocol.h $(VXD)/palquery.h $(VXD)/pal_vm_events.h $(VXD)/pal_vmm_native.h include/rg_v86_byte.h
 .PHONY: test clean
 test: tests/exes/palret-test tests/exes/palret-dos-mock
 	./tests/exes/palret-test

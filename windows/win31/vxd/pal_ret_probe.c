@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #ifdef __WATCOMC__
-typedef char state_size[sizeof(PAL_RetProbe)==172?1:-1];
+typedef char state_size[sizeof(PAL_RetProbe)==176?1:-1];
 typedef char frame_size[(sizeof(PAL_QueryFrame)==32 &&
     offsetof(PAL_QueryFrame,eax)==28 && offsetof(PAL_QueryFrame,edi)==0)?1:-1];
 #endif
@@ -13,83 +13,36 @@ typedef char frame_size[(sizeof(PAL_QueryFrame)==32 &&
 #define PTE_USER_PRESENT 5UL
 #define PAGE_WORD 6u
 #define PAGE_MASK 0x10000UL
-#define CLIENT_BYTES 0x48UL
-
-/* Candidate Win3.1 frame offsets from v0268 period evidence.
- * VMCB client pointer is authoritative only after native qualification.
- * Do not interpret error, reserved, alternate-frame or padding fields. */
-static const unsigned gpr_off[8]={0x1c,0x18,0x14,0x10,0x30,0x08,0x04,0x00};
-static const unsigned seg_off[6]={0x38,0x28,0x34,0x3c,0x40,0x44};
+/* Native operations remain the same ones exercised by v0272.
+ * Probe-specific D0 admission and exact test sequence stay local. */
+static const PAL_Win31V86Io native_io={
+    pal_ret_native_current,pal_ret_native_client,pal_ret_native_pte,
+    pal_ret_native_read,pal_ret_native_write32
+};
 static const rg_u8 sequence[PAL_R_CODE_LEN]={
     0x26,0xc6,0x06,0x21,0x00,0x5a,0x42,
     0x26,0x8a,0x26,0x21,0x00,0x42
 };
-static unsigned long get32(unsigned long a)
-{
-    unsigned i;
-    unsigned long v=0;
-    for(i=0;i<4u;++i) v|=(unsigned long)pal_ret_native_read(a+i)<<(8u*i);
-    return v;
-}
-/* A successful service return with an unwritten output is not
- * a page proof, even for a negative (nonpresent) predicate. */
 static int observe_pte(unsigned long a,unsigned long *v)
 {
-    *v=0xffffffffUL;
-    return pal_ret_native_pte(a,v) && *v!=0xffffffffUL;
+    return pal_win31_v86_pte(&native_io,a,v);
 }
 static int pte(unsigned long a,unsigned long mask,unsigned long *v)
 {
     return observe_pte(a,v) && (*v&mask)==mask;
 }
-/* Win3.1 KB Q78325: general user/supervisor page protection was
- * not implemented. U/S is NOT evidence of ownership of PG_SYS
- * or a VMM client frame. The exact native pointers, current VM,
- * allocation handle and verified present/writable pages are the
- * authority here. V86 aliases still require actual access bits. */
 static int client(PAL_RetProbe *p,unsigned long vm,unsigned long query_frame)
 {
-    unsigned long h=0,c;
-    p->client_detail=PAL_R_CL_CONTEXT;
-    if(!vm || vm!=p->guest || pal_ret_native_current()!=vm) return 0;
-    c=pal_ret_native_client(vm,&h);
-    p->client_candidate=c; p->high_candidate=h;
-    if(query_frame) p->callback_frame=query_frame;
-    p->frame_first_pte=p->frame_last_pte=0xffffffffUL;
-    p->client_detail=PAL_R_CL_HIGH;
-    if(h<0x100000UL || h>0xffefffffUL || (h&4095UL)) return 0;
-    p->client_detail=PAL_R_CL_ADDRESS;
-    if(c<0x100000UL || c>0xffffffffUL-CLIENT_BYTES || (c&3UL)) return 0;
-    p->client_detail=PAL_R_CL_CALLBACK;
-    if(query_frame && c!=query_frame) return 0;
-    p->client_detail=PAL_R_CL_CHANGED;
-    if(p->client && (c!=p->client || h!=p->high)) return 0;
-    p->client_detail=PAL_R_CL_FIRST_PTE;
-    if(!pte(c,PTE_RW,&p->frame_first_pte)) return 0;
-    p->client_detail=PAL_R_CL_LAST_PTE;
-    if(!pte(c+CLIENT_BYTES-1,PTE_RW,&p->frame_last_pte)) return 0;
-    p->client=c; p->high=h;
-    p->client_detail=PAL_R_CL_OK;
-    return 1;
+    return vm==p->guest && pal_win31_v86_bind(&native_io,&p->client,vm,query_frame);
 }
 static int snapshot(PAL_RetProbe *p,RG_V86Frame *f)
 {
-    unsigned i;
-    if(!client(p,p->guest,0)) return 0;
-    for(i=0;i<8u;++i) f->gpr[i]=get32(p->client+gpr_off[i]);
-    for(i=0;i<6u;++i) f->seg[i]=(unsigned)(get32(p->client+seg_off[i])&0xffffUL);
-    f->ip=get32(p->client+0x24); f->flags=get32(p->client+0x2c);
-    return 1;
+    return pal_win31_v86_snapshot(&native_io,&p->client,p->guest,f);
 }
 static int aliases(PAL_RetProbe *p,unsigned long a,unsigned long mask,
                    unsigned long *frame)
 {
-    unsigned long lo=0,hi=0;
-    if(a>=0x100000UL || !p->high || pal_ret_native_current()!=p->guest ||
-       !pte(a,mask,&lo) || !pte(p->high+a,mask,&hi) ||
-       (lo&PTE_ACCESS)!=(hi&PTE_ACCESS) ||
-       (lo&PTE_FRAME)!=(hi&PTE_FRAME)) return 0;
-    *frame=hi&PTE_FRAME; return 1;
+    return pal_win31_v86_alias(&native_io,&p->client,a,mask,frame);
 }
 static int fetch(void *cookie,rg_offset a,rg_u8 *v)
 {
@@ -98,7 +51,7 @@ static int fetch(void *cookie,rg_offset a,rg_u8 *v)
     if(a<p->code || a-p->code>=PAL_R_CODE_LEN ||
        !aliases(p,a,PTE_USER_PRESENT,&f) || f!=p->code_pfn ||
        f==p->pfn) return 0;
-    *v=pal_ret_native_read(p->high+a); return 1;
+    *v=pal_ret_native_read(p->client.high+a); return 1;
 }
 static int code_ok(PAL_RetProbe *p)
 {
@@ -123,11 +76,7 @@ static int map_back(PAL_RetProbe *p)
 }
 static int closed(PAL_RetProbe *p)
 {
-    unsigned long lo=0,hi=0;
-    return pal_ret_native_current()==p->guest &&
-           observe_pte(PAL_R_LINEAR,&lo) &&
-           observe_pte(p->high+PAL_R_LINEAR,&hi) &&
-           !(lo&PTE_ACCESS) && !(hi&PTE_ACCESS);
+    return pal_win31_v86_closed(&native_io,&p->client,PAL_R_PAGE);
 }
 static void refused(PAL_RetProbe *p,unsigned long reason)
 {
@@ -164,15 +113,15 @@ static int arm(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned ip,uns
     if(p->state!=PAL_R_READY || !p->live || p->closing ||
        vm!=p->guest || !p->block) return 0;
     p->arm_stage=PAL_R_AS_CLIENT;
-    if(!cf) { p->client_detail=PAL_R_CL_CALLBACK; refused(p,PAL_R_REASON_CLIENT); return 0; }
+    if(!cf) { p->client.detail=PAL_R_CL_CALLBACK; refused(p,PAL_R_REASON_CLIENT); return 0; }
     if(!client(p,vm,cf) || !snapshot(p,&f)) {
         refused(p,PAL_R_REASON_CLIENT); return 0;
     }
     if(f.seg[RG_V86_CS]!=cs) {
-        p->client_detail=PAL_R_CL_CS; refused(p,PAL_R_REASON_CLIENT); return 0;
+        p->client.detail=PAL_R_CL_CS; refused(p,PAL_R_REASON_CLIENT); return 0;
     }
     if(!(f.flags&0x20000UL) || (f.flags&0x10100UL)) {
-        p->client_detail=PAL_R_CL_FLAGS; refused(p,PAL_R_REASON_CLIENT); return 0;
+        p->client.detail=PAL_R_CL_FLAGS; refused(p,PAL_R_REASON_CLIENT); return 0;
     }
     p->arm_stage=PAL_R_AS_CODE_RANGE;
     p->code=code; p->code_cs=cs; p->code_ip=ip;
@@ -205,17 +154,27 @@ static int arm(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned ip,uns
     p->value=0x39; p->state=PAL_R_ARMED; return 1;
 }
 
+/* Probe event updates only its private emulated byte; fallback
+ * backing is deliberately unchanged. No D0 access or mapping. */
+static int probe_event(void *cookie,const RG_V86Byte *b,rg_u8 *value)
+{
+    PAL_RetProbe *p=cookie;
+    if(b->writing) p->value=b->value;
+    else *value=(rg_u8)p->value;
+    return 1;
+}
 /* Return 1 only for a safe retry on the owned page OR real retirement.
  * Both aliases remain closed across successful emulated accesses. */
 int PAL_LIFE_CALL pal_ret_fault(PAL_RetProbe *p,unsigned long page,unsigned long vm)
 {
-    RG_V86Frame f,after;
+    RG_V86Frame f,decoded_frame;
     RG_V86Byte b;
-    unsigned long flags,ip,dest;
+    PAL_Win31V86Completion rc;
+    unsigned long flags,ip;
     unsigned i;
     if(!p || !p->hooked || page!=PAL_R_PAGE || vm!=p->guest ||
        !p->live || p->closing || p->busy || pal_ret_native_current()!=vm ||
-       !p->block || !p->high) return 0;
+       !p->block || !p->client.high) return 0;
     p->busy=1; ++p->faults;
     if(p->state!=PAL_R_ARMED || p->steps>=2 || !closed(p) ||
        !snapshot(p,&f)) {
@@ -238,34 +197,18 @@ int PAL_LIFE_CALL pal_ret_fault(PAL_RetProbe *p,unsigned long page,unsigned long
      * Record original RF, normalize ONLY the restart bit for the
      * strict shared decoder, and clear it in saved flags on commit.
      * This is not a change to the generic/production decoder. */
-    f.flags &= ~0x10000UL;
-    if(rg_v86_byte_decode(&f,fetch,p,&b)!=RG_V86_DECODE_OK ||
+    decoded_frame=f;
+    decoded_frame.flags &= ~0x10000UL;
+    if(rg_v86_byte_decode(&decoded_frame,fetch,p,&b)!=RG_V86_DECODE_OK ||
        b.address!=PAL_R_LINEAR+PAL_R_OFFSET ||
        (p->steps?(b.writing || b.reg!=4u || b.length!=5u):
                  (!b.writing || b.value!=0x5a || b.length!=6u))) {
         i=(unsigned)fallback(p,PAL_R_REASON_DECODE); p->busy=0; return (int)i;
     }
-    /* Recheck client and state before commit. A late mismatch once the
-     * event is consumed is terminal, never another physical retry. */
-    if(!snapshot(p,&after) || after.ip!=f.ip || after.flags!=flags ||
-       !closed(p)) { p->busy=0; return 0; }
-    for(i=0;i<8u;++i) if(after.gpr[i]!=f.gpr[i]) { p->busy=0; return 0; }
-    for(i=0;i<6u;++i) if(after.seg[i]!=f.seg[i]) { p->busy=0; return 0; }
-    if(b.writing) p->value=b.value;
-    rg_v86_byte_retire(&f,&b,(rg_u8)p->value);
-    if(!b.writing) {
-        dest=p->client+gpr_off[b.reg&3u];
-        pal_ret_native_write32(dest,f.gpr[b.reg&3u]);
-    }
-    if(flags!=f.flags) pal_ret_native_write32(p->client+0x2c,f.flags);
-    pal_ret_native_write32(p->client+0x24,f.ip);
-    if(!snapshot(p,&after) || after.ip!=f.ip || after.flags!=f.flags ||
-       !closed(p)) { refused(p,PAL_R_REASON_PUBLISH); p->busy=0; return 0; }
-    for(i=0;i<8u;++i) if(after.gpr[i]!=f.gpr[i]) {
-        refused(p,PAL_R_REASON_PUBLISH); p->busy=0; return 0;
-    }
-    for(i=0;i<6u;++i) if(after.seg[i]!=f.seg[i]) {
-        refused(p,PAL_R_REASON_PUBLISH); p->busy=0; return 0;
+    rc=pal_win31_v86_complete(&native_io,&p->client,page,&f,&b,1u,probe_event,p);
+    if(rc!=PAL_V86_COMPLETE_RETIRED) {
+        refused(p,rc==PAL_V86_COMPLETE_PUBLISH_FAILED?PAL_R_REASON_PUBLISH:PAL_R_REASON_EVENT);
+        p->busy=0; return 0;
     }
     ++p->steps; p->busy=0; return 1;
 }
@@ -416,7 +359,7 @@ int PAL_LIFE_CALL pal_ret_control(PAL_RetProbe *p,unsigned long msg,
              * through session exit. Never map NUL while runnable. */
             nul=pal_ret_native_nul();
             if(!nul || nul==p->block || !pal_ret_native_map(nul,vm) ||
-               !observe_pte(p->high+PAL_R_LINEAR,&entry) ||
+               !observe_pte(p->client.high+PAL_R_LINEAR,&entry) ||
                !(entry&1UL) || (entry&PTE_FRAME)==p->pfn ||
                (pal_ret_native_current()==vm &&
                 (!observe_pte(PAL_R_LINEAR,&low_entry) ||
@@ -485,11 +428,11 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
                 case PAL_R_AADDR:
                     a=p->alloc_linear; b=p->alloc_checked; break;
                 case PAL_R_CINFO:
-                    a=(p->arm_stage<<16)|p->client_detail; b=p->callback_frame; break;
+                    a=(p->arm_stage<<16)|p->client.detail; b=p->client.callback_frame; break;
                 case PAL_R_CADDR:
-                    a=p->client_candidate; b=p->high_candidate; break;
+                    a=p->client.candidate; b=p->client.high_candidate; break;
                 case PAL_R_CPTE:
-                    a=p->frame_first_pte; b=p->frame_last_pte; break;
+                    a=p->client.first_pte; b=p->client.last_pte; break;
                 case PAL_R_CCODE:
                     a=p->code; b=p->code_pfn; break;
                 }

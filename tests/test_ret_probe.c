@@ -398,13 +398,13 @@ static void backing_and_frame_observations(void)
     assert(pal_ret_control(&p,PAL_VM_CREATE,VM,0)==PAL_Q_OK && p.alloc_detail==PAL_R_AL_OK);
     assert(pal_ret_control(&p,PAL_VM_INIT,VM,0)==PAL_Q_OK && p.state==PAL_R_READY);
     current=VM;
-    assert(issue(PAL_R_ARM)==PAL_R_ARMED && p.client_detail==PAL_R_CL_OK);
+    assert(issue(PAL_R_ARM)==PAL_R_ARMED && p.client.detail==PAL_R_CL_OK);
     setup(); silent_frame_pte=1;
-    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client.detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
     setup(); frame_pte=0xfa001UL;
-    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client.detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
     setup(); client_address=FRAME+4;
-    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_CALLBACK && !reads && !maps);
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client.detail==PAL_R_CL_CALLBACK && !reads && !maps);
     assert(issue(PAL_R_CINFO)==PAL_R_CL_CALLBACK && q.edx==PAL_R_AS_CLIENT);
     setup(); back_pte=(BPF+4096UL)|7UL;
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.arm_stage==PAL_R_AS_MAPPING && !maps);
@@ -418,7 +418,61 @@ static void backing_and_frame_observations(void)
     puts("PASS: Win3.1 U/S-independent exact PG_SYS and client provenance, twelve allocation refusals, detailed reports, unwritten PTE and changed PFN gates");
 }
 
+typedef struct ClientEventFixture {
+    unsigned mode,calls;
+} ClientEventFixture;
+static int shared_event(void *cookie,const RG_V86Byte *b,rg_u8 *value)
+{
+    ClientEventFixture *t=cookie;
+    assert(b->address==PAL_R_LINEAR+PAL_R_OFFSET);
+    ++t->calls;
+    if(t->mode==1u) return 0;
+    if(t->mode==2u) raw32(0x24,rawget(0x24)+1);
+    if(t->mode==3u) access=7;
+    if(t->mode==4u) current=SYS;
+    *value=0x5a;
+    return 1;
+}
+static void shared_completion_tests(void)
+{
+    static const PAL_Win31V86Io io={
+        pal_ret_native_current,pal_ret_native_client,pal_ret_native_pte,
+        pal_ret_native_read,pal_ret_native_write32
+    };
+    RG_V86Frame before;
+    RG_V86Byte b;
+    ClientEventFixture t;
+    unsigned mode;
+    for(mode=0;mode<8u;++mode) {
+        PAL_Win31V86Completion rc,wanted;
+        setup(); assert(issue(PAL_R_ARM)==PAL_R_ARMED);
+        at_fault(1);
+        assert(pal_win31_v86_snapshot(&io,&p.client,VM,&before));
+        b.address=PAL_R_LINEAR+PAL_R_OFFSET; b.length=5;
+        b.writing=0; b.reg=4; b.value=0;
+        t.mode=mode; t.calls=0;
+        if(mode==5u) bad_store=1;
+        if(mode==6u) b.address+=4096UL;
+        if(mode==7u) raw32(0x24,rawget(0x24)+1);
+        wanted=mode==0u?PAL_V86_COMPLETE_RETIRED:
+               mode==1u?PAL_V86_COMPLETE_EVENT_FAILED:
+               mode<5u?PAL_V86_COMPLETE_STATE_LOST:
+               mode==5u?PAL_V86_COMPLETE_PUBLISH_FAILED:PAL_V86_COMPLETE_REFUSED;
+        rc=pal_win31_v86_complete(&io,&p.client,PAL_R_PAGE,&before,&b,0,
+                                  shared_event,&t);
+        assert(rc==wanted && t.calls==(mode<6u?1u:0u));
+        if(mode==0u) {
+            assert(stores==2 && rawget(0x24)==0x10cUL && rawget(0x1c)==0x12345a7bUL);
+            /* A duplicate transaction with the old exact snapshot must
+             * never replay its memory operation. */
+            assert(pal_win31_v86_complete(&io,&p.client,PAL_R_PAGE,&before,&b,0,
+                       shared_event,&t)==PAL_V86_COMPLETE_REFUSED && t.calls==1);
+        } else if(mode!=5u) assert(!stores);
+    }
+    puts("PASS: shared native event called at most once; refusal before event, event failure, changed VM/frame/closure and partial publication distinguished");
+}
+
 int main(void)
 {
-    retire_success(); refusals(); reservation_observations(); backing_and_frame_observations(); return 0;
+    retire_success(); refusals(); reservation_observations(); backing_and_frame_observations(); shared_completion_tests(); return 0;
 }

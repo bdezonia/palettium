@@ -921,3 +921,13 @@ assumption, retain exact provenance and present/writable/alias
 proofs, and report individual allocation and client/ARM predicates.
 D0 remains an isolated test, not a production dependency.
 See [native evidence and proof changes](docs/v0272-retirement-backing-proof.md).
+
+### v0273 — shared native client transaction
+
+The matching v0272 PALRET native test passed both actual faults and
+client register/IP retirements. The reusable Win3.1 client transaction
+and staged private-page adapter now share its checked frame,
+alias/closure and once-only event/publication logic, independent of
+chipset and temporary D0 probe. Physical-owner mediation and real
+native VDD routing remain pending.
+See [native PASS and shared transaction](docs/v0273-native-client-transaction.md).

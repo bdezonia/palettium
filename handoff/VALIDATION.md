@@ -1376,3 +1376,29 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   planned jobs, not executed: evidence/v0272-native-list.log.
   Actual Watcom build and client-frame/fault retirement remain
   unqualified for v0272. D0 is a diagnostic-only address.
+
+## v0273 — native v0272 retirement PASS and reusable client transaction
+- Actual matching user v0272 native PALRET report:
+  evidence/v0272-native-PALRET.TXT. Reservation observed 1FFF;
+  private backing and client-frame PTEs both have U/S set;
+  two native faults and two retirements, exact DX:AX 12365A7B,
+  final state 3, reason 0. RF was not set in the native faults;
+  RF clearing remains host-tested rather than natively qualified.
+  This supersedes the v0272 pending native qualification above.
+- Full `make test-all` exit 0, 401 PASS lines:
+  evidence/v0273-host-test-all.log. Subsequent test-only changes
+  preserve the legacy port-image-fault regression and check binding
+  refusal; final focused video/model/chipset-boundary run exit 0:
+  evidence/v0273-host-video-final.log.
+  Shared retirement/probe focused suite:
+  evidence/v0273-host-retirement.log.
+- Freestanding 32-bit GCC syntax/type-limit checks with Watcom
+  stand-ins: evidence/v0273-freestanding-check.txt.
+  Strong stack-protection generic VDD boundary audit:
+  evidence/v0273-stack-protector-link.log.
+  Native inventory: 176 planned jobs, not executed:
+  evidence/v0273-native-list.log.
+- No native Watcom build or runtime of v0273 was performed here.
+  The isolated v0272 native result does not qualify a production
+  VDD callback or live hardware mediation. Production physical
+  owner routing remains DIRECT-only; D0 is diagnostic-only.

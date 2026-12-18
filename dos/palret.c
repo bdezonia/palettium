@@ -100,7 +100,7 @@ int main(int argc,char **argv)
     if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0272 isolated V86 retirement test\n",f);
+    fputs("Palettium v0273 isolated V86 retirement test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {
