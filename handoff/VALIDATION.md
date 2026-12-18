@@ -1240,3 +1240,24 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   keyword/limits stand-ins; evidence/v0266-freestanding-check.txt.
   No actual Watcom v0266 build or 86Box Windows runtime test here,
   no newly supplied hardware qualification, no repeat requested.
+
+## v0267 — prospective scratch admission
+- Focused video-registers suite exit 0, 62 PASS lines;
+  evidence/v0267-host-video-registers.log. Qualified sequential and
+  packed page grants reject last-clean pressure without committing,
+  collective bank and qualified standard mapping changes pre-fence,
+  actual alternate readback reprojects and post-fences, failures
+  before/after OUT terminal. Missing/unknown/blocked map refuses page
+  without losing prior proof; contradictory observations still lose
+  proof. Exact host capture/replay from retained last clean group.
+- Full make test-all exit 0, 390 PASS lines;
+  evidence/v0267-host-test-all.log. Base-only relocatable link check
+  also passes with explicit strong stack protection
+  (evidence/v0267-stack-protector-link.log).
+- Native inventory 169 planned jobs, not executed;
+  evidence/v0267-native-list.log. Freestanding 32-bit GCC C89 syntax
+  checks pass all four changed implementation units with Watcom
+  keyword/limits stand-ins; evidence/v0267-freestanding-check.txt.
+  No actual Watcom v0267 compile or 86Box runtime here; no new
+  hardware qualification or native repeat. MEDIATE is not a
+  completed native instruction or transparent full-capacity guest.

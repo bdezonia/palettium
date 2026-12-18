@@ -1,0 +1,8 @@
+GCC -m32 -ffreestanding -std=c89 -O2 -Wall -Wextra -Werror -pedantic
+-fsyntax-only, __WATCOMC__ and __386__ defined, __cdecl and limits.h
+stand-ins: passed all four changed implementation units:
+hardware/vga_planar/vga_owner_map.c
+hardware/tseng/et4000ax/et4k_owner_map.c
+windows/win31/vxd/pal_vdd_context.c
+windows/win31/vxd/pal_vdd_page_route.c
+Not an actual Watcom native build.

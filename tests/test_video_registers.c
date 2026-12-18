@@ -40,6 +40,7 @@ typedef struct Mock {
     unsigned ac_data, dac_read, dac_pos;
     unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
     unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release;
+    unsigned force_bank, force_bank_value, force_clock;
     rg_u8 rgb[3];
     unsigned long io_count, data_writes, aperture_reads, aperture_writes;
     unsigned long bank_writes, block_reads, block_writes;
@@ -148,6 +149,10 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         }
         if(v->drop_unblank && v->seq_index==1u && !(value&0x20u)) break;
         v->seq[v->seq_index] = value;
+        if(v->seq_index==1u && v->force_clock) {
+            v->seq[1]^=1u;
+            v->force_clock=0;
+        }
         break;
     case 0x3ce:
         assert(value < 9u);
@@ -197,8 +202,11 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     case 0x3cd:
         if(v->context_et) assert(v->key);
         ++v->bank_writes;
-        if ((!v->bank_fail || value != 0x11u) &&
-            (!v->drop_final_bank || value != 0x23u))
+        if(v->force_bank) {
+            v->bank=(rg_u8)v->force_bank_value;
+            v->force_bank=0;
+        } else if ((!v->bank_fail || value != 0x11u) &&
+                   (!v->drop_final_bank || value != 0x23u))
             v->bank = value;
         break;
     default: assert(!"unexpected/dangerous I/O write");
@@ -1689,7 +1697,7 @@ static unsigned entry_route_result;
 static unsigned long entry_active;
 static PAL_Win31VddBus *entry_bus;
 static unsigned bus_maps,bus_reads,bus_writes,bus_ports,bus_model,bus_words;
-static unsigned expect_out_closed;
+static unsigned expect_out_closed,expect_out_open;
 static void check_owner_out(void);
 static unsigned long bus_linear;
 static rg_u8 bus_ram[65536UL];
@@ -1902,6 +1910,10 @@ static unsigned long route_pte[2][32];
 static void check_owner_out(void)
 {
     unsigned i,j;
+    if(expect_out_open) {
+        assert(route_pte[0][0]==0xa0007UL);
+        expect_out_open=0;
+    }
     if(!expect_out_closed) return;
     for(i=0;i<2u;++i) for(j=0;j<32u;++j) assert(!(route_pte[i][j]&7UL));
     expect_out_closed=0;
@@ -1991,7 +2003,7 @@ static void owner_route_reset(void)
     fence_reset();
     route_mode=1; route_single=0; vap_current=100;
     route_maps=route_fail=route_bad=route_leak=route_partial=0;
-    expect_out_closed=0;
+    expect_out_closed=expect_out_open=0;
     memset(route_pte,0,sizeof(route_pte));
     memset(&pal_vdd_page_route,0,sizeof(pal_vdd_page_route));
 }
@@ -2468,8 +2480,8 @@ static void owner_port_tests(unsigned pages,int et)
     assert(m.dac[123u*3u]==22 && m.dac[123u*3u+1u]==23 && m.dac[123u*3u+2u]==24);
     puts("PASS: resident foreground byte/word port dispatch, current owner and AL gate, DAC/AC continuation across two switches");
 
-    /* A native aperture grant cannot prove future scratch-row writes.
-     * The actual page dispatcher must invalidate before returning. */
+    /* Unproven direct access is now an admission refusal, not a
+     * mapping followed by lost scratch. Port-only context remains. */
     switch_setup(&s,pages,et);
     pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
     pal_vdd_page_route.context=&s.context;
@@ -2480,14 +2492,13 @@ static void owner_port_tests(unsigned pages,int et)
     switch_setup(&s,pages,et);
     pal_vdd_page_route.fence=&s.fence; pal_vdd_page_route.map=&s.map;
     pal_vdd_page_route.context=&s.context;
-    assert(pal_vdd_page_resolve_native(0xa0,100));
-    assert(!s.context.scratch.known && route_pte[0][0]==0xa0007UL && route_maps==1);
     memwrites=m.aperture_writes;
-    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED);
-    assert(!switch_deliver(&s) && s.map.phase==RG_MAP_FAULT &&
-           m.aperture_writes==memwrites && !rg_video_map_physical(&s.map,s.vm[1].ref));
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN && pal_vdd_page_route.failed &&
+           s.context.scratch.known==15 && !route_pte[0][0] && !route_maps &&
+           m.aperture_writes==memwrites);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: native owner page grant invalidates unobservable scratch; unsafe latch capture fails before VRAM write");
+    puts("PASS: missing owner route refuses direct mapping before VRAM access, retains known scratch");
 }
 static void native_owner_write(SwitchTest *s,unsigned port,unsigned long value,int word)
 {
@@ -2542,31 +2553,67 @@ static void coverage_owner_capture(unsigned pages,int et)
            !memcmp(m.latch,latch,4));
     for(p=0;p<4;++p) assert(m.plane[p][oldrow]==changed[p]);
     puts("PASS: qualified owner page and bank exposure chooses an untouched backing row, exact latch and VRAM roundtrip");
-    /* Exhaust every canonical group through native mapping, then
-     * verify a transition refuses before any capture aperture write. */
+    /* Sequential coverage: base rejects the final page directly.
+     * Extended last-bank change closes the whole existing aperture
+     * before OUT because the UNION would exhaust clean coverage.
+     * Individual later page grants remain admissible until the last. */
     coverage_setup(&s,pages,et);
-    for(p=0;p<16;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
-    if(et) for(p=1;p<pages;++p) native_owner_write(&s,0x3cd,p*17u,0);
-    assert(s.owner_map.coverage.store && !s.context.scratch.known);
-    {
-        unsigned long writes=m.aperture_writes;
-        assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !switch_deliver(&s));
-        assert(s.map.phase==RG_MAP_FAULT && m.aperture_writes==writes);
+    for(p=0;p<(et?16u:15u);++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    if(et) {
+        for(p=1;p<pages-1u;++p) native_owner_write(&s,0x3cd,p*17u,0);
+        expect_out_closed=1;
+        native_owner_write(&s,0x3cd,(pages-1u)*17u,0);
+        assert(!expect_out_closed && !s.owner_map.exposed && s.owner_map.coverage.store);
+        for(p=0;p<15u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
     }
-    /* Close old mappings before an ordinary unqualified layout.
-     * If actual memory is then granted while still unqualified, the
-     * earlier conservative fallback loses all scratch evidence. */
+    {
+        PAL_VgaScratchCoverage before=s.owner_map.coverage;
+        PAL_VgaScratchShadow shadow=s.context.scratch;
+        unsigned long mask=s.owner_map.exposed,writes=m.aperture_writes;
+        unsigned maps=route_maps;
+        rg_offset last=binding->capacity/4UL-1UL;
+        for(p=0;p<binding->capacity/4UL/PAL_VGA_ROW_GROUP-1UL;++p)
+            assert(!pal_vga_coverage_clean(&before,(rg_offset)p*PAL_VGA_ROW_GROUP));
+        assert(pal_vga_coverage_clean(&before,last));
+        assert(pal_vga_owner_map_expose(&s.owner_map,0xaf000UL,&s.context.scratch)==PAL_VGA_ADMIT_MEDIATE);
+        assert(!pal_vdd_page_resolve_native(0xaf,100) &&
+               pal_vdd_page_route.admission==PAL_VGA_ADMIT_MEDIATE && pal_vdd_page_route.failed &&
+               route_maps==maps && !route_pte[0][15] && m.aperture_writes==writes &&
+               s.owner_map.exposed==mask && s.owner_map.coverage.store==before.store &&
+               !memcmp(s.owner_map.coverage.dirty,before.dirty,sizeof(before.dirty)) &&
+               s.context.scratch.address==shadow.address && s.context.scratch.known==shadow.known &&
+               !memcmp(s.context.scratch.bytes,shadow.bytes,4u));
+        for(p=0;p<4u;++p) {
+            m.plane[p][17]=changed[p]=(rg_u8)(0xa1u+13u*p);
+            m.latch[p]=latch[p]=(rg_u8)(0x79u+7u*p);
+        }
+        /* Host-only proof the preserved ledger still supports safe
+         * capture. Native refusal is terminal, not resumable. */
+        assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+        assert(clients[0].image.scratch_address==last && clients[0].image.valid &&
+               !memcmp(clients[0].image.latches.bytes,latch,4));
+        assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+        for(p=0;p<4u;++p) assert(m.plane[p][17]==changed[p] && m.latch[p]==latch[p]);
+    }
+    puts("PASS: sequential last-clean admission refuses direct page without consuming history, pre-fences last bank and retains exact capture/replay");
+    /* Unknown layout is itself a distinct refusal; old history and
+     * scratch are not forfeited by an attempted but ungranted page. */
     coverage_setup(&s,pages,et);
     assert(pal_vdd_page_resolve_native(0xa0,100));
     expect_out_closed=1;
-    native_owner_write(&s,0x3ce,0x0006,1); /* unqualified 128KiB aperture */
+    native_owner_write(&s,0x3ce,0x0006,1);
     assert(!expect_out_closed && s.owner_map.coverage.store && !s.owner_map.exposed && !s.context.scratch.known);
-    assert(pal_vdd_page_resolve_native(0xa0,100));
-    assert(!s.owner_map.coverage.store && !s.context.scratch.known);
-    native_owner_write(&s,0x3ce,0x0506,1);
-    assert(!s.owner_map.coverage.store);
+    {
+        PAL_VgaScratchCoverage before=s.owner_map.coverage;
+        unsigned maps=route_maps;
+        assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+               pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN &&
+               route_maps==maps && !s.owner_map.exposed &&
+               s.owner_map.coverage.store==before.store &&
+               !memcmp(s.owner_map.coverage.dirty,before.dirty,sizeof(before.dirty)));
+    }
     switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: exhausted and unsupported exposure cannot regain scratch evidence; no unsafe capture");
+    puts("PASS: unsupported intermediate layout refuses direct page without destroying old coverage");
 }
 static void coverage_routed(unsigned pages,int et)
 {
@@ -2583,8 +2630,11 @@ static void coverage_routed(unsigned pages,int et)
     assert(pal_vga_coverage_clean(&s.owner_map.coverage,17)==!et &&
            !pal_vga_coverage_clean(&s.owner_map.coverage,et?1024:4096));
     if(et) {
+        expect_out_closed=1;
         native_owner_write(&s,0x3cd,0x11,0);
-        assert(!s.owner_map.coverage.store); /* nonzero packed with unqualified plane mask */
+        assert(!expect_out_closed && !s.owner_map.exposed && s.owner_map.coverage.store);
+        assert(!pal_vdd_page_resolve_native(0xa1,100) &&
+               pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN);
     } else {
         /* Contradictory real mapping read after a grant. */
         m.misc^=2;
@@ -2603,7 +2653,7 @@ static void coverage_routed(unsigned pages,int et)
     assert(!pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
            pal_vga_coverage_clean(&s.owner_map.coverage,4096));
     switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: qualified bank-zero packed/aligned and odd-even exposure, unsupported packed mask and contradictory read poison evidence");
+    puts("PASS: qualified bank-zero packed/aligned and odd-even exposure, unsupported bank pre-fenced, contradictory read poisons evidence");
 }
 /* Physical owner packed write model: linear byte address first,
  * independent of the production per-plane helper. Latches remain
@@ -2634,7 +2684,7 @@ static void coverage_packed(void)
     rg_offset rows[3]={17UL,5UL*16384UL+16383UL,262143UL};
     rg_offset chosen;
     rg_u8 changed[3][4],latch[4],got;
-    unsigned long writes,value;
+    unsigned long value;
     packed_coverage_setup(&s);
     assert(s.context.scratch.address==17 && pal_vdd_page_resolve_native(0xa0,100));
     assert(!s.context.scratch.known && !pal_vga_coverage_clean(&s.owner_map.coverage,17));
@@ -2673,35 +2723,152 @@ static void coverage_packed(void)
            !memcmp(m.latch,latch,4));
     for(b=0;b<3u;++b) for(p=0;p<4u;++p) assert(m.plane[p][rows[b]]==changed[b][p]);
     puts("PASS: qualified nonzero packed physical owner banks, independent read/write coverage, untouched scratch and exact high-bank VRAM/latch roundtrip");
-    /* Full 16-bank writable exposure consumes all 64 canonical groups.
-     * No arbitrary last row is silently reserved from a DOS guest. */
+    /* All 16 packed page exposures in bank 15 would consume the
+     * final FOUR clean canonical groups collectively. Predict the
+     * union, fence before OUT, and admit only the still-safe blocks. */
     packed_coverage_setup(&s);
     for(p=0;p<16u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
-    for(b=1;b<16u;++b) native_owner_write(&s,0x3cd,(((b+1u)&15u)<<4)|b,0);
-    assert(s.owner_map.coverage.store && !s.context.scratch.known);
-    for(g=0;g<64u;++g) assert(!pal_vga_coverage_clean(&s.owner_map.coverage,g*4096UL));
-    writes=m.aperture_writes;
-    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && !switch_deliver(&s));
-    assert(s.map.phase==RG_MAP_FAULT && m.aperture_writes==writes);
-    /* Unsupported pipeline change closes the physical pages. Actual
-     * exposure during that unqualified pipeline forfeits provenance. */
+    for(b=1;b<15u;++b) native_owner_write(&s,0x3cd,(((b+1u)&15u)<<4)|b,0);
+    expect_out_closed=1;
+    native_owner_write(&s,0x3cd,0x0f,0);
+    assert(!expect_out_closed && !s.owner_map.exposed && s.owner_map.coverage.store);
+    for(g=0;g<64u;++g) assert(pal_vga_coverage_clean(&s.owner_map.coverage,g*4096UL)==(g>=60u));
+    for(p=0;p<12u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    {
+        unsigned maps=route_maps,closes=fence_closes;
+        PAL_VgaScratchCoverage before=s.owner_map.coverage;
+        native_owner_write(&s,0x3cd,0xef,0); /* read selector only */
+        assert(fence_closes==closes && !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+        assert(!pal_vdd_page_resolve_native(0xac,100) &&
+               pal_vdd_page_route.admission==PAL_VGA_ADMIT_MEDIATE && route_maps==maps &&
+               !route_pte[0][12] && pal_vga_coverage_clean(&s.owner_map.coverage,262143UL) &&
+               !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+    }
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.scratch_address==262143UL && clients[0].image.valid);
+    puts("PASS: packed last-bank collective coverage fences before OUT and denies only last clean group, read-bank fast path preserved");
+    /* Unsupported pipeline change closes the physical pages. An
+     * actual page attempt during that pipeline is refused. */
     packed_coverage_setup(&s); native_owner_write(&s,0x3cd,0xfe,0);
     assert(pal_vdd_page_resolve_native(0xa0,100) && s.owner_map.coverage.store);
     expect_out_closed=1;
     native_owner_write(&s,0x3ce,0x7f08,1);
     assert(!expect_out_closed && s.owner_map.coverage.store && !s.owner_map.exposed);
-    assert(pal_vdd_page_resolve_native(0xa0,100));
-    assert(!s.owner_map.coverage.store && !s.context.scratch.known);
-    native_owner_write(&s,0x3ce,0xff08,1);
-    assert(!s.owner_map.coverage.store);
-    /* Direct observed bank read inconsistent with prior shadow. */
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN &&
+           s.owner_map.coverage.store && !s.owner_map.exposed);
+    /* Direct observed bank read inconsistent with prior shadow.
+     * Historical evidence is lost and existing mappings fenced. */
     packed_coverage_setup(&s); native_owner_write(&s,0x3cd,0x1f,0);
     assert(pal_vdd_page_resolve_native(0xa0,100) && s.owner_map.coverage.store);
     m.bank=0x2f; value=0;
     assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cd,&value));
-    assert(!s.owner_map.coverage.store && !s.context.scratch.known);
+    assert(!s.owner_map.coverage.store && !s.context.scratch.known &&
+           !s.owner_map.exposed && !route_pte[0][0]);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
-    puts("PASS: packed full-capacity scratch exhaustion, unqualified write pipeline and contradictory bank observations fail closed");
+    puts("PASS: unqualified packed pipeline refuses page, contradictory bank observation still loses provenance and closes mappings");
+}
+/* Shared preview must guard standard-register layout changes just
+ * like bank changes, even when each candidate block is qualified. */
+static void coverage_standard_exhaustion(void)
+{
+    SwitchTest s;
+    unsigned p,closes;
+    packed_coverage_setup(&s);
+    native_owner_write(&s,0x3c4,0x0604,1);
+    native_owner_write(&s,0x3cd,0x11,0);
+    for(p=0;p<16u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    native_owner_write(&s,0x3cd,0x22,0);
+    native_owner_write(&s,0x3cd,0x33,0);
+    expect_out_closed=1;
+    native_owner_write(&s,0x3cd,0,0);
+    assert(!expect_out_closed && !s.owner_map.exposed);
+    for(p=0;p<15u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    closes=fence_closes;
+    native_owner_write(&s,0x3c4,0x0e04,1);
+    assert(fence_closes==closes && pal_vdd_page_resolve_native(0xaf,100));
+    assert(pal_vga_coverage_clean(&s.owner_map.coverage,65535UL));
+    native_owner_write(&s,0x3c4,4,0);
+    {
+        PAL_VgaScratchCoverage before=s.owner_map.coverage;
+        unsigned long io_before=m.io_count,active=s.owner_map.exposed;
+        assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3c5,1,6) &&
+               s.owner_map.regs->seq[4]==0x0e && s.owner_map.exposed==active &&
+               m.io_count==io_before && !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+    }
+    expect_out_closed=1;
+    native_owner_write(&s,0x3c5,6,0);
+    assert(!expect_out_closed && fence_closes==closes+2u && !s.owner_map.exposed &&
+           s.owner_map.regs->seq[4]==6 && pal_vga_coverage_clean(&s.owner_map.coverage,65535UL));
+    assert(!pal_vdd_page_resolve_native(0xaf,100) &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_MEDIATE &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,65535UL));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: qualified standard mapping change consuming final group fences before scalar OUT");
+}
+static void packed_near_exhaustion(SwitchTest *s)
+{
+    unsigned p,b;
+    packed_coverage_setup(s);
+    for(p=0;p<16u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    for(b=1;b<15u;++b) native_owner_write(s,0x3cd,b,0);
+    assert(s->owner_map.exposed==0xffffUL && m.bank==14 &&
+           pal_vga_coverage_clean(&s->owner_map.coverage,262143UL));
+}
+static void coverage_readback_admission(void)
+{
+    SwitchTest s;
+    PAL_VgaScratchCoverage before;
+    unsigned closes,words;
+    unsigned long acc,ports,mem;
+    packed_near_exhaustion(&s);
+    before=s.owner_map.coverage; closes=fence_closes; mem=m.aperture_writes;
+    ports=m.io_count;
+    assert(pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3cd,1,15) &&
+           !pal_vga_owner_map_needs_fence(&s.owner_map,&s.context.access,0x3cd,1,14) &&
+           s.et_owner.regs.bank==14 && s.owner_map.exposed==0xffffUL &&
+           m.io_count==ports && s.owner_map.coverage.store==before.store &&
+           !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+    /* Requested safe selection, actual unexpected but readable
+     * last bank. No guest memory access can interleave callback.
+     * Post-OUT fence preserves the old coverage, no new rows marked. */
+    m.force_bank=1; m.force_bank_value=15; expect_out_open=1;
+    native_owner_write(&s,0x3cd,14,0);
+    assert(!expect_out_open && m.bank==15 && fence_closes==closes+2u &&
+           !s.owner_map.exposed && !route_pte[0][0] && s.owner_map.coverage.store==before.store &&
+           !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+           s.et_owner.regs.bank==15 && m.aperture_writes==mem);
+    /* A failed post-OUT fence is terminal: the actual write did
+     * happen but no guest continuation or successful grant. */
+    packed_near_exhaustion(&s);
+    m.force_bank=1; m.force_bank_value=15; expect_out_open=1;
+    fence_badlow=1; acc=14;
+    assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_OUT,0x3cd,&acc) &&
+           !expect_out_open && m.bank==15 && s.bus.phase==PAL_VDD_BUS_FAULT &&
+           !s.owner_map.coverage.store && !s.context.scratch.known &&
+           !pal_vdd_page_resolve_native(0xa0,100));
+    /* In contrast failure prior to a predicted unsafe bank OUT
+     * must not perform the OUT at all. */
+    packed_near_exhaustion(&s); fence_fail=100; acc=15;
+    ports=m.io_count; words=bus_words;
+    assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_OUT,0x3cd,&acc) &&
+           m.bank==14 && m.io_count==ports && bus_words==words &&
+           s.bus.phase==PAL_VDD_BUS_FAULT);
+    /* Unexpected configuration change is not a recoverable
+     * difference in row projection. Fault its evidence and close. */
+    coverage_setup(&s,1,0); assert(pal_vdd_page_resolve_native(0xa0,100));
+    closes=fence_closes; m.force_clock=1; expect_out_open=1;
+    native_owner_write(&s,0x3c4,((unsigned long)(m.seq[1]|0x20u)<<8)|1u,1);
+    assert(!expect_out_open && fence_closes==closes+2u && !s.owner_map.exposed &&
+           s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.owner_map.coverage.store &&
+           !pal_vdd_page_resolve_native(0xa0,100) && pal_vdd_page_route.admission==PAL_VGA_ADMIT_BLOCKED);
+    coverage_setup(&s,1,0); route_fail=1;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_DIRECT && pal_vdd_page_route.failed &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,17) &&
+           pal_vga_coverage_clean(&s.owner_map.coverage,4096));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: post-OUT actual reach rechecked before continuation, pre/post fence failures terminal, attempted direct map marks conservatively");
 }
 /* Ordinary layout transitions: retain immutable previous backing and
  * dirty rows while closing current V86 exposures. No renderer, fake
@@ -2909,7 +3076,7 @@ static void coverage_reset_recheck(void)
     coverage_setup(&s,1,0); blank_owner(&s);
     native_owner_write(&s,0x3c4,0x0100,1);
     assert(s.context.scratch.known==15 &&
-           !pal_vga_owner_map_expose(&s.owner_map,0xa0000UL,&s.context.scratch) &&
+           pal_vga_owner_map_expose(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED &&
            !s.owner_map.exposed && !s.owner_map.ever_exposed && s.context.scratch.known==15 &&
            !pal_vdd_page_resolve_native(0xa0,100) &&
            pal_vdd_page_route.failed && !route_maps && s.owner_map.coverage.store);
@@ -3800,6 +3967,7 @@ int main(void)
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
+    coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
     coverage_reset_recheck(); coverage_extended_config();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);

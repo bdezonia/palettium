@@ -866,3 +866,11 @@ VRAM/latches or AC/DAC phases. Block direct page grants and capture
 during unqualified configuration, including extended-board reset
 without an established proof. See
 [configuration scope, tests and next steps](docs/v0266-configuration-recheck.md).
+
+### v0267 — prospective scratch admission
+
+Common candidate row coverage preserves the last clean scratch group
+before granting direct pages or changing active mapping; observed
+post-OUT reach is rechecked before guest continuation. Direct,
+requires-mediation, unproven and blocked decisions are distinct.
+See [admission, limits and next mediation boundary](docs/v0267-prospective-scratch-admission.md).

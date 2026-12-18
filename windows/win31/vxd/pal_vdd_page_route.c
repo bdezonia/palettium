@@ -15,11 +15,12 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
         p->failed=1; return 0;
     }
     p->busy=1;
-    /* Record possible writes BEFORE even attempting the mapping.
-     * Unknown routes still lose all evidence. Known physical reach
-     * preserves other rows of the last verified private store.
-     * Suspended configuration must not reach the mapping service. */
-    if(!pal_win31_vdd_context_page(p->context,page)) {
+    /* Record possible writes only for a DIRECT candidate, BEFORE
+     * even attempting the mapping. MEDIATE is not a native success:
+     * no qualified fault decode/retirement yet. Keep this distinction
+     * for a future mediation route, but use terminal disposition now. */
+    p->admission=pal_win31_vdd_context_page(p->context,page);
+    if(p->admission!=PAL_VGA_ADMIT_DIRECT) {
         p->busy=0; p->failed=1; return 0;
     }
     rc=pal_win31_vdd_owner_page(p->fence,p->map,vm,page,&p->report);

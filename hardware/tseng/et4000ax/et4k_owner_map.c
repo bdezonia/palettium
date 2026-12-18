@@ -9,25 +9,32 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
     ET4K_OwnerMapState *s=cookie;
     return s && et4k_context_seed_extra(i->binding,&s->regs,i->extra);
 }
-static int rows(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
+static int rows(const void *cookie,const PAL_VgaRegisterState *r,
+                 const PAL_VgaOwnerWrite *candidate,rg_offset cap,
                  rg_offset start,rg_offset end,rg_offset *first,rg_offset *last)
 {
     const ET4K_OwnerMapState *s=cookie;
+    const ET4K_ExtRegisters *e;
+    ET4K_ExtRegisters prospective;
     PAL_VgaMemLocation a,b;
     if(!s || !r || !first || !last || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
-    if((r->seq[4]&14u)==14u && s->regs.bank) {
-        /* All possible writes from this CPU block are in the selected
-         * WRITE segment, independent of the current read selector.
-         * A qualified packed segment is monotone within the block. */
+    e=&s->regs;
+    if(candidate) {
+        if(candidate->port!=BANK_PORT) return 0;
+        prospective=*e;
+        prospective.bank=candidate->value;
+        e=&prospective;
+    }
+    if((r->seq[4]&14u)==14u && e->bank) {
         if(start>end || start/4096UL!=end/4096UL ||
-           !et4k_memory_packed_location(r,&s->regs,cap,start,1,&a) ||
-           !et4k_memory_packed_location(r,&s->regs,cap,end,1,&b) || a.row>b.row) return 0;
+           !et4k_memory_packed_location(r,e,cap,start,1,&a) ||
+           !et4k_memory_packed_location(r,e,cap,end,1,&b) || a.row>b.row) return 0;
         *first=a.row; *last=b.row;
         return 1;
     }
-    if((r->seq[4]&14u)==6u && !et4k_memory_bank_valid(cap,s->regs.bank)) return 0;
+    if((r->seq[4]&14u)==6u && !et4k_memory_bank_valid(cap,e->bank)) return 0;
     return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
-                         r,cap,s->regs.bank&15u,!s->regs.bank,start,end,first,last);
+                         r,cap,e->bank&15u,!e->bank,start,end,first,last);
 }
 static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
                   const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
@@ -43,10 +50,10 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
     return PAL_VGA_OWNER_CHANGED;
 }
 static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
-                          const PAL_VgaAccessState *a,unsigned port,unsigned index,rg_u8 value)
+                          const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w)
 {
-    (void)cookie; (void)r; (void)a; (void)index; (void)value;
-    return port==BANK_PORT;
+    (void)cookie; (void)r; (void)a;
+    return w && w->port==BANK_PORT;
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */

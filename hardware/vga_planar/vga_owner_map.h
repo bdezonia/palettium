@@ -21,6 +21,29 @@ typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_CHANGED
 } PAL_VgaOwnerMapEvent;
 
+/* Prospective direct exposure is not a physical grant. Only DIRECT
+ * permits the platform to attempt one; MEDIATE is a known range
+ * that would exhaust clean scratch, not an implemented emulation. */
+typedef enum PAL_VgaOwnerAdmission {
+    PAL_VGA_ADMIT_UNPROVEN=0,
+    PAL_VGA_ADMIT_DIRECT,
+    PAL_VGA_ADMIT_MEDIATE,
+    PAL_VGA_ADMIT_BLOCKED
+} PAL_VgaOwnerAdmission;
+
+/* Observation runs inside the same serialized callback as its
+ * actual I/O. CLOSE requires verified revocation before resuming. */
+typedef enum PAL_VgaOwnerObservation {
+    PAL_VGA_OBSERVE_FAULT=0,
+    PAL_VGA_OBSERVE_OK,
+    PAL_VGA_OBSERVE_CLOSE
+} PAL_VgaOwnerObservation;
+
+typedef struct PAL_VgaOwnerWrite {
+    unsigned port,index;
+    rg_u8 value;
+} PAL_VgaOwnerWrite;
+
 typedef enum PAL_VgaOwnerConfig {
     PAL_VGA_CONFIG_STABLE=0,
     PAL_VGA_CONFIG_RESET, /* qualified synchronous reset in progress */
@@ -40,8 +63,11 @@ typedef enum PAL_VgaOwnerConfig {
  * supports only the standard qualified VGA register path. */
 typedef struct PAL_VgaOwnerMapOps {
     int (*seed)(void *,const PAL_VgaContextImage *);
-    int (*rows)(const void *,const PAL_VgaRegisterState *,rg_offset,
-                rg_offset,rg_offset,rg_offset *,rg_offset *);
+    /* Non-NULL candidate is a recognized prospective extension
+     * data OUT, NOT an observed write. Compute rows for that event
+     * without modifying live board state; unsupported -> zero. */
+    int (*rows)(const void *,const PAL_VgaRegisterState *,const PAL_VgaOwnerWrite *,
+                rg_offset,rg_offset,rg_offset,rg_offset *,rg_offset *);
     PAL_VgaOwnerMapEvent (*extension)(void *,const PAL_VgaRegisterState *,
               const PAL_VgaAccessState *,const PAL_VgaOwnerReadIo *,
               unsigned,int,rg_u8);
@@ -57,7 +83,7 @@ typedef struct PAL_VgaOwnerMapOps {
      * The supplied register/access state is still pre-event.
      * NULL means no such write is admitted. */
     int (*extension_data)(const void *,const PAL_VgaRegisterState *,
-                          const PAL_VgaAccessState *,unsigned port,unsigned index,rg_u8 value);
+                          const PAL_VgaAccessState *,const PAL_VgaOwnerWrite *);
 } PAL_VgaOwnerMapOps;
 
 /* One object per exclusive physical device; zero-init before bind.
@@ -82,14 +108,16 @@ int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *,const PAL_VgaContextIo *);
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
                             PAL_VgaRegisterState *);
-/* Record potential writes before the platform's independent grant.
- * Returns zero for suspended configuration or invalid block. This
- * is admission bookkeeping, never physical authority; NULL retains
- * the prior conservative unknown-map fallback. */
-int pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,PAL_VgaScratchShadow *);
+/* Transactional admission before the independent physical grant.
+ * Only DIRECT commits potential writes and active exposure. Refused
+ * attempts cannot change history/scratch; no qualified map is
+ * UNPROVEN, never an implicit permission. */
+PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *,rg_offset,
+                                              PAL_VgaScratchShadow *);
 /* Predict required closure before the actual scalar or atomic
- * indexed OUT. Includes potentially unqualified configuration
- * writes and ordinary mapping changes. No hardware or ledger changes. */
+ * indexed OUT. Includes configuration, unqualified reach and loss
+ * of the final clean group, including projected extension changes.
+ * No hardware, board-state or ledger changes. */
 int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
                                  unsigned port,unsigned width,unsigned value);
 /* After any required verified closure, before actual OUT. Suspend
@@ -99,13 +127,15 @@ void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
 /* Pending/blocked configuration cannot grant a page or capture. */
 int pal_vga_owner_map_ready(const PAL_VgaOwnerMap *);
 /* Only after actual complete aperture revocation/readback under
- * the same serialized physical-owner scope, BEFORE the OUT.
+ * the same serialized physical-owner scope (before an unsafe OUT
+ * or before callback return if actual readback requires closure).
  * End current exposure, not the immutable backing/dirty-row epoch.
  * Do not call on an attempted or incomplete revoke. */
 void pal_vga_owner_map_closed(PAL_VgaOwnerMap *);
-/* Return zero on failed closed-aperture refresh transport; caller
- * must fault the serialized physical route, even after actual OUT. */
-int pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_VgaOwnerReadIo *,
+/* CLOSE on unadmitted actual reach (including post-OUT readback).
+ * No guest write may interleave actual OUT, readback and verified
+ * closure. FAULT means the serialized route must fail terminally. */
+PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *,const PAL_VgaOwnerReadIo *,
                               const PAL_VgaAccessState *,PAL_VgaScratchShadow *,
                               unsigned,int,rg_u8);
 int pal_vga_owner_map_choose(const PAL_VgaOwnerMap *,PAL_VgaScratchShadow *,

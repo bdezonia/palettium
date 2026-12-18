@@ -1,3 +1,15 @@
+# Current v0267 checkpoint
+
+Read `handoff/HANDOFF-v0267.md` and `docs/v0267-prospective-scratch-admission.md`.
+Shared prospective coverage admits direct pages only when a clean
+scratch group survives. Whole active union across ordinary/bank
+OUTs is forecast, unsafe candidates fence before write, and actual
+readback is rechecked before guest return. MEDIATE is explicit, not
+yet a native success route. Next establish a bounded documented
+V86 instruction/access-completion boundary (or qualified alternative)
+and genuine live byte/latch/scratch mediation. No reserved capacity,
+no chipset-specific Windows rules, no native repeat.
+
 # Current v0266 checkpoint
 
 Read `handoff/HANDOFF-v0266.md` and `docs/v0266-configuration-recheck.md`.

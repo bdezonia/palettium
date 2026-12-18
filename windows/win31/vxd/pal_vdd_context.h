@@ -23,21 +23,21 @@ typedef struct PAL_Win31VddContext {
     PAL_VgaScratchShadow scratch;
     PAL_VgaRegisterState verification;
     /* Independently selected, resident hardware-side reachability
-     * adapter. NULL means no direct-page scratch evidence. */
+     * adapter. NULL means no direct-page admission. */
     PAL_VgaOwnerMap *owner_map;
     unsigned port_busy;
 } PAL_Win31VddContext;
 /* owner_map, if supplied, must already be bound to this exact
  * device. A board's identity and qualification are chosen outside
- * the OS layer. NULL retains conservative unknown-page policy. */
+ * the OS layer. NULL permits port-only context use, not direct page grants. */
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *,PAL_Win31VddBus *,
     const PAL_Win31VddFence *,const PAL_VgaContextIo *,rg_u8 *,unsigned,
     PAL_VgaOwnerMap *);
 /* Before an actual direct mapping attempt. Current serialized
- * owner association is checked by the page hook. Unknown mappings
- * poison the ledger. Pending/blocked configuration refuses BEFORE
- * any mapping attempt; no memory read or new physical grant here. */
-int pal_win31_vdd_context_page(PAL_Win31VddContext *,unsigned long);
+ * owner association is checked by the page hook. DIRECT commits
+ * possible writes; MEDIATE/UNPROVEN/BLOCKED refuse without
+ * committing. No memory read, retirement or physical grant here. */
+PAL_VgaOwnerAdmission pal_win31_vdd_context_page(PAL_Win31VddContext *,unsigned long);
 extern const RG_VideoOps pal_win31_vdd_context_ops;
 /* Startup capture callback, only after real bootstrap authorization
  * and native map fence. Does not publish or restore the image. */

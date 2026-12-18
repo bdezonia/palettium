@@ -9,8 +9,9 @@
 typedef struct PAL_Win31VddPageRoute {
     const PAL_Win31VddFence *fence;
     const RG_VideoMap *map;
-    PAL_Win31VddContext *context; /* exact owner backend; mark unobserved VRAM */
+    PAL_Win31VddContext *context; /* exact owner backend; admit direct reach */
     PAL_VddFenceReport report;
+    PAL_VgaOwnerAdmission admission; /* policy result, not native disposition */
     unsigned failed,busy;
 } PAL_Win31VddPageRoute;
 extern PAL_Win31VddPageRoute pal_vdd_page_route;

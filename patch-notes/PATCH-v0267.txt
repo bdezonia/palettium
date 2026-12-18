@@ -1,0 +1,6 @@
+v0267: shared prospective coverage/grant admission for direct pages,
+standard mapping and board-local extension OUTs. Protect the last
+clean group; pre/post actual VMM closure where necessary. Explicit
+MEDIATE and UNPROVEN refusal, no false grant. IBM and ET4K host tests,
+native instruction mediation not implemented. Apply over v0266.
+No deletions, native VM test or installed driver changes.
