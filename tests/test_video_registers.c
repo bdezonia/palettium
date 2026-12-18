@@ -24,6 +24,7 @@
 #include "pal_vdd_runtime.h"
 #include "pal_vdd_public.h"
 #include "pal_vdd_selected.h"
+#include "pal_vdd_system.h"
 #include "et4k_owner_map.h"
 #include "et4k_resource_ports.h"
 #include "et4k_guest_ports.h"
@@ -202,6 +203,13 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         } else v->dac[v->dac_pos] = value;
         v->dac_pos = (v->dac_pos + 1) % 768u;
         break;
+    case 0x3bf:
+        assert(v->context_et && (v->seq[1]&32u) && value==3u);
+        v->key=2; break;
+    case 0x3b8: case 0x3d8:
+        assert(v->context_et && (v->seq[1]&32u) && value==0xa0u &&
+               v->key==2 && port==crtc_port()+4u);
+        v->key=1; ++v->key_count; break;
     case 0x3cd:
         if(v->context_et) assert(v->key);
         ++v->bank_writes;
@@ -1975,7 +1983,8 @@ static void entry_control_tests(void)
     assert(entry_native.closed && pal_vdd_control_context.stage==PAL_VDD_START_FAILED);
     entry_init(0);
     assert(entry_control(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK && entry_routes==5);
-    assert(entry_control(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK && entry_native.closed);
+    assert(entry_control(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK && !entry_native.closed);
+    assert(entry_control(PAL_VM_SYSTEM_EXIT,100)==PAL_VDD_CONTROL_OK && entry_native.closed);
     assert(entry_control(PAL_VM_SYS_CRITICAL_EXIT,100)==PAL_VDD_CONTROL_OK);
     assert(entry_control(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
     puts("PASS: real v0248 resource startup wired to DDB control envelope; ordered init, veto, fatal, forwarded lifecycle and shutdown");
@@ -5487,6 +5496,159 @@ static void session_tests(unsigned pages,int et,int no_seed)
     puts("PASS: ring-0 service return envelope, exact PIF/type/hide/track, real provider gates, message dimensions, query refusal and missing ordinal");
 }
 
+/* Actual system-only platform configuration and both real selected
+ * board factories. Only machine/VMM services are mocked. */
+static PAL_VddSystemPlatform sys_platform;
+static PAL_VddSystemBoard sys_board;
+static PAL_Win31PageServices sys_pages;
+static rg_u8 sys_bda[4096],sys_bda_expected[4096];
+static unsigned sys_bda_bad,sys_bda_stores;
+static int sys_pte(unsigned long a,unsigned long *v)
+{
+    if(a<4096UL || (a>=NV_HIGH && a<NV_HIGH+4096UL)) {
+        *v=(a>=NV_HIGH && sys_bda_bad?0x11000UL:0x10000UL)|7UL;
+        return 1;
+    }
+    return nv_pte(a,v);
+}
+static rg_u8 sys_read(unsigned long a)
+{
+    if(a<4096UL) return sys_bda[a];
+    if(a>=NV_HIGH && a<NV_HIGH+4096UL) return sys_bda[a-NV_HIGH];
+    return nv_read(a);
+}
+static void sys_write(unsigned long a,unsigned long v)
+{
+    unsigned i;
+    if(a>=NV_HIGH && a<NV_HIGH+4096UL) {
+        a-=NV_HIGH;
+        assert((a>=0x448UL && a<=0x464UL) || (a>=0x484UL && a<=0x488UL));
+        ++sys_bda_stores;
+        for(i=0;i<4u;++i) sys_bda[a+i]=(rg_u8)(v>>(8u*i));
+        return;
+    }
+    pm_write(a,v);
+}
+static const PAL_Win31V86Io sys_io={nv_current,nv_locate,sys_pte,sys_read,sys_write};
+static int sys_provider(PAL_VddSelectedConfig *cfg)
+{
+    return pal_win31_vdd_system_config(&sys_platform,&runtime_fixture.selected.runtime,
+                                       &sys_board,&sys_pages,&sys_io,cfg);
+}
+static unsigned sys_entry(unsigned long msg,unsigned long vm)
+{
+    PAL_VddControlFrame f;
+    unsigned rc;
+    memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm;
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,msg,vm,&f));
+    rc=pal_win31_vdd_selected_control(&runtime_fixture.selected,
+        &pal_vdd_control_context,&pal_vdd_io_context,&pal_vdd_switch_context,
+        &pal_vdd_page_route,&pal_vdd_public_context,&pal_vdd_pm_context,sys_provider,&f);
+    assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
+    return rc;
+}
+static void system_platform_test(unsigned pages,int et)
+{
+    RuntimeFixture *t=&runtime_fixture;
+    PAL_Win31VddRuntime *r=&t->selected.runtime;
+    PAL_VddControlFrame f;
+    BootModel b;
+    RG_VideoVmRef ref;
+    rg_u8 original;
+    unsigned long acc,reads,writes;
+    unsigned i;
+    unsigned long j;
+    memset(&b,0,sizeof(b)); memset(t,0,sizeof(*t));
+    memset(&sys_platform,0,sizeof(sys_platform)); memset(&sys_board,0,sizeof(sys_board));
+    text_fixture(&b,pages,et); t->pages=pages; t->et=et;
+    memset(sys_bda,0xb7,sizeof(sys_bda));
+    memcpy(sys_bda+0x449,b.bios.low,sizeof(b.bios.low));
+    memcpy(sys_bda+0x484,b.bios.high,sizeof(b.bios.high));
+    sys_bda_bad=sys_bda_stores=0;
+    entry_reset(et); memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
+    memset(&pal_vdd_io_context,0,sizeof(pal_vdd_io_context));
+    memset(&pal_vdd_switch_context,0,sizeof(pal_vdd_switch_context));
+    memset(&pal_vdd_public_context,0,sizeof(pal_vdd_public_context));
+    memset(&pal_vdd_pm_context,0,sizeof(pal_vdd_pm_context));
+    owner_route_reset(); route_single=1; bus_model=1;
+    bus_linear=0x500000UL; bus_b800_linear=0x600000UL; bus_maps=bus_b800_maps=0;
+    sys_pages.cookie=t; sys_pages.allocate=runtime_alloc; sys_pages.release=runtime_free;
+    assert(et?pal_vdd_system_board_et4k(&sys_board):pal_vdd_system_board_vga(&sys_board));
+    nv_vm=100; nv_scope_ok=1;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    /* Configuration must originate from real critical-init ingress. */
+    assert(!sys_provider(&chosen) && !sys_platform.runtime);
+    assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
+           r->config.system_only && !r->session.runtime && entry_assigned && !entry_pages);
+    memset(&f,0,sizeof(f)); f.eax=0xaabb0000UL;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_VERSION,&f) && f.eax==0xaabb0100UL);
+    assert(sys_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK && r->prepared &&
+           t->allocs==1 && m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(sys_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+    ref=r->system.entry.ref;
+    /* PTE mismatch rejected before any firmware publication. */
+    memset(&f,0,sizeof(f)); f.eax=PAL_VM_SYS_VM_INIT; f.ebx=100;
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f.eax,f.ebx,&f));
+    sys_bda_bad=1;
+    assert(!r->config.boot_authorize(r->config.cookie,ref) && !sys_platform.bios_valid);
+    sys_bda_bad=0;
+    assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
+    assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK && r->booted &&
+           sys_platform.bios_valid && !r->session.runtime && r->system.slot.snapshot_serial==1 &&
+           rg_video_map_physical(&r->map,ref));
+    for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
+    /* No manufactured scheduler authority. Foreign VM in the actual
+     * VMM roster refuses platform scope even with valid ingress. */
+    assert(!r->config.fence_scope(r->config.cookie,100));
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,100,0x3cc,0));
+    assert(r->config.fence_scope(r->config.cookie,100));
+    route_single=0;
+    assert(!r->config.fence_scope(r->config.cookie,100));
+    route_single=1;
+    memset(&f,0,sizeof(f)); f.ebx=100;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_QUERY_ACCESS,&f) && (f.eflags&1UL));
+    assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO));
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,100,0x3cc,0));
+    assert(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,100,0xa0,0));
+    assert(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO));
+    /* Native owner path: actual I/O completion plus normal mapped
+     * B800 page. Changing desktop must never overwrite the original. */
+    acc=0xaabbcc00UL;
+    assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
+    assert(pal_vdd_page_resolve_native(0xb8,100));
+    original=m.plane[0][0]; m.plane[0][0]^=0xffu;
+    for(i=0;i<sizeof(b.bios.low);++i) sys_bda[0x449+i]^=0x55u;
+    for(i=0;i<sizeof(b.bios.high);++i) sys_bda[0x484+i]^=0x33u;
+    sys_bda[0x448]=0x45; sys_bda[0x467]=0x67; sys_bda[0x48b]=0x89;
+    memcpy(sys_bda_expected,sys_bda,sizeof(sys_bda));
+    memcpy(sys_bda_expected+0x449,b.bios.low,sizeof(b.bios.low));
+    memcpy(sys_bda_expected+0x484,b.bios.high,sizeof(b.bios.high));
+    /* New VM veto and exact stopped/destroyed cleanup; no hardware
+     * grant or extra lease even if the transient handle is in roster. */
+    route_single=0;
+    assert(sys_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO && sys_platform.rejected==101);
+    assert(sys_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+    assert(sys_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK && !sys_platform.rejected);
+    route_single=1;
+    assert(sys_entry(PAL_VM_SET_DEVICE_FOCUS,100)==PAL_VDD_CONTROL_OK &&
+           !pal_vdd_switch_context.handle && r->system.slot.snapshot_serial==1);
+    assert(sys_entry(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK &&
+           sys_platform.terminating && !r->native.closed);
+    acc=0; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
+    assert(sys_entry(PAL_VM_SYSTEM_EXIT,0)==PAL_VDD_CONTROL_OK &&
+           sys_platform.restored && sys_platform.exited && r->firmware_restored &&
+           r->native.closed && !r->booted && t->free_count==1 && !r->registry.head &&
+           r->bus.phase==PAL_VDD_BUS_CLOSED && sys_bda_stores==10);
+    assert(m.plane[0][0]==original && !memcmp(sys_bda,sys_bda_expected,sizeof(sys_bda)));
+    /* Restore ALL original bytes, not just a text rectangle. */
+    for(i=0;i<4u;++i)
+        for(j=0;j<pages*BANK_SIZE;++j)
+            assert(m.plane[i][j]==runtime_memory[i*pages*BANK_SIZE+j]);
+    assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
+    route_mode=bus_model=0; fence_reset();
+    puts("PASS: concrete selected single-system native platform, explicit board, ingress/roster/BDA witness, actual owner I/O/page, DOS VM veto, untouched firmware VRAM+BDA restore and native lease release");
+}
+
 int main(void)
 {
     registers();
@@ -5553,6 +5715,7 @@ int main(void)
     session_tests(1,0,0); session_tests(4,1,0);
     session_tests(1,0,1); session_tests(4,1,1);
     dos_text_seed(1,0,1);
+    system_platform_test(1,0); system_platform_test(4,1);
     puts("PASS: independent firmware text startup seed, matching BIOS data, active glyphs only, full clean private VRAM, backing faults and recycled guest isolation");
     return 0;
 }

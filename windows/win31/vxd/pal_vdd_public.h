@@ -3,6 +3,9 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_runtime.h"
 
+/* Explicit system-only lab configuration may omit unsupported
+ * providers; requests then take the existing terminal refusal, or
+ * documented Query_Access CF denial. General session requires all. */
 typedef struct PAL_VddPublicConfig {
     void *cookie;
     unsigned version;         /* actual Palettium service version, not VMM SDK */

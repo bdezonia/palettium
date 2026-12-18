@@ -60,14 +60,14 @@ static int retire(void *cookie,RG_VideoVmRef ref)
     PAL_Win31VddRuntime *r=cookie;
     return r && r->booted && !r->failed && !r->control->busy &&
            !r->switcher->busy && r->page->busy &&
-           r->config.retire_scope(r->config.cookie,ref);
+           r->config.retire_scope && r->config.retire_scope(r->config.cookie,ref);
 }
 static const PAL_Win31GuestBinding *lookup(void *cookie,RG_VideoVmRef ref)
 {
     PAL_Win31VddRuntime *r=cookie;
     if(r->session.runtime && ref.handle!=r->native.system)
         return pal_win31_vdd_session_lookup(&r->session,ref);
-    return r->config.lookup(r->config.cookie,ref);
+    return r->config.lookup?r->config.lookup(r->config.cookie,ref):0;
 }
 static int transition_routes(void *cookie,const RG_VideoVmRef *ref)
 {
@@ -159,6 +159,18 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
         return PAL_VDD_CONTROL_OK;
     case PAL_VM_SET_DEVICE_FOCUS:
         if(!r->booted || r->failed) return fail(r,PAL_VDD_CONTROL_FATAL);
+        /* The exclusive single-system lifetime cannot change owners.
+         * A same-owner focus notification is already satisfied; do
+         * not queue a save/restore event that could overwrite the
+         * immutable firmware image. Other device focus is not ours. */
+        if(r->config.system_only) {
+            if(f->edx && f->edx!=PAL_VDD_DEVICE_ID) return PAL_VDD_CONTROL_OK;
+            return f->ebx==r->native.system &&
+                   rg_video_map_physical(&r->map,r->system.entry.ref) &&
+                   r->config.switch_scope(r->config.cookie,PAL_SWITCH_FOCUS,
+                                          r->native.system,f)?
+                   PAL_VDD_CONTROL_OK:fail(r,PAL_VDD_CONTROL_FATAL);
+        }
         sr=pal_win31_vdd_switch_focus(r->switcher,f);
         return sr==PAL_SWITCH_FATAL?fail(r,PAL_VDD_CONTROL_FATAL):PAL_VDD_CONTROL_OK;
     default:
@@ -187,10 +199,12 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *r,
        !cfg->attest || !cfg->board || !cfg->allocation.allocate ||
        !cfg->allocation.release || !cfg->buffer || cfg->size<2u || cfg->size>65535UL ||
        !cfg->fence_scope || !cfg->boot_authorize || !cfg->routes ||
-       !cfg->switch_scope || !cfg->io_scope || !cfg->lookup || !cfg->client ||
+       !cfg->switch_scope || !cfg->io_scope ||
+       (cfg->system_only? (cfg->session || cfg->lookup || cfg->retire_scope):
+                         (!cfg->lookup || !cfg->retire_scope)) || !cfg->client ||
        !cfg->client->current || !cfg->client->locate || !cfg->client->pte ||
        !cfg->client->read || !cfg->client->write32 ||
-       !cfg->retire_scope || !cfg->lifecycle) return 0;
+       !cfg->lifecycle) return 0;
     if(cfg->session) {
         unsigned i;
         if(cfg->session->seed_extra && cfg->session->seed_extra==cfg->system_extra)
@@ -221,4 +235,49 @@ int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *r)
         if(!ref) return 0;
     }
     return fence(r) && arm(r,ref);
+}
+
+int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *r)
+{
+    RG_VideoVmRef ref;
+    if(!r || !r->config.system_only || !r->booted || r->failed ||
+       r->firmware_restored || !r->control->busy ||
+       r->control->stage!=PAL_VDD_START_SYSTEM ||
+       r->registry.head!=&r->system.entry || r->registry.system!=&r->system.entry ||
+       r->system.entry.next || r->system.slot.snapshot_serial!=1UL ||
+       r->system.slot.saved || !r->system.image.valid ||
+       r->system.entry.ref.generation!=1UL || r->switcher->handle ||
+       !rg_video_map_ready(&r->map)) return 0;
+    ref=r->system.entry.ref;
+    if(!rg_video_map_physical(&r->map,ref) ||
+       !runtime_scope(r,ref.handle) || !fence(r)) return 0;
+    /* The immutable captured firmware image must not be overwritten
+     * by ordinary capture of the desktop. This is irreversible session
+     * teardown, not a switch to a second owner or an alternate grant. */
+    r->map.phase=RG_MAP_BUSY;
+    r->owner.phase=RG_VIDEO_SWITCHING; r->owner.current=0;
+    if(!r->owner.ops.restore(r->owner.hardware,&r->system.image)) {
+        r->owner.phase=RG_VIDEO_FAULT; rg_video_map_quarantine(&r->map); return 0;
+    }
+    r->owner.phase=RG_VIDEO_IDLE;
+    r->system.entry.state=RG_VM_STOPPED;
+    rg_video_map_quarantine(&r->map);
+    if(!pal_win31_vdd_switch_close(r->switcher)) return 0;
+    pal_win31_vdd_bus_close(&r->bus);
+    r->firmware_restored=1;
+    return 1;
+}
+int pal_win31_vdd_runtime_release_system(PAL_Win31VddRuntime *r)
+{
+    PAL_VgaVmStorageResult rc;
+    if(!r || !r->firmware_restored || r->failed || !r->control->busy ||
+       r->owner.phase!=RG_VIDEO_IDLE || r->owner.current ||
+       r->system.entry.state!=RG_VM_STOPPED ||
+       !runtime_scope(r,r->system.entry.ref.handle)) return 0;
+    rc=pal_vga_vm_storage_destroy(&r->system,r->system.entry.ref);
+    /* A failed native free retains a detached lease; VMM teardown
+     * reclaims system pages. Never re-use or free through a stale VM. */
+    if(rc!=PAL_VGA_VM_STORAGE_OK && rc!=PAL_VGA_VM_STORAGE_RELEASE_PENDING) return 0;
+    r->booted=0;
+    return 1;
 }

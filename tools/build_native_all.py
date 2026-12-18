@@ -101,6 +101,7 @@ SHARED_INCLUDES = (
 VXD_ASM_STAGED = ("windows/win31/vxd/palvressvc.asm",
                   "windows/win31/vxd/palvddentry.asm",
                   "windows/win31/vxd/palvpublic.asm",
+                  "windows/win31/vxd/palvupdstop.asm",
                   "windows/win31/vxd/palvfence.asm",
                   "windows/win31/vxd/palvswitch.asm",
                   "windows/win31/vxd/palvbus.asm")
@@ -115,9 +116,13 @@ FLAGS32 = ("wcc386", "-3", "-mf", "-ecc", "-ei", "-zp4", "-zc",
            "-s", "-zl", "-zq", "-os")
 
 
-def compile_job(source, bits, extra_includes=()):
-    output = "build/native-check/{}/{}".format(bits, str(Path(source).with_suffix(".obj")))
+def compile_job(source, bits, extra_includes=(), variant=None):
+    obj=Path(source).with_suffix(".obj")
+    if variant:
+        obj=obj.with_name(obj.stem+"-"+variant.lower()+obj.suffix)
+    output = "build/native-check/{}/{}".format(bits, str(obj))
     flags = FLAGS16 if bits == 16 else FLAGS32
+    if variant: flags += ("-dPAL_VDD_BOARD_"+variant,)
     inc = tuple("-i="+d for d in SHARED_INCLUDES + extra_includes)
     return Job("compile {}-bit {}".format(bits, source),
                flags + inc + ("-fo="+output, source), (output,))
@@ -127,14 +132,18 @@ def plan(root=ROOT):
     jobs = native_recipes()
     shared = sorted(str(p.relative_to(root)) for part in ("common", "hardware")
                     for p in (root/part).rglob("*.c"))
-    vxd = sorted(str(p.relative_to(root)) for p in (root/"windows/win31/vxd").glob("*.c"))
+    vxd = sorted(str(p.relative_to(root)) for p in (root/"windows/win31/vxd").rglob("*.c"))
     for source in shared:
         jobs.append(compile_job(source, 16))
         jobs.append(compile_job(source, 32))
     for source in WIN16_STAGED:
         jobs.append(compile_job(source, 16, ("windows/win31",)))
     for source in vxd:
-        jobs.append(compile_job(source, 32, ("windows/win31/vxd",)))
+        if source.endswith("/pal_vdd_platform_native.c"):
+            for board in ("VGA","ET4K"):
+                jobs.append(compile_job(source,32,("windows/win31/vxd",),board))
+        else:
+            jobs.append(compile_job(source, 32, ("windows/win31/vxd",)))
     for source in WIN16_ASM_STAGED:
         output = "build/native-check/16/{}".format(Path(source).with_suffix(".obj"))
         jobs.append(Job("assemble 16-bit " + source,

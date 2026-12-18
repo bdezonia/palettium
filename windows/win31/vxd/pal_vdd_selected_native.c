@@ -1,15 +1,36 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_selected.h"
+#include "pal_vdd_ingress.h"
 
 /* Actual resident DDB instances, not probe or test globals. */
 PAL_Win31VddControlContext pal_vdd_control_context;
 PAL_Win31VddIoContext pal_vdd_io_context;
 PAL_Win31VddSwitch pal_vdd_switch_context;
 static PAL_VddSelected selected;
+static volatile unsigned shutdown_failed;
 
 unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *f)
 {
-    return pal_win31_vdd_selected_control(&selected,&pal_vdd_control_context,
+    unsigned rc,exit;
+    if(!f) return PAL_VDD_CONTROL_FATAL;
+    exit=f->eax==PAL_VM_SYS_VM_TERMINATE || f->eax==PAL_VM_SYSTEM_EXIT ||
+         f->eax==PAL_VM_SYS_CRITICAL_EXIT;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f->eax,f->ebx,f)) {
+        /* VMM is already exiting. Nested failure must not invoke the
+         * fatal handler recursively or attempt an unsafe restore. */
+        if(exit) { shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK; }
+        return PAL_VDD_CONTROL_FATAL;
+    }
+    rc=pal_win31_vdd_selected_control(&selected,&pal_vdd_control_context,
         &pal_vdd_io_context,&pal_vdd_switch_context,&pal_vdd_page_route,
         &pal_vdd_public_context,&pal_vdd_pm_context,pal_vdd_platform_config,f);
+    if(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL)) rc=PAL_VDD_CONTROL_FATAL;
+    if(exit && rc!=PAL_VDD_CONTROL_OK) {
+        /* Exit notifications cannot fail; retain failed state and
+         * permit VMM teardown. This is NOT a restored-hardware claim. */
+        shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK;
+    }
+    return rc;
 }
+
+PAL_Win31VddRuntime *pal_win31_vdd_selected_runtime(void) { return &selected.runtime; }

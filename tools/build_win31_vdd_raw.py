@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Compile/link selected Win3.1 VDD to RAW LE only (not an installable image).
 
-Requires the actual board/platform configuration and Windows 3.1 ordinal
-0Dh implementation. No default, filler or probe implementation accepted
-implicitly. The eventual native compatibility packer/audit and runtime
+Uses the concrete single-system selected platform (explicit board).
+Strict mode requires a real Windows 3.1 ordinal 0Dh implementation.
+Explicit --system-only-lab links a terminal unsupported-service entry;
+this is NOT a supported service or installable VDD. The eventual native compatibility packer/audit and runtime
 qualification must precede installation.
 """
 import argparse
@@ -12,11 +13,13 @@ from pathlib import Path
 import os
 import shutil
 import subprocess
-import sys
 from build_native_all import FLAGS32
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "windows/win31/vxd/resident-sources.txt"
+LAB_UPDATE = "windows/win31/vxd/palvupdstop.asm"
+ET_BOARD = "windows/win31/vxd/boards/pal_vdd_board_et4k.c"
+VGA_BOARD = "windows/win31/vxd/boards/pal_vdd_board_vga.c"
 
 
 def resident_sources(board):
@@ -31,11 +34,13 @@ def resident_sources(board):
             raise ValueError("invalid source: " + path)
         if Path(path).suffix not in (".c", ".asm"):
             raise ValueError("unsupported resident source: " + path)
-    return [p for p in paths if board == "et4k" or not p.startswith("hardware/tseng/")]
+    return [p for p in paths if
+            (board == "et4k" and p != VGA_BOARD) or
+            (board == "vga" and p != ET_BOARD and not p.startswith("hardware/tseng/"))]
 
 
-def plan(board, platform, update):
-    sources = resident_sources(board) + [platform, update]
+def plan(board, update):
+    sources = resident_sources(board) + [update]
     inc = ["-i=include", "-i=windows/win31/vxd", "-i=hardware/vga_planar"]
     if board == "et4k":
         inc.append("-i=hardware/tseng/et4000ax")
@@ -45,7 +50,7 @@ def plan(board, platform, update):
     for n, source in enumerate(sources):
         obj = "%s/r%03d.obj" % (base, n)
         if source.endswith(".c"):
-            command = list(FLAGS32) + inc + ["-fo="+obj, source]
+            command = list(FLAGS32) + inc + ["-dPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA"), "-fo="+obj, source]
         else:
             command = ["wasm", "-q", "-fo="+obj, source]
         objects.append(obj)
@@ -64,27 +69,30 @@ def plan(board, platform, update):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", required=True, choices=("vga", "et4k"))
-    parser.add_argument("--platform", help="actual platform C provider under source tree")
     parser.add_argument("--update-service", help="actual ordinal 0Dh ASM under source tree")
-    parser.add_argument("--list", action="store_true", help="list resident sources and required provider roles; no build")
+    parser.add_argument("--system-only-lab", action="store_true",
+                        help="explicitly link the terminal unsupported ordinal 0Dh lab entry")
+    parser.add_argument("--list", action="store_true", help="list resident sources and service role; no build")
     args = parser.parse_args()
     if args.list:
         for path in resident_sources(args.board):
             print(path)
-        print("REQUIRED: platform C (pal_vdd_platform_config)")
-        print("REQUIRED: service ASM (PAL_VDD_CHECK_UPDATE_SOON_SVC)")
+        print("Selected concrete system-only platform")
+        print("REQUIRED: actual ordinal 0Dh ASM, or explicit --system-only-lab (fatal if invoked)")
         return
-    if not args.platform or not args.update_service:
-        parser.error("real selected --platform C and --update-service ASM are required; no raw link attempted")
-    # Only source-tree paths, no arbitrary WLINK response directives.
-    for path, suffix in ((args.platform, ".c"), (args.update_service, ".asm")):
-        p = Path(path)
-        if (p.is_absolute() or ".." in p.parts or p.suffix != suffix or
-                not (ROOT/p).is_file() or path in resident_sources(args.board)):
-            parser.error("invalid or duplicate provider source: "+path)
+    if args.system_only_lab and args.update_service:
+        parser.error("select either actual update service or explicit lab refusal")
+    if not args.system_only_lab and not args.update_service:
+        parser.error("real --update-service ASM or explicit --system-only-lab required; no raw link attempted")
+    update=LAB_UPDATE if args.system_only_lab else args.update_service
+    p=Path(update)
+    if (p.is_absolute() or ".." in p.parts or p.suffix!=".asm" or
+            not (ROOT/p).is_file() or update in resident_sources(args.board) or
+            (not args.system_only_lab and update==LAB_UPDATE)):
+        parser.error("invalid or duplicate provider source: "+update)
     if not os.environ.get("WATCOM") or any(not shutil.which(t) for t in ("wcc386","wasm","wlink")):
         parser.error("Open Watcom environment and wcc386/wasm/wlink are required")
-    commands, raw, rsp, link = plan(args.board, args.platform, args.update_service)
+    commands, raw, rsp, link = plan(args.board, update)
     raw_path = ROOT/raw
     raw_path.parent.mkdir(parents=True, exist_ok=True)
     raw_path.unlink(missing_ok=True)

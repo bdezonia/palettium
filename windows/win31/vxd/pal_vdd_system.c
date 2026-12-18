@@ -1,0 +1,273 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_system.h"
+#include <string.h>
+
+static int control(unsigned long message)
+{
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    return g->kind==PAL_VDD_INGRESS_CONTROL && !g->poisoned &&
+           g->frame && g->a==message && g->frame->eax==message &&
+           g->frame->ebx==g->b;
+}
+/* Use actual current system and exact circular roster. No critical
+ * section acquisition or yielding; the ingress is a synchronous
+ * selected VDD callback. An untracked VM is a hard refusal, not merely
+ * an absent registry entry. */
+static int sole(PAL_VddSystemPlatform *p,unsigned long vm)
+{
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    return p && p->runtime && vm && !p->exited && !g->poisoned &&
+           g->kind!=PAL_VDD_INGRESS_NONE && !pal_vdd_sched_reentry() &&
+           pal_vdd_os_system()==vm && pal_vdd_sched_current()==vm &&
+           pal_vdd_sched_next(vm)==vm && pal_vdd_sched_current()==vm &&
+           !pal_vdd_sched_reentry() &&
+           (!p->runtime->native.system || p->runtime->native.system==vm);
+}
+static int same_ref(PAL_VddSystemPlatform *p,RG_VideoVmRef ref)
+{
+    return p->runtime->registry.system==&p->runtime->system.entry &&
+           p->runtime->registry.head==&p->runtime->system.entry &&
+           !p->runtime->system.entry.next &&
+           ref.handle==p->runtime->native.system && ref.generation==1UL &&
+           rg_video_vm_resolve(&p->runtime->registry,ref)==&p->runtime->system.entry;
+}
+static int attest(void *cookie,unsigned long vm,const PAL_VgaResourcePorts *ports)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    unsigned i;
+    if(!p || !ports || ports->count!=p->board.ports.count ||
+       !pal_vga_resource_ports_complete_base(ports)) return 0;
+    for(i=0;i<ports->count;++i) if(ports->port[i]!=p->board.ports.port[i]) return 0;
+    /* The selected compile-time board/capacity is an explicit lab
+     * prerequisite, NOT a hardware detection test. Critical init
+     * legitimately has no current system VM handle. */
+    return !vm?control(PAL_VM_SYS_CRITICAL_INIT):
+               control(PAL_VM_DEVICE_INIT) && sole(p,vm);
+}
+static const PAL_VgaContextIo *board(void *cookie,const PAL_VgaPlaneIo *io,
+                                   PAL_VgaOwnerMap *map)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    if(!control(PAL_VM_DEVICE_INIT) || !sole(p,p->runtime->native.system)) return 0;
+    return p->board.bind(p->board.cookie,io,map);
+}
+static int scope(void *cookie,unsigned long vm)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(!sole(p,vm)) return 0;
+    switch(g->kind) {
+    case PAL_VDD_INGRESS_CONTROL:
+        return control(PAL_VM_SYS_VM_INIT) || control(PAL_VM_SET_DEVICE_FOCUS) ||
+               control(PAL_VM_SYSTEM_EXIT);
+    case PAL_VDD_INGRESS_IO: case PAL_VDD_INGRESS_PAGE:
+    case PAL_VDD_INGRESS_SWITCH:
+        return g->a==vm;
+    default: return 0;
+    }
+}
+/* Read/write only the video-specific BDA slices, using the actual
+ * current system VM's low/high aliases of page zero. Require writable
+ * same PFN and stable witness. Other BDA/IVT fields never written.
+ * Dword RMW preserves neighbors of odd-aligned documented slices. */
+typedef struct BiosWitness { unsigned long high,pte; } BiosWitness;
+static int bios_witness(PAL_VddSystemPlatform *p,BiosWitness *w)
+{
+    const PAL_Win31V86Io *io=p->runtime->config.client;
+    unsigned long vm=p->runtime->native.system,low,high;
+    w->high=0;
+    if(!scope(p,vm) || io->current()!=vm || !io->locate(vm,&w->high) ||
+       w->high<0x100000UL || w->high>0xffefffffUL || (w->high&4095UL) ||
+       !pal_win31_v86_pte(io,0x449UL,&low) ||
+       !pal_win31_v86_pte(io,w->high+0x449UL,&high) ||
+       (low&3UL)!=3UL || (low&0xfffff007UL)!=(high&0xfffff007UL)) return 0;
+    w->pte=low&0xfffff007UL; return 1;
+}
+static int bios_stable(PAL_VddSystemPlatform *p,const BiosWitness *w)
+{
+    BiosWitness now;
+    return bios_witness(p,&now) && now.high==w->high && now.pte==w->pte;
+}
+static int bios_read(PAL_VddSystemPlatform *p,const BiosWitness *w,PAL_VgaTextBios *out)
+{
+    const PAL_Win31V86Io *io=p->runtime->config.client;
+    unsigned i;
+    if(!bios_stable(p,w)) return 0;
+    for(i=0;i<sizeof(out->low);++i) {
+        out->low[i]=io->read(w->high+0x449UL+i);
+        if(out->low[i]!=io->read(0x449UL+i)) return 0;
+    }
+    for(i=0;i<sizeof(out->high);++i) {
+        out->high[i]=io->read(w->high+0x484UL+i);
+        if(out->high[i]!=io->read(0x484UL+i)) return 0;
+    }
+    return bios_stable(p,w);
+}
+static int initial(void *cookie,RG_VideoVmRef ref)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    BiosWitness w;
+    PAL_VgaTextBios again;
+    if(!control(PAL_VM_SYS_VM_INIT) || !same_ref(p,ref) ||
+       p->bios_valid || !bios_witness(p,&w) || !bios_read(p,&w,&p->bios) ||
+       !bios_read(p,&w,&again) || memcmp(&again,&p->bios,sizeof(again))) return 0;
+    /* Restricted real DOS color text startup. Do not reinterpret a
+     * graphics desktop as the firmware return image. */
+    if(p->bios.low[0]!=3u || p->bios.low[1]!=80u || p->bios.low[2] ||
+       p->bios.high[0]!=24u) return 0;
+    p->bios_valid=1;
+    return 1;
+}
+static int write_slice(PAL_VddSystemPlatform *p,const BiosWitness *w,
+                       unsigned start,const rg_u8 *data,unsigned n)
+{
+    const PAL_Win31V86Io *io=p->runtime->config.client;
+    unsigned offset=start&~3u,i,j;
+    unsigned long value,observed;
+    while(offset<start+n) {
+        if(!bios_stable(p,w)) return 0;
+        value=0;
+        for(j=0;j<4u;++j) {
+            unsigned at=offset+j;
+            rg_u8 b=io->read(w->high+at);
+            if(b!=io->read(at)) return 0;
+            if(at>=start && at<start+n) b=data[at-start];
+            value|=(unsigned long)b<<(8u*j);
+        }
+        if(!bios_stable(p,w)) return 0;
+        io->write32(w->high+offset,value);
+        if(!bios_stable(p,w)) return 0;
+        observed=0;
+        for(i=0;i<4u;++i) {
+            rg_u8 b=io->read(w->high+offset+i);
+            if(b!=io->read(offset+i)) return 0;
+            observed|=(unsigned long)b<<(8u*i);
+        }
+        if(observed!=value) return 0;
+        offset+=4u;
+    }
+    return 1;
+}
+static int restore_bios(PAL_VddSystemPlatform *p)
+{
+    BiosWitness w;
+    PAL_VgaTextBios observed;
+    return p->bios_valid && bios_witness(p,&w) &&
+           write_slice(p,&w,0x449,p->bios.low,sizeof(p->bios.low)) &&
+           write_slice(p,&w,0x484,p->bios.high,sizeof(p->bios.high)) &&
+           bios_read(p,&w,&observed) && !memcmp(&observed,&p->bios,sizeof(observed));
+}
+static int routes(void *cookie,const RG_VideoVmRef *ref)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    return ref && same_ref(p,*ref) && p->bios_valid && scope(p,ref->handle) &&
+           rg_video_vm_physical(&p->runtime->registry,*ref)!=0;
+}
+static int switch_scope(void *cookie,PAL_VddSwitchOrigin origin,unsigned long vm,
+                        const PAL_VddControlFrame *f)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(!scope(p,vm)) return 0;
+    if(origin==PAL_SWITCH_CLOSE) return control(PAL_VM_SYSTEM_EXIT);
+    if(origin==PAL_SWITCH_FOCUS)
+        return control(PAL_VM_SET_DEVICE_FOCUS) && f==g->frame && f->ebx==vm;
+    /* Same-owner focus never intentionally schedules a switch event. */
+    return 0;
+}
+static int io_scope(void *cookie,unsigned long vm)
+{
+    return pal_win31_vdd_ingress_current()->kind==PAL_VDD_INGRESS_IO &&
+           scope(cookie,vm);
+}
+static int public_scope(void *cookie,PAL_Win31VddService service,const PAL_VddControlFrame *f)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(!p || !f || g->kind!=PAL_VDD_INGRESS_PUBLIC || g->poisoned ||
+       g->frame!=f || g->a!=(unsigned long)service || p->exited) return 0;
+    if(service==PAL_VDD_GET_VERSION) return !pal_vdd_sched_reentry();
+    return sole(p,f->ebx);
+}
+static int pm_scope(void *cookie,unsigned long vm,unsigned long frame)
+{
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    return g->kind==PAL_VDD_INGRESS_PM && g->a==vm && g->b==frame && sole(cookie,vm);
+}
+static int vm_policy(void *cookie,RG_VideoVmRef ref,PAL_Win31VddService op,
+                     unsigned long value)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    /* The only supported VM type is full-screen system. No DOS PIF
+     * behavior implemented; do not report success for it. */
+    return same_ref(p,ref) && sole(p,ref.handle) &&
+           op==PAL_VDD_SET_VM_TYPE && !value;
+}
+static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    unsigned long system=r->native.system;
+    if(!control(f->eax) || pal_win31_vdd_ingress_current()->frame!=f)
+        return PAL_VDD_CONTROL_FATAL;
+    switch(f->eax) {
+    case PAL_VM_CREATE:
+        /* A real Create_VM veto prevents that lifetime from ever
+         * executing. No map/port grants, no guest backing. Current
+         * system still executes; a new handle may be in the roster. */
+        if(!r->booted || !system || !f->ebx || f->ebx==system ||
+           pal_vdd_sched_current()!=system || pal_vdd_os_system()!=system ||
+           pal_vdd_sched_reentry() || p->rejected) return PAL_VDD_CONTROL_FATAL;
+        p->rejected=f->ebx; return PAL_VDD_CONTROL_VETO;
+    case PAL_VM_NOT_EXECUTABLE: case PAL_VM_DESTROY:
+        if(!p->rejected || f->ebx!=p->rejected ||
+           rg_video_vm_find(&r->registry,f->ebx)) return PAL_VDD_CONTROL_FATAL;
+        if(f->eax==PAL_VM_DESTROY) p->rejected=0;
+        return PAL_VDD_CONTROL_OK;
+    case PAL_VM_SYS_VM_TERMINATE:
+        if(!r->booted || f->ebx!=system || !sole(p,system)) return PAL_VDD_CONTROL_FATAL;
+        p->terminating=1; return PAL_VDD_CONTROL_OK;
+    case PAL_VM_SYSTEM_EXIT:
+        /* Registered until this callback completes, not closed at
+         * Sys_VM_Terminate: the DOS/real-mode return sequence may
+         * still need the aperture. */
+        if(!r->booted && r->map.phase==RG_MAP_UNINITIALIZED) {
+            p->exited=1; return PAL_VDD_CONTROL_OK;
+        }
+        if(!sole(p,system) || p->rejected ||
+           !pal_win31_vdd_runtime_restore_firmware(r) ||
+           !restore_bios(p) || !pal_win31_vdd_runtime_release_system(r))
+            return PAL_VDD_CONTROL_FATAL;
+        p->restored=1; p->exited=1;
+        return PAL_VDD_CONTROL_OK;
+    case PAL_VM_SYS_CRITICAL_EXIT:
+        /* System_Exit already restored original video/BDA or no
+         * hardware was ever touched. No late BIOS or VMM calls. */
+        return p->exited?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+    default: return PAL_VDD_CONTROL_FATAL;
+    }
+}
+int pal_win31_vdd_system_config(PAL_VddSystemPlatform *p,PAL_Win31VddRuntime *r,
+    const PAL_VddSystemBoard *b,const PAL_Win31PageServices *pages,
+    const PAL_Win31V86Io *client,PAL_VddSelectedConfig *out)
+{
+    if(!p || p->runtime || !r || !b || !b->bind ||
+       !pal_vga_resource_ports_complete_base(&b->ports) || !pages || !client ||
+       !out || !control(PAL_VM_SYS_CRITICAL_INIT)) return 0;
+    p->runtime=r; p->board=*b;
+    memset(out,0,sizeof(*out));
+    out->runtime.ports=&p->board.ports; out->runtime.attest=attest;
+    out->runtime.cookie=p; out->runtime.board=board; out->runtime.system_extra=b->extra;
+    out->runtime.allocation=*pages; out->runtime.buffer=p->transfer;
+    out->runtime.size=sizeof(p->transfer); out->runtime.initial_scratch=17;
+    out->runtime.fence_scope=scope; out->runtime.boot_authorize=initial;
+    out->runtime.routes=routes; out->runtime.switch_scope=switch_scope;
+    out->runtime.io_scope=io_scope; out->runtime.client=client;
+    out->runtime.lifecycle=lifecycle; out->runtime.system_only=1;
+    out->public_services.cookie=p; out->public_services.version=0x0100;
+    memcpy(out->public_services.identity,"PALVDD  ",8);
+    out->public_services.scope=public_scope; out->public_services.vm_policy=vm_policy;
+    /* No fictitious grabber/message/mod-time/raw access providers. */
+    out->pm.cookie=p; out->pm.scope=pm_scope; /* no OEM API requests */
+    return 1;
+}

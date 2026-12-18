@@ -14,34 +14,36 @@ import tempfile
 
 root=Path(__file__).resolve().parents[1]
 cc=shlex.split(os.environ.get("CC","cc"))
-if not all(shutil.which(x) for x in (cc[0],"as","ld","nm")):
+if not all(shutil.which(x) for x in (cc[0],"as","ld","nm","objcopy","readelf")):
     print("SKIP: GNU resident link graph toolchain unavailable")
     raise SystemExit
 vxd="windows/win31/vxd/"
 sources=re.search(r"^SRC = (.+)$",(root/"makefiles/Makefile.videoregisters").read_text(),re.M)[1].split()
 sources=[x for x in sources if not x.startswith("tests/")]
-sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c"))
+sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c","pal_vdd_platform_native.c"))
 assert len(sources)==len(set(sources))
 asmfiles=[vxd+x for x in ("palvddentry.asm","palvressvc.asm","palvfence.asm",
                            "palvswitch.asm","palvbus.asm","palvpublic.asm","palmemsvc.asm")]
 import sys
 sys.path.insert(0,str(root/"tools"))
-from build_win31_vdd_raw import resident_sources, plan
-assert set(resident_sources("et4k"))==set(sources+asmfiles)
-assert set(resident_sources("vga"))=={x for x in sources+asmfiles if not x.startswith("hardware/tseng/")}
+from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, ET_BOARD, VGA_BOARD
+assert set(resident_sources("et4k"))==set(sources+asmfiles)-{VGA_BOARD}
+assert set(resident_sources("vga"))=={x for x in sources+asmfiles if not x.startswith("hardware/tseng/") and x!=ET_BOARD}
 for board in ("vga","et4k"):
-    commands,raw,rsp,link=plan(board,"selected.c","selected.asm")
-    assert len(commands)==len(resident_sources(board))+2
+    commands,raw,rsp,link=plan(board,LAB_UPDATE)
+    assert len(commands)==len(resident_sources(board))+1
     assert all("/vdd-raw/"+board+"/" in obj for _,obj in commands)
     assert len({obj for _,obj in commands})==len(commands)
     assert "export VDD_DDB.1" in link and "option nodefaultlibs" in link
     assert "segment class 'DATA' preload resident nondiscardable" in link
     assert raw.endswith("/PALVRAW.386") and rsp.endswith("/PALVRAW.LNK")
     assert all("file "+obj+"\n" in link for _,obj in commands)
+    assert all("-dPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA") in c
+               for c,_ in commands if c[0]=="wcc386")
 p=subprocess.run([sys.executable,str(root/"tools/build_win31_vdd_raw.py"),"--board","vga"],
                  capture_output=True,text=True)
 assert p.returncode!=0 and "no raw link attempted" in p.stderr
-print("PASS: shared native raw-link source manifest, exact board separation, resident flags and mandatory provider preflight")
+print("PASS: shared native raw-link source manifest, exact selected board separation, resident flags and strict/lab preflight")
 def translate(file):
     out=[".intel_syntax noprefix",".code32"]
     for raw in file.read_text().splitlines():
@@ -71,24 +73,33 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     opts=["-m32","-ffreestanding","-fno-pie","-fno-stack-protector","-fleading-underscore",
           "-nostdinc","-isystem",sysinc,"-I"+str(tmp),"-std=c89","-Os",
           "-Wall","-Wextra","-Werror","-pedantic","-Iinclude","-Ihardware/vga_planar","-I"+vxd]
-    generic=[]; extra=[]
-    for i,source in enumerate(sources):
-        obj=tmp/("c%d.o"%i)
-        is_extra=source.startswith("hardware/tseng/")
-        inc=["-Ihardware/tseng/et4000ax"] if is_extra else []
-        subprocess.run(cc+opts+inc+["-c",source,"-o",str(obj)],cwd=root,check=True)
-        (extra if is_extra else generic).append(obj)
-    for i,source in enumerate(asmfiles):
+    asm_objects=[]
+    for i,source in enumerate(asmfiles+[LAB_UPDATE]):
         asm=tmp/("asm%d.s"%i); obj=asm.with_suffix(".o")
         asm.write_text(translate(root/source))
         subprocess.run(["as","--32","-o",str(obj),str(asm)],check=True)
-        generic.append(obj)
-    # Exact intentional blockers, no C runtime or other loose symbols.
-    expected={"_pal_vdd_platform_config","PAL_VDD_CHECK_UPDATE_SOON_SVC"}
-    for label,objects in (("base VGA",generic),("ET4000AX",generic+extra)):
+        asm_objects.append(obj)
+    lab=asm_objects.pop()
+    # Audit exact nonreturning lab fallback, not a simulated service.
+    subprocess.run(["objcopy","-O","binary","-j",".text",str(lab),str(tmp/"lab.bin")],check=True)
+    assert (tmp/"lab.bin").read_bytes()==bytes.fromhex("fc31c0be00000000cd20be000100ebf8")
+    subprocess.run(["objcopy","-O","binary","-j",".data",str(lab),str(tmp/"lab-data.bin")],check=True)
+    assert (tmp/"lab-data.bin").read_bytes()==b"Palettium lab: VDD Check_Update_Soon is unsupported\0"
+    report=subprocess.check_output(["readelf","-rW",str(lab)],text=True)
+    assert re.search(r"00000004\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
+    for board,label in (("vga","base VGA"),("et4k","ET4000AX")):
+        objects=[]
+        for i,source in enumerate(resident_sources(board)):
+            if not source.endswith(".c"): continue
+            obj=tmp/("%s-c%d.o"%(board,i))
+            inc=["-Ihardware/tseng/et4000ax"] if board=="et4k" else []
+            define="-DPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA")
+            subprocess.run(cc+opts+inc+[define,"-c",source,"-o",str(obj)],cwd=root,check=True)
+            objects.append(obj)
         obj=tmp/"graph.o"
-        subprocess.run(["ld","-m","elf_i386","-r","-o",str(obj)]+[str(x) for x in objects],check=True)
-        undefined={l.split()[-1] for l in subprocess.check_output(["nm","-u",str(obj)],text=True).splitlines() if l.strip()}
-        assert undefined==expected,(label,sorted(undefined-expected),sorted(expected-undefined))
-        print(label+": unresolved: "+", ".join(sorted(undefined)))
-    print("PASS: real 32-bit C/assembly resident graphs for base VGA and ET4000AX; two exact selected-platform/service blockers, no C runtime or other unresolved symbols")
+        for include_lab,expected in ((False,{"PAL_VDD_CHECK_UPDATE_SOON_SVC"}),(True,set())):
+            subprocess.run(["ld","-m","elf_i386","-r","-o",str(obj)]+[str(x) for x in objects+asm_objects+([lab] if include_lab else [])],check=True)
+            undefined={l.split()[-1] for l in subprocess.check_output(["nm","-u",str(obj)],text=True).splitlines() if l.strip()}
+            assert undefined==expected,(label,sorted(undefined-expected),sorted(expected-undefined))
+            print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (ordinal 0Dh explicitly fatal)"))
+    print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal")

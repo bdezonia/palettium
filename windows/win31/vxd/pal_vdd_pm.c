@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_ingress.h"
 #include "pal_vdd_pm.h"
 #include <string.h>
 #include <limits.h>
@@ -82,7 +83,7 @@ int pal_win31_vdd_pm_bind(PAL_VddPmContext *p,PAL_Win31VddRuntime *r,
 {
     if(!p || p->runtime || p->busy || p->failed || !r || !r->control ||
        !r->page || !r->switcher || !r->config.client ||
-       !c || !c->scope || !c->request) return 0;
+       !c || !c->scope || (!c->request && !r->config.system_only)) return 0;
     p->runtime=r; p->config=*c;
     return 1;
 }
@@ -109,7 +110,7 @@ int pal_win31_vdd_pm_dispatch(PAL_VddPmContext *p,unsigned long vm,unsigned long
     req.ip=orig[PM_IP]; req.cs=orig[PM_CS]&0xffffUL;
     req.flags=orig[PM_FLAGS]; req.sp=orig[PM_SP]; req.ss=orig[PM_SS]&0xffffUL;
     memset(&reply,0,sizeof(reply));
-    if(!p->config.request(p->config.cookie,&req,&reply) ||
+    if(!p->config.request || !p->config.request(p->config.cookie,&req,&reply) ||
        (reply.mask&~0x7fu) || reply.carry>1u ||
        !stable(p,vm,frame,&w,orig)) goto fail;
     /* Validate every output before the first store. */
@@ -134,5 +135,8 @@ fail:
 }
 int PAL_LIFE_CALL pal_vdd_pm_dispatch_native(unsigned long vm,unsigned long frame)
 {
-    return pal_win31_vdd_pm_dispatch(&pal_vdd_pm_context,vm,frame);
+    int ok;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PM,vm,frame,0)) return 0;
+    ok=pal_win31_vdd_pm_dispatch(&pal_vdd_pm_context,vm,frame);
+    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PM) && ok;
 }

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # Exact resident source graph. Tseng sources included only in ET4000AX build.
+windows/win31/vxd/pal_vdd_system.c
+windows/win31/vxd/boards/pal_vdd_board_vga.c
+windows/win31/vxd/boards/pal_vdd_board_et4k.c
+windows/win31/vxd/pal_vdd_platform_native.c
+windows/win31/vxd/pal_vdd_ingress.c
 windows/win31/vxd/pal_vdd_pm.c
 windows/win31/vxd/pal_vdd_selected.c
 windows/win31/vxd/pal_vdd_public.c

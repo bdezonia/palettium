@@ -26,7 +26,8 @@ typedef struct PAL_VddPmConfig {
     int (*scope)(void *,unsigned long,unsigned long);
     /* Exact matched API contract. 0=no qualified reply (fatal);
      * 1=specified reply, including a documented refusal when applicable.
-     * Must not modify the client frame or independently publish results. */
+     * Must not modify the client frame or independently publish results.
+     * NULL allowed only in explicit system-only lab (all calls terminal). */
     int (*request)(void *,const PAL_VddPmRequest *,PAL_VddPmReply *);
 } PAL_VddPmConfig;
 typedef struct PAL_VddPmContext {

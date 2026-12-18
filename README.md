@@ -1005,3 +1005,18 @@ Windows 3.1 update-soon service. A shared source manifest defines a raw
 Watcom link recipe. It requires both real implementations and emits
 only a noninstallable raw LE. See
 [selected native entry and PM transport](docs/v0279-selected-entry-pm.md).
+
+### v0280 — concrete selected system-only VDD lab
+
+Actual native VGA and 1 MiB ET4000AX board bindings, selected callback
+provenance/current system roster checks, PG_SYS and VMCB client services,
+native owner routes, explicit guest veto and original firmware VRAM/video
+BDA shutdown restore. The restricted system-only candidate is a clean
+single-CPU lab profile, not a general independent VDD. The strict GNU
+link graph now has one unresolved service; the explicitly opted-in lab
+graph fully resolves using a terminal unsupported-ordinal diagnostic,
+not fake service success. Native raw build:
+`python3 tools/build_win31_vdd_raw.py --board et4k --system-only-lab`.
+Do not install the raw image. Actual Watcom/LE qualification and supported
+service behavior remain pending. See
+[concrete selected native system lab](docs/v0280-native-system-lab.md).

@@ -1,0 +1,6 @@
+PASS: shared native raw-link source manifest, exact selected board separation, resident flags and strict/lab preflight
+base VGA strict: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC
+base VGA LAB: fully resolved (ordinal 0Dh explicitly fatal)
+ET4000AX strict: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC
+ET4000AX LAB: fully resolved (ordinal 0Dh explicitly fatal)
+PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal

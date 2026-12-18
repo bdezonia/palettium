@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_ingress.h"
 #include "pal_vdd_switch.h"
 #include "pal_vdd_abi.h"
 #include <limits.h>
@@ -126,7 +127,10 @@ int pal_win31_vdd_switch_close(PAL_Win31VddSwitch *c)
 }
 int PAL_LIFE_CALL pal_vdd_switch_event_native(unsigned long vm,unsigned long ticket)
 {
-    return pal_win31_vdd_switch_event(&pal_vdd_switch_context,vm,ticket);
+    int ok;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_SWITCH,vm,ticket,0)) return 0;
+    ok=pal_win31_vdd_switch_event(&pal_vdd_switch_context,vm,ticket);
+    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_SWITCH) && ok;
 }
 
 int pal_win31_vdd_switch_forget(PAL_Win31VddSwitch *c,RG_VideoVmRef ref)

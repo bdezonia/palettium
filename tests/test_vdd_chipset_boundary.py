@@ -17,6 +17,7 @@ recipe = (root / "makefiles/Makefile.videoregisters").read_text()
 sources = re.search(r"^SRC = (.+)$", recipe, re.M).group(1).split()
 sources = [x for x in sources if x.startswith(
     ("common/", "windows/win31/vxd/", "hardware/vga_planar/"))]
+sources=[x for x in sources if not x.endswith("pal_vdd_board_et4k.c")]
 assert "windows/win31/vxd/pal_vdd_context.c" in sources
 assert "hardware/vga_planar/vga_owner_map.c" in sources
 assert "hardware/vga_planar/vga_guest_profile.c" in sources

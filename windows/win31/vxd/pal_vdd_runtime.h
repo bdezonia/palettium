@@ -36,6 +36,10 @@ typedef struct PAL_Win31VddRuntimeConfig {
     /* Optional real guest lifetime integration; board and BIOS proofs
      * are still independent selected-platform responsibilities. */
     const PAL_VddSessionConfig *session;
+    /* Deliberately restricted native first-boot candidate. No guest
+     * lifetime, no private byte retirement, no other owner. Never used
+     * as authority to change a native page or port alone. */
+    unsigned system_only;
 } PAL_Win31VddRuntimeConfig;
 
 typedef struct PAL_Win31VddRuntime {
@@ -57,7 +61,7 @@ typedef struct PAL_Win31VddRuntime {
     PAL_Win31PageBlock system_pages;
     PAL_VgaVmStorage system;
     PAL_VddSession session;
-    unsigned prepared,booted,failed;
+    unsigned prepared,booted,failed,firmware_restored;
 } PAL_Win31VddRuntime;
 
 /* Bind BEFORE actual selected DDB critical init. No OS/hardware
@@ -69,4 +73,9 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *,
     const PAL_Win31VddRuntimeConfig *);
 /* Full closed-route audit for newly attached guest, unchanged owner. */
 int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *);
+/* Terminal, single-system-only: fence, restore untouched original
+ * capture without saving the departing desktop over it. No regrant.
+ * Call release only after separately verified BIOS restoration. */
+int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *);
+int pal_win31_vdd_runtime_release_system(PAL_Win31VddRuntime *);
 #endif

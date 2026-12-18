@@ -1,3 +1,22 @@
+# Current v0280 checkpoint
+
+Read `handoff/HANDOFF-v0280.md` and `docs/v0280-native-system-lab.md`.
+Actual selected native single-system platform and board profiles, callback
+provenance and sole system roster scope, native allocator/frame services,
+real owner startup/page/I/O, DOS VM veto, checked original firmware VRAM
+and video BDA shutdown restore. Conditional clean lab assumptions; actual
+native PM and hardware remain unqualified. Strict native GNU graphs now
+only lack real Check_Update_Soon. Explicit lab mode has fully resolved
+GNU graphs with terminal diagnostic refusal of the unsupported ordinal.
+
+Required next native evidence on user's Watcom host:
+`python3 tools/build_win31_vdd_raw.py --board et4k --system-only-lab`
+Send build/vdd-raw/et4k/PALVRAW.386 and PALVRAW.MAP, or build errors.
+DO NOT INSTALL. Inspect raw native extent, DDB export/data/fixups, build
+and verify replacement LE compat packer, then first disposable system-
+only boot. Essential matched PM/ring0 services, grabber and multi-VM
+behavior still remain. No repeat D000 probe.
+
 # Current v0279 checkpoint
 
 Read `handoff/HANDOFF-v0279.md` and `docs/v0279-selected-entry-pm.md`.

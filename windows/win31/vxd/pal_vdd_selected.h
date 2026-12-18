@@ -15,6 +15,8 @@ typedef struct PAL_VddSelectedConfig {
     PAL_VddPmConfig pm;
 } PAL_VddSelectedConfig;
 int pal_vdd_platform_config(PAL_VddSelectedConfig *);
+/* Only the selected provider uses this stable association; not a guest API. */
+PAL_Win31VddRuntime *pal_win31_vdd_selected_runtime(void);
 
 typedef struct PAL_VddSelected {
     PAL_Win31VddRuntime runtime;

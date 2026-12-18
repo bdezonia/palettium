@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_system.h"
+#include "pal_vdd_native_pages.h"
+#include "pal_v86_native.h"
+#include <string.h>
+
+/* No implicit hardware selection. The RAW build recipe explicitly
+ * selects VGA or ET4000AX 1 MiB, a restricted lab profile. */
+static PAL_VddSystemPlatform platform;
+int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
+{
+    PAL_VddSystemBoard board;
+    memset(&board,0,sizeof(board));
+#if defined(PAL_VDD_BOARD_ET4K) && !defined(PAL_VDD_BOARD_VGA)
+    if(!pal_vdd_system_board_et4k(&board)) return 0;
+#elif defined(PAL_VDD_BOARD_VGA) && !defined(PAL_VDD_BOARD_ET4K)
+    if(!pal_vdd_system_board_vga(&board)) return 0;
+#else
+    /* Native inventory compiles individual C units without a board.
+     * An unselected build must veto, never guess the attached card. */
+    (void)cfg; return 0;
+#endif
+    return pal_win31_vdd_system_config(&platform,pal_win31_vdd_selected_runtime(),
+        &board,&pal_win31_vdd_native_pages,&pal_win31_v86_native_io,cfg);
+}

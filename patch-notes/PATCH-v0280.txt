@@ -1,0 +1,15 @@
+Palettium v0280 incremental overlay (apply over v0279).
+- Concrete selected native system-only platform, real PG_SYS/VMCB,
+  explicit board-specific VGA and ET4000AX binding and KEY sequence,
+  actual callback ingress and sole-system roster scope.
+- Normal owner startup/page/I/O, no DOS guest create/retire/grab
+  claims, same-owner focus, exact rejected-lifetime cleanup.
+- Firmware video BDA slice witness; retain registration through
+  Sys_VM_Terminate; full untouched original image + BDA restore at
+  System_Exit, checked detach/free, terminal exit avoids recursive fatal.
+- Strict native GNU graph one unresolved service, explicit lab ordinal
+  0Dh nonreturning diagnostic yields fully resolved resident graphs.
+- Raw build recipe has actual board platform; --system-only-lab
+  explicitly links unsupported-ordinal terminal diagnostic.
+- Watcom and Windows loader/PM/actual hardware not qualified here.
+  Request raw build and map ONLY, never install PALVRAW.386.

@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_ingress.h"
 #include "pal_vdd_public.h"
 #include <limits.h>
 
@@ -17,16 +18,17 @@ int pal_win31_vdd_public_bind(PAL_VddPublicContext *p,PAL_Win31VddRuntime *r,
                              const PAL_VddPublicConfig *c)
 {
     unsigned i;
-    if(!p || p->runtime || p->busy || !r || !r->session.runtime || !c ||
-       !c->version || c->version>0xffffu || !c->scope || !c->vm_policy ||
-       !c->mod_time || !c->grab || !c->message || !c->query_access) return 0;
+    if(!p || p->runtime || p->busy || !r || !c || (!r->session.runtime && !r->config.system_only) ||
+       !c->version || c->version>0xffffu || !c->scope ||
+       (!r->config.system_only && (!c->vm_policy ||
+       !c->mod_time || !c->grab || !c->message || !c->query_access))) return 0;
     for(i=0;i<8u;++i) if(c->identity[i]<' ' || c->identity[i]>'~') return 0;
     p->runtime=r; p->config=*c;
     return 1;
 }
 static int runtime_live(const PAL_Win31VddRuntime *r)
 {
-    return r && r->booted && !r->failed && r->session.runtime==r &&
+    return r && r->booted && !r->failed && (r->session.runtime==r || r->config.system_only) &&
            r->control && r->control->stage==PAL_VDD_START_SYSTEM &&
            !r->control->busy && !r->page->busy && !r->switcher->busy &&
            r->bus.phase==PAL_VDD_BUS_IDLE &&
@@ -44,7 +46,7 @@ static int query(PAL_VddPublicContext *p,PAL_VddControlFrame *f)
        (v=rg_video_vm_find(&r->registry,f->ebx)) &&
        rg_video_map_physical(&r->map,v->ref)) {
         p->busy=1;
-        if(p->config.query_access(p->config.cookie,v->ref) &&
+        if(p->config.query_access && p->config.query_access(p->config.cookie,v->ref) &&
            runtime_live(r) && f->ebx==pal_vdd_sched_current() &&
            rg_video_map_physical(&r->map,v->ref))
             allow=1;
@@ -71,6 +73,7 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
     }
     if(!runtime_live(r)) return 0;
     if(service==PAL_VDD_GET_GRAB_RTN) {
+        if(!p->config.grab) return 0;
         a=p->config.grab(p->config.cookie);
         if(!a || !dword(a)) return 0;
         f->esi=a; return 1;
@@ -85,12 +88,12 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
     } else return 0;
     switch(service) {
     case PAL_VDD_PIF_STATE:
-        if(!p->config.vm_policy(p->config.cookie,v->ref,service,f->eax&0xffffUL)) return 0;
+        if(!p->config.vm_policy || !p->config.vm_policy(p->config.cookie,v->ref,service,f->eax&0xffffUL)) return 0;
         *pif=(unsigned)(f->eax&0xffffUL); return 1;
     case PAL_VDD_HIDE_CURSOR:
         *hidden=f->eax!=0; return 1;
     case PAL_VDD_SET_VM_TYPE:
-        if(!p->config.vm_policy(p->config.cookie,v->ref,service,f->eax!=0)) return 0;
+        if(!p->config.vm_policy || !p->config.vm_policy(p->config.cookie,v->ref,service,f->eax!=0)) return 0;
         *windowed=f->eax!=0; return 1;
     case PAL_VDD_SET_HCUR_TRACK:
         *track=1; return 1;
@@ -98,14 +101,14 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
         a=0;
         /* The provider must write an exact timer value on success;
          * all 32-bit values (including zero and wrap) are valid. */
-        if(!p->config.mod_time(p->config.cookie,v->ref,&a) || !dword(a)) return 0;
+        if(!p->config.mod_time || !p->config.mod_time(p->config.cookie,v->ref,&a) || !dword(a)) return 0;
         f->eax=a; return 1;
     case PAL_VDD_MSG_CLEAR: case PAL_VDD_MSG_FOREGROUND: case PAL_VDD_MSG_BACKGROUND:
     case PAL_VDD_MSG_TEXT: case PAL_VDD_MSG_CURSOR:
         if(service==PAL_VDD_MSG_TEXT && (!f->esi || !f->ecx ||
              !dword(f->esi) || !dword(f->ecx) || f->ecx-1UL>0xffffffffUL-f->esi)) return 0;
         a=b=0;
-        if(!p->config.message(p->config.cookie,v->ref,service,f,&a,&b)) return 0;
+        if(!p->config.message || !p->config.message(p->config.cookie,v->ref,service,f,&a,&b)) return 0;
         if(service==PAL_VDD_MSG_CLEAR) {
             if(!a || !b || a>0xffffUL || b>0xffffUL) return 0;
             f->eax=a; f->edx=b;
@@ -131,5 +134,14 @@ int pal_win31_vdd_public_service(PAL_VddPublicContext *p,unsigned service,PAL_Vd
 }
 int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned ordinal,PAL_VddControlFrame *f)
 {
-    return pal_win31_vdd_public_service(&pal_vdd_public_context,ordinal,f);
+    int ok;
+    /* Other ring-0 devices may ask permission during a callback.
+     * No nested grant; documented CF denial does not poison it. */
+    if(f && ordinal==PAL_VDD_QUERY_ACCESS &&
+       pal_win31_vdd_ingress_current()->kind!=PAL_VDD_INGRESS_NONE) {
+        f->eflags|=1UL; return 1;
+    }
+    if(!f || !pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PUBLIC,ordinal,f->ebx,f)) return 0;
+    ok=pal_win31_vdd_public_service(&pal_vdd_public_context,ordinal,f);
+    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PUBLIC) && ok;
 }

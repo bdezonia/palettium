@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0279. If using the historical v0255 full snapshot,
+snapshot, including v0280. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0279.md and docs/v0279-selected-entry-pm.md FIRST. An older
+HANDOFF-v0280.md and docs/v0280-native-system-lab.md FIRST. An older
 full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -16,13 +16,17 @@ The shared VDD now has resident resource/fence/bus, system startup,
 private guest lifecycle, owner switching, page/I/O dispatch, public
 ring-0 services and selected DDB/PM client transport through host
 regression tests. GNU 32-bit link graphs for base VGA and ET4000AX
-have two explicit unresolved symbols: actual selected platform
-configuration and Win3.1 Check_Update_Soon. Raw Watcom link recipe
-exists but no installable independent VDD or matched grabber yet.
+have one explicit unresolved strict service: Win3.1 Check_Update_Soon.
+Actual selected system-only platform and both board bindings exist.
+Explicit lab branch fully links under GNU with unsupported ordinal
+terminal refusal, not dummy success. No installable independent VDD
+or matched grabber yet.
 
-Resume with v0280. Prioritize real native selected platform/board
-authority, ordinary owner aperture and scheduler proof, required
-actual PM/service policy, shutdown and raw LE audit/pack. Attempt
+Resume with v0281. Obtain actual Watcom raw image and map via
+python3 tools/build_win31_vdd_raw.py --board et4k --system-only-lab
+(DO NOT INSTALL). Develop and audit replacement-specific LE packer.
+Qualify actual ordinary owner aperture and scheduler proof, required
+PM/service policy and shutdown with native evidence. Attempt
 first system-only boot before DOS guest/focus tests. No invented
 success or unqualified native access; use actual VMM/hardware proof
 rather than adding speculative generic abstraction. Do not repeat

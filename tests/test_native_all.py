@@ -39,7 +39,9 @@ def inventory():
     assert shared == by_cc["wcc"] & by_cc["wcc386"]
     assert by_cc["wcc"]-shared == set(native.WIN16_STAGED)
     assert by_cc["wcc386"]-shared == {
-        str(p.relative_to(ROOT)) for p in (ROOT/"windows/win31/vxd").glob("*.c")}
+        str(p.relative_to(ROOT)) for p in (ROOT/"windows/win31/vxd").rglob("*.c")}
+    profiles=[j for j in compile_jobs if j.command[-1].endswith("/pal_vdd_platform_native.c")]
+    assert len(profiles)==2 and {v for j in profiles for v in j.command if v.startswith("-dPAL_VDD_BOARD_")}=={"-dPAL_VDD_BOARD_VGA","-dPAL_VDD_BOARD_ET4K"}
     asm_jobs = [j for j in compile_jobs if j.command[0]=="wasm"]
     assert {j.command[-1] for j in asm_jobs if "/16/" in j.outputs[0]} == set(native.WIN16_ASM_STAGED)
     assert {j.command[-1] for j in asm_jobs if "/32/" in j.outputs[0]} == set(native.VXD_ASM_STAGED)

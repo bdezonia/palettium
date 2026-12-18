@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vdd_ingress.h"
 #include "pal_vdd_entry.h"
 #include "pal_vdd_context.h"
 #include <stddef.h>
@@ -27,7 +28,7 @@ unsigned pal_win31_vdd_control_step(PAL_Win31VddControlContext *c,
     if(c->busy) return control_failed(c,PAL_VDD_CONTROL_FATAL);
     msg=f->eax;
     early=msg<=PAL_VM_INIT_COMPLETE;
-    shutdown=msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_SYSTEM_EXIT ||
+    shutdown=msg==PAL_VM_SYSTEM_EXIT ||
              msg==PAL_VM_SYS_CRITICAL_EXIT;
     /* Shutdown notifications still reach the real router after a failure;
      * no grant or successful new initialization can be recovered here. */
@@ -62,11 +63,14 @@ unsigned pal_win31_vdd_control_step(PAL_Win31VddControlContext *c,
         c->busy=0;
         return control_failed(c,early?PAL_VDD_CONTROL_VETO:PAL_VDD_CONTROL_FATAL);
     }
+    /* Let the real System_Exit route restore hardware using the
+     * still registered bus/fence. Sys_VM_Terminate is notification,
+     * not revocation: real-mode cleanup can continue executing. */
+    rc=c->route(c->route_cookie,f);
     if(shutdown) {
         pal_win31_vdd_native_close(c->native);
         if(c->stage!=PAL_VDD_START_FAILED) c->stage=PAL_VDD_START_EXIT;
     }
-    rc=c->route(c->route_cookie,f);
     c->busy=0;
     if(!shutdown && c->stage==PAL_VDD_START_FAILED)
         return PAL_VDD_CONTROL_FATAL;
@@ -135,5 +139,8 @@ int pal_win31_vdd_io_complete(const PAL_Win31VddIoContext *c,
 int PAL_LIFE_CALL pal_vdd_io_dispatch_native(unsigned long *acc,
                          unsigned long vm,unsigned long type,unsigned long port)
 {
-    return pal_win31_vdd_io_complete(&pal_vdd_io_context,acc,vm,type,port);
+    int ok;
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,vm,port,0)) return 0;
+    ok=pal_win31_vdd_io_complete(&pal_vdd_io_context,acc,vm,type,port);
+    return pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO) && ok;
 }
