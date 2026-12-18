@@ -63,9 +63,29 @@ static int write_mem(void *cookie,unsigned off,const rg_u8 *buf,unsigned n)
     pal_vdd_os_write8s(b->linear+off,buf,n);
     return active(b);
 }
+/* Pure transport capability, not a grant. B000-B7FF is not a
+ * qualified layout. The actual transfer rechecks the active scope. */
+static int byte_ready(void *cookie,rg_offset physical,unsigned writing)
+{
+    PAL_Win31VddBus *b=cookie;
+    return b && (b->phase==PAL_VDD_BUS_IDLE || b->phase==PAL_VDD_BUS_ACTIVE) &&
+           writing<=1u && ((b->linear && physical>=0xa0000UL && physical<0xb0000UL) ||
+                          (b->linear_b800 && physical>=0xb8000UL && physical<0xc0000UL));
+}
+static int live_byte(void *cookie,rg_offset physical,unsigned writing,rg_u8 *data)
+{
+    PAL_Win31VddBus *b=cookie;
+    unsigned long at;
+    if(!active(b) || !data || !byte_ready(b,physical,writing)) return fail(b);
+    at=physical<0xb0000UL?b->linear+(physical-0xa0000UL):
+                         b->linear_b800+(physical-0xb8000UL);
+    if(writing) pal_vdd_os_write8s(at,data,1u);
+    else pal_vdd_os_read8s(at,data,1u);
+    return active(b);
+}
 int pal_win31_vdd_bus_init(PAL_Win31VddBus *b,const PAL_Win31VddControlContext *c)
 {
-    unsigned long linear;
+    unsigned long linear,text;
     if(!b || b->phase!=PAL_VDD_BUS_EMPTY) return 0;
     if(!c || c->stage!=PAL_VDD_START_HOOKED || !c->busy ||
        !pal_win31_vdd_native_registered(c->native) ||
@@ -78,6 +98,18 @@ int pal_win31_vdd_bus_init(PAL_Win31VddBus *b,const PAL_Win31VddControlContext *
     if(linear<0x110000UL || linear>0xffff0000UL || (linear&4095UL))
         return fail(b);
     b->linear=linear;
+    text=pal_vdd_os_map_resident_b800();
+    /* A missing optional text window leaves A000 usable. A returned
+     * address must be aligned, nonwrapping and disjoint from A000;
+     * never use a low VM alias or overlap as renderer storage. */
+    if(text && text!=0xffffffffUL) {
+        if(text<0x110000UL || text>0xffff8000UL || (text&4095UL) ||
+           (text>=linear?text-linear<65536UL:linear-text<32768UL))
+            return fail(b);
+        b->linear_b800=text;
+    }
+    b->live.planes=&b->io; b->live.cookie=b;
+    b->live.ready=byte_ready; b->live.byte=live_byte;
     b->io.ports.cookie=b;
     b->io.ports.in_port=read_port; b->io.ports.out_port=write_port;
     b->io.read=read_mem; b->io.write=write_mem;

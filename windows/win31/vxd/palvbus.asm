@@ -5,6 +5,7 @@
 _LTEXT segment dword public use32 'CODE'
 assume cs:_LTEXT
 public _pal_vdd_os_map_resident_a000
+public _pal_vdd_os_map_resident_b800
 public _pal_vdd_os_in8
 public _pal_vdd_os_out8
 public _pal_vdd_os_out16
@@ -29,6 +30,23 @@ _pal_vdd_os_map_resident_a000 proc near
     popfd
     ret
 _pal_vdd_os_map_resident_a000 endp
+
+; Optional ring-0 B800 text transport, never mapped into a client.
+_pal_vdd_os_map_resident_b800 proc near
+    pushfd
+    pushad
+    cld
+    push 0
+    push 8000h
+    push 0b8000h
+    int 20h
+    dd 0001006ch
+    add esp,12
+    mov [esp+28],eax
+    popad
+    popfd
+    ret
+_pal_vdd_os_map_resident_b800 endp
 
 ; C validates exact selected device port inventory before calling.
 _pal_vdd_os_in8 proc near

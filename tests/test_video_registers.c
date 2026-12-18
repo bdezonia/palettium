@@ -1724,7 +1724,9 @@ static PAL_Win31VddBus *entry_bus;
 static unsigned bus_maps,bus_reads,bus_writes,bus_ports,bus_model,bus_words;
 static unsigned expect_out_closed,expect_out_open;
 static void check_owner_out(void);
-static unsigned long bus_linear;
+static unsigned long bus_linear,bus_b800_linear;
+static unsigned bus_b800_maps;
+static rg_u8 bus_b800_ram[32768UL];
 static rg_u8 bus_ram[65536UL];
 unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void)
 {
@@ -1732,6 +1734,13 @@ unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void)
            pal_vdd_control_context.busy);
     ++bus_maps; return bus_linear;
 }
+unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_b800(void)
+{
+    assert(pal_vdd_control_context.stage==PAL_VDD_START_HOOKED &&
+           pal_vdd_control_context.busy);
+    ++bus_b800_maps; return bus_b800_linear;
+}
+
 unsigned PAL_LIFE_CALL pal_vdd_os_in8(unsigned p)
 {
     ++bus_ports;
@@ -1760,21 +1769,63 @@ static void run_hook(void (**hook)(void))
     *hook=0;
     if(fn) fn();
 }
+/* Independent original-layout physical model. Nonzero packed read
+ * latch behavior is deliberately opaque: the test checks retention
+ * of the actual bus result, not a proposed hardware latch formula. */
+static void mock_routed_byte(unsigned off,int text,int write,rg_u8 *value)
+{
+    rg_offset row,latchrow,flat;
+    unsigned p,plane,mask;
+    assert(m.live_model);
+    if(text) {
+        assert((m.seq[4]&14u)==2u && (m.gc[6]&15u)==14u && !m.bank);
+        row=off&~1UL; latchrow=off;
+        plane=(m.gc[4]&2u)|(off&1u); mask=(off&1u)?10u:5u;
+    } else {
+        assert((m.seq[4]&14u)==14u && (m.gc[6]&15u)==5u);
+        flat=(rg_offset)(write?m.bank&15u:m.bank>>4)*BANK_SIZE+off;
+        row=m.context_et?flat/4UL:off&~3UL;
+        latchrow=m.context_et?row:off;
+        plane=off&3u; mask=1u<<plane;
+    }
+    assert(row<m.context_pages*BANK_SIZE && latchrow<m.context_pages*BANK_SIZE);
+    if(write) {
+        assert(!(m.gc[5]&3u) && !(m.gc[1]&15u) && !(m.gc[3]&31u) && m.gc[8]==255u);
+        for(p=0;p<4u;++p) if(mask&m.seq[2]&(1u<<p)) m.plane[p][row]=*value;
+        ++m.aperture_writes;
+    } else {
+        assert(!(m.gc[5]&8u));
+        *value=m.plane[plane][row];
+        for(p=0;p<4u;++p) m.latch[p]=m.plane[p][latchrow];
+        ++m.aperture_reads;
+    }
+}
 void PAL_LIFE_CALL pal_vdd_os_read8s(unsigned long at,rg_u8 *buf,unsigned n)
 {
-    assert(at>=bus_linear && at-bus_linear+n<=65536UL);
+    int text=bus_b800_linear && at>=bus_b800_linear && at-bus_b800_linear<32768UL;
+    unsigned long off=at-(text?bus_b800_linear:bus_linear);
+    assert(n && off+n<=(text?32768UL:65536UL));
     ++bus_reads;
-    if(bus_model) assert(context_read(&m,(unsigned)(at-bus_linear),buf,n));
-    else memcpy(buf,bus_ram+(at-bus_linear),n);
+    if(bus_model) {
+        if(text || (m.seq[4]&14u)==14u) {
+            assert(n==1u); mock_routed_byte((unsigned)off,text,0,buf);
+        } else assert(context_read(&m,(unsigned)off,buf,n));
+    } else memcpy(buf,(text?bus_b800_ram:bus_ram)+off,n);
     if(live_read_scope_loss) { live_read_scope_loss=0; fence_scope=0; }
     run_hook(&nv_mem_hook);
 }
 void PAL_LIFE_CALL pal_vdd_os_write8s(unsigned long at,const rg_u8 *buf,unsigned n)
 {
-    assert(at>=bus_linear && at-bus_linear+n<=65536UL);
+    int text=bus_b800_linear && at>=bus_b800_linear && at-bus_b800_linear<32768UL;
+    unsigned long off=at-(text?bus_b800_linear:bus_linear);
+    rg_u8 data;
+    assert(n && off+n<=(text?32768UL:65536UL));
     ++bus_writes;
-    if(bus_model) assert(context_write(&m,(unsigned)(at-bus_linear),buf,n));
-    else memcpy(bus_ram+(at-bus_linear),buf,n);
+    if(bus_model) {
+        if(text || (m.seq[4]&14u)==14u) {
+            assert(n==1u); data=*buf; mock_routed_byte((unsigned)off,text,1,&data);
+        } else assert(context_write(&m,(unsigned)off,buf,n));
+    } else memcpy((text?bus_b800_ram:bus_ram)+off,buf,n);
     run_hook(&nv_mem_hook);
 }
 unsigned long PAL_LIFE_CALL pal_vdd_os_version(void)
@@ -1863,6 +1914,31 @@ static void entry_init(int et)
     assert(pal_vdd_control_context.stage==PAL_VDD_START_SYSTEM);
     assert(entry_versions==2 && entry_systems==2 && entry_routes==4);
     assert(entry_pages==32 && entry_installed==entry_ports.count && entry_enabled==entry_installed);
+}
+static void text_bus_mapping_tests(void)
+{
+    PAL_Win31VddBus b;
+    static const unsigned long addresses[]={0,0xffffffffUL,0x100000UL,
+                                0x600001UL,0xffff9000UL,0x50f000UL,0x4f9000UL,
+                                0x600000UL,0x510000UL,0x4f8000UL};
+    unsigned i,accepted;
+    for(i=0;i<sizeof(addresses)/sizeof(addresses[0]);++i) {
+        memset(&b,0,sizeof(b)); entry_reset(0);
+        bus_linear=0x500000UL; bus_b800_linear=addresses[i];
+        bus_maps=bus_b800_maps=bus_reads=bus_writes=bus_ports=0;
+        entry_bus=&b;
+        assert(entry_control(PAL_VM_SYS_CRITICAL_INIT,100)==PAL_VDD_CONTROL_OK);
+        accepted=i<2u || i>=7u;
+        assert(entry_control(PAL_VM_DEVICE_INIT,100)==
+                    (accepted?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_VETO));
+        assert(bus_maps==1 && bus_b800_maps==1 && !bus_reads && !bus_writes && !bus_ports);
+        if(accepted) {
+            assert(b.phase==PAL_VDD_BUS_IDLE && b.live.ready(&b,0xa0000UL,1));
+            assert(b.live.ready(&b,0xb8000UL,1)==(i>=7u));
+        } else assert(b.phase==PAL_VDD_BUS_FAULT);
+        entry_bus=0; pal_win31_vdd_bus_close(&b);
+    }
+    puts("PASS: optional B800 resident mapping, missing capability, exact overlap/alignment/low-alias and wrapping rejection");
 }
 static void entry_control_tests(void)
 {
@@ -2053,9 +2129,9 @@ static void entry_owner_route_tests(RG_VideoMap *map,int et)
     rg_u8 src[2]={0x19,0xa5},dst[2]={0,0};
     unsigned n;
     owner_route_reset();
-    bus_linear=0x500000UL; bus_maps=bus_reads=bus_writes=bus_ports=bus_model=0;
+    bus_linear=0x500000UL; bus_b800_linear=0x600000UL; bus_b800_maps=0; bus_maps=bus_reads=bus_writes=bus_ports=bus_model=0;
     entry_bus=&bus; entry_init(et); entry_bus=0;
-    assert(bus_maps==1 && bus.phase==PAL_VDD_BUS_IDLE);
+    assert(bus_maps==1 && bus_b800_maps==1 && bus.linear_b800==bus_b800_linear && bus.phase==PAL_VDD_BUS_IDLE);
     assert(!pal_win31_vdd_bus_init(&bus,&pal_vdd_control_context));
     assert(!pal_win31_vdd_bus_init(&bad,&pal_vdd_control_context) && bus_maps==1);
     assert(!bus.io.read(&bus,0,dst,1) && !bus_reads);
@@ -2068,10 +2144,18 @@ static void entry_owner_route_tests(RG_VideoMap *map,int et)
     assert(bus.io.write(&bus,65534u,src,2) && bus_writes==1 && !bus_reads);
     assert(bus.io.read(&bus,65534u,dst,2) && bus_reads==1 && !memcmp(src,dst,2));
     assert(pal_win31_vdd_bus_end(&bus,1) && bus.phase==PAL_VDD_BUS_IDLE);
+    assert(bus.live.planes==&bus.io && bus.live.ready(&bus,0xb8000UL,1) &&
+           bus.live.ready(&bus,0xbffffUL,0) && !bus.live.ready(&bus,0xb7fffUL,1) &&
+           !bus.live.ready(&bus,0xc0000UL,0) && !bus.live.ready(&bus,0xb8000UL,2));
+    assert(pal_win31_vdd_bus_begin(&bus,&f));
+    assert(bus.live.byte(&bus,0xb8000UL,1,src) && bus.live.byte(&bus,0xbffffUL,1,src+1));
+    assert(bus.live.byte(&bus,0xb8000UL,0,dst) && bus.live.byte(&bus,0xbffffUL,0,dst+1));
+    assert(!memcmp(src,dst,2) && bus_reads==3 && bus_writes==3);
+    assert(pal_win31_vdd_bus_end(&bus,1));
     assert(pal_win31_vdd_bus_begin(&bus,&f));
     n=bus_ports; bus.io.ports.out_port(&bus,0x3bc,0);
     assert(bus.phase==PAL_VDD_BUS_FAULT && bus_ports==n);
-    assert(!bus.io.write(&bus,0,src,1) && bus_writes==1);
+    assert(!bus.io.write(&bus,0,src,1) && bus_writes==3);
     assert(!pal_win31_vdd_bus_end(&bus,1));
     pal_win31_vdd_bus_close(&bus);
 
@@ -2300,7 +2384,7 @@ static void switch_setup_profile(SwitchTest *s,unsigned pages,int et,PAL_VgaQual
     context_setup_profile_policy(pages,et,1,board==PAL_VGA_QUALIFIED_86BOX_ET4K_1024);
     memset(s,0,sizeof(*s));
     switch_mock=s; s->setup=s->scope_ok=s->route_ok=s->event_scope=1;
-    owner_route_reset(); bus_linear=0x500000UL; bus_model=1;
+    owner_route_reset(); bus_linear=0x500000UL; bus_b800_linear=0x600000UL; bus_model=1;
     entry_bus=&s->bus; entry_init(et); entry_bus=0;
     for(i=0;i<2u;++i) assert(rg_video_detach(&clients[i].slot)==RG_VIDEO_OK);
     memset(&owner,0,sizeof(owner));
@@ -3681,6 +3765,152 @@ static void nv_mutate(void)
     default: nv_open=1; break;
     }
 }
+/* The native path must retire the exact original mapping guest
+ * byte, not a synthetic four-plane write or packed backing read. */
+static void native_routed_owner(int et,int text)
+{
+    SwitchTest s;
+    RG_V86Frame f;
+    RG_VideoVmRef ref;
+    unsigned bank,p,skip=text?7u:15u,off=text?32767u:65535u;
+    unsigned long page=text?0xbfUL:0xafUL,reads,writes,ports,maps;
+    rg_offset row=text?32766UL:et?262143UL:65532UL;
+    rg_offset size=et?262144UL:65536UL,readrow;
+    rg_u8 want[4],latches[4],original[4],value;
+    if(et && !text) {
+        packed_coverage_setup(&s);
+        /* Exercise all sixteen independent packed selector nibbles
+         * via the real fenced transport, including bank zero. */
+        m.live_model=1;
+        for(bank=0;bank<=16u;++bank) {
+            unsigned wb=bank&15u,rb=bank==16u?0u:(bank+5u)&15u;
+            unsigned edge,lane,q;
+            native_owner_write(&s,0x3cd,(rb<<4)|wb,0);
+            for(edge=0;edge<2u;++edge) for(lane=0;lane<4u;++lane) {
+                unsigned cpu=(edge?65532u:0u)+lane;
+                rg_offset wr=wb*16384UL+(edge?16383UL:0UL);
+                rg_offset rr=rb*16384UL+(edge?16383UL:0UL);
+                unsigned long addr=0xa0000UL+cpu;
+                for(q=0;q<4u;++q) original[q]=m.plane[q][wr];
+                memcpy(latches,m.latch,4);
+                reads=m.aperture_reads; writes=m.aperture_writes; ports=m.io_count;
+                value=(rg_u8)(bank+0x70u+lane);
+                assert(pal_win31_vdd_context_byte(&s.context,&s.map,s.vm[0].ref,
+                           addr/4096UL,addr,1,1,&value)==PAL_VGA_LIVE_DONE);
+                original[lane]=value;
+                for(q=0;q<4u;++q) assert(m.plane[q][wr]==original[q]);
+                assert(!memcmp(latches,m.latch,4) && m.aperture_writes==writes+1 &&
+                       m.aperture_reads==reads && m.io_count==ports);
+                assert(pal_win31_vdd_context_byte(&s.context,&s.map,s.vm[0].ref,
+                           addr/4096UL,addr,1,0,&value)==PAL_VGA_LIVE_DONE);
+                assert(value==m.plane[lane][rr] && m.aperture_reads==reads+1 &&
+                       m.aperture_writes==writes+1 && m.io_count==ports);
+            }
+        }
+        /* Fresh real direct-grant ledger except final canonical group. */
+        packed_coverage_setup(&s);
+        for(p=0;p<16u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+        for(bank=1;bank<15u;++bank) native_owner_write(&s,0x3cd,bank,0);
+        expect_out_closed=1;
+        native_owner_write(&s,0x3cd,0x2f,0);
+        for(p=0;p<12u;++p) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+    } else {
+        coverage_setup(&s,et?4u:1u,et);
+        native_owner_write(&s,0x3c4,0x0f02,1);
+        native_owner_write(&s,0x3ce,0x0001,1);
+        native_owner_write(&s,0x3ce,0x0003,1);
+        native_owner_write(&s,0x3ce,0xff08,1);
+        for(p=0;p<16u;++p) if(p!=skip) assert(pal_vdd_page_resolve_native(0xa0u+p,100));
+        if(et) {
+            native_owner_write(&s,0x3cd,0x11,0);
+            assert(pal_vdd_page_resolve_native(0xa0u+skip,100));
+            native_owner_write(&s,0x3cd,0x22,0);
+            native_owner_write(&s,0x3cd,0x33,0);
+            expect_out_closed=1; native_owner_write(&s,0x3cd,0,0);
+        }
+        if(text) {
+            native_owner_write(&s,0x3ce,0x0e06,1);
+            native_owner_write(&s,0x3c4,0x0204,1);
+            native_owner_write(&s,0x3ce,0x1005,1);
+            native_owner_write(&s,0x3c4,0x0b02,1);
+            native_owner_write(&s,0x3ce,0x0204,1);
+        } else {
+            native_owner_write(&s,0x3c4,0x0e04,1);
+            native_owner_write(&s,0x3ce,0x4005,1);
+        }
+    }
+    ref=s.vm[0].ref; m.live_model=1;
+    assert(pal_vga_coverage_clean(&s.owner_map.coverage,row));
+    /* For aligned layouts the last odd row is not writable through
+     * the routed aperture. Explicitly choose a reachable exact row
+     * from the last clean group, using the immutable verified store. */
+    assert(pal_vga_scratch_from_store(&s.context.scratch,s.owner_map.coverage.store,row));
+    assert(pal_vga_owner_map_preview(&s.owner_map,page*4096UL,&s.context.scratch)==PAL_VGA_ADMIT_MEDIATE);
+    assert(!pal_vga_owner_byte_ready(&s.owner_map,0xb0000UL,0));
+    if(text) {
+        unsigned long linear=s.bus.linear_b800;
+        s.bus.linear_b800=0; /* absent optional mapping */
+        assert(!pal_vga_owner_byte_ready(&s.owner_map,0xbffffUL,0) &&
+               !pal_vga_owner_byte_ready(&s.owner_map,0xbffffUL,1));
+        s.bus.linear_b800=linear;
+    }
+    /* Unqualified replace/read modes must not become a live byte.
+     * These are real observed register writes; restore before use. */
+    native_owner_write(&s,0x3ce,0x7f08,1);
+    assert(!pal_vga_owner_byte_ready(&s.owner_map,
+                   (text?0xb8000UL:0xa0000UL)+off,1));
+    native_owner_write(&s,0x3ce,0xff08,1);
+    native_owner_write(&s,0x3ce,text?0x1805:0x4805,1);
+    assert(!pal_vga_owner_byte_ready(&s.owner_map,
+                   (text?0xb8000UL:0xa0000UL)+off,0));
+    native_owner_write(&s,0x3ce,text?0x1005:0x4005,1);
+    for(p=0;p<4u;++p) {
+        original[p]=want[p]=m.plane[p][row]; m.latch[p]=(rg_u8)(0x42u+p*17u);
+    }
+    memcpy(latches,m.latch,4);
+    nv_owner_init(&s,&f,0);
+    if(text) nv_store(nv_seg[RG_V86_DS],0xa5a5b800UL);
+    nv_code.bytes[2]=(rg_u8)off; nv_code.bytes[3]=(rg_u8)(off>>8);
+    reads=m.aperture_reads; writes=m.aperture_writes; ports=m.io_count; maps=route_maps;
+    assert(nv_owner_run(&s,ref,page,0)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    want[3]=0x57; if(text) want[1]=0x57;
+    assert(nv_stores==1 && nv_get(0x24)==f.ip+5UL &&
+           m.aperture_reads==reads && m.aperture_writes==writes+1 && m.io_count==ports &&
+           !memcmp(latches,m.latch,4) && s.context.scratch.known==15u &&
+           s.context.scratch.address==row && !memcmp(want,s.context.scratch.bytes,4) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,row) && !s.owner_map.exposed &&
+           route_maps==maps);
+    for(p=0;p<4u;++p) assert(m.plane[p][row]==want[p] &&
+                 clients[0].bytes[p*size+row]==original[p]);
+    /* Ordinary replace even byte updates only enabled even planes.
+     * Then the exact same mediated page reads from the real bus. */
+    if(text) {
+        nv_owner_init(&s,&f,0); nv_store(nv_seg[RG_V86_DS],0xa5a5b800UL);
+        nv_code.bytes[2]=0xfe; nv_code.bytes[3]=0x7f; nv_code.bytes[4]=0x29;
+        assert(nv_owner_run(&s,ref,page,0)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+        want[0]=0x29; ++writes;
+        assert(!memcmp(want,s.context.scratch.bytes,4) && m.plane[0][row]==0x29 &&
+               m.plane[2][row]==original[2]);
+    }
+    readrow=et&&!text?2UL*16384UL+16383UL:row;
+    nv_owner_init(&s,&f,1);
+    if(text) nv_store(nv_seg[RG_V86_DS],0xa5a5b800UL);
+    nv_code.bytes[2]=(rg_u8)off; nv_code.bytes[3]=(rg_u8)(off>>8);
+    assert(nv_owner_run(&s,ref,page,0)==PAL_WIN31_PAGE_NATIVE_RETIRED);
+    assert(nv_get(0x1c)==((f.gpr[RG_V86_AX]&0xffff00ffUL)|((unsigned long)m.plane[3][readrow]<<8)) &&
+           nv_get(0x24)==f.ip+4UL && nv_stores==2 &&
+           m.aperture_reads==reads+1 && m.aperture_writes==writes+1 && m.io_count==ports &&
+           route_maps==maps && !memcmp(want,s.context.scratch.bytes,4));
+    memcpy(latches,m.latch,4);
+    assert(switch_focus(&s,101,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    assert(clients[0].image.valid && clients[0].image.scratch_address==row &&
+           !memcmp(clients[0].image.latches.bytes,latches,4));
+    assert(switch_focus(&s,100,0)==PAL_SWITCH_ACCEPTED && switch_deliver(&s));
+    for(p=0;p<4u;++p) assert(m.plane[p][row]==want[p] && m.latch[p]==latches[p]);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts(text?"PASS: native-shaped B800 odd/even mediation, exact byte/plane mask, witness, real latch and switch":
+              "PASS: native-shaped chain4 mediation, exact original bank and byte, witness, real latch and switch");
+}
 static void native_owner_instruction(unsigned pages,int et)
 {
     SwitchTest s;
@@ -4668,7 +4898,7 @@ int main(void)
     puts("PASS: per-VM dispatch, width refusals, fractional clock conversion, ownership epoch and extension fault isolation");
     lifecycle_dispatch(1,0); lifecycle_dispatch(4,1);
     puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
-    entry_control_tests();
+    entry_control_tests(); text_bus_mapping_tests();
     v86_decoder_tests();
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
     puts("PASS: byte MOV completion against private IBM/ET4K images, exact IP/registers, wrong-page/stale/code refusals, backing fault without retirement");
@@ -4677,6 +4907,8 @@ int main(void)
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
     live_owner_byte(1,0); live_owner_byte(4,1);
     native_owner_instruction(1,0); native_owner_instruction(4,1);
+    native_routed_owner(0,0); native_routed_owner(1,0);
+    native_routed_owner(0,1); native_routed_owner(1,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);

@@ -2,12 +2,13 @@
 #define PAL_WIN31_VDD_BUS_H
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_fence.h"
-#include "vga_planes.h"
+#include "vga_owner_map.h"
 
 /* Resident ring-0 bus, never an application selector or a guest API.
  * MapPhysToLinear is a session-lifetime DS offset. No client can obtain
  * it through this interface. This mapping is NOT a VM aperture grant. */
 unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_a000(void);
+unsigned long PAL_LIFE_CALL pal_vdd_os_map_resident_b800(void);
 unsigned PAL_LIFE_CALL pal_vdd_os_in8(unsigned);
 void PAL_LIFE_CALL pal_vdd_os_out8(unsigned,unsigned);
 void PAL_LIFE_CALL pal_vdd_os_out16(unsigned,unsigned);
@@ -20,9 +21,10 @@ typedef enum PAL_VddBusPhase {
 } PAL_VddBusPhase;
 typedef struct PAL_Win31VddBus {
     PAL_VgaPlaneIo io;
+    PAL_VgaLiveIo live;
     const PAL_Win31VddControlContext *control;
     const PAL_Win31VddFence *fence;
-    unsigned long linear,current;
+    unsigned long linear,linear_b800,current;
     PAL_VddBusPhase phase;
 } PAL_Win31VddBus;
 

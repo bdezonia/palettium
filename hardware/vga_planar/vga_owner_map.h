@@ -24,7 +24,7 @@ typedef enum PAL_VgaOwnerMapEvent {
 /* Prospective direct exposure is not a physical grant. Only DIRECT
  * permits the platform to attempt one; MEDIATE is a known range
  * that would leave neither a clean group nor a disjoint exact witness.
- * A staged live byte event is available for qualified sequential
+ * A staged live byte event is available for qualified
  * access, but MEDIATE alone is never native callback success. */
 typedef enum PAL_VgaOwnerAdmission {
     PAL_VGA_ADMIT_UNPROVEN=0,
@@ -86,8 +86,7 @@ typedef struct PAL_VgaOwnerMapOps {
      * NULL means no such write is admitted. */
     int (*extension_data)(const void *,const PAL_VgaRegisterState *,
                           const PAL_VgaAccessState *,const PAL_VgaOwnerWrite *);
-    /* Exact decoded live byte through the existing resident A000
-     * window. Direction-specific canonical address; only qualified
+    /* Exact decoded live byte through a qualified physical aperture. Direction-specific canonical address; only qualified
      * pipeline semantics. No I/O. Separate from range admission. */
     int (*byte)(const void *,const PAL_VgaRegisterState *,rg_offset,
                     rg_offset,int,PAL_VgaMemAddress *);
@@ -98,6 +97,15 @@ typedef struct PAL_VgaOwnerMapOps {
                     const PAL_VgaLatchScratch *,PAL_VgaLatchImage *);
 } PAL_VgaOwnerMapOps;
 
+/* Optional same-device absolute byte transport, separate from the
+ * sequential A000 plane-copy interface. ready is pure. The byte
+ * callback must perform exactly one original-layout bus access. */
+typedef struct PAL_VgaLiveIo {
+    const PAL_VgaPlaneIo *planes;
+    void *cookie;
+    int (*ready)(void *,rg_offset,unsigned);
+    int (*byte)(void *,rg_offset,unsigned,rg_u8 *);
+} PAL_VgaLiveIo;
 /* One object per exclusive physical device; zero-init before bind.
  * No OS or chipset-specific fields. A single backing remains
  * immutable for the life of a verified restored-owner epoch.
@@ -106,6 +114,7 @@ typedef struct PAL_VgaOwnerMapOps {
 typedef struct PAL_VgaOwnerMap {
     const PAL_VgaContextIo *binding;
     const PAL_VgaOwnerMapOps *ops;
+    const PAL_VgaLiveIo *live;
     void *board;
     PAL_VgaRegisterState *regs;
     PAL_VgaScratchCoverage coverage;
@@ -116,6 +125,7 @@ typedef struct PAL_VgaOwnerMap {
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,
                             const PAL_VgaOwnerMapOps *,void *);
+int pal_vga_owner_map_bind_live(PAL_VgaOwnerMap *,const PAL_VgaLiveIo *);
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *,const PAL_VgaContextIo *);
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
 int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,

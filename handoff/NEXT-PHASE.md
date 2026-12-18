@@ -1,3 +1,17 @@
+# Current v0276 checkpoint
+
+Read `handoff/HANDOFF-v0276.md` and `docs/v0276-routed-live-byte.md`.
+Shared live owner byte path covers qualified IBM aligned chain4,
+ET4K bank-zero and measured nonzero packed, and bank-zero B800
+odd/even on both board models. Separate same-device optional
+resident B800 byte transport (no UMB or client mapping), unchanged
+A000 bulk transfer, exact witness and real latches. Native-shaped
+retirement and full capture/replay host tests; actual isolated
+v0272 PALRET PASS remains. Next actual native scope, PM aliases,
+debug/restart disposition and selected-VDD initialization proof,
+then wire guarded routes. Production hook remains DIRECT-only.
+No new native or D0 test requested at this checkpoint.
+
 # Current v0275 checkpoint
 
 Read `handoff/HANDOFF-v0275.md` and `docs/v0275-live-native-retirement.md`.

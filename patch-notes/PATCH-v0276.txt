@@ -1,0 +1,11 @@
+Palettium v0276 incremental overlay (apply over v0275).
+- Live byte decoder covers qualified chain4 and bank-zero B800
+  odd/even layouts; ET4K measured packed nonzero bank selectors
+  are direction-specific, not sequential banking.
+- Optional same-device absolute byte I/O, B800 resident 32KiB
+  alias, existing A000 bulk and fallback unchanged.
+- Shared exact scratch/coverage and guarded native completion,
+  real latch retention, no destination preread or synthetic read.
+- Host-only physical and native-shaped VMM transaction tests.
+- Production page hook still DIRECT-only. No new native test
+  requested, no new upper-memory reservation or D0 dependency.

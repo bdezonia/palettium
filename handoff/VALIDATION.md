@@ -1447,3 +1447,28 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   GCC C89 syntax/type-limit check with small string/limits stand-ins:
   evidence/v0275-freestanding-check.txt. Native inventory 176 planned
   jobs, no tools invoked: evidence/v0275-native-list.log.
+
+## v0276 — qualified routed live owner byte
+- Full final `make test-all` exit 0, 414 PASS lines:
+  evidence/v0276-host-test-all.log. Focused final
+  evidence/v0276-host-routed-owner.log exit 0. Native-shaped
+  frame and VMM plus physical model: IBM aligned chain4,
+  ET4K packed chain4 (16 direction-specific bank selectors,
+  both edges, all lanes, bank-zero selector pair), B800 odd/even
+  for both boards. Real direct coverage ledger, exact reachable
+  scratch/MEDIATE, single native byte event and IP retirement,
+  immutable backing, untouched plane masks, actual model latches,
+  reverse owner switch. Pure unsupported mode/missing-window
+  refusals. B800 alias optional, bounds, disjointness and mapping
+  failure tests. Eight exact GNU-translated native bus shim bytes,
+  with no relocations. No nonzero packed latch formula inferred.
+- Generic strong-stack-protection relocatable link:
+  evidence/v0276-stack-protector-link.log. Freestanding 32-bit
+  GCC C89 syntax checks using tiny string/limits stand-ins:
+  evidence/v0276-freestanding-check.txt. Native inventory:
+  176 planned jobs, not executed, evidence/v0276-native-list.log.
+- Actual isolated v0272 PALRET PASS remains the only native
+  retirement qualification. No Watcom build, new native runtime,
+  real selected-VDD B800 mapping, production hook mediation, or
+  native PM/scheduler/debug scope qualification at v0276.
+  Production hook DIRECT-only; no repeat D0 test requested.

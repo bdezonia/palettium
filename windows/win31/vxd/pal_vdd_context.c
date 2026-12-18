@@ -9,6 +9,7 @@ int pal_win31_vdd_context_bind(PAL_Win31VddContext *c,PAL_Win31VddBus *b,
        f->control!=b->control || !binding || binding->io!=&b->io ||
        !buf || n<2u || n>65535UL ||
        (owner_map && (owner_map->binding!=binding || !owner_map->ops))) return 0;
+    if(owner_map && !pal_vga_owner_map_bind_live(owner_map,&b->live)) return 0;
     c->owner_map=owner_map;
     pal_vga_owner_map_clear(owner_map);
     c->bus=b; c->fence=f; c->binding=binding; c->buffer=buf; c->size=n;

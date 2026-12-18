@@ -955,3 +955,15 @@ client stores before IP-last, and terminal map/bus quarantine prevent
 blind retry after a consumed physical event. Host-tested on both
 VGA-family models; real production page hook is still DIRECT-only.
 See [guarded native retirement](docs/v0275-live-native-retirement.md).
+
+### v0276 — qualified routed live physical owner bytes
+
+The staged live-byte transaction now reuses qualified aligned
+and packed chain4 and bank-zero B800 odd/even board routes, with
+separate direction-specific ET4K packed bank selectors and a
+same-device optional resident B800 scalar transport. Actual reads
+retain physical latches (no invented packed latch rule). Ordinary
+replace writes update the exact scratch witness with no destination
+preread. A000 bulk transfers are unchanged. Host-tested with native
+frame/guard/retirement and reverse owner replay; real VDD router
+remains DIRECT-only. See [routed live bytes](docs/v0276-routed-live-byte.md).

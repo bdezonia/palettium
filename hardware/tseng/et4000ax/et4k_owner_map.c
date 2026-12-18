@@ -62,7 +62,22 @@ static int byte(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
                   rg_offset physical,int writing,PAL_VgaMemAddress *address)
 {
     const ET4K_OwnerMapState *s=cookie;
-    return s && et4k_memory_sequential(r,&s->regs,cap,physical,writing,address);
+    PAL_VgaCpuRoute route;
+    PAL_VgaMemLocation loc;
+    if(!s || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    if(et4k_memory_sequential(r,&s->regs,cap,physical,writing,address)) return 1;
+    if(s->regs.bank) {
+        if(!et4k_memory_packed_location(r,&s->regs,cap,physical,writing,&loc)) return 0;
+        address->address=loc.row;
+        address->read_plane=loc.read_plane;
+        address->write_planes=loc.write_candidates;
+        return 1;
+    }
+    if(!pal_vga_guest_profile_route(
+          pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
+          r,cap,physical,writing,&route)) return 0;
+    *address=route.byte;
+    return 1;
 }
 static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
                    const PAL_VgaLatchScratch *scratch,PAL_VgaLatchImage *latches)

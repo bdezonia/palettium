@@ -1,0 +1,6 @@
+hardware/vga_planar/vga_owner_map.c
+hardware/tseng/et4000ax/et4k_owner_map.c
+windows/win31/vxd/pal_vdd_context.c
+windows/win31/vxd/pal_vdd_bus.c
+windows/win31/vxd/pal_vmm_page.c
+windows/win31/vxd/pal_vdd_page_route.c
