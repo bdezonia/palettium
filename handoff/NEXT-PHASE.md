@@ -1,3 +1,16 @@
+# Current v0272 checkpoint
+
+Read `handoff/HANDOFF-v0272.md`, `docs/v0272-retirement-backing-proof.md`
+and v0269 controlled native procedure. Actual v0271 report after
+cold reboot proves early global D0 acquisition, retained claims
+and hook installation; private backing admission refused (reason 2).
+Correct undocumented U/S=0 assumption on PG_SYS and actual client
+frame, preserve native pointer/owned handle/alias and access
+proofs. Detailed allocation and client/ARM observations. Rebuild
+both files (0272), same isolated cold-boot test once; no more
+arbitrary upper-memory changes. D0 is test-only, never production.
+On native PASS resume shared live owner byte/latch/scratch mediation.
+
 # Current v0271 checkpoint
 
 Read `handoff/HANDOFF-v0271.md`, `docs/v0271-retirement-early-claim.md`

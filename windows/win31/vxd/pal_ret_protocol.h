@@ -11,6 +11,12 @@
 #define PAL_R_DIAG 0x4447u
 #define PAL_R_CLAIMS 0x434cu
 #define PAL_R_EARLY 0x4541u
+#define PAL_R_AINFO 0x4149u
+#define PAL_R_AADDR 0x4144u
+#define PAL_R_CINFO 0x4349u
+#define PAL_R_CADDR 0x4341u
+#define PAL_R_CPTE 0x4350u
+#define PAL_R_CCODE 0x4343u
 /* Preflight result and observed facts; no value is authoritative
  * unless its corresponding successful-query bit is set. */
 enum {
@@ -35,7 +41,26 @@ enum {
 #define PAL_R_OB_EARLY_QUERY 0x0400u
 #define PAL_R_OB_EARLY_POSTQUERY 0x0800u
 #define PAL_R_OB_GUEST 0x1000u
-#define PAL_R_VERSION 0x0271u
+/* Backing admission and native client acquisition. These record
+ * the exact first failing predicate; they do not grant access. */
+enum {
+    PAL_R_AL_PENDING=0, PAL_R_AL_OK, PAL_R_AL_NO_HANDLE,
+    PAL_R_AL_NUL_HANDLE, PAL_R_AL_NO_ADDRESS, PAL_R_AL_COUNT,
+    PAL_R_AL_ADDRESS_MISMATCH, PAL_R_AL_LINEAR, PAL_R_AL_PTE_QUERY,
+    PAL_R_AL_PTE_ACCESS, PAL_R_AL_PFN
+};
+enum {
+    PAL_R_CL_PENDING=0, PAL_R_CL_OK, PAL_R_CL_CONTEXT,
+    PAL_R_CL_HIGH, PAL_R_CL_ADDRESS, PAL_R_CL_CALLBACK,
+    PAL_R_CL_CHANGED, PAL_R_CL_FIRST_PTE, PAL_R_CL_LAST_PTE,
+    PAL_R_CL_CS, PAL_R_CL_FLAGS
+};
+enum {
+    PAL_R_AS_PENDING=0, PAL_R_AS_CLIENT, PAL_R_AS_CODE_RANGE,
+    PAL_R_AS_CODE_ALIAS, PAL_R_AS_CODE_PFN, PAL_R_AS_CODE_BYTES,
+    PAL_R_AS_GUEST, PAL_R_AS_MAPPING, PAL_R_AS_CLOSURE, PAL_R_AS_ARMED
+};
+#define PAL_R_VERSION 0x0272u
 #define PAL_R_DI 0xa96du
 #define PAL_R_REPLY 0x5254u
 #define PAL_R_PAGE 0xd0UL

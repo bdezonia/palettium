@@ -1,0 +1,10 @@
+Apply over v0271.
+- Preserve actual v0271 native early reservation success and later
+  backing admission refusal, after user cold reboot.
+- Remove undocumented Win3.1 U/S=0 requirement for acquired PG_SYS
+  and actual native VMM frame PTEs; preserve exact ownership, present/
+  writable and V86 alias/closure checks.
+- Refuse unwritten PTE outputs and changed backing PFN; report
+  allocation and client/ARM detail, protocol version 0272.
+- Extend host negative cases and reporter fixtures.
+- No production/driver/chipset changes, no new upper memory settings.

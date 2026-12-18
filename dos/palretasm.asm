@@ -22,7 +22,7 @@ _pal_ret_run proc far
     int 2fh
     cmp ax,5254h
     jne short refused
-    cmp bx,0271h
+    cmp bx,0272h
     jne short refused
     cmp cx,2
     jne short refused

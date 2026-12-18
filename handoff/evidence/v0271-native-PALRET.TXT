@@ -1,0 +1,7 @@
+Palettium v0271 isolated V86 retirement test
+Enhanced detection AX=0A03
+Before AX=5254 BX=0271 state=5 reason=2 retired=0 first_flags_hi=0000 last_flags_hi_low=00 faults=0
+Reservation detail=1 (eligible) observed=0FFF system_D0_PTE=000D0007
+Device_Init global_C0_DF=00010000 system_C0_DF=00010000
+Critical_Init pre_C0_DF=00000000 post_C0_DF=00010000
+Result: REFUSED: DIAGNOSTIC NOT READY

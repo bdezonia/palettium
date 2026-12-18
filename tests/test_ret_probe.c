@@ -25,7 +25,8 @@ static unsigned vm_services,queries,pte_queries,current_queries;
 static unsigned silent_global,silent_pte,silent_readback,silent_guest;
 static unsigned long init_pte;
 static unsigned bad_code_alias,bad_close,bad_map,bad_store,bad_nul;
-static unsigned long last_store;
+static unsigned long last_store,back_pte,frame_pte,alloc_handle,alloc_linear,info_linear,info_count;
+static unsigned fail_back_pte,silent_back_pte,silent_frame_pte,silent_closed_pte;
 static PAL_RetProbe p;
 static PAL_QueryFrame q;
 
@@ -69,13 +70,21 @@ int pal_ret_native_pte(unsigned long a,unsigned long *v)
         if(fail_pte) return 0;
         if(silent_pte) return 1;
         *v=init_pte;
-    } else if(a>=FRAME && a<FRAME+0x1000UL) *v=0xfa000UL|3UL;
-    else if(a>=BACK && a<BACK+0x1000UL) *v=BPF|3UL;
+    } else if(a>=FRAME && a<FRAME+0x1000UL) {
+        if(silent_frame_pte) return 1;
+        *v=frame_pte;
+    } else if(a>=BACK && a<BACK+0x1000UL) {
+        if(fail_back_pte) return 0;
+        if(silent_back_pte) return 1;
+        *v=back_pte;
+    }
     else if(a>=CODE-0x100UL && a<CODE+0xf00UL) *v=CPF|7UL;
     else if(a>=HIGH+CODE-0x100UL && a<HIGH+CODE+0xf00UL)
         *v=(bad_code_alias?0xcb000UL:CPF)|7UL;
-    else if(a==PAL_R_LINEAR || a==HIGH+PAL_R_LINEAR)
+    else if(a==PAL_R_LINEAR || a==HIGH+PAL_R_LINEAR) {
+        if(silent_closed_pte && !access) return 1;
         *v=(mapping==BLOCK?BPF:0xee000UL)|access;
+    }
     else return 0;
     return 1;
 }
@@ -120,11 +129,11 @@ void pal_ret_native_write32(unsigned long a,unsigned long v)
 unsigned long pal_mem_native_allocate(void *cookie,unsigned long n,rg_u8 **out)
 {
     assert(!cookie && n==1 && !allocs);
-    ++allocs; *out=(rg_u8 *)BACK; return BLOCK;
+    ++allocs; *out=(rg_u8 *)alloc_linear; return alloc_handle;
 }
 unsigned long pal_mem_native_info(void *cookie,unsigned long block,rg_u8 **out)
 {
-    assert(!cookie && block==BLOCK); *out=(rg_u8 *)BACK; return 1;
+    assert(!cookie && block==BLOCK); *out=(rg_u8 *)info_linear; return info_count;
 }
 int pal_mem_native_free(void *cookie,unsigned long block)
 {
@@ -143,12 +152,14 @@ static void reset(void)
     vm_services=queries=pte_queries=current_queries=0;
     silent_global=silent_pte=silent_readback=silent_guest=0;
     init_pte=0; current=SYS; mapping=0; access=0; client_address=FRAME; last_store=0;
+    back_pte=BPF|7UL; frame_pte=0xfa000UL|7UL;
+    alloc_handle=BLOCK; alloc_linear=info_linear=BACK; info_count=1;
+    fail_back_pte=silent_back_pte=silent_frame_pte=silent_closed_pte=0;
     raw32(0x28,0x2000); raw32(0x24,0x80); raw32(0x2c,0x20202);
     raw32(0x38,PAL_R_SEG);
 }
-static void setup(void)
+static void reserve(void)
 {
-    reset();
     /* Early global acquisition only. No valid VM yet. */
     current=0;
     assert(pal_ret_control(&p,PAL_VM_SYS_CRITICAL_INIT,0,0)==PAL_Q_OK && p.reserved);
@@ -157,6 +168,10 @@ static void setup(void)
     vm_services=1;
     assert(pal_ret_control(&p,PAL_VM_DEVICE_INIT,SYS,SYS)==PAL_Q_INSTALL && p.hooked && p.reserved);
     assert(p.observed==0xfffu && p.preflight==PAL_R_PF_OK);
+}
+static void setup(void)
+{
+    reset(); reserve();
     assert(pal_ret_control(&p,PAL_VM_CREATE,VM,0)==PAL_Q_OK && allocs==1);
     assert(pal_ret_control(&p,PAL_VM_INIT,VM,0)==PAL_Q_OK && p.state==PAL_R_READY);
     current=VM;
@@ -181,6 +196,10 @@ static void retire_success(void)
     unsigned char expected[sizeof(frame)];
     setup();
     assert(issue(PAL_R_QUERY)==PAL_R_READY && !maps);
+    assert(issue(PAL_R_AINFO)==PAL_R_AL_OK && q.edx==1 &&
+           ((q.edi<<16)|q.esi)==back_pte);
+    assert(issue(PAL_R_AADDR)==(BACK&0xffffUL) && ((q.edx<<16)|q.ecx)==BACK &&
+           ((q.edi<<16)|q.esi)==BACK);
     assert(issue(PAL_R_ARM)==PAL_R_ARMED && closes==1 && maps==1 && !access);
     at_fault(0);
     memcpy(expected,frame,sizeof(frame)); expected[0x24]=6; /* 0106 */
@@ -193,6 +212,14 @@ static void retire_success(void)
     assert(!access && back[PAL_R_OFFSET]==0x39 && maps==1);
     assert(issue(PAL_R_FINISH)==PAL_R_PASS && maps==2 && access==7);
     assert(q.edx==0x200 && (q.edi>>8)==2);
+    assert(issue(PAL_R_CINFO)==PAL_R_CL_OK && q.edx==PAL_R_AS_ARMED &&
+           ((q.edi<<16)|q.esi)==FRAME);
+    assert(issue(PAL_R_CADDR)==(FRAME&0xffffUL) && ((q.edx<<16)|q.ecx)==FRAME &&
+           ((q.edi<<16)|q.esi)==HIGH);
+    assert(issue(PAL_R_CPTE)==(frame_pte&0xffffUL) &&
+           ((q.edx<<16)|q.ecx)==frame_pte && ((q.edi<<16)|q.esi)==frame_pte);
+    assert(issue(PAL_R_CCODE)==(CODE&0xffffUL) &&
+           ((q.edx<<16)|q.ecx)==CODE && ((q.edi<<16)|q.esi)==CPF);
     assert(issue(PAL_R_FLAGS)==0x202 && q.edx==2 && q.esi==0x202 && q.edi==2);
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && maps==2);
     assert(pal_ret_control(&p,PAL_VM_NOT_EXECUTABLE,VM,0)==PAL_Q_OK && mapping==NUL && !p.mapped);
@@ -333,7 +360,65 @@ static void reservation_observations(void)
     puts("PASS: early global reservation, late VM proofs, v0270 claim conflict evidence, no system mapping, fresh guest claim, partial assignment veto");
 }
 
+static void backing_and_frame_observations(void)
+{
+    unsigned test,expected;
+    for(test=0;test<12u;++test) {
+        reset(); reserve();
+        switch(test) {
+        case 0: alloc_handle=0; expected=PAL_R_AL_NO_HANDLE; break;
+        case 1: alloc_handle=NUL; expected=PAL_R_AL_NUL_HANDLE; break;
+        case 2: alloc_linear=0; expected=PAL_R_AL_NO_ADDRESS; break;
+        case 3: info_count=2; expected=PAL_R_AL_COUNT; break;
+        case 4: info_linear=BACK+4096UL; expected=PAL_R_AL_ADDRESS_MISMATCH; break;
+        case 5: alloc_linear=info_linear=BACK+1; expected=PAL_R_AL_LINEAR; break;
+        case 6: alloc_linear=info_linear=0x300000UL; expected=PAL_R_AL_LINEAR; break;
+        case 7: fail_back_pte=1; expected=PAL_R_AL_PTE_QUERY; break;
+        case 8: silent_back_pte=1; expected=PAL_R_AL_PTE_QUERY; break;
+        case 9: back_pte=BPF|5UL; expected=PAL_R_AL_PTE_ACCESS; break;
+        case 10: back_pte=BPF|6UL; expected=PAL_R_AL_PTE_ACCESS; break;
+        default: back_pte=0xd0007UL; expected=PAL_R_AL_PFN; break;
+        }
+        assert(pal_ret_control(&p,PAL_VM_CREATE,VM,0)==PAL_Q_OK &&
+               p.state==PAL_R_REFUSED && p.reason==PAL_R_REASON_ALLOC && !p.backing);
+        assert(!back[PAL_R_OFFSET] && !maps && !reads && !stores);
+        current=VM;
+        assert(issue(PAL_R_AINFO)==expected && q.edx==(p.alloc_count&0xffffUL) &&
+               ((q.edi<<16)|q.esi)==p.alloc_pte);
+        assert(issue(PAL_R_AADDR)==(p.alloc_linear&0xffffUL) &&
+               ((q.edx<<16)|q.ecx)==p.alloc_linear &&
+               ((q.edi<<16)|q.esi)==p.alloc_checked);
+        assert(issue(PAL_R_ARM)==PAL_R_REFUSED && !maps);
+        assert(pal_ret_control(&p,PAL_VM_DESTROY,VM,0)==PAL_Q_OK &&
+               free_count==(test<2u?0u:1u));
+    }
+    /* Supervisor PTE is also valid; neither U/S choice grants or
+     * denies ownership. The normal success path above uses U/S=1. */
+    reset(); reserve(); back_pte=BPF|3UL; frame_pte=0xfa000UL|3UL;
+    assert(pal_ret_control(&p,PAL_VM_CREATE,VM,0)==PAL_Q_OK && p.alloc_detail==PAL_R_AL_OK);
+    assert(pal_ret_control(&p,PAL_VM_INIT,VM,0)==PAL_Q_OK && p.state==PAL_R_READY);
+    current=VM;
+    assert(issue(PAL_R_ARM)==PAL_R_ARMED && p.client_detail==PAL_R_CL_OK);
+    setup(); silent_frame_pte=1;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
+    setup(); frame_pte=0xfa001UL;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_FIRST_PTE && !reads && !maps);
+    setup(); client_address=FRAME+4;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.client_detail==PAL_R_CL_CALLBACK && !reads && !maps);
+    assert(issue(PAL_R_CINFO)==PAL_R_CL_CALLBACK && q.edx==PAL_R_AS_CLIENT);
+    setup(); back_pte=(BPF+4096UL)|7UL;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.arm_stage==PAL_R_AS_MAPPING && !maps);
+    setup(); silent_closed_pte=1;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && p.arm_stage==PAL_R_AS_CLOSURE &&
+           p.reason==PAL_R_REASON_CLOSE && maps==2 && access==7);
+    setup(); assert(issue(PAL_R_ARM)==PAL_R_ARMED);
+    current=SYS; /* Never report another VM's allocation/frame evidence. */
+    assert(issue(PAL_R_AINFO)==0 && !q.edx && !q.esi && !q.edi);
+    assert(issue(PAL_R_CINFO)==0 && !q.edx && !q.esi && !q.edi);
+    puts("PASS: Win3.1 U/S-independent exact PG_SYS and client provenance, twelve allocation refusals, detailed reports, unwritten PTE and changed PFN gates");
+}
+
 int main(void)
 {
-    retire_success(); refusals(); reservation_observations(); return 0;
+    retire_success(); refusals(); reservation_observations(); backing_and_frame_observations(); return 0;
 }

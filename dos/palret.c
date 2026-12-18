@@ -45,6 +45,49 @@ static void reservation_report(FILE *f)
                 (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
 }
 
+static void allocation_report(FILE *f)
+{
+    union REGS r;
+    static const char *labels[]={
+        "pending","eligible","no handle","NUL handle","no address",
+        "page count","address mismatch","linear range/alignment",
+        "PTE query","PTE access","physical frame"
+    };
+    if(query(PAL_R_AINFO,&r)) {
+        unsigned detail=(unsigned)r.x.cx;
+        fprintf(f,"Allocation detail=%u (%s) pages_low=%04X PTE=%04X%04X\n",
+                detail,detail<sizeof(labels)/sizeof(labels[0])?labels[detail]:"unknown",
+                (unsigned)r.x.dx,(unsigned)r.x.di,(unsigned)r.x.si);
+    }
+    if(query(PAL_R_AADDR,&r))
+        fprintf(f,"Allocation linear=%04X%04X info_linear=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+}
+static void client_report(FILE *f)
+{
+    union REGS r;
+    static const char *labels[]={
+        "pending","eligible","current VM","high alias","frame address",
+        "callback mismatch","frame changed","first PTE","last PTE",
+        "CS mismatch","flags"
+    };
+    if(query(PAL_R_CINFO,&r)) {
+        unsigned detail=(unsigned)r.x.cx;
+        fprintf(f,"Client detail=%u (%s) ARM stage=%u callback=%04X%04X\n",
+                detail,detail<sizeof(labels)/sizeof(labels[0])?labels[detail]:"unknown",
+                (unsigned)r.x.dx,(unsigned)r.x.di,(unsigned)r.x.si);
+    }
+    if(query(PAL_R_CADDR,&r))
+        fprintf(f,"Client VMCB_frame=%04X%04X high=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+    if(query(PAL_R_CPTE,&r))
+        fprintf(f,"Client PTE first=%04X%04X last=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+    if(query(PAL_R_CCODE,&r))
+        fprintf(f,"ARM code=%04X%04X PFN=%04X%04X\n",
+                (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
+}
+
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -57,14 +100,14 @@ int main(int argc,char **argv)
     if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0271 isolated V86 retirement test\n",f);
+    fputs("Palettium v0272 isolated V86 retirement test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {
         ready=query(PAL_R_QUERY,&r); report(f,"Before",&r);
         status="REFUSED: DIAGNOSTIC NOT READY";
         probe_state=(unsigned)r.x.cx;
-        if(ready) reservation_report(f);
+        if(ready) { reservation_report(f); allocation_report(f); }
         if(ready && probe_state==PAL_R_READY) {
             /* Flush the before record even if the native test stops VM. */
             fflush(f);
@@ -81,6 +124,7 @@ int main(int argc,char **argv)
                 fprintf(f,"Fault flags first=%04X%04X last=%04X%04X\n",
                         (unsigned)r.x.dx,(unsigned)r.x.cx,
                         (unsigned)r.x.di,(unsigned)r.x.si);
+            client_report(f);
         }
     }
     fprintf(f,"Result: %s\n",status);

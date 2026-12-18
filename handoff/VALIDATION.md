@@ -1351,3 +1351,28 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   planned jobs, not executed: evidence/v0271-native-list.log.
   Actual Watcom build and native Win3.1 runtime are still
   unverified for v0271; no actual retirement qualification.
+
+## v0272 — native early reservation confirmed, backing admission correction
+
+- Actual v0271 Enhanced report after complete reboot: version
+  0271, early global D0 bit transitions from clear to set, retained
+  global/system claims, hook installation observed (0FFF), system
+  D0 PTE 000D0007. Backing admission refused (reason 2), no ARM,
+  guest claim verification or instruction retirement. Original:
+  evidence/v0271-native-PALRET.TXT. Before cold reboot startup
+  had UMB error and splash stall; user reports success after cold
+  boot with existing exclusion and diagnostic.
+- Full `make test-all` exit 0, 398 PASS lines:
+  evidence/v0272-host-test-all.log. Focused:
+  evidence/v0272-host-retirement.log. Both U/S values on owned
+  PG_SYS and native frame PTEs, distinct twelve backing refusal
+  cases, exact read-only diagnostics, changed PFN, unwritten PTE
+  refusal, existing reservation, alias, exact client, RF, fault,
+  retry and teardown proofs. DOS reporter and pack fixture PASS.
+- Freestanding 32-bit GCC C89 syntax/type-limit check with Watcom
+  stand-ins: evidence/v0272-freestanding-check.txt. Strong
+  stack-protection generic VDD boundary audit:
+  evidence/v0272-stack-protector-link.log. Native inventory 175
+  planned jobs, not executed: evidence/v0272-native-list.log.
+  Actual Watcom build and client-frame/fault retirement remain
+  unqualified for v0272. D0 is a diagnostic-only address.

@@ -8,7 +8,7 @@ static unsigned queries,runs;
 unsigned long pal_ret_run(void)
 {
     const char *m=getenv("PAL_RET_MOCK");
-    assert(queries==4 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
+    assert(queries==6 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
     ++runs;
     return !strcmp(m,"badreg")?0x1236127bUL:0x12365a7bUL;
 }
@@ -24,7 +24,7 @@ int int86(int number,union REGS *in,union REGS *out)
     out->x.ax=PAL_R_REPLY; out->x.bx=!strcmp(m,"wrong")?0:PAL_R_VERSION;
     if(queries==1) {
         assert(cmd==PAL_R_QUERY && !runs);
-        out->x.cx=!strcmp(m,"refused")?PAL_R_UNAVAILABLE:PAL_R_READY;
+        out->x.cx=(!strcmp(m,"refused") || !strcmp(m,"alloc"))?PAL_R_UNAVAILABLE:PAL_R_READY;
     } else if(queries==2) {
         assert(cmd==PAL_R_DIAG && !runs);
         out->x.cx=!strcmp(m,"refused")?PAL_R_PF_GLOBAL_CLAIM:PAL_R_PF_OK;
@@ -39,12 +39,34 @@ int int86(int number,union REGS *in,union REGS *out)
         out->x.cx=0; out->x.dx=!strcmp(m,"refused")?1:0;
         out->x.si=0; out->x.di=!strcmp(m,"refused")?0:1;
     } else if(queries==5) {
+        assert(cmd==PAL_R_AINFO && !runs);
+        out->x.cx=!strcmp(m,"refused")?PAL_R_AL_PENDING:
+            (!strcmp(m,"alloc")?PAL_R_AL_PTE_ACCESS:PAL_R_AL_OK);
+        out->x.dx=!strcmp(m,"refused")?0:1;
+        out->x.si=!strcmp(m,"alloc")?5:7; out->x.di=0x1a;
+    } else if(queries==6) {
+        assert(cmd==PAL_R_AADDR && !runs);
+        out->x.cx=0; out->x.dx=0x60; out->x.si=0; out->x.di=0x60;
+    } else if(queries==7) {
         assert(cmd==PAL_R_FINISH && runs==1);
         out->x.cx=PAL_R_PASS; out->x.dx=0x0200;
         out->x.si=3; out->x.di=!strcmp(m,"duplicate")?0x0303:0x0203;
-    } else {
-        assert(queries==6 && cmd==PAL_R_FLAGS && runs==1);
+    } else if(queries==8) {
+        assert(cmd==PAL_R_FLAGS && runs==1);
         out->x.cx=0x0202; out->x.dx=3; out->x.si=0x0202; out->x.di=3;
+    } else if(queries==9) {
+        assert(cmd==PAL_R_CINFO && runs==1);
+        out->x.cx=PAL_R_CL_OK; out->x.dx=PAL_R_AS_ARMED;
+        out->x.si=0; out->x.di=0x50;
+    } else if(queries==10) {
+        assert(cmd==PAL_R_CADDR && runs==1);
+        out->x.cx=0; out->x.dx=0x50; out->x.si=0; out->x.di=0x20;
+    } else if(queries==11) {
+        assert(cmd==PAL_R_CPTE && runs==1);
+        out->x.cx=0xa007; out->x.dx=0xf; out->x.si=0xa007; out->x.di=0xf;
+    } else {
+        assert(queries==12 && cmd==PAL_R_CCODE && runs==1);
+        out->x.cx=0x100; out->x.dx=2; out->x.si=0xd000; out->x.di=0x2c;
     }
     return 0;
 }

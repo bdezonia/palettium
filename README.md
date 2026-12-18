@@ -911,3 +911,13 @@ at Device_Init, despite the confirmed configuration. Reserve only a
 globally unclaimed D0 during Sys_Critical_Init, require verified
 ownership in the later system and exact guest contexts, and leave the
 system mapping untouched. See [phase split and native evidence](docs/v0271-retirement-early-claim.md).
+
+### v0272 — native backing and client-frame proof
+
+The cold-boot v0271 report verifies the early reservation and hook,
+but backing admission refused. Win3.1's native allocation and client
+frame verification now avoid an undocumented supervisor-only PTE
+assumption, retain exact provenance and present/writable/alias
+proofs, and report individual allocation and client/ARM predicates.
+D0 remains an isolated test, not a production dependency.
+See [native evidence and proof changes](docs/v0272-retirement-backing-proof.md).
