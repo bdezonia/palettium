@@ -1,3 +1,14 @@
+# Current v0268 checkpoint
+
+Read `handoff/HANDOFF-v0268.md` and `docs/v0268-v86-byte-completion.md`.
+Shared normalized V86 single byte MOV decoder and private-page
+completion now exercise real IBM VGA/ET4K image state with exact
+IP/register completion, no native hook success. Next qualify the
+actual Win3.1 client frame, stable instruction fetch and retirement
+using a disposable non-VGA V86 page-hook probe. Then bind a genuine
+live owner byte/latch/scratch mediation transaction. No capacity
+reservation, no Windows-level chipset rules, no native repeat yet.
+
 # Current v0267 checkpoint
 
 Read `handoff/HANDOFF-v0267.md` and `docs/v0267-prospective-scratch-admission.md`.

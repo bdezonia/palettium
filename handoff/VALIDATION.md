@@ -1261,3 +1261,22 @@ for this overlay. See HANDOFF-v0256.md and evidence/v0256-host-test-all.log.
   No actual Watcom v0267 compile or 86Box runtime here; no new
   hardware qualification or native repeat. MEDIATE is not a
   completed native instruction or transparent full-capacity guest.
+
+## v0268 — bounded V86 byte instruction completion
+
+- Focused video register suite: 64 PASS lines; independent 2,688
+  addressing/byte-reg/direction/segment combinations with each
+  truncation point and excluded opcode checks; private real model
+  byte MOV completion with exact IP and register updates on both
+  IBM VGA and ET4K, failure without retirement. Evidence:
+  evidence/v0268-host-video-registers.log.
+- Full `make test-all` exit 0, 392 PASS lines:
+  evidence/v0268-host-test-all.log. Chipset-neutral relocatable
+  link independently passes under explicit strong stack protection:
+  evidence/v0268-stack-protector-link.log.
+- Freestanding 32-bit GCC C89 syntax checks of both changed C units
+  with Watcom keyword/limits stand-ins:
+  evidence/v0268-freestanding-check.txt. Native build inventory
+  unchanged, listed not executed: evidence/v0268-native-list.log.
+  No Watcom build or new 86Box runtime. Native route remains DIRECT
+  only. RETIRED means normalized frame, not native hook disposition.

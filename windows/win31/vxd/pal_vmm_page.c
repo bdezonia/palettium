@@ -49,3 +49,40 @@ PAL_Win31PageResult pal_win31_page_byte(const RG_VideoMap *map,
     default: return PAL_WIN31_PAGE_DENIED;
     }
 }
+
+typedef struct PageFetch {
+    RG_V86Fetch fetch;
+    void *cookie;
+} PageFetch;
+
+static int conventional_fetch(void *cookie,rg_offset address,rg_u8 *value)
+{
+    PageFetch *f=(PageFetch *)cookie;
+    /* Cannot fetch through a trapped video aperture or ROM. Real
+     * VMM adapter must independently prove the conventional PTE. */
+    return address<0xa0000UL && f->fetch(f->cookie,address,value);
+}
+
+PAL_Win31PageResult pal_win31_page_instruction(const RG_VideoMap *map,
+                  PAL_Win31GuestLookup lookup,void *cookie,RG_VideoVmRef ref,
+                  unsigned long page,RG_V86Frame *frame,
+                  RG_V86Fetch fetch,void *fetch_cookie)
+{
+    PAL_Win31PageResult rc=pal_win31_page_fault(map,ref.handle,page);
+    RG_V86Decode decoded;
+    RG_V86Byte b;
+    PageFetch code;
+    if(rc!=PAL_WIN31_PAGE_NEEDS_DECODE) return rc;
+    if(!frame || !fetch || !lookup) return PAL_WIN31_PAGE_BAD_FRAME;
+    if(!rg_video_map_guest(map,ref)) return PAL_WIN31_PAGE_DENIED;
+    code.fetch=fetch; code.cookie=fetch_cookie;
+    decoded=rg_v86_byte_decode(frame,conventional_fetch,&code,&b);
+    if(decoded==RG_V86_DECODE_FRAME) return PAL_WIN31_PAGE_BAD_FRAME;
+    if(decoded!=RG_V86_DECODE_OK) return PAL_WIN31_PAGE_UNSUPPORTED;
+    if(b.address/4096UL!=page) return PAL_WIN31_PAGE_BAD_FRAME;
+    rc=pal_win31_page_byte(map,lookup,cookie,ref.handle,page,b.address,
+                           1u,b.writing,&b.value);
+    if(rc!=PAL_WIN31_PAGE_HANDLED) return rc;
+    rg_v86_byte_retire(frame,&b,b.value);
+    return PAL_WIN31_PAGE_RETIRED;
+}

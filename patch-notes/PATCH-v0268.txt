@@ -1,0 +1,5 @@
+v0268: shared bounded V86 byte MOV decode and normalized completion,
+exact private Win31 page instruction dispatch through existing VGA
+model. Both IBM VGA and ET4K host tests, no native retirement yet.
+Period native interface references and isolated qualification plan.
+Apply over v0267. No deletions, native test or installed driver changes.

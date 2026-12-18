@@ -1,0 +1,2 @@
+common/rg_v86_byte.c
+windows/win31/vxd/pal_vmm_page.c

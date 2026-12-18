@@ -874,3 +874,13 @@ before granting direct pages or changing active mapping; observed
 post-OUT reach is rechecked before guest continuation. Direct,
 requires-mediation, unproven and blocked decisions are distinct.
 See [admission, limits and next mediation boundary](docs/v0267-prospective-scratch-admission.md).
+
+### v0268 — bounded V86 byte instruction completion
+
+OS-neutral normalized V86 decoder handles scalar byte MOVs with
+16-bit addressing and optional segment override. Win31 private-page
+adapter executes the exact decoded memory event on shared virtual
+VGA state and advances normalized IP/register only on success.
+Native client-frame acquisition/publication and physical-owner
+mediation require further qualification; the native page hook is
+still direct-only. See [scope and next native probe](docs/v0268-v86-byte-completion.md).

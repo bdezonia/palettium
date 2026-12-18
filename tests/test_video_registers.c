@@ -3164,6 +3164,112 @@ static void direct_capture_readonly(unsigned pages,int et)
     puts("PASS: direct latch snapshot and full verification are aperture-read-only, backing failure invalidates image");
 }
 
+typedef struct V86Code {
+    rg_offset start;
+    rg_u8 bytes[16];
+    unsigned size,calls;
+} V86Code;
+
+static int v86_fetch(void *cookie,rg_offset address,rg_u8 *value)
+{
+    V86Code *c=(V86Code *)cookie;
+    ++c->calls;
+    if(address<c->start || address-c->start>=c->size) return 0;
+    *value=c->bytes[address-c->start]; return 1;
+}
+static void v86_frame(RG_V86Frame *f,V86Code *c)
+{
+    unsigned i;
+    memset(f,0,sizeof(*f)); memset(c,0,sizeof(*c));
+    f->flags=0x20202UL; f->ip=0x100;
+    for(i=0;i<8u;++i) f->gpr[i]=0x879a2310UL+0x101UL*i;
+    f->seg[RG_V86_CS]=0x2000; f->seg[RG_V86_DS]=0xa000;
+    f->seg[RG_V86_SS]=0xb000; f->seg[RG_V86_ES]=0x1000;
+    f->seg[RG_V86_FS]=0x3000; f->seg[RG_V86_GS]=0x4000;
+    c->start=0x20100UL;
+}
+static void v86_decoder_tests(void)
+{
+    RG_V86Frame f,before,expected;
+    V86Code c;
+    RG_V86Byte b,unchanged;
+    static const unsigned prefixes[]={0x26,0x2e,0x36,0x3e,0x64,0x65};
+    static const unsigned bases[]={0x4f29,0x502a,0x512b,0x522c,
+                                   0x2916,0x2a17,0x2815,0x2613};
+    unsigned seg,mod,rm,reg,writing,n,op,shortlen;
+    unsigned long off;
+    /* Distinct low and high register bytes and all 16-bit addressing
+     * forms, every segment override, both directions, all byte regs. */
+    for(seg=0;seg<7u;++seg) for(mod=0;mod<3u;++mod)
+    for(rm=0;rm<8u;++rm) for(reg=0;reg<8u;++reg)
+    for(writing=0;writing<2u;++writing) {
+        unsigned actual,shift;
+        v86_frame(&f,&c); before=f; n=0;
+        if(seg<6u) c.bytes[n++]=(rg_u8)prefixes[seg];
+        c.bytes[n++]=(rg_u8)(writing?0x88u:0x8au);
+        c.bytes[n++]=(rg_u8)((mod<<6)|(reg<<3)|rm);
+        off=bases[rm];
+        if(mod==0u && rm==6u) {
+            c.bytes[n++]=0x34; c.bytes[n++]=0x12; off=0x1234;
+        } else if(mod==1u) {
+            c.bytes[n++]=0x81; off=(off+65536UL-127UL)&0xffffUL;
+        } else if(mod==2u) {
+            c.bytes[n++]=0x01; c.bytes[n++]=0xda; off=(off+0xda01UL)&0xffffUL;
+        }
+        actual=seg<6u?seg:((rm==2u || rm==3u || (rm==6u && mod))?RG_V86_SS:RG_V86_DS);
+        c.size=n;
+        assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_OK);
+        assert(b.address==16UL*f.seg[actual]+off && b.length==n &&
+               b.reg==reg && b.writing==writing && c.calls==n);
+        assert(!memcmp(&f,&before,sizeof(f)));
+        shift=(reg&4u)?8u:0u;
+        if(writing) assert(b.value==(rg_u8)(f.gpr[reg&3u]>>shift));
+        expected=f; expected.ip+=n;
+        if(!writing) expected.gpr[reg&3u]=(expected.gpr[reg&3u]&~(0xffUL<<shift))|(0x94UL<<shift);
+        rg_v86_byte_retire(&f,&b,0x94);
+        assert(!memcmp(&f,&expected,sizeof(f)));
+        /* Every truncation point, not just final byte. */
+        memset(&unchanged,0x5a,sizeof(unchanged)); b=unchanged;
+        for(shortlen=0;shortlen<n;++shortlen) {
+            c.size=shortlen;
+            assert(rg_v86_byte_decode(&before,v86_fetch,&c,&b)==RG_V86_DECODE_FETCH);
+            assert(!memcmp(&b,&unchanged,sizeof(b)));
+        }
+    }
+    /* Every first opcode outside the narrow grammar is rejected. */
+    for(op=0;op<256u;++op) {
+        if(op==0xa0u || op==0xa2u || op==0x88u || op==0x8au || op==0xc6u) continue;
+        v86_frame(&f,&c); c.size=16; c.bytes[0]=(rg_u8)op;
+        assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_UNSUPPORTED);
+    }
+    v86_frame(&f,&c);
+    c.bytes[0]=0xc6; c.bytes[1]=0x46; c.bytes[2]=0xff; c.bytes[3]=0x5a; c.size=4;
+    f.gpr[RG_V86_BP]=0x98760000UL; f.seg[RG_V86_SS]=0x9000;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_OK);
+    assert(b.address==0x9ffffUL && b.writing && b.value==0x5a && b.length==4);
+    c.bytes[1]=0x4e;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_UNSUPPORTED);
+    c.bytes[0]=0x88; c.bytes[1]=0xc1;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_UNSUPPORTED);
+    c.bytes[0]=0xa0; c.bytes[1]=0x34; c.bytes[2]=0x12; c.size=3;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_OK);
+    assert(b.address==0xa1234UL && !b.writing && b.reg==0);
+    c.bytes[0]=0xa2;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_OK);
+    assert(b.address==0xa1234UL && b.writing && b.value==0x10);
+    f.seg[RG_V86_DS]=0xffff;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_UNSUPPORTED);
+    f.seg[RG_V86_DS]=0xa000; f.ip=0xfffd; c.start=0x2fffdUL;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_UNSUPPORTED);
+    f.flags|=0x100;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    f.flags=0x10202;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    f.flags=0x30202;
+    assert(rg_v86_byte_decode(&f,v86_fetch,&c,&b)==RG_V86_DECODE_FRAME);
+    puts("PASS: V86 byte MOV decoder, all ModRM addresses/byte registers/segment defaults and overrides, truncations, wrap and prefix refusals");
+}
+
 static void win31_io_dispatch(unsigned pages,int et)
 {
     RG_VideoVmRegistry registry;
@@ -3282,6 +3388,39 @@ static void win31_io_dispatch(unsigned pages,int et)
         assert(byte==0xd3 && clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)]==0xd3);
         assert(!memcmp(&before,&clients[1].image.latches,sizeof(before)));
         assert(pal_win31_page_byte(&mapping,io_lookup,&map,100,0xa1,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_NEEDS_PHYSICAL);
+        {
+            RG_V86Frame f,saved,wanted;
+            RG_VideoVmRef stale_ref=b;
+            V86Code code;
+            unsigned prior_calls=map.calls;
+            v86_frame(&f,&code);
+            f.seg[RG_V86_DS]=0xa000;
+            code.bytes[0]=0xc6; code.bytes[1]=0x06; code.bytes[2]=0x37;
+            code.bytes[3]=0x12; code.bytes[4]=0x57; code.size=5;
+            saved=f;
+            stale_ref.generation+=1;
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,stale_ref,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_DENIED);
+            assert(!code.calls && map.calls==prior_calls);
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,a,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_NEEDS_PHYSICAL);
+            assert(!code.calls && map.calls==prior_calls);
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa0,&f,v86_fetch,&code)==PAL_WIN31_PAGE_BAD_FRAME);
+            assert(map.calls==prior_calls && !memcmp(&saved,&f,sizeof(f)));
+            f.seg[RG_V86_CS]=0xa000; code.calls=0;
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_UNSUPPORTED);
+            assert(!code.calls && map.calls==prior_calls);
+            f=saved; wanted=f; wanted.ip+=5;
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_RETIRED);
+            assert(!memcmp(&f,&wanted,sizeof(f)) && map.calls==prior_calls+1);
+            assert(clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)]==0x57);
+            assert(!memcmp(&before,&clients[1].image.latches,sizeof(before)));
+            f=saved; code.bytes[0]=0x8a; code.bytes[1]=0x26; code.size=4;
+            wanted=f; wanted.ip+=4; wanted.gpr[RG_V86_AX]=(wanted.gpr[RG_V86_AX]&0xffff00ffUL)|0x5700UL;
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_RETIRED);
+            assert(!memcmp(&f,&wanted,sizeof(f)) && map.calls==prior_calls+2);
+            f=saved; code.bytes[0]=0xc6; code.bytes[1]=0x06; code.bytes[4]=0xd3; code.size=5;
+            assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_RETIRED);
+            assert(clients[1].bytes[3UL*pages*BANK_SIZE+(et?0x48dUL:0x1234UL)]==0xd3);
+        }
         assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
     }
     assert(rg_video_map_select(&mapping,&b)==RG_MAP_OK);
@@ -3312,10 +3451,13 @@ static void win31_io_dispatch(unsigned pages,int et)
      * must be revoked, not interpreted as an ordinary refusal. */
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
     if(et) {
-        rg_u8 byte=0x7a;
+        RG_V86Frame f,saved;
+        V86Code code;
+        v86_frame(&f,&code); saved=f;
+        code.bytes[0]=0xa0; code.bytes[1]=0x37; code.bytes[2]=0x12; code.size=3;
         clients[1].fail_read=1;
-        assert(pal_win31_page_byte(&mapping,io_lookup,&map,101,0xa1,0xa1237UL,1,0,&byte)==PAL_WIN31_PAGE_IMAGE_FAULT);
-        assert(byte==0x7a);
+        assert(pal_win31_page_instruction(&mapping,io_lookup,&map,b,0xa1,&f,v86_fetch,&code)==PAL_WIN31_PAGE_IMAGE_FAULT);
+        assert(!memcmp(&f,&saved,sizeof(f)));
     } else {
         clients[1].image.valid=0;
         io_event(&mapping,&map,101,0,0x3ce,reg,PAL_WIN31_IO_IMAGE_FAULT,reg);
@@ -3962,7 +4104,9 @@ int main(void)
     lifecycle_dispatch(1,0); lifecycle_dispatch(4,1);
     puts("PASS: VM handle lifecycle gates actual IBM/ET4K dispatch, buffered DAC capture, stopped view and recycled bindings");
     entry_control_tests();
+    v86_decoder_tests();
     win31_io_dispatch(1,0); win31_io_dispatch(4,1);
+    puts("PASS: byte MOV completion against private IBM/ET4K images, exact IP/registers, wrong-page/stale/code refusals, backing fault without retirement");
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
