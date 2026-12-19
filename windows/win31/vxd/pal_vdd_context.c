@@ -128,15 +128,26 @@ static int restore(void *cookie,const void *storage)
 {
     PAL_Win31VddContext *c=cookie;
     const PAL_VgaContextImage *i=storage;
+    PAL_VgaSeedResult seeded;
     int ok;
     PAL_TRACE(0x4bu,1);
     if(!begin(c,i)) return 0;
     PAL_TRACE(0x4bu,2);
     ok=pal_vga_context_restore(c->binding,i,&c->verification,&c->scratch,c->buffer,c->size);
     if(ok) PAL_TRACE(0x4bu,3);
+    /* Restoration and required reachability seed are one transaction.
+     * Until end succeeds, the bus/owner remains fenced and unpublished.
+     * Port-only test contexts deliberately have no selected map. */
+    if(ok && c->owner_map) {
+        seeded=pal_vga_owner_map_seed(c->owner_map,i,&c->verification);
+        if(seeded!=PAL_VGA_SEED_OK) {
+            PAL_TRACE(0x4cu,seeded);
+            PAL_TRACE_FREEZE(2u);
+            ok=0;
+        }
+    }
     if(!end(c,ok)) return 0;
     c->access=i->access;
-    (void)pal_vga_owner_map_seed(c->owner_map,i,&c->verification);
     return 1;
 }
 const RG_VideoOps pal_win31_vdd_context_ops={quiet,capture,restore,0};

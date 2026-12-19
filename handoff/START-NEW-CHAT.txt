@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0289. If using the historical v0255 full snapshot,
+snapshot, including v0290. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0289.md and docs/v0289-inactive-vga-apertures.md
+HANDOFF-v0290.md and docs/v0290-owner-map-publication.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,18 +22,17 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0290. Actual v0288 75:00 green 15 red 02
-and fresh BOOTLOG(5).TXT narrow failure to owner layout
-admission before direct map. User repaired corrupted SYSTEM.INI.
-v0289 distinguishes inactive qualified VGA apertures from
-unknown layout, retains all mapping fences, and provides
-exact page plus standard shadow configuration on remaining
-UNPROVEN. Both board host regression suites pass.
-Build and pack --board et4k --system-only-lab --trace-isabugger,
-copy fresh PALVDBG.386 using identical name and recovered
-SYSTEM.INI (no edits). Move old BOOTLOG aside; cold boot
-WIN /3 /B. Report full status bar and newly written log.
-If desktop appears, normal exit without DOS apps/grab hotkey.
+Resume with v0291. Native verified v0289 repeat 75:00 green 15
+red 02, BOOTLOG(7).TXT identical to (5),(6). Layout-specific
+trace unavailable. v0290 prevents ignored required owner seed
+failure from publishing physical owner; separates epoch checks
+from config stability, shows 4C / 4D / 7E / E0..FF. See docs.
+Both board fault-injection tests and existing suite pass; native
+cause not yet proved. Same build/pack --board et4k
+--system-only-lab --trace-isabugger, copy fresh PALVDBG.386
+with identical name. No SYSTEM.INI or other naming changes.
+Cold boot WIN /3 /B, report full status bar and new BOOTLOG
+if available. If desktop, normal exit without DOS apps/grab.
 No new probe or UMB reservation. Production matched PM/services/
 driver/grabber, guest ownership and normal DOS return remain
 unqualified.

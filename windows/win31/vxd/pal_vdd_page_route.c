@@ -151,12 +151,19 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
                                                     unsigned long page)
 {
     const PAL_VgaRegisterState *r;
+    const PAL_VgaOwnerMap *m;
+    PAL_VgaEpochStatus epoch;
     unsigned detail,flags;
     if(!p || p->failure!=PAL_PAGE_FAIL_ADMISSION ||
        p->admission!=PAL_VGA_ADMIT_UNPROVEN ||
-       page<PAL_VDD_APERTURE_FIRST || page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT ||
-       !p->context || !p->context->owner_map ||
-       !(r=p->context->owner_map->regs) || !r->valid) return 0;
+       page<PAL_VDD_APERTURE_FIRST || page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT) return 0;
+    m=p->context?p->context->owner_map:0;
+    epoch=pal_vga_owner_map_epoch_status(m);
+    /* No ambiguous 75:00 fallback on this path. Show exact faulting
+     * page and why the pre-existing owner epoch cannot be used. */
+    if(epoch!=PAL_VGA_EPOCH_READY)
+        return 0x7e0000UL|(page<<8)|(unsigned long)epoch;
+    r=m->regs;
     detail=((r->seq[4]&14u)>>1)|((r->gc[5]&16u)>>1)|((r->gc[6]&15u)<<4);
     flags=(r->seq[0]&3u)|((r->misc&2u)<<1)|((r->gc[5]&3u)<<3)|
           ((r->gc[1]&15u)?32u:0u)|((r->gc[3]&31u)?64u:0u)|

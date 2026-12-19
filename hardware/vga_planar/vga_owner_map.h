@@ -134,8 +134,24 @@ int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,
 int pal_vga_owner_map_bind_live(PAL_VgaOwnerMap *,const PAL_VgaLiveIo *);
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *,const PAL_VgaContextIo *);
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *);
-int pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
-                            PAL_VgaRegisterState *);
+/* The restore transaction cannot publish an owner whose required map
+ * failed to seed. Distinguish failure from a supported port-only
+ * context (no map selected at all). */
+typedef enum PAL_VgaSeedResult {
+    PAL_VGA_SEED_OK=0, PAL_VGA_SEED_UNBOUND, PAL_VGA_SEED_IMAGE,
+    PAL_VGA_SEED_STORE, PAL_VGA_SEED_SHADOW, PAL_VGA_SEED_BOARD,
+    PAL_VGA_SEED_COVERAGE
+} PAL_VgaSeedResult;
+PAL_VgaSeedResult pal_vga_owner_map_seed(PAL_VgaOwnerMap *,const PAL_VgaContextImage *,
+                                         PAL_VgaRegisterState *);
+/* Epoch provenance is separate from the reset/configuration gate.
+ * A stable config alone is not evidence of a seeded owner map. */
+typedef enum PAL_VgaEpochStatus {
+    PAL_VGA_EPOCH_READY=0, PAL_VGA_EPOCH_ABSENT, PAL_VGA_EPOCH_UNBOUND,
+    PAL_VGA_EPOCH_NO_SHADOW, PAL_VGA_EPOCH_INVALID_SHADOW,
+    PAL_VGA_EPOCH_INVALID, PAL_VGA_EPOCH_NO_STORE, PAL_VGA_EPOCH_CAPACITY
+} PAL_VgaEpochStatus;
+PAL_VgaEpochStatus pal_vga_owner_map_epoch_status(const PAL_VgaOwnerMap *);
 /* Transactional admission before the independent physical grant.
  * Only DIRECT commits potential writes and active exposure; a
  * precise, disjoint witness can replace the clean-group requirement.

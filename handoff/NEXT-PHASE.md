@@ -1,3 +1,18 @@
+# Current v0290 checkpoint
+
+Read `handoff/HANDOFF-v0290.md` and `docs/v0290-owner-map-publication.md`.
+User verified MAP symbol and installation of v0289. Native 75:00
+green 15 red 02 with BOOTLOG(7) byte-identical to (5),(6). Do not
+repeat stale-binary checks. The layout trace was unavailable.
+Fix actual swallowed required owner-map seed result: one fenced
+restore transaction, positive route and page provenance gates.
+Fault-injected seed and lost-shadow host tests pass on both boards.
+4C seed refusal, 4D route epoch status, 7E:page plus green epoch
+reason, E0..FF layout details. Actual cause and desktop unproved.
+Keep PALVDBG.386 and SYSTEM.INI names/settings unchanged.
+Fresh same build/pack and cold boot WIN /3 /B. Resume v0291
+from actual trace.
+
 # Current v0289 checkpoint
 
 Read `handoff/HANDOFF-v0289.md` and `docs/v0289-inactive-vga-apertures.md`.

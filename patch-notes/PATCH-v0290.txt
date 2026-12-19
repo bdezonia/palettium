@@ -1,0 +1,10 @@
+Palettium v0290 incremental overlay (apply over v0289).
+- Verified repeat native 75:00 and identical 779-byte log.
+- Require selected owner-map seed in restore transaction, reject
+  incomplete positive route publication, retain immutable backing.
+- Distinguish seed, epoch and valid-shadow layout refusal without
+  additional reads or grants. Trace 4C / 4D / 7E / E0..FF.
+- Actual selected IBM VGA and ET4000AX host injection tests for
+  seed refusal and lost register shadow; traced packer marker audit.
+- Existing PALVDBG.386 name and SYSTEM.INI unchanged.
+  Native validation pending.

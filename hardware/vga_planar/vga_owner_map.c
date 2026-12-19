@@ -31,18 +31,33 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
     m->config=PAL_VGA_CONFIG_STABLE;
     pal_vga_coverage_forget(&m->coverage);
 }
-int pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
-                            PAL_VgaRegisterState *regs)
+PAL_VgaSeedResult pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
+                                           PAL_VgaRegisterState *regs)
 {
-    if(!m) return 0;
+    if(!m) return PAL_VGA_SEED_UNBOUND;
     pal_vga_owner_map_clear(m);
-    if(!m->binding || !m->ops || !i || i->binding!=m->binding ||
-       !i->valid || !i->regs.valid || !i->store ||
-       i->store->capacity!=m->binding->capacity || !regs || regs==&i->regs ||
-       !m->ops->seed(m->board,i) || !pal_vga_coverage_begin(&m->coverage,i->store))
-        return 0;
+    if(!m->binding || !m->ops || !m->ops->seed || !m->ops->rows)
+        return PAL_VGA_SEED_UNBOUND;
+    if(!i || i->binding!=m->binding || !i->valid || !i->regs.valid)
+        return PAL_VGA_SEED_IMAGE;
+    if(!i->store || i->store->capacity!=m->binding->capacity)
+        return PAL_VGA_SEED_STORE;
+    if(!regs || regs==&i->regs) return PAL_VGA_SEED_SHADOW;
+    if(!m->ops->seed(m->board,i)) return PAL_VGA_SEED_BOARD;
+    if(!pal_vga_coverage_begin(&m->coverage,i->store)) return PAL_VGA_SEED_COVERAGE;
     *regs=i->regs; m->regs=regs; m->valid=1;
-    return 1;
+    return PAL_VGA_SEED_OK;
+}
+PAL_VgaEpochStatus pal_vga_owner_map_epoch_status(const PAL_VgaOwnerMap *m)
+{
+    if(!m) return PAL_VGA_EPOCH_ABSENT;
+    if(!m->binding || !m->ops || !m->ops->rows) return PAL_VGA_EPOCH_UNBOUND;
+    if(!m->regs) return PAL_VGA_EPOCH_NO_SHADOW;
+    if(!m->regs->valid) return PAL_VGA_EPOCH_INVALID_SHADOW;
+    if(!m->valid) return PAL_VGA_EPOCH_INVALID;
+    if(!m->coverage.store) return PAL_VGA_EPOCH_NO_STORE;
+    if(m->coverage.store->capacity!=m->binding->capacity) return PAL_VGA_EPOCH_CAPACITY;
+    return PAL_VGA_EPOCH_READY;
 }
 
 /* Monotone union of all potentially writable rows of exposed blocks. */
@@ -70,8 +85,7 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
     unsigned j;
     int rows;
     if(!pal_vga_owner_map_ready(m)) return PAL_VGA_ADMIT_BLOCKED;
-    if(!m || !m->binding || !m->ops || !m->valid || !m->regs ||
-       !m->coverage.store || m->coverage.store->capacity!=m->binding->capacity)
+    if(pal_vga_owner_map_epoch_status(m)!=PAL_VGA_EPOCH_READY)
         return PAL_VGA_ADMIT_UNPROVEN;
     *next=m->coverage;
     *touches=0;

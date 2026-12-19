@@ -2647,6 +2647,7 @@ static void owner_port_tests(unsigned pages,int et)
            pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN && pal_vdd_page_route.failed &&
            pal_vdd_page_route.failure==PAL_PAGE_FAIL_ADMISSION &&
            pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,0xa0)==0x7500u &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==0x7ea001UL &&
            s.context.scratch.known==15 && !route_pte[0][0] && !route_maps &&
            m.aperture_writes==memwrites);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
@@ -5694,6 +5695,14 @@ static void change_entry_bda(void)
 {
     sys_bda[0x449]^=1u;
 }
+static unsigned seed_refused;
+static int refuse_owner_seed(void *cookie,const PAL_VgaContextImage *image)
+{
+    (void)cookie;
+    assert(image && image->valid && image->regs.valid);
+    ++seed_refused;
+    return 0;
+}
 static void system_platform_test(unsigned pages,int et,int splash,int mutate)
 {
     RuntimeFixture *t=&runtime_fixture;
@@ -5701,6 +5710,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     PAL_VddControlFrame f;
     BootModel b;
     PAL_VgaRegisterState entry_regs;
+    PAL_VgaOwnerMapOps failing_ops;
     RG_VideoVmRef ref;
     rg_u8 original;
     unsigned long acc,ports,reads,writes;
@@ -5801,7 +5811,26 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     assert(!r->config.boot_authorize(r->config.cookie,ref) && !sys_platform.entry_bios_valid);
     sys_bda_bad=0;
     assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
-    if(mutate) {
+    if(mutate==2) {
+        /* Inject only the map seed callback after the actual selected
+         * board binds. Physical capture and restoration still run. */
+        failing_ops=*r->owner_map.ops;
+        failing_ops.seed=refuse_owner_seed;
+        r->owner_map.ops=&failing_ops;
+        seed_refused=0;
+        assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
+        assert(seed_refused==1 && r->system.image.valid &&
+               r->system.slot.snapshot_serial==1 &&
+               r->failed && !r->booted && r->map.phase==RG_MAP_FAULT &&
+               r->map.last_owner_result==RG_VIDEO_RESTORE_FAILED &&
+               !rg_video_map_physical(&r->map,ref) && !route_maps &&
+               !r->owner_map.regs && !r->owner_map.valid &&
+               !r->context.scratch.known && r->bus.phase==PAL_VDD_BUS_FAULT);
+        route_mode=bus_model=0; fence_reset();
+        puts("PASS: selected system restore with rejected owner-map seed cannot publish ownership or grant a page");
+        return;
+    }
+    if(mutate==1) {
         nv_mem_hook=change_entry_bda;
         assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
         assert(r->failed && !r->booted && r->map.phase==RG_MAP_FAULT &&
@@ -5814,6 +5843,22 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK && r->booted &&
            sys_platform.entry_bios_valid && !r->session.runtime && r->system.slot.snapshot_serial==1 &&
            rg_video_map_physical(&r->map,ref));
+    assert(pal_vga_owner_map_epoch_status(&r->owner_map)==PAL_VGA_EPOCH_READY);
+    if(mutate==3) {
+        /* Reproduce the no-shadow variant of the native 75:00 result,
+         * while owner association and system lifetime are still live. */
+        r->owner_map.regs=0;
+        writes=m.aperture_writes; reads=m.aperture_reads;
+        assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+               r->page->failure==PAL_PAGE_FAIL_ADMISSION &&
+               r->page->admission==PAL_VGA_ADMIT_UNPROVEN &&
+               pal_win31_vdd_page_layout_diagnostic(r->page,0xa0)==0x7ea003UL &&
+               !route_maps && m.aperture_writes==writes && m.aperture_reads==reads &&
+               r->bus.phase==PAL_VDD_BUS_IDLE);
+        route_mode=bus_model=0; fence_reset();
+        puts("PASS: lost native owner shadow after bootstrap refuses page before VMM map, exact missing-epoch diagnostic");
+        return;
+    }
     assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
     assert(!memcmp(&sys_platform.entry_bios,&b.bios,sizeof(b.bios)));
     assert((r->system.image.regs.attr[0x10]&1u)==(unsigned)splash);
@@ -5953,6 +5998,14 @@ int main(int argc,char **argv)
     }
     if(argc==2 && !strcmp(argv[1],"--system-entry-bda-fault")) {
         system_platform_test(1,0,1,1);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--system-entry-seed-fault")) {
+        system_platform_test(1,0,1,2); system_platform_test(4,1,1,2);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--system-entry-no-shadow")) {
+        system_platform_test(1,0,1,3); system_platform_test(4,1,1,3);
         return 0;
     }
     assert(argc==1);

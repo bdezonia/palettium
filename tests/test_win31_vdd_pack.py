@@ -61,7 +61,8 @@ def fixture(board='et4k',trace=False):
         code[LAB+1:LAB+1]=b'\xe8'+struct.pack('<i',0x300-(LAB+6))
         syms['_pal_vdd_lab_update_stop']=(1,0x300)
         syms.update(_pal_vdd_lab_mark=(1,0x310),
-                    _pal_vdd_lab_control=(1,0x320),_pal_vdd_lab_freeze=(1,0x330))
+                    _pal_vdd_lab_control=(1,0x320),_pal_vdd_lab_freeze=(1,0x330),
+                    _pal_vdd_lab_layout=(1,0x340))
         assert len(code)==size
     for i,sym in enumerate(('_pal_vdd_platform_config','memcpy_','memset_','memmove_','memcmp_',
                             '_pal_vdd_system_board_'+board)):
@@ -164,6 +165,7 @@ class PackTest(unittest.TestCase):
         self.assertEqual(p.audit_packed(out,parts),23)
         with self.assertRaises(p.AuditError):p.pack(raw,mapping,'et4k')
         with self.assertRaises(p.AuditError):p.pack(raw,mapping.replace('_pal_vdd_lab_mark','_pal_vdd_lab_bad'),'et4k',trace=True)
+        with self.assertRaises(p.AuditError):p.pack(raw,mapping.replace('_pal_vdd_lab_layout','_pal_vdd_missing_layout'),'et4k',trace=True)
         for offset in (LAB+1,LAB+2,LAB+7):
             bad=bytearray(raw);disk=struct.unpack_from('<I',bad,LE+0x80)[0];bad[disk+offset]^=1
             with self.assertRaises(p.AuditError):p.pack(bad,mapping,'et4k',trace=True)

@@ -1116,3 +1116,14 @@ and mapping proof gates remain enforced. Both selected board
 tests pass. If still unproven, trace exact page and standard
 register shadow. No installed filename or SYSTEM.INI changes.
 See [v0289 aperture admission](docs/v0289-inactive-vga-apertures.md).
+
+### v0290 — owner-map seed is part of fenced restore
+
+Repeated verified v0289 native 75:00 with no valid shadow
+diagnostic. A selected map seed must succeed before the restore
+transaction publishes a physical owner; positive route
+publication and page projection validate epoch evidence separately
+from configuration stability. Missing epoch reports exact reason.
+Both selected board injection regressions and native/packer tests
+pass. Installed naming and repaired SYSTEM.INI unchanged.
+See [v0290 owner-map publication](docs/v0290-owner-map-publication.md).

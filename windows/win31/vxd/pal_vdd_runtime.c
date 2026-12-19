@@ -24,7 +24,12 @@ static int arm(void *cookie,const RG_VideoVmRef *ref)
 {
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
+    PAL_VgaEpochStatus epoch;
     PAL_TRACE(0x44u,1);
+    if(ref && (epoch=pal_vga_owner_map_epoch_status(&r->owner_map))!=PAL_VGA_EPOCH_READY) {
+        PAL_TRACE(0x4du,epoch);
+        goto refused;
+    }
     if(r->bus.phase!=PAL_VDD_BUS_IDLE ||
        (ref && (!rg_video_vm_physical(&r->registry,*ref) || !pal_vga_owner_map_ready(&r->owner_map))) ||
        (!ref && r->owner.current)) goto refused;
