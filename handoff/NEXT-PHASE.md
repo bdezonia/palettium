@@ -1,3 +1,15 @@
+# Current v0284 checkpoint
+
+Read `handoff/HANDOFF-v0284.md` and `docs/v0284-startup-cursor-services.md`.
+User's actual v0283 trace 63:03, green 01, red 02 identifies terminal
+VDD_Hide_Cursor refusal during Device_Init broadcast. Correct shared
+cursor metadata startup admission for exact creating system lifetime
+without granting access or bypassing scope. Distinguish further service
+refusals via 66 (ingress), 67 (admission/scope), 68 (execution).
+Repeat same real native lab boot after rebuilding and packing with
+--trace-isabugger, replacing fresh PALVDBG.386. No INI changes or
+memory reservations. Resolve actual next blocker.
+
 # Current v0283 checkpoint
 
 Read `handoff/HANDOFF-v0283.md` and `docs/v0283-native-boot-trace.md`.

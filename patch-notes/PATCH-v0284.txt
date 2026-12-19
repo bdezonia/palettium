@@ -1,0 +1,12 @@
+Palettium v0284 incremental overlay (apply over v0283).
+- Native v0283 user trace 63:03, green 01, red 02: actual
+  ring-0 VDD_Hide_Cursor service refused after entry to Device_Init.
+- Correct shared startup admission of cursor metadata only for
+  exact registered creating system VM, in HOOKED/CHECKED phases.
+- Retain scope, serialization and physical access gates. Actual
+  hide/track flags persist into the booted lifetime. No port,
+  aperture, mapping or BDA changes by early metadata requests.
+- Trace public refusal detail: 66 ingress, 67 admission/scope,
+  68 service execution, 63 other bridge refusal.
+- Selected-host regression for VGA and ET4000AX; native link/boot
+  still pending. Same PALVDBG.386 build/pack and runtime setup.

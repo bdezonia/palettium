@@ -1049,3 +1049,14 @@ exits before a fresh boot log. Explicit ISABugger-only debug build
 preserves the actual VDD startup stage and first failure outside
 guest video/memory; ordinary builds retain no trace I/O. Distinct
 PALVDBG.386 candidate. See [trace and next test](docs/v0283-native-boot-trace.md).
+
+### v0284 — early system cursor metadata
+
+Actual v0283 native trace 63:03 identifies a terminal ring-0
+Hide_Cursor refusal at most recent Device_Init. Shared service
+admission now permits the documented cursor-presentation metadata
+of the exact creating system lifetime after registration and before
+physical owner publication; all access gates remain strict.
+Further trace distinguishes ingress, admission/scope and execution
+refusals. VGA and ET4000AX selected-host regression; native boot
+still pending. See [v0284 startup services](docs/v0284-startup-cursor-services.md).

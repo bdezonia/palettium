@@ -5547,6 +5547,17 @@ static unsigned sys_entry(unsigned long msg,unsigned long vm)
     assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
     return rc;
 }
+/* Use the actual selected native public entry, not a permissive
+ * stand-in scope. All caller registers and flags must be retained. */
+static void startup_cursor_call(unsigned ordinal,unsigned long vm,
+                                unsigned long eax,int expect)
+{
+    PAL_VddControlFrame f,before;
+    memset(&f,0xa5,sizeof(f)); f.ebx=vm; f.eax=eax;
+    before=f;
+    assert(pal_vdd_public_dispatch_native(ordinal,&f)==expect &&
+           !memcmp(&f,&before,sizeof(f)));
+}
 static void system_platform_test(unsigned pages,int et)
 {
     RuntimeFixture *t=&runtime_fixture;
@@ -5555,7 +5566,7 @@ static void system_platform_test(unsigned pages,int et)
     BootModel b;
     RG_VideoVmRef ref;
     rg_u8 original;
-    unsigned long acc,reads,writes;
+    unsigned long acc,ports,reads,writes;
     unsigned i;
     unsigned long j;
     memset(&b,0,sizeof(b)); memset(t,0,sizeof(*t));
@@ -5582,10 +5593,61 @@ static void system_platform_test(unsigned pages,int et)
            r->config.system_only && !r->session.runtime && entry_assigned && !entry_pages);
     memset(&f,0,sizeof(f)); f.eax=0xaabb0000UL;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_VERSION,&f) && f.eax==0xaabb0100UL);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
+    assert(!pal_vdd_public_context.system_hidden);
     assert(sys_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK && r->prepared &&
            t->allocs==1 && m.aperture_reads==reads && m.aperture_writes==writes);
-    assert(sys_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
     ref=r->system.entry.ref;
+    ports=m.io_count;
+    assert(r->control->stage==PAL_VDD_START_HOOKED);
+    /* Device_Init broadcast: the system entry exists but VRAM has
+     * not been captured and no physical owner is granted. */
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,1);
+    assert(pal_vdd_public_context.system_hidden);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,101,0,0);
+    route_single=0;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    route_single=1;
+    vap_current=101;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    vap_current=100;
+    fence_reentry=1;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    fence_reentry=0;
+    r->system.entry.ref.generation=2;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    r->system.entry.ref=ref;
+    r->control->busy=1;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    r->control->busy=0;
+    r->page->busy=1;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    r->page->busy=0;
+    r->switcher->busy=1;
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    r->switcher->busy=0;
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,100,0x3cc,0));
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    assert(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO));
+    startup_cursor_call(PAL_VDD_SET_VM_TYPE,100,0,0);
+    assert(pal_vdd_public_context.system_hidden);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
+    assert(!pal_vdd_public_context.system_hidden);
+    startup_cursor_call(PAL_VDD_SET_HCUR_TRACK,100,0,1);
+    assert(pal_vdd_public_context.system_track);
+    memset(&f,0,sizeof(f)); f.ebx=100;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_QUERY_ACCESS,&f) && (f.eflags&1UL));
+    assert(sys_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+    assert(r->control->stage==PAL_VDD_START_CHECKED);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0x80000000UL,1);
+    assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track &&
+           !r->booted && r->map.phase==RG_MAP_UNINITIALIZED &&
+           rg_video_vm_bootstrap_eligible(&r->registry,ref) && !r->owner.current &&
+           !rg_video_map_physical(&r->map,ref) && !r->system.slot.snapshot_serial &&
+           m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes && !route_maps &&
+           !sys_bda_stores && t->allocs==1);
+    puts("PASS: native startup cursor metadata, exact creating lifetime, phase and scope, no physical grant or aperture access");
+
     /* PTE mismatch rejected before any firmware publication. */
     memset(&f,0,sizeof(f)); f.eax=PAL_VM_SYS_VM_INIT; f.ebx=100;
     assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f.eax,f.ebx,&f));
@@ -5596,6 +5658,9 @@ static void system_platform_test(unsigned pages,int et)
     assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK && r->booted &&
            sys_platform.bios_valid && !r->session.runtime && r->system.slot.snapshot_serial==1 &&
            rg_video_map_physical(&r->map,ref));
+    assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
+    assert(!pal_vdd_public_context.system_hidden);
     for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
     /* No manufactured scheduler authority. Foreign VM in the actual
      * VMM roster refuses platform scope even with valid ingress. */
@@ -5645,6 +5710,8 @@ static void system_platform_test(unsigned pages,int et)
         for(j=0;j<pages*BANK_SIZE;++j)
             assert(m.plane[i][j]==runtime_memory[i*pages*BANK_SIZE+j]);
     assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
+    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
+    assert(!pal_vdd_public_context.system_hidden);
     route_mode=bus_model=0; fence_reset();
     puts("PASS: concrete selected single-system native platform, explicit board, ingress/roster/BDA witness, actual owner I/O/page, DOS VM veto, untouched firmware VRAM+BDA restore and native lease release");
 }

@@ -36,6 +36,26 @@ static int runtime_live(const PAL_Win31VddRuntime *r)
            !pal_vdd_sched_reentry() && pal_win31_vdd_native_registered(&r->native) &&
            rg_video_map_ready(&r->map) && rg_video_producer_drained(&r->producer,&r->registry);
 }
+/* Cursor presentation requests set only resident VM metadata. Other
+ * VxDs can issue them while Device_Init is still being broadcast,
+ * before Sys_VM_Init publishes the first physical owner. The same
+ * exact creating system lifetime is required as at bootstrap. */
+static int startup_cursor_metadata(const PAL_Win31VddRuntime *r,
+                                   PAL_Win31VddService service,
+                                   const PAL_VddControlFrame *f)
+{
+    return (service==PAL_VDD_HIDE_CURSOR || service==PAL_VDD_SET_HCUR_TRACK) &&
+           r && r->prepared && !r->booted && !r->failed &&
+           r->control && (r->control->stage==PAL_VDD_START_HOOKED ||
+                          r->control->stage==PAL_VDD_START_CHECKED) &&
+           !r->control->busy && !r->page->busy && !r->switcher->busy &&
+           r->bus.phase==PAL_VDD_BUS_IDLE && r->map.phase==RG_MAP_UNINITIALIZED &&
+           !pal_vdd_sched_reentry() && pal_win31_vdd_native_registered(&r->native) &&
+           f->ebx==r->native.system && f->ebx==r->system.entry.ref.handle &&
+           f->ebx==pal_vdd_sched_current() &&
+           r->registry.system==&r->system.entry &&
+           rg_video_vm_bootstrap_eligible(&r->registry,r->system.entry.ref);
+}
 static int query(PAL_VddPublicContext *p,PAL_VddControlFrame *f)
 {
     PAL_Win31VddRuntime *r=p?p->runtime:0;
@@ -72,7 +92,7 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
         f->eflags&=~1UL;
         return 1;
     }
-    if(!runtime_live(r)) return 0;
+    if(!runtime_live(r) && !startup_cursor_metadata(r,service,f)) return 0;
     if(service==PAL_VDD_GET_GRAB_RTN) {
         if(!p->config.grab) return 0;
         a=p->config.grab(p->config.cookie);
@@ -125,11 +145,14 @@ int pal_win31_vdd_public_service(PAL_VddPublicContext *p,unsigned service,PAL_Vd
     if(!f || service>=PAL_VDD_SERVICE_COUNT) return 0;
     if(service==PAL_VDD_QUERY_ACCESS) return query(p,f);
     if(!p || !p->runtime || p->busy || service==PAL_VDD_CHECK_UPDATE_SOON ||
-       !p->config.scope || !p->config.scope(p->config.cookie,(PAL_Win31VddService)service,f))
+       !p->config.scope || !p->config.scope(p->config.cookie,(PAL_Win31VddService)service,f)) {
+        PAL_TRACE(0x67u,service); PAL_TRACE_FREEZE(2u);
         return 0;
+    }
     p->busy=1; out=*f;
     ok=execute(p,(PAL_Win31VddService)service,&out);
     if(ok) *f=out;
+    else { PAL_TRACE(0x68u,service); PAL_TRACE_FREEZE(2u); }
     p->busy=0;
     return ok;
 }
@@ -142,7 +165,7 @@ int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned ordinal,PAL_VddControl
        pal_win31_vdd_ingress_current()->kind!=PAL_VDD_INGRESS_NONE) {
         f->eflags|=1UL; return 1;
     }
-    if(!f || !pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PUBLIC,ordinal,f->ebx,f)) { PAL_TRACE(0x63u,ordinal); PAL_TRACE_FREEZE(2u); return 0; }
+    if(!f || !pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PUBLIC,ordinal,f->ebx,f)) { PAL_TRACE(0x66u,ordinal); PAL_TRACE_FREEZE(2u); return 0; }
     ok=pal_win31_vdd_public_service(&pal_vdd_public_context,ordinal,f);
     ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PUBLIC) && ok;
     if(!ok) { PAL_TRACE(0x63u,ordinal); PAL_TRACE_FREEZE(2u); }
