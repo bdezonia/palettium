@@ -1,0 +1,11 @@
+Palettium v0287 incremental overlay (apply over v0286).
+- Fresh v0286 native trace 15:15 green 15 red 02 identifies
+  Begin_PM_App unhandled control (prior 68:02 resolved).
+- Document and handle paired 15h/16h PM application
+  notifications in selected system-only platform.
+- Qualified PM app begin is allowed within existing VM;
+  invalid starts receive application veto, not device-wide
+  fatal. End notice has no application-local video state.
+- No new VM, mapping, snapshot, lease, hardware action,
+  or PM API grant. Both VGA/ET4000AX and 16/32-bit notices.
+- Same traced native test, verify new overlay/binary.

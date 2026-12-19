@@ -1082,3 +1082,14 @@ Real DOS capture remains unimplemented. Preserve native
 lifetime and live-runtime checks. Packer audits the callback
 and address relocation, and 69:nn distinguishes runtime-gate
 refusal. See [v0286 grab registration](docs/v0286-system-only-grab-registration.md).
+
+### v0287 — protected-mode application notifications
+
+Actual fresh v0286 trace 15:15 identifies Begin_PM_App
+control refusal, past the prior grab-registration boundary.
+Recognize both PM app lifetime notifications (15h/16h),
+without treating applications as new video VM owners.
+Qualified system start or application veto; end is an
+informational no-effect notice. Both selected boards retain
+all previous video ownership, capture and access gates.
+See [v0287 PM app notices](docs/v0287-pm-app-notifications.md).

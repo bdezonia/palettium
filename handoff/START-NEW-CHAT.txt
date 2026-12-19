@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0286. If using the historical v0255 full snapshot,
+snapshot, including v0287. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0286.md and docs/v0286-system-only-grab-registration.md
+HANDOFF-v0287.md and docs/v0287-pm-app-notifications.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,18 +22,18 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0287. Native v0285 trace 68:02, green 03 red 02,
-indicates VDD_Get_GrabRtn execution refusal after the graphics
-entry gate. v0286 implements a real resident registration
-endpoint (no VM input); unsupported grab attempt has no result
-and takes no action in this system-only lab. No DOS capture or
-fake success. Actual scope, live runtime and lifetime gates
-unchanged; input EBX no longer used for this device-wide lookup.
-69:nn now isolates live-runtime gate refusal from 68:nn.
+Resume with v0288. Actual fresh v0286 trace 15:15, green 15
+red 02, reaches Begin_PM_App control after resolution of the
+previous service refusal. Earlier repeating 68:02 was a stale
+binary; direct LE inspection established missing grab callback.
+v0287 handles 15h/16h PM app notices within existing VM.
+Admit qualified system begin, documented veto of invalid
+starts; end has no per-client state to release. No hardware
+or PM API access grant, no new VM, no chipset dependencies.
 Build and pack --board et4k --system-only-lab --trace-isabugger,
 copy fresh PALVDBG.386, same VM/sole display line and stock
-VGA display/grabber. Cold boot WIN /3 /B; keep logo. Report
-complete status bar on failure. On success exit normally,
-no DOS apps or grab hotkey. Preserve shared architecture.
-Production matched PM/services/driver/grabber, DOS guest
-ownership and normal DOS return still unqualified.
+VGA display/grabber. Move old BOOTLOG aside; cold boot
+WIN /3 /B. Report full status bar and only fresh log on
+failure. On desktop success exit normally, no DOS apps or
+grab hotkey. Production matched PM/services/driver/grabber,
+guest ownership and normal DOS return remain unqualified.

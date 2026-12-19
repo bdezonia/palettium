@@ -5538,17 +5538,22 @@ static int sys_provider(PAL_VddSelectedConfig *cfg)
     return pal_win31_vdd_system_config(&sys_platform,&runtime_fixture.selected.runtime,
                                        &sys_board,&sys_pages,&sys_io,0x654321UL,cfg);
 }
-static unsigned sys_entry(unsigned long msg,unsigned long vm)
+static unsigned sys_entry_flags(unsigned long msg,unsigned long vm,unsigned long edx)
 {
-    PAL_VddControlFrame f;
+    PAL_VddControlFrame f,before;
     unsigned rc;
-    memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm;
+    memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm; f.edx=edx; before=f;
     assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,msg,vm,&f));
     rc=pal_win31_vdd_selected_control(&runtime_fixture.selected,
         &pal_vdd_control_context,&pal_vdd_io_context,&pal_vdd_switch_context,
         &pal_vdd_page_route,&pal_vdd_public_context,&pal_vdd_pm_context,sys_provider,&f);
     assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
+    assert(!memcmp(&f,&before,sizeof(f)));
     return rc;
+}
+static unsigned sys_entry(unsigned long msg,unsigned long vm)
+{
+    return sys_entry_flags(msg,vm,0);
 }
 /* Use the actual selected native public entry, not a permissive
  * stand-in scope. All caller registers and flags must be retained. */
@@ -5640,6 +5645,9 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     ref=r->system.entry.ref;
     ports=m.io_count;
     assert(r->control->stage==PAL_VDD_START_HOOKED);
+    assert(sys_entry(PAL_VM_BEGIN_PM_APP,100)==PAL_VDD_CONTROL_VETO);
+    assert(sys_entry(PAL_VM_END_PM_APP,100)==PAL_VDD_CONTROL_OK);
+    assert(!r->failed && r->control->stage==PAL_VDD_START_HOOKED);
     grab_lookup(0,0);
     /* Device_Init broadcast: the system entry exists but VRAM has
      * not been captured and no physical owner is granted. */
@@ -5735,6 +5743,43 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
            m.io_count==ports && m.aperture_reads==reads &&
            m.aperture_writes==writes);
     puts("PASS: system-only grab lookup has no VM input, returns exact resident endpoint only in live scope; no image, event or hardware action");
+    /* Protected-mode apps are clients within a VM, not new VMs.
+     * Multiple and mixed 16/32-bit notices never change the owner,
+     * bus/producer, route publication, original snapshot or leases. */
+    {
+        unsigned long maps=route_maps;
+        RG_VideoMapPhase phase=r->map.phase;
+        assert(sys_entry_flags(PAL_VM_BEGIN_PM_APP,100,0)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry_flags(PAL_VM_BEGIN_PM_APP,100,1)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry_flags(PAL_VM_END_PM_APP,100,1)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry_flags(PAL_VM_END_PM_APP,100,0)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,0)==PAL_VDD_CONTROL_VETO);
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,101)==PAL_VDD_CONTROL_VETO);
+        route_single=0;
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,100)==PAL_VDD_CONTROL_VETO);
+        route_single=1; vap_current=101;
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,100)==PAL_VDD_CONTROL_VETO);
+        vap_current=100; fence_reentry=1;
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,100)==PAL_VDD_CONTROL_VETO);
+        fence_reentry=0;
+        r->system.entry.ref.generation=2;
+        assert(sys_entry(PAL_VM_BEGIN_PM_APP,100)==PAL_VDD_CONTROL_VETO);
+        r->system.entry.ref=ref;
+        /* End is no-op even for cleanup of an unadmitted start.
+         * No app state exists and the VM handle is never dereferenced. */
+        assert(sys_entry(PAL_VM_END_PM_APP,101)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry(PAL_VM_END_PM_APP,0)==PAL_VDD_CONTROL_OK);
+        assert(!r->failed && r->booted && r->control->stage==PAL_VDD_START_SYSTEM &&
+               r->map.phase==phase && rg_video_map_physical(&r->map,ref) &&
+               rg_video_producer_drained(&r->producer,&r->registry) &&
+               !r->switcher->handle && r->bus.phase==PAL_VDD_BUS_IDLE);
+        assert(!sys_bda_stores && t->allocs==1 && !t->free_count &&
+               r->system.slot.snapshot_serial==1 && route_maps==maps &&
+               m.io_count==ports && m.aperture_reads==reads &&
+               m.aperture_writes==writes && !r->session.runtime &&
+               pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
+        puts("PASS: system PM app begin/end notification pair, current exact VM, 16/32-bit clients, foreign/stale start veto, no video or lifecycle change");
+    }
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
     assert(!pal_vdd_public_context.system_hidden);
     for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
@@ -5779,6 +5824,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     assert(sys_entry(PAL_VM_SET_DEVICE_FOCUS,100)==PAL_VDD_CONTROL_OK &&
            !pal_vdd_switch_context.handle && r->system.slot.snapshot_serial==1);
     assert(sys_entry(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK &&
+           sys_platform.terminating && !r->native.closed);
+    assert(sys_entry(PAL_VM_END_PM_APP,100)==PAL_VDD_CONTROL_OK &&
            sys_platform.terminating && !r->native.closed);
     acc=0; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
     assert(sys_entry(PAL_VM_SYSTEM_EXIT,0)==PAL_VDD_CONTROL_OK &&

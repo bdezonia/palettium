@@ -1,3 +1,18 @@
+# Current v0287 checkpoint
+
+Read `handoff/HANDOFF-v0287.md` and `docs/v0287-pm-app-notifications.md`.
+Newly installed v0286 actual trace 15:15, green 15 red 02:
+Begin_PM_App control unhandled. Prior repeated 68:02 was
+confirmed stale installed binary by direct LE inspection.
+Handle begin/end PM app notices without confusing apps with
+VMs. Begin qualified system lifetime, otherwise application
+veto; End has no per-app state to release. No new owner,
+mapping, hardware action, or PM API access. Paired notices
+tested on both selected boards/entry shapes. Continue same
+native traced build/pack and fresh VDD, move old BOOTLOG
+aside, cold boot WIN /3 /B. Report actual next trace/log.
+No DOS app or grab tests before desktop/handback.
+
 # Current v0286 checkpoint
 
 Read `handoff/HANDOFF-v0286.md` and `docs/v0286-system-only-grab-registration.md`.

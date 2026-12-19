@@ -241,6 +241,22 @@ static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
     if(!control(f->eax) || pal_win31_vdd_ingress_current()->frame!=f)
         return PAL_VDD_CONTROL_FATAL;
     switch(f->eax) {
+    case PAL_VM_BEGIN_PM_APP:
+        /* A protected-mode application starts inside an existing VM.
+         * Video state and authority are per VM, not per DPMI client.
+         * The documented veto applies to this application only.
+         * EDX's application bitness has no bearing on video ownership.
+         * No image, owner, lease, PM access grant or app state created. */
+        return r->booted && !r->failed && r->control->stage==PAL_VDD_START_SYSTEM &&
+               f->ebx==system && sole(p,system) && same_ref(p,r->system.entry.ref) &&
+               pal_win31_vdd_native_registered(&r->native) &&
+               rg_video_map_physical(&r->map,r->system.entry.ref)?
+               PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_VETO;
+    case PAL_VM_END_PM_APP:
+        /* Notification only, including cleanup after a vetoed start.
+         * No application-local video state was allocated. Do not
+         * dereference the VM, revoke its image, or veto termination. */
+        return PAL_VDD_CONTROL_OK;
     case PAL_VM_CREATE:
         /* A real Create_VM veto prevents that lifetime from ever
          * executing. No map/port grants, no guest backing. Current
