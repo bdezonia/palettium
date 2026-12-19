@@ -144,6 +144,25 @@ unsigned pal_win31_vdd_page_diagnostic(const PAL_Win31VddPageRoute *p,unsigned l
     }
     return (stage<<8)|(detail&255u);
 }
+/* Existing shadow only: no readback, permission change or new
+ * chipset dependency. E0..FF identify the exact faulting page;
+ * the other two banks encode the common VGA admission inputs. */
+unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *p,
+                                                    unsigned long page)
+{
+    const PAL_VgaRegisterState *r;
+    unsigned detail,flags;
+    if(!p || p->failure!=PAL_PAGE_FAIL_ADMISSION ||
+       p->admission!=PAL_VGA_ADMIT_UNPROVEN ||
+       page<PAL_VDD_APERTURE_FIRST || page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT ||
+       !p->context || !p->context->owner_map ||
+       !(r=p->context->owner_map->regs) || !r->valid) return 0;
+    detail=((r->seq[4]&14u)>>1)|((r->gc[5]&16u)>>1)|((r->gc[6]&15u)<<4);
+    flags=(r->seq[0]&3u)|((r->misc&2u)<<1)|((r->gc[5]&3u)<<3)|
+          ((r->gc[1]&15u)?32u:0u)|((r->gc[3]&31u)?64u:0u)|
+          (r->gc[8]!=255u?128u:0u);
+    return ((0xe0UL+page-PAL_VDD_APERTURE_FIRST)<<16)|((unsigned long)detail<<8)|flags;
+}
 int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long vm)
 {
     int ok;
@@ -157,7 +176,9 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
     if(!ok) {
 #ifdef PAL_VDD_LAB_TRACE
         unsigned code=pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,page);
-        PAL_TRACE(code>>8,code);
+        unsigned long layout=pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,page);
+        if(layout) pal_vdd_lab_layout((unsigned)(layout>>16),(unsigned)(layout>>8),(unsigned)layout);
+        else PAL_TRACE(code>>8,code);
 #endif
         PAL_TRACE_FREEZE(2u);
     }

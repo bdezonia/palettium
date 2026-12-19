@@ -2983,6 +2983,52 @@ static void live_owner_byte(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication");
 }
+/* Windows can request any page in the entire VGA reservation, even
+ * when only one of the standard hardware windows is decoded. */
+static void coverage_inactive_window(unsigned pages,int et)
+{
+    SwitchTest s;
+    PAL_VgaScratchCoverage before;
+    PAL_VgaScratchShadow scratch;
+    unsigned long reads,writes;
+    unsigned maps;
+    coverage_setup(&s,pages,et);
+    before=s.owner_map.coverage; scratch=s.context.scratch;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    assert(pal_vdd_page_resolve_native(0xb8,100));
+    assert(s.owner_map.exposed==(1UL<<24) && route_pte[0][24]==0xb8007UL &&
+           !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+           !memcmp(&scratch,&s.context.scratch,sizeof(scratch)) &&
+           m.aperture_reads==reads && m.aperture_writes==writes);
+    assert(pal_vdd_page_resolve_native(0xa1,100) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,4096UL));
+    /* An inactive page must remain on the exposure ledger, and an
+     * unsupported transition must close it before actual OUT. */
+    expect_out_closed=1;
+    native_owner_write(&s,0x3ce,0x0e06,1);
+    assert(!expect_out_closed && !s.owner_map.exposed && !route_pte[0][24]);
+    native_owner_write(&s,0x3c4,0x0204,1);
+    native_owner_write(&s,0x3ce,0x1005,1);
+    native_owner_write(&s,0x3ce,0x0001,1);
+    native_owner_write(&s,0x3ce,0x0003,1);
+    native_owner_write(&s,0x3ce,0xff08,1);
+    before=s.owner_map.coverage;
+    assert(pal_vdd_page_resolve_native(0xa0,100) &&
+           !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+    assert(pal_vdd_page_resolve_native(0xb8,100) &&
+           !pal_vga_coverage_clean(&s.owner_map.coverage,0));
+    /* Unknown layout is not an empty window. */
+    expect_out_closed=1;
+    native_owner_write(&s,0x3ce,0x0006,1);
+    assert(!expect_out_closed && !s.owner_map.exposed);
+    maps=route_maps; before=s.owner_map.coverage;
+    assert(!pal_vdd_page_resolve_native(0xb8,100) &&
+           pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN &&
+           route_maps==maps && !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+    assert(pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xb8)==0xf80907UL);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: inactive VGA window maps without VRAM dirt, stays in exposure ledger, unknown transition refuses and reports layout");
+}
 static void coverage_routed(unsigned pages,int et)
 {
     SwitchTest s;
@@ -5952,6 +5998,7 @@ int main(int argc,char **argv)
     runtime_boot_tests(1,0); runtime_boot_tests(4,1);
     native_routed_owner(0,0); native_routed_owner(1,0);
     native_routed_owner(0,1); native_routed_owner(1,1);
+    coverage_inactive_window(1,0); coverage_inactive_window(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);

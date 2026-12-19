@@ -1,0 +1,11 @@
+Palettium v0289 incremental overlay (apply over v0288).
+- Fresh native 75:00 isolates page admission before VMM mapping.
+- Distinguish qualified inactive VGA subwindows from unknown
+  layouts. Empty VRAM footprint remains an actively mapped page
+  in prospective reach tracking. Preserve all existing gates.
+- IBM VGA and ET4000AX regression coverage, including subsequent
+  mode transitions and retained backing evidence.
+- If layout still unproven, trace page and standard VGA shadow
+  fields without actual new hardware read or VMM action.
+- No installed-file naming change, no SYSTEM.INI change.
+  Native validation pending.

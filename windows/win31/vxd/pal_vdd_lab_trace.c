@@ -26,6 +26,13 @@ void pal_vdd_lab_mark(unsigned stage,unsigned detail)
     start();
     reg(4,stage); reg(2,detail);
 }
+void pal_vdd_lab_layout(unsigned stage,unsigned detail,unsigned flags)
+{
+    if(frozen) return;
+    start();
+    reg(1,flags);
+    pal_vdd_lab_mark(stage,detail);
+}
 void pal_vdd_lab_control(unsigned message)
 {
     if(frozen) return;

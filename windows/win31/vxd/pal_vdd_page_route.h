@@ -46,5 +46,6 @@ int pal_win31_vdd_page_route_resolve(PAL_Win31VddPageRoute *,
 /* Encodes retained evidence into ISABugger stage/detail; no reads
  * of hardware/VMM and no interpretation as permission. */
 unsigned pal_win31_vdd_page_diagnostic(const PAL_Win31VddPageRoute *,unsigned long page);
+unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *,unsigned long page);
 extern PAL_Win31VddPageRoute pal_vdd_page_route;
 #endif

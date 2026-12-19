@@ -1104,3 +1104,15 @@ scope, owner/admission, retirement and mapping alias audit.
 No new access policy or extra VMM/hardware reads. Both
 selected board regressions cover failure encoding and
 unchanged quarantine. See [v0288 page evidence](docs/v0288-native-page-failure-evidence.md).
+
+### v0289 — distinguish inactive physical VGA apertures
+
+Actual v0288 display startup trace 75:00 proves owner layout
+admission refused before direct physical mapping. A qualified
+inactive VGA subwindow now has an explicit empty VRAM footprint
+while remaining tracked as an exposed page for future mode
+changes. Unknown layouts and all previous ownership, backing
+and mapping proof gates remain enforced. Both selected board
+tests pass. If still unproven, trace exact page and standard
+register shadow. No installed filename or SYSTEM.INI changes.
+See [v0289 aperture admission](docs/v0289-inactive-vga-apertures.md).

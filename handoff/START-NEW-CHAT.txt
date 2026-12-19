@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0288. If using the historical v0255 full snapshot,
+snapshot, including v0289. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0288.md and docs/v0288-native-page-failure-evidence.md
+HANDOFF-v0289.md and docs/v0289-inactive-vga-apertures.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,20 +22,18 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0289. Actual v0287 new trace 60:A0, green 15
-red 02 and genuine fresh 779-byte BOOTLOG reach USER
-display initialization (stock VGA loaded), before
-INITDONE=Display. Prior PM app notification blocker passed.
-The generic page trace does not establish scope, layout,
-alias or retirement failure. v0288 records actual failing
-route decision and already observed PTE (no new reads or
-mapping) and displays 70..7D codes; read the table in docs.
+Resume with v0290. Actual v0288 75:00 green 15 red 02
+and fresh BOOTLOG(5).TXT narrow failure to owner layout
+admission before direct map. User repaired corrupted SYSTEM.INI.
+v0289 distinguishes inactive qualified VGA apertures from
+unknown layout, retains all mapping fences, and provides
+exact page plus standard shadow configuration on remaining
+UNPROVEN. Both board host regression suites pass.
 Build and pack --board et4k --system-only-lab --trace-isabugger,
-copy fresh PALVDBG.386, same VM/sole display line and stock
-VGA display/grabber. Move old BOOTLOG aside; cold boot
-WIN /3 /B. Report full status bar and only newly written log.
+copy fresh PALVDBG.386 using identical name and recovered
+SYSTEM.INI (no edits). Move old BOOTLOG aside; cold boot
+WIN /3 /B. Report full status bar and newly written log.
 If desktop appears, normal exit without DOS apps/grab hotkey.
-No new probe or UMB reservation. Resolve data-plane boundary
-without weakening ownership or chipset-independent architecture.
-Production matched PM/services/driver/grabber, guest ownership
-and normal DOS return remain unqualified.
+No new probe or UMB reservation. Production matched PM/services/
+driver/grabber, guest ownership and normal DOS return remain
+unqualified.

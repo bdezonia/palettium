@@ -1,3 +1,18 @@
+# Current v0289 checkpoint
+
+Read `handoff/HANDOFF-v0289.md` and `docs/v0289-inactive-vga-apertures.md`.
+Actual v0288 75:00, green 15, red 02 and recovered SYSTEM.INI
+with fresh 779-byte BOOTLOG(5).TXT narrow failure to physical
+owner layout admission, before the map service. Shared qualified
+inactive aperture blocks now return EMPTY while remaining tracked
+in the exposed mask, and future layout changes are fenced or
+reprojected. Both chipset suites pass. Unknown layout continues
+to refuse; E0..FF diagnostic contains exact page and standard
+shadow fields. No new guest byte semantics or ownership policy.
+Keep original PALVDBG.386, no INI or other naming changes.
+Fresh same traced build/pack, cold boot WIN /3 /B and report
+status screenshot and fresh log if available. Continue v0290.
+
 # Current v0288 checkpoint
 
 Read `handoff/HANDOFF-v0288.md` and `docs/v0288-native-page-failure-evidence.md`.

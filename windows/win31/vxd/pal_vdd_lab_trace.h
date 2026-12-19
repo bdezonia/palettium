@@ -5,6 +5,7 @@
  * builds. First terminal refusal freezes the displays through teardown. */
 #ifdef PAL_VDD_LAB_TRACE
 void pal_vdd_lab_mark(unsigned stage,unsigned detail);
+void pal_vdd_lab_layout(unsigned stage,unsigned detail,unsigned flags);
 void pal_vdd_lab_control(unsigned message);
 void pal_vdd_lab_freeze(unsigned reason);
 #define PAL_TRACE(stage,detail) pal_vdd_lab_mark((stage),(unsigned)(detail))

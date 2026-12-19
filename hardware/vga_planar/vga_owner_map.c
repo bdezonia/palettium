@@ -68,6 +68,7 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
 {
     rg_offset start,first,last,addr,limit;
     unsigned j;
+    int rows;
     if(!pal_vga_owner_map_ready(m)) return PAL_VGA_ADMIT_BLOCKED;
     if(!m || !m->binding || !m->ops || !m->valid || !m->regs ||
        !m->coverage.store || m->coverage.store->capacity!=m->binding->capacity)
@@ -77,9 +78,10 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
     for(j=0;j<BLOCKS;++j) {
         if(!(mask&(1UL<<j))) continue;
         start=APERTURE_START+(rg_offset)j*BLOCK_BYTES;
-        if(!m->ops->rows(m->board,m->regs,candidate,m->binding->capacity,
-                         start,start+BLOCK_BYTES-1UL,&first,&last) ||
-           !pal_vga_coverage_mark(next,first,last))
+        rows=m->ops->rows(m->board,m->regs,candidate,m->binding->capacity,
+                         start,start+BLOCK_BYTES-1UL,&first,&last);
+        if(rows==PAL_VGA_ROWS_EMPTY) continue;
+        if(rows!=PAL_VGA_ROWS_INTERVAL || !pal_vga_coverage_mark(next,first,last))
             return PAL_VGA_ADMIT_UNPROVEN;
         if(scratch && scratch->address>=first && scratch->address<=last) *touches=1;
     }
@@ -467,18 +469,32 @@ int pal_vga_owner_map_range(const PAL_VgaGuestProfile *p,
 {
     PAL_VgaMemAddress a,b;
     PAL_VgaCpuRoute x,y;
+    rg_offset base,limit;
+    int sequential,empty;
     if(!p || !r || !first || !last || cap!=p->capacity ||
-       start>end || start/BLOCK_BYTES!=end/BLOCK_BYTES) return 0;
-    if((r->seq[4]&14u)==6u) {
+       start<APERTURE_START || end>=APERTURE_END ||
+       start>end || start/BLOCK_BYTES!=end/BLOCK_BYTES) return PAL_VGA_ROWS_UNKNOWN;
+    /* The page hook describes the entire A000-BFFF reservation, not
+     * just the active VGA window. Qualify the actual layout first,
+     * then permit an empty footprint for an inactive block. In
+     * particular a mismatched SEQ/GC configuration is NOT empty. */
+    sequential=(r->seq[4]&14u)==6u;
+    if((r->gc[6]&12u)==4u) { base=0xa0000UL; limit=0xb0000UL; }
+    else if((r->gc[6]&12u)==12u) { base=0xb8000UL; limit=0xc0000UL; }
+    else return PAL_VGA_ROWS_UNKNOWN;
+    empty=end<base || start>=limit;
+    if(empty) { start=base; end=base+BLOCK_BYTES-1UL; }
+    if(sequential) {
         if(!pal_vga_memory_sequential(r,cap,start,plane_page,&a) ||
-           !pal_vga_memory_sequential(r,cap,end,plane_page,&b)) return 0;
+           !pal_vga_memory_sequential(r,cap,end,plane_page,&b)) return PAL_VGA_ROWS_UNKNOWN;
         *first=a.address; *last=b.address;
     } else {
         if(!routed_ok || !pal_vga_guest_profile_route(p,r,cap,start,1,&x) ||
-           !pal_vga_guest_profile_route(p,r,cap,end,1,&y)) return 0;
+           !pal_vga_guest_profile_route(p,r,cap,end,1,&y)) return PAL_VGA_ROWS_UNKNOWN;
         *first=x.byte.address; *last=y.byte.address;
     }
-    return *first<=*last;
+    if(*first>*last) return PAL_VGA_ROWS_UNKNOWN;
+    return empty?PAL_VGA_ROWS_EMPTY:PAL_VGA_ROWS_INTERVAL;
 }
 
 /* Base VGA implementation: no board extension state or bank register.
@@ -498,7 +514,8 @@ static int base_rows(const void *state,const PAL_VgaRegisterState *r,
                      rg_offset start,rg_offset end,rg_offset *first,rg_offset *last)
 {
     (void)state;
-    return !candidate && pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_IBM_256,cap),
+    if(candidate) return PAL_VGA_ROWS_UNKNOWN;
+    return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_IBM_256,cap),
                    r,cap,0,1,start,end,first,last);
 }
 static int base_byte(const void *state,const PAL_VgaRegisterState *r,rg_offset cap,

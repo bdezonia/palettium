@@ -19,13 +19,16 @@ int main(void)
     assert(reg[1]==1 && reg[4]==0x10 && reg[2]==1 && reg[0]==0);
     PAL_TRACE(0x31,0x3c4);
     assert(reg[4]==0x31 && reg[2]==0xc4);
+    pal_vdd_lab_layout(0xf8,0x53,0xa7);
+    assert(reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
     PAL_TRACE_FREEZE(2);
     assert(reg[0]==2);
     old=writes;
     PAL_TRACE_CONTROL(5);
     PAL_TRACE(0x19,5);
     PAL_TRACE_FREEZE(4);
-    assert(writes==old && reg[4]==0x31 && reg[2]==0xc4 && reg[0]==2);
+    pal_vdd_lab_layout(0xe0,0xe9,7);
+    assert(writes==old && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7 && reg[0]==2);
     puts("PASS: explicit debug-card trace uses fixed byte ports and retains first failure across exit");
     return 0;
 }

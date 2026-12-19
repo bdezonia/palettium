@@ -52,12 +52,18 @@ typedef enum PAL_VgaOwnerConfig {
     PAL_VGA_CONFIG_BLOCKED /* no recovery within this backing epoch */
 } PAL_VgaOwnerConfig;
 
+/* A qualified aperture block can currently decode no video RAM.
+ * EMPTY is distinct from an unsupported/unknown mapping. */
+#define PAL_VGA_ROWS_UNKNOWN 0
+#define PAL_VGA_ROWS_INTERVAL 1
+#define PAL_VGA_ROWS_EMPTY 2
+
 /* Each chipset supplies actual qualified code for the existing
  * same-device binding. seed copies relevant state from a successfully
  * restored private image. rows returns a conservative inclusive
  * canonical interval for ALL writes to a given CPU interval (not
- * just the plane selected at one endpoint). Unknown/aliasing routes
- * fail. extension handles nonstandard port/selector events in bus
+ * just the plane selected at one endpoint), or EMPTY for a known
+ * inactive aperture block. Unknown/aliasing routes fail. extension handles nonstandard port/selector events in bus
  * order, with pre-event standard access state; returns CHANGED if
  * reachability must be recomputed, UNKNOWN if no longer provable.
  * Callbacks use only their caller-owned board state; never map memory,
@@ -190,7 +196,8 @@ PAL_VgaLiveResult pal_vga_owner_byte_guarded(PAL_VgaOwnerMap *,
 
 
 /* Shared range calculation for known monotone sequential or qualified
- * bank-zero ordinary replace layouts. Board adapter establishes
+ * bank-zero ordinary replace layouts, including blocks outside their
+ * decoded aperture. Board adapter establishes
  * sequential write plane-page or routed eligibility; not a general
  * bank multiplier. A board with other layouts implements its own
  * rows callback. Physical interval must fit in one 4KiB CPU block. */
