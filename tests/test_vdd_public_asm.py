@@ -35,7 +35,9 @@ for raw in source.read_text().splitlines():
         assert re.fullmatch(r"(pushfd|pushad|mov|push|jmp|cld|call|add|cmp|jne|popad|popfd|ret|xor|int|dd)( .+)?",line),line
         line=re.sub(r"\b([0-9][0-9a-fA-F]*)h\b",r"0x\1",line)
         lines.append(re.sub(r"^dd ",".long ",line.replace(" short "," ")))
-assert publics==entries==expected
+grab="PAL_VDD_LAB_GRAB_UNAVAILABLE"
+getter="_pal_vdd_lab_grab_address"
+assert publics==entries==expected+[grab,getter]
 assert externals==["_pal_vdd_public_dispatch_native"]
 if not all(shutil.which(x) for x in ("as","objcopy","nm","readelf")):
     print("SKIP: binutils unavailable; ring-0 thunk structure only")
@@ -59,7 +61,14 @@ with tempfile.TemporaryDirectory() as tmp:
             dest=pos+5+struct.unpack_from("<i",blob,pos+1)[0]
         assert dest==common
     # call relocation, cdecl pop, exact completion value and fatal branch.
-    assert blob[common:]==bytes.fromhex("fce8fcffffff83c40883f8017503619dc3619dfc31c031f6cd20be000100ebf8")
+    assert blob[common:sym[grab]]==bytes.fromhex("fce8fcffffff83c40883f8017503619dc3619dfc31c031f6cd20be000100ebf8")
     rel=subprocess.check_output(["readelf","-rW",str(obj)],text=True)
-    assert "contains 1 entry" in rel and "_pal_vdd_public_dispatch_native" in rel
-print("PASS: thirteen ring-0 VDD thunks, exact ordinals, frame preservation, result and fatal paths")
+    assert blob[sym[grab]:]==bytes.fromhex("c3b800000000c3")
+    assert sym[getter]==sym[grab]+1
+    assert "contains 2 entries" in rel and "_pal_vdd_public_dispatch_native" in rel
+    assert re.search(r"%08x\s+\S+\s+R_386_32\s+\S+\s+%s" %
+                     (sym[getter]+1,grab),rel)
+    # Execute the exact callback byte conceptually: near return, no
+    # flags, registers, hardware or VM memory touched. Getter's
+    # relocated immediate must be the callback, not a service stub.
+print("PASS: thirteen ring-0 VDD thunks, exact ordinals, frame preservation, result and fatal paths; lab grab no-effect return and exact address relocation")

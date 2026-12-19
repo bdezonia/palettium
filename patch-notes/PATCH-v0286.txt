@@ -1,0 +1,11 @@
+Palettium v0286 incremental overlay (apply over v0285).
+- Actual trace 68:02 at Sys_VM_Init identifies next public
+  service refusal, VDD_Get_GrabRtn.
+- Correct no-input lookup through actual live sole-system
+  scope; provide explicitly unsupported-capture callback.
+  Registration is not a grab; no DOS VM or VMDA capture claim.
+- Exact resident near return and relocated cdecl address
+  getter; independent assembler and native LE pack audits.
+- Distinguish 69:nn runtime gate vs 68:nn execution failure.
+- Selected VGA and ET4000AX host regressions; native test
+  pending. Same traced boot instructions and no UMB.

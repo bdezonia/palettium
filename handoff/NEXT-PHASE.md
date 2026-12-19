@@ -1,3 +1,18 @@
+# Current v0286 checkpoint
+
+Read `handoff/HANDOFF-v0286.md` and `docs/v0286-system-only-grab-registration.md`.
+Native v0285 trace 68:02, green 03 red 02, later black-screen
+exit: VDD_Get_GrabRtn execution refusal. Correct no-input
+registration, actual permanent lab callback that explicitly
+declines all unsupported captures (no DOS VM/VMDA consumer).
+Keep actual sole-system/lifetime/live-runtime proof; no
+hardware side effects and no grabber claim. 69:nn separates
+runtime gate refusal from 68:nn execution refusal. Native LE
+packer verifies callback bytes and exact pointer fixup.
+Rebuild/pack fresh traced PALVDBG.386, same INI, cold boot
+WIN /3 /B. If failure report full status bar; otherwise exit
+normally without DOS apps/hotkey grab. No UMB or probe.
+
 # Current v0285 checkpoint
 
 Read `handoff/HANDOFF-v0285.md` and `docs/v0285-native-entry-video-state.md`.

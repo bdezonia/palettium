@@ -17,7 +17,10 @@ typedef struct PAL_VddPublicConfig {
      * only after success; these calls do not themselves select a VM. */
     int (*vm_policy)(void *,RG_VideoVmRef,PAL_Win31VddService,unsigned long);
     /* Real last video modification time (including direct writes)
-     * and matched resident grab routine, not guessed success values. */
+     * and resident grab routine, not guessed success values. The lab
+     * may register an endpoint that declines all unsupported attempts
+     * (the callback has no success result); general capture still
+     * requires a matched resident grabber/provider. */
     int (*mod_time)(void *,RG_VideoVmRef,unsigned long *);
     unsigned long (*grab)(void *);
     /* Actual message-mode authority/rendering; pointer for TEXT is

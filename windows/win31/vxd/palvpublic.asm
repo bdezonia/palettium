@@ -155,5 +155,22 @@ public_stop:
     int 20h
     dd 000100beh
     jmp short public_stop
+; A grab registration returns this resident callback in ESI.
+; Shell later calls it near with EBX = VM handle, no return value.
+; The system-only lab has no VMDA/DOS capture consumer. Unsupported
+; grabs are expressly allowed to do nothing: never read EBX, touch
+; hardware, allocate memory, signal an event or claim a captured image.
+; Preserve all registers/flags even though the ABI permits clobbers.
+public PAL_VDD_LAB_GRAB_UNAVAILABLE
+PAL_VDD_LAB_GRAB_UNAVAILABLE proc near
+    ret
+PAL_VDD_LAB_GRAB_UNAVAILABLE endp
+
+; Separate cdecl address getter with an auditable loader relocation.
+public _pal_vdd_lab_grab_address
+_pal_vdd_lab_grab_address proc near
+    mov eax,offset flat:PAL_VDD_LAB_GRAB_UNAVAILABLE
+    ret
+_pal_vdd_lab_grab_address endp
 _LTEXT ends
 end

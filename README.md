@@ -1071,3 +1071,14 @@ Entry BDA rechecked before first route publication. VGA and
 ET4000AX selected platform tested from text and graphics;
 native boot and correct DOS handback still pending.
 See [v0285 entry state](docs/v0285-native-entry-video-state.md).
+
+### v0286 — resident system-only grab registration
+
+Actual v0285 trace 68:02 identifies the next public service
+refusal, VDD_Get_GrabRtn. Correct the device-wide no-input
+lookup with a permanent callback for the system-only lab:
+unsupported grab attempts do not produce images or events.
+Real DOS capture remains unimplemented. Preserve native
+lifetime and live-runtime checks. Packer audits the callback
+and address relocation, and 69:nn distinguishes runtime-gate
+refusal. See [v0286 grab registration](docs/v0286-system-only-grab-registration.md).

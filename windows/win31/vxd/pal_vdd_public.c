@@ -92,7 +92,11 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
         f->eflags&=~1UL;
         return 1;
     }
-    if(!runtime_live(r) && !startup_cursor_metadata(r,service,f)) return 0;
+    if(!runtime_live(r) && !startup_cursor_metadata(r,service,f)) {
+        /* Separate a missing live-runtime proof from provider failure. */
+        PAL_TRACE(0x69u,service); PAL_TRACE_FREEZE(2u);
+        return 0;
+    }
     if(service==PAL_VDD_GET_GRAB_RTN) {
         if(!p->config.grab) return 0;
         a=p->config.grab(p->config.cookie);

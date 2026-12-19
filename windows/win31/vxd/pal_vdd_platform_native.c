@@ -7,6 +7,9 @@
 /* No implicit hardware selection. The RAW build recipe explicitly
  * selects VGA or ET4000AX 1 MiB, a restricted lab profile. */
 static PAL_VddSystemPlatform platform;
+/* Resident assembly returns the relocated linear address of the
+ * system-only unsupported-grab endpoint. Not a grabber implementation. */
+extern unsigned long PAL_LIFE_CALL pal_vdd_lab_grab_address(void);
 int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
 {
     PAL_VddSystemBoard board;
@@ -21,5 +24,6 @@ int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
     (void)cfg; return 0;
 #endif
     return pal_win31_vdd_system_config(&platform,pal_win31_vdd_selected_runtime(),
-        &board,&pal_win31_vdd_native_pages,&pal_win31_v86_native_io,cfg);
+        &board,&pal_win31_vdd_native_pages,&pal_win31_v86_native_io,
+        pal_vdd_lab_grab_address(),cfg);
 }

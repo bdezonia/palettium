@@ -51,6 +51,10 @@ def fixture(board='et4k',trace=False):
     code[common:common+len(tail)]=tail
     syms['_pal_vdd_public_dispatch_native']=(1,0x150)
     struct.pack_into('<i',code,common+2,0x150-common-6)
+    grab=common+len(tail)
+    syms[p.GRAB]=(1,grab)
+    syms[p.GRAB_ADDRESS]=(1,grab+1)
+    code[grab:grab+7]=b'\xc3\xb8'+struct.pack('<I',grab)+b'\xc3'
     syms[p.SERVICES[-1]]=(1,LAB)
     code[LAB:]=bytes.fromhex('fc33c0be70000000cd20be000100ebf8')
     if trace:
@@ -88,6 +92,7 @@ def fixture(board='et4k',trace=False):
     groups[0]+=struct.pack('<BBhBH',7,0,PAGE-2,1,0x110)
     groups[1]+=struct.pack('<BBhBH',7,0,-2,1,0x110)
     groups[0]+=struct.pack('<BBhBI',7,0x10,40,1,0x11004)
+    groups[CP-1]+=struct.pack('<BBhBI',7,0x10,grab+2-(CP-1)*PAGE,1,grab)
     groups[CP-1]+=struct.pack('<BBhBH',7,0,LAB+4+(5 if trace else 0)-(CP-1)*PAGE,3,112)
     for pos,obj,dest in [(24,1,THUNK),(32,1,starts[-1]),(48,3,56)]+[
             (56+i*4,1,syms[s][1]) for i,s in enumerate(p.SERVICES)]:
@@ -127,7 +132,7 @@ class PackTest(unittest.TestCase):
             out,parts=p.pack(raw,mapping,board)
             self.assertEqual(out,p.pack(raw,mapping,board)[0])
             self.assertEqual(parts.ddb_off,DDB)
-            self.assertEqual(len(parts.fixes),22)
+            self.assertEqual(len(parts.fixes),23)
             self.assertEqual(parts.payload[CP*PAGE:DDB],bytes(BP*PAGE))
             self.assertEqual(struct.unpack_from('<I',parts.payload,12)[0],CP*PAGE+0x120)
             self.assertEqual(struct.unpack_from('<I',parts.payload,20)[0],CP*PAGE+0x120)
@@ -144,8 +149,11 @@ class PackTest(unittest.TestCase):
             for pos,target in parts.fixes:struct.pack_into('<I',loaded,pos,base+target)
             self.assertEqual(struct.unpack_from('<I',loaded,DDB+48)[0],base+DDB+56)
             self.assertEqual(struct.unpack_from('<I',loaded,12)[0],base+CP*PAGE+0x120)
+            grab=p.parse_map(mapping,board,[(CODE_SIZE,), (BSS_SIZE,), (DATA_SIZE,)])[p.GRAB]
+            self.assertEqual(loaded[grab],0xc3)
+            self.assertEqual(struct.unpack_from('<I',loaded,grab+2)[0],base+grab)
             self.assertEqual(loaded[CP*PAGE:DDB],bytes(BP*PAGE))
-            self.assertEqual(p.audit_packed(out,parts),22)
+            self.assertEqual(p.audit_packed(out,parts),23)
             mutated=bytearray(out);mutated[h(0x80)+CP*PAGE]=1
             with self.assertRaises(p.AuditError):p.audit_packed(mutated,parts)
 
@@ -153,7 +161,7 @@ class PackTest(unittest.TestCase):
         raw,mapping=fixture(trace=True)
         out,parts=p.pack(raw,mapping,'et4k',trace=True)
         self.assertEqual(struct.unpack_from('<I',parts.payload,LAB+9)[0],DDB+112)
-        self.assertEqual(p.audit_packed(out,parts),22)
+        self.assertEqual(p.audit_packed(out,parts),23)
         with self.assertRaises(p.AuditError):p.pack(raw,mapping,'et4k')
         with self.assertRaises(p.AuditError):p.pack(raw,mapping.replace('_pal_vdd_lab_mark','_pal_vdd_lab_bad'),'et4k',trace=True)
         for offset in (LAB+1,LAB+2,LAB+7):
@@ -172,7 +180,13 @@ class PackTest(unittest.TestCase):
             corrupt=bytearray(raw);corrupt[pos]^=1
             with self.subTest(pos=hex(pos)),self.assertRaises(p.AuditError):
                 p.pack(corrupt,mapping,'et4k')
-        for bad in (mapping.replace('memcpy_','_memcpy'),
+        grab=p.parse_map(mapping,'et4k',[(CODE_SIZE,), (BSS_SIZE,), (DATA_SIZE,)])[p.GRAB]
+        for pos in (grab,grab+1,grab+2,grab+6):
+            corrupt=bytearray(raw); corrupt[disk+pos]^=1
+            with self.assertRaises(p.AuditError):p.pack(corrupt,mapping,'et4k')
+        for bad in (mapping.replace(p.GRAB,p.GRAB+'_BAD'),
+                    mapping.replace(p.GRAB_ADDRESS,p.GRAB_ADDRESS+'_BAD'),
+                    mapping.replace('memcpy_','_memcpy'),
                     mapping.replace('PAL_VDD_CONTROL','PAL_VDD_CONTROL_BAD'),
                     mapping.replace('00011c7c  PAL_VDD_CONTROL','00011c7d  PAL_VDD_CONTROL'),
                     mapping.replace('00001dbc','00001dbb'),

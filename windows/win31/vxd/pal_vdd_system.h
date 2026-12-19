@@ -28,9 +28,9 @@ typedef struct PAL_VddSystemPlatform {
     PAL_VgaBiosData entry_bios;  /* actual VMM entry, may be WIN.COM graphics logo */
     rg_u8 transfer[4096];
     unsigned entry_bios_valid,terminating,restored,exited;
-    unsigned long rejected;
+    unsigned long rejected,unavailable_grab; /* resident lab callback address */
 } PAL_VddSystemPlatform;
 int pal_win31_vdd_system_config(PAL_VddSystemPlatform *,PAL_Win31VddRuntime *,
     const PAL_VddSystemBoard *,const PAL_Win31PageServices *,
-    const PAL_Win31V86Io *,PAL_VddSelectedConfig *);
+    const PAL_Win31V86Io *,unsigned long unavailable_grab,PAL_VddSelectedConfig *);
 #endif

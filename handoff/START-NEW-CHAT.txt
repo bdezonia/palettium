@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0285. If using the historical v0255 full snapshot,
+snapshot, including v0286. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0285.md and docs/v0285-native-entry-video-state.md
+HANDOFF-v0286.md and docs/v0286-system-only-grab-registration.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,19 +22,18 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0286. Actual v0284 native trace 47:12, green 03,
-red 02 proves the prior cursor service blocker is passed and
-Sys_VM_Init reached the mode-12h splash BDA. WIN.COM logo runs
-before WIN386; v0285 corrects text-only entry assumption.
-Capture actual entry hardware and opaque BDA independent of
-strict DOS text seed. Preserve all fence, scope, full capture
-verification and route checks. Correct DOS return after full
-boot isn't established: teardown restores the VMM entry image,
-not claimed pre-WIN mode-03h. User builds/packs with
---board et4k --system-only-lab --trace-isabugger, copies fresh
-PALVDBG.386, keeps same VM/sole display line and stock VGA
-display/grabber. Cold boot WIN /3 /B; keep logo. If success,
-normal exit without DOS VM. Otherwise report complete status
-bar. No separate probe, UMB reservation, fabricated text
-state or unsupported service success. Resolve actual next
-blocker, then matched services/PM/display and guest ownership.
+Resume with v0287. Native v0285 trace 68:02, green 03 red 02,
+indicates VDD_Get_GrabRtn execution refusal after the graphics
+entry gate. v0286 implements a real resident registration
+endpoint (no VM input); unsupported grab attempt has no result
+and takes no action in this system-only lab. No DOS capture or
+fake success. Actual scope, live runtime and lifetime gates
+unchanged; input EBX no longer used for this device-wide lookup.
+69:nn now isolates live-runtime gate refusal from 68:nn.
+Build and pack --board et4k --system-only-lab --trace-isabugger,
+copy fresh PALVDBG.386, same VM/sole display line and stock
+VGA display/grabber. Cold boot WIN /3 /B; keep logo. Report
+complete status bar on failure. On success exit normally,
+no DOS apps or grab hotkey. Preserve shared architecture.
+Production matched PM/services/driver/grabber, DOS guest
+ownership and normal DOS return still unqualified.

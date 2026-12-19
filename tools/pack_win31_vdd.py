@@ -27,6 +27,8 @@ SERVICES = tuple('PAL_VDD_'+s+'_SVC' for s in (
     'GET_MOD_TIME','SET_HCUR_TRACK','MSG_CLEAR','MSG_FOREGROUND','MSG_BACKGROUND',
     'MSG_TEXT','MSG_CURSOR','QUERY_ACCESS','CHECK_UPDATE_SOON'))
 BRIDGES = ('PAL_VDD_CONTROL','PAL_VDD_PAGE_FAULT','PAL_VDD_IO_TRAP','PAL_VDD_PM_API')
+GRAB = 'PAL_VDD_LAB_GRAB_UNAVAILABLE'
+GRAB_ADDRESS = '_pal_vdd_lab_grab_address'
 DISPATCH = ('_pal_vdd_control_dispatch_native','_pal_vdd_page_resolve_native',
             '_pal_vdd_io_dispatch_native','_pal_vdd_pm_dispatch_native')
 
@@ -70,7 +72,7 @@ def parse_map(mapping, board, objects, trace=False):
     need(offset('VDD_DDB',3,0,DATA_SIZE)==0 and
          offset('PAL_VDD_SERVICES',3,0,DATA_SIZE)==DDB_SIZE,
          'MAP DDB or service table mismatch')
-    for sym in BRIDGES+SERVICES:
+    for sym in BRIDGES+SERVICES+(GRAB,GRAB_ADDRESS):
         offset(sym,1,thunk_start,objects[0][0])
     for sym in DISPATCH+('_pal_vdd_public_dispatch_native','_pal_vdd_platform_config',
                          'memcpy_','memset_','memmove_','memcmp_'):
@@ -141,6 +143,12 @@ def audit_bridges(code, symbols, bypos):
          'ring-0 dispatch/return/fatal mismatch')
     need(not any(p<common+6+len(tail) and p+4>common for p in bypos),
          'ring-0 call contains unexpected relocation')
+    grab=symbols[GRAB]; getter=symbols[GRAB_ADDRESS]
+    need(grab==common+6+len(tail) and getter==grab+1 and
+         take(code,grab,2)==b'\xc3\xb8' and take(code,getter+5,1)==b'\xc3' and
+         u32(code,getter+1)==grab and bypos.get(getter+1)==(0,getter+1,7,0,grab) and
+         not any(p<getter+6 and p+4>grab and p!=getter+1 for p in bypos),
+         'wrong resident lab grab callback or address relocation')
     lab=svc[-1]
     # v0283 adds a cdecl diagnostic call immediately following CLD;
     # v0282 raw artifacts remain packable without the optional trace.

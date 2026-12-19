@@ -5536,7 +5536,7 @@ static const PAL_Win31V86Io sys_io={nv_current,nv_locate,sys_pte,sys_read,sys_wr
 static int sys_provider(PAL_VddSelectedConfig *cfg)
 {
     return pal_win31_vdd_system_config(&sys_platform,&runtime_fixture.selected.runtime,
-                                       &sys_board,&sys_pages,&sys_io,cfg);
+                                       &sys_board,&sys_pages,&sys_io,0x654321UL,cfg);
 }
 static unsigned sys_entry(unsigned long msg,unsigned long vm)
 {
@@ -5560,6 +5560,17 @@ static void startup_cursor_call(unsigned ordinal,unsigned long vm,
     before=f;
     assert(pal_vdd_public_dispatch_native(ordinal,&f)==expect &&
            !memcmp(&f,&before,sizeof(f)));
+}
+/* A registration changes only ESI; EBX is not an input. The
+ * host provider supplies a synthetic native address; exact callback
+ * bytes and pointer relocation have separate assembler/packer tests. */
+static void grab_lookup(unsigned long ebx,int expect)
+{
+    PAL_VddControlFrame f,before;
+    memset(&f,0x5a,sizeof(f)); f.ebx=ebx; before=f;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_GRAB_RTN,&f)==expect);
+    if(expect) before.esi=0x654321UL;
+    assert(!memcmp(&f,&before,sizeof(f)));
 }
 /* Mode 12h display shape for the stock VGA logo test only. The
  * production entry snapshot never programs from a mode table.
@@ -5621,6 +5632,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
            r->config.system_only && !r->session.runtime && entry_assigned && !entry_pages);
     memset(&f,0,sizeof(f)); f.eax=0xaabb0000UL;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_VERSION,&f) && f.eax==0xaabb0100UL);
+    grab_lookup(100,0);
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
     assert(!pal_vdd_public_context.system_hidden);
     assert(sys_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK && r->prepared &&
@@ -5628,6 +5640,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     ref=r->system.entry.ref;
     ports=m.io_count;
     assert(r->control->stage==PAL_VDD_START_HOOKED);
+    grab_lookup(0,0);
     /* Device_Init broadcast: the system entry exists but VRAM has
      * not been captured and no physical owner is granted. */
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,1);
@@ -5703,6 +5716,25 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     assert((r->system.image.regs.attr[0x10]&1u)==(unsigned)splash);
     entry_regs=r->system.image.regs;
     check_live(&entry_regs,0);
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    grab_lookup(0,1);
+    grab_lookup(100,1);
+    grab_lookup(101,1); /* unspecified EBX is not authority */
+    grab_lookup(0xdeadbeefUL,1);
+    route_single=0; grab_lookup(0,0); route_single=1;
+    vap_current=101; grab_lookup(100,0); vap_current=100;
+    fence_reentry=1; grab_lookup(0,0); fence_reentry=0;
+    r->control->busy=1; grab_lookup(0,0); r->control->busy=0;
+    r->page->busy=1; grab_lookup(0,0); r->page->busy=0;
+    r->switcher->busy=1; grab_lookup(0,0); r->switcher->busy=0;
+    r->system.entry.ref.generation=2; grab_lookup(0,0);
+    r->system.entry.ref=ref;
+    assert(pal_vdd_public_context.system_hidden &&
+           pal_vdd_public_context.system_track && !sys_bda_stores &&
+           t->allocs==1 && r->system.slot.snapshot_serial==1 &&
+           m.io_count==ports && m.aperture_reads==reads &&
+           m.aperture_writes==writes);
+    puts("PASS: system-only grab lookup has no VM input, returns exact resident endpoint only in live scope; no image, event or hardware action");
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
     assert(!pal_vdd_public_context.system_hidden);
     for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
@@ -5760,6 +5792,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         for(j=0;j<pages*BANK_SIZE;++j)
             assert(m.plane[i][j]==runtime_memory[i*pages*BANK_SIZE+j]);
     assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
+    grab_lookup(0,0);
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
     assert(!pal_vdd_public_context.system_hidden);
     route_mode=bus_model=0; fence_reset();

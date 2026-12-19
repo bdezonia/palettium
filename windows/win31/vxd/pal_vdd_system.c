@@ -2,6 +2,7 @@
 #include "pal_vdd_lab_trace.h"
 #include "pal_vdd_system.h"
 #include <string.h>
+#include <limits.h>
 
 static int control(unsigned long message)
 {
@@ -203,7 +204,20 @@ static int public_scope(void *cookie,PAL_Win31VddService service,const PAL_VddCo
     if(!p || !f || g->kind!=PAL_VDD_INGRESS_PUBLIC || g->poisoned ||
        g->frame!=f || g->a!=(unsigned long)service || p->exited) return 0;
     if(service==PAL_VDD_GET_VERSION) return !pal_vdd_sched_reentry();
+    /* The grab registration is a device-wide lookup, not a request
+     * for f->ebx's VM. Prove the actual sole system lifetime. */
+    if(service==PAL_VDD_GET_GRAB_RTN)
+        return sole(p,p->runtime->native.system) &&
+               same_ref(p,p->runtime->system.entry.ref);
     return sole(p,f->ebx);
+}
+static unsigned long grab(void *cookie)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    /* Registration of a real callable endpoint, not successful
+     * capture. All grabs are unsupported in this lab (no VMDA/DOS
+     * guests); the callback's documented no-result exit is safe. */
+    return p->unavailable_grab;
 }
 static int pm_scope(void *cookie,unsigned long vm,unsigned long frame)
 {
@@ -265,12 +279,16 @@ static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
 }
 int pal_win31_vdd_system_config(PAL_VddSystemPlatform *p,PAL_Win31VddRuntime *r,
     const PAL_VddSystemBoard *b,const PAL_Win31PageServices *pages,
-    const PAL_Win31V86Io *client,PAL_VddSelectedConfig *out)
+    const PAL_Win31V86Io *client,unsigned long unavailable_grab,PAL_VddSelectedConfig *out)
 {
     if(!p || p->runtime || !r || !b || !b->bind ||
        !pal_vga_resource_ports_complete_base(&b->ports) || !pages || !client ||
+       !unavailable_grab ||
+#if ULONG_MAX > 0xffffffffUL
+       unavailable_grab>0xffffffffUL ||
+#endif
        !out || !control(PAL_VM_SYS_CRITICAL_INIT)) return 0;
-    p->runtime=r; p->board=*b;
+    p->runtime=r; p->board=*b; p->unavailable_grab=unavailable_grab;
     memset(out,0,sizeof(*out));
     out->runtime.ports=&p->board.ports; out->runtime.attest=attest;
     out->runtime.cookie=p; out->runtime.board=board; out->runtime.system_extra=b->extra;
@@ -283,7 +301,8 @@ int pal_win31_vdd_system_config(PAL_VddSystemPlatform *p,PAL_Win31VddRuntime *r,
     out->public_services.cookie=p; out->public_services.version=0x0100;
     memcpy(out->public_services.identity,"PALVDD  ",8);
     out->public_services.scope=public_scope; out->public_services.vm_policy=vm_policy;
-    /* No fictitious grabber/message/mod-time/raw access providers. */
+    out->public_services.grab=grab;
+    /* No fictitious capture, message/mod-time/raw access providers. */
     out->pm.cookie=p; out->pm.scope=pm_scope; /* no OEM API requests */
     return 1;
 }
