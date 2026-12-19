@@ -2036,6 +2036,7 @@ static unsigned long fence_fail, fence_badpte;
 static unsigned fence_partial, fence_badlow;
 static unsigned long vap_current;
 static unsigned route_single,route_mode,route_maps,route_fail,route_bad,route_leak,route_partial;
+static unsigned route_badlow_after;
 static unsigned long route_pte[2][32];
 static void check_owner_out(void)
 {
@@ -2106,6 +2107,7 @@ int PAL_LIFE_CALL pal_vdd_os_v86_ptes(unsigned long vm,unsigned long *ptes)
         assert(fence_scope && (which==100 || which==101));
         for(i=0;i<32u-(route_partial?1u:0u);++i) ptes[i]=route_pte[which-100][i];
         if(!vm && fence_badlow) ptes[31]|=1UL;
+        if(!vm && route_badlow_after && route_maps) ptes[0]^=0x1000UL;
         return 1;
     }
     assert(fence_scope && fence_closes==2 && fence_traps==2*entry_ports.count);
@@ -2133,7 +2135,7 @@ static void owner_route_reset(void)
 {
     fence_reset();
     route_mode=1; route_single=0; vap_current=100;
-    route_maps=route_fail=route_bad=route_leak=route_partial=0;
+    route_maps=route_fail=route_bad=route_leak=route_partial=route_badlow_after=0;
     expect_out_closed=expect_out_open=0;
     memset(route_pte,0,sizeof(route_pte));
     memset(&pal_vdd_page_route,0,sizeof(pal_vdd_page_route));
@@ -2643,6 +2645,8 @@ static void owner_port_tests(unsigned pages,int et)
     memwrites=m.aperture_writes;
     assert(!pal_vdd_page_resolve_native(0xa0,100) &&
            pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN && pal_vdd_page_route.failed &&
+           pal_vdd_page_route.failure==PAL_PAGE_FAIL_ADMISSION &&
+           pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,0xa0)==0x7500u &&
            s.context.scratch.known==15 && !route_pte[0][0] && !route_maps &&
            m.aperture_writes==memwrites);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
@@ -2666,6 +2670,50 @@ static void coverage_setup(SwitchTest *s,unsigned pages,int et)
     if(et) native_owner_write(s,0x3cd,0,0);
     pal_vdd_page_route.fence=&s->fence; pal_vdd_page_route.map=&s->map;
     pal_vdd_page_route.context=&s->context;
+}
+/* Actual native route decisions, injected failures at each major
+ * demand-map boundary. Exact compact status must preserve the
+ * reason without any diagnostic read/mapping/retirement. */
+static void page_diagnostic_tests(unsigned pages,int et)
+{
+    SwitchTest s;
+    PAL_Win31VddPageRoute *p=&pal_vdd_page_route;
+    unsigned reads,ports;
+    coverage_setup(&s,pages,et);
+    assert(pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_NONE);
+    assert(route_maps==1);
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           p->failure==PAL_PAGE_FAIL_FENCE &&
+           p->report.pte_alias==1u && p->report.observed_pte==0xa0007UL &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7a07u && route_maps==1);
+    coverage_setup(&s,pages,et); fence_reentry=1;
+    reads=fence_reads; ports=m.io_count;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_REENTRY &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7206u &&
+           !route_maps && fence_reads==reads && m.io_count==ports);
+    coverage_setup(&s,pages,et); fence_scope=0;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_PLATFORM &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7208u && !route_maps);
+    coverage_setup(&s,pages,et); fence_badlow=1;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_FENCE &&
+           p->report.pte_alias==2u && p->report.page==0xbfu &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7bf9u && !route_maps);
+    coverage_setup(&s,pages,et); route_fail=1;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_FENCE &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7804u &&
+           route_maps==1 && s.map.phase==RG_MAP_FAULT);
+    coverage_setup(&s,pages,et); route_bad=1;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_FENCE &&
+           p->report.pte_alias==1u && p->report.observed_pte==0xa1007UL &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7c07u &&
+           route_maps==1 && s.map.phase==RG_MAP_FAULT);
+    coverage_setup(&s,pages,et); route_badlow_after=1;
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && p->failure==PAL_PAGE_FAIL_FENCE &&
+           p->report.pte_alias==2u && p->report.observed_pte==0xa1007UL &&
+           pal_win31_vdd_page_diagnostic(p,0xa0)==0x7d07u &&
+           route_maps==1 && s.map.phase==RG_MAP_FAULT);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: native demand-page failure evidence, reentry/scope gates, exact high/low pre/post PTE and failure encoding; no retry or weakened mapping");
 }
 static void coverage_owner_capture(unsigned pages,int et)
 {
@@ -3181,7 +3229,8 @@ static void coverage_readback_admission(void)
     native_owner_write(&s,0x3c4,((unsigned long)(m.seq[1]|0x20u)<<8)|1u,1);
     assert(!expect_out_open && fence_closes==closes+2u && !s.owner_map.exposed &&
            s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.owner_map.coverage.store &&
-           !pal_vdd_page_resolve_native(0xa0,100) && pal_vdd_page_route.admission==PAL_VGA_ADMIT_BLOCKED);
+           !pal_vdd_page_resolve_native(0xa0,100) && pal_vdd_page_route.admission==PAL_VGA_ADMIT_BLOCKED &&
+           pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,0xa0)==0x7503u);
     coverage_setup(&s,1,0); route_fail=1;
     assert(!pal_vdd_page_resolve_native(0xa0,100) &&
            pal_vdd_page_route.admission==PAL_VGA_ADMIT_DIRECT && pal_vdd_page_route.failed &&
@@ -5896,6 +5945,7 @@ int main(int argc,char **argv)
     switch_tests(1,0); switch_tests(4,1);
     owner_port_tests(1,0); owner_port_tests(4,1);
     coverage_owner_capture(1,0); coverage_owner_capture(4,1);
+    page_diagnostic_tests(1,0); page_diagnostic_tests(4,1);
     live_owner_byte(1,0); live_owner_byte(4,1);
     native_owner_instruction(1,0); native_owner_instruction(4,1);
     nv_router_paths(1,0); nv_router_paths(4,1);

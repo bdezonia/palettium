@@ -46,6 +46,11 @@ typedef struct PAL_VddFenceReport {
     unsigned page; /* failing PTE page, or zero */
     PAL_VddCritState critical; /* observation only, never authority */
     unsigned low_verified;
+    /* Existing readback witness, only filled for a mismatching PTE.
+     * Alias 1=actual VM high, 2=current low; zero means no mismatching PTE recorded.
+     * Never fetch another page for diagnostics. */
+    unsigned pte_alias;
+    unsigned long observed_pte;
 } PAL_VddFenceReport;
 
 /* Explicit one-shot attempt; caller keeps display producers stopped

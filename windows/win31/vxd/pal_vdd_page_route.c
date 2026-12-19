@@ -18,16 +18,24 @@ int pal_win31_vdd_page_route_bind(PAL_Win31VddPageRoute *p,
     p->client=client; p->retire_scope=scope; p->retire_cookie=scope_cookie;
     return 1;
 }
+static PAL_VddPageFailure scope_failure(PAL_Win31VddPageRoute *p,unsigned long vm)
+{
+    if(!p || p->failed || !p->fence || !p->map || !p->context ||
+       p->context->fence!=p->fence || p->fence->registry!=p->map->registry ||
+       !p->fence->control) return PAL_PAGE_FAIL_BINDING;
+    if(p->fence->control->stage!=PAL_VDD_START_SYSTEM) return PAL_PAGE_FAIL_PHASE;
+    if(!pal_win31_vdd_native_registered(p->fence->control->native)) return PAL_PAGE_FAIL_REGISTERED;
+    if(!p->fence->scope) return PAL_PAGE_FAIL_NO_SCOPE;
+    if(pal_vdd_sched_reentry()) return PAL_PAGE_FAIL_REENTRY;
+    if(pal_vdd_sched_current()!=vm) return PAL_PAGE_FAIL_CURRENT;
+    if(!p->fence->scope(p->fence->scope_cookie,vm)) return PAL_PAGE_FAIL_PLATFORM;
+    if(!rg_video_producer_drained(p->fence->producer,p->fence->registry)) return PAL_PAGE_FAIL_PRODUCER;
+    if(!rg_video_map_ready(p->map)) return PAL_PAGE_FAIL_MAP;
+    return PAL_PAGE_FAIL_NONE;
+}
 static int scope(PAL_Win31VddPageRoute *p,unsigned long vm)
 {
-    return p && !p->failed && p->fence && p->map && p->context &&
-           p->context->fence==p->fence && p->fence->registry==p->map->registry &&
-           p->fence->control && p->fence->control->stage==PAL_VDD_START_SYSTEM &&
-           pal_win31_vdd_native_registered(p->fence->control->native) &&
-           p->fence->scope && !pal_vdd_sched_reentry() &&
-           pal_vdd_sched_current()==vm && p->fence->scope(p->fence->scope_cookie,vm) &&
-           rg_video_producer_drained(p->fence->producer,p->fence->registry) &&
-           rg_video_map_ready(p->map);
+    return scope_failure(p,vm)==PAL_PAGE_FAIL_NONE;
 }
 /* Repeat real callback, exact generation, and both independent
  * scope proofs through native code/frame and event publication.
@@ -60,27 +68,37 @@ int pal_win31_vdd_page_route_resolve(PAL_Win31VddPageRoute *p,
     PAL_VddFenceResult rc;
     int ok=0,attempted=0;
     if(!p || p->busy || page<PAL_VDD_APERTURE_FIRST ||
-       page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT ||
-       !scope(p,vm) || !(entry=rg_video_vm_find(p->map->registry,vm)))
+       page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT) {
+        if(p) p->failure=PAL_PAGE_FAIL_INPUT;
         return fail(p,p && p->busy);
+    }
+    p->failure=scope_failure(p,vm);
+    if(p->failure!=PAL_PAGE_FAIL_NONE) return fail(p,0);
+    entry=rg_video_vm_find(p->map->registry,vm);
+    if(!entry) { p->failure=PAL_PAGE_FAIL_VM; return fail(p,0); }
     p->busy=1; p->active=entry->ref;
     p->admission=PAL_VGA_ADMIT_UNPROVEN;
     p->completion=pal_win31_page_fault(p->map,vm,page);
-    if(p->completion==PAL_WIN31_PAGE_NEEDS_PHYSICAL &&
-       pal_win31_vdd_context_owner(p->context,p->map,vm)) {
-        p->admission=pal_win31_vdd_context_page(p->context,page);
-        if(p->admission==PAL_VGA_ADMIT_DIRECT) {
-            rc=pal_win31_vdd_owner_page(p->fence,p->map,vm,page,&p->report);
-            attempted=p->report.attempted!=0;
-            ok=rc==PAL_VDD_FENCE_OWNER_PAGE;
-        } else if(p->admission==PAL_VGA_ADMIT_MEDIATE && p->client && p->retire_scope) {
-            /* Existing guarded transaction rechecks pure admission;
-             * no extra physical page or retry after retirement. RF
-             * remains refused pending separate native qualification. */
-            p->completion=pal_win31_page_native_owner_instruction(p->map,
-                p->context,p->active,page,p->client,retirement,p,0);
-            attempted=p->completion==PAL_WIN31_PAGE_TERMINAL;
-            ok=p->completion==PAL_WIN31_PAGE_NATIVE_RETIRED;
+    if(p->completion==PAL_WIN31_PAGE_NEEDS_PHYSICAL) {
+        if(!pal_win31_vdd_context_owner(p->context,p->map,vm))
+            p->failure=PAL_PAGE_FAIL_OWNER;
+        else {
+            p->admission=pal_win31_vdd_context_page(p->context,page);
+            if(p->admission==PAL_VGA_ADMIT_DIRECT) {
+                rc=pal_win31_vdd_owner_page(p->fence,p->map,vm,page,&p->report);
+                attempted=p->report.attempted!=0;
+                ok=rc==PAL_VDD_FENCE_OWNER_PAGE;
+                if(!ok) p->failure=PAL_PAGE_FAIL_FENCE;
+            } else if(p->admission==PAL_VGA_ADMIT_MEDIATE && p->client && p->retire_scope) {
+                /* Existing guarded transaction rechecks pure admission;
+                 * no extra physical page or retry after retirement. RF
+                 * remains refused pending separate native qualification. */
+                p->completion=pal_win31_page_native_owner_instruction(p->map,
+                    p->context,p->active,page,p->client,retirement,p,0);
+                attempted=p->completion==PAL_WIN31_PAGE_TERMINAL;
+                ok=p->completion==PAL_WIN31_PAGE_NATIVE_RETIRED;
+                if(!ok) p->failure=PAL_PAGE_FAIL_RETIRE;
+            } else p->failure=PAL_PAGE_FAIL_ADMISSION;
         }
     } else if(p->completion==PAL_WIN31_PAGE_NEEDS_DECODE &&
               p->client && p->lookup && p->retire_scope) {
@@ -88,19 +106,60 @@ int pal_win31_vdd_page_route_resolve(PAL_Win31VddPageRoute *p,
             p->lookup_cookie,p->active,page,p->client,retirement,p,0);
         attempted=p->completion==PAL_WIN31_PAGE_TERMINAL;
         ok=p->completion==PAL_WIN31_PAGE_NATIVE_RETIRED;
-    }
+        if(!ok) p->failure=PAL_PAGE_FAIL_RETIRE;
+    } else p->failure=PAL_PAGE_FAIL_CLASSIFY;
     /* A consumed result is terminal on any final scope loss. No
      * native callback can return successfully after a partial grant. */
-    if(ok && !scope(p,vm)) { ok=0; attempted=1; }
+    if(ok) {
+        p->failure=scope_failure(p,vm);
+        if(p->failure!=PAL_PAGE_FAIL_NONE) { ok=0; attempted=1; }
+    }
     p->active.handle=p->active.generation=0; p->busy=0;
     return ok?1:fail(p,attempted);
+}
+unsigned pal_win31_vdd_page_diagnostic(const PAL_Win31VddPageRoute *p,unsigned long page)
+{
+    unsigned stage,detail;
+    if(!p) return 0x6000u|((unsigned)page&255u);
+    switch(p->failure) {
+    case PAL_PAGE_FAIL_CLASSIFY: stage=0x73; detail=p->completion; break;
+    case PAL_PAGE_FAIL_OWNER: stage=0x74; detail=(unsigned)page; break;
+    case PAL_PAGE_FAIL_ADMISSION: stage=0x75; detail=p->admission; break;
+    case PAL_PAGE_FAIL_RETIRE: stage=0x76; detail=p->completion; break;
+    case PAL_PAGE_FAIL_FENCE:
+        if(p->report.pte_alias && p->report.page>=PAL_VDD_APERTURE_FIRST &&
+           p->report.page<PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT) {
+            /* 5-bit aperture index and P/U/W bits. A 7 after mapping
+             * with failure means the frame identity was wrong. */
+            stage=0x7au+(p->report.modified?2u:0u)+(p->report.pte_alias==2u);
+            detail=((p->report.page-PAL_VDD_APERTURE_FIRST)<<3)|
+                   (unsigned)(p->report.observed_pte&7UL);
+        } else {
+            stage=p->report.modified?0x79u:(p->report.attempted?0x78u:0x77u);
+            detail=p->report.result;
+        }
+        break;
+    case PAL_PAGE_FAIL_NONE: stage=0x60; detail=(unsigned)page; break;
+    default: stage=0x72; detail=p->failure; break;
+    }
+    return (stage<<8)|(detail&255u);
 }
 int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long vm)
 {
     int ok;
-    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,vm,page,0)) { PAL_TRACE(0x60u,page); PAL_TRACE_FREEZE(2u); return 0; }
+    if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,vm,page,0)) {
+        PAL_TRACE(0x70u,page); PAL_TRACE_FREEZE(2u); return 0;
+    }
     ok=pal_win31_vdd_page_route_resolve(&pal_vdd_page_route,page,vm);
-    ok=pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PAGE) && ok;
-    if(!ok) { PAL_TRACE(0x60u,page); PAL_TRACE_FREEZE(2u); }
+    if(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PAGE)) {
+        PAL_TRACE(0x71u,page); PAL_TRACE_FREEZE(2u); return 0;
+    }
+    if(!ok) {
+#ifdef PAL_VDD_LAB_TRACE
+        unsigned code=pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,page);
+        PAL_TRACE(code>>8,code);
+#endif
+        PAL_TRACE_FREEZE(2u);
+    }
     return ok;
 }

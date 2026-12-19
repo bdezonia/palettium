@@ -89,6 +89,7 @@ static PAL_VddFenceResult readback(const PAL_Win31VddFence *c,PAL_VddFenceReport
 #endif
            (pte[i]&ACCESS_BITS)!=0) {
             r->page=PAL_VDD_APERTURE_FIRST+i;
+            r->pte_alias=vm?1u:2u; r->observed_pte=pte[i];
             return PAL_VDD_FENCE_READBACK;
         }
     }
@@ -100,7 +101,7 @@ static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r
     if(!r) return PAL_VDD_FENCE_INPUT;
     r->result=PAL_VDD_FENCE_INPUT; r->current=r->vm=0;
     r->expected=r->attempted=r->modified=r->verified=r->trap_requests=0;
-    r->page=r->low_verified=0;
+    r->page=r->low_verified=r->pte_alias=0; r->observed_pte=0;
     r->critical.vm=r->critical.claims=r->critical.boosted=0;
     if(!c || !c->registry || !c->producer || !c->scope || !live(c))
         return finish(r,PAL_VDD_FENCE_INPUT);
@@ -205,6 +206,7 @@ static PAL_VddFenceResult owner_ptes(const PAL_Win31VddFence *c,
                 (after ? (pte[i]&0xfffff007UL)!=want : !denied) :
                 (!denied && (pte[i]&0xfffff007UL)!=want)))) {
             r->page=PAL_VDD_APERTURE_FIRST+i;
+            r->pte_alias=vm?1u:2u; r->observed_pte=pte[i];
             return PAL_VDD_FENCE_READBACK;
         }
     }

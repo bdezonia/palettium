@@ -1093,3 +1093,14 @@ Qualified system start or application veto; end is an
 informational no-effect notice. Both selected boards retain
 all previous video ownership, capture and access gates.
 See [v0287 PM app notices](docs/v0287-pm-app-notifications.md).
+
+### v0288 — actual native display initialization page failure
+
+Actual v0287 fresh stock VGA boot log reaches USER display
+initialization, with 60:A0 trace at the hooked VGA page
+callback. Retain exact page-route failure and already-read
+PTE witness; trace 70..7D partitions ingress, scheduler/
+scope, owner/admission, retirement and mapping alias audit.
+No new access policy or extra VMM/hardware reads. Both
+selected board regressions cover failure encoding and
+unchanged quarantine. See [v0288 page evidence](docs/v0288-native-page-failure-evidence.md).

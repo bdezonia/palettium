@@ -1,3 +1,17 @@
+# Current v0288 checkpoint
+
+Read `handoff/HANDOFF-v0288.md` and `docs/v0288-native-page-failure-evidence.md`.
+Fresh actual v0287 trace 60:A0, green 15 red 02 and 779-byte
+BOOTLOG reaches USER display init using stock VGA, no
+INITDONE=Display. Previous control blocker passed. Old
+generic page trace does not locate failed scope, owner,
+layout, direct map/PTE, or retirement. Preserve actual
+refusal and already-read PTE witness; use trace 70..7D
+table for precise cause. No altered grants or extra reads.
+Both selected boards injected failure regressions.
+Fresh traced PALVDBG.386, same configuration, cold boot
+WIN /3 /B, report full status bar and genuinely fresh log.
+
 # Current v0287 checkpoint
 
 Read `handoff/HANDOFF-v0287.md` and `docs/v0287-pm-app-notifications.md`.

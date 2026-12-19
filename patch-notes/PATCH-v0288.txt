@@ -1,0 +1,11 @@
+Palettium v0288 incremental overlay (apply over v0287).
+- Actual fresh v0287 trace 60:A0 green 15 red 02 and new
+  BOOTLOG reaches USER display init/stock VGA A000 page hook.
+- The old generic page diagnostic conflated independent
+  scope, owner, layout, map/alias, and retirement failures.
+- Retain actual route failure and existing PTE witness;
+  compact trace 70..7D identifies precise refusal without
+  extra VMM/hardware reads or changed mapping policy.
+- VGA and ET4000AX injected reentry, scope, pre/post alias
+  and mutation failures; verify exact diagnostic and no
+  unsafe continuation. Diagnostic only, native test pending.
