@@ -1060,3 +1060,14 @@ physical owner publication; all access gates remain strict.
 Further trace distinguishes ingress, admission/scope and execution
 refusals. VGA and ET4000AX selected-host regression; native boot
 still pending. See [v0284 startup services](docs/v0284-startup-cursor-services.md).
+
+### v0285 — native entry state independent of text seed
+
+Actual v0284 native trace 47:12 at Sys_VM_Init shows WIN.COM's
+graphics logo precedes the protected-mode snapshot. Capture
+mode-independent entry BDA and actual hardware, not assumed
+DOS text state; strict guest text seed remains separate.
+Entry BDA rechecked before first route publication. VGA and
+ET4000AX selected platform tested from text and graphics;
+native boot and correct DOS handback still pending.
+See [v0285 entry state](docs/v0285-native-entry-video-state.md).

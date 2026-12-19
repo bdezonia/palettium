@@ -61,7 +61,7 @@ typedef struct PAL_Win31VddRuntime {
     PAL_Win31PageBlock system_pages;
     PAL_VgaVmStorage system;
     PAL_VddSession session;
-    unsigned prepared,booted,failed,firmware_restored;
+    unsigned prepared,booted,failed,entry_restored;
 } PAL_Win31VddRuntime;
 
 /* Bind BEFORE actual selected DDB critical init. No OS/hardware
@@ -74,8 +74,9 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *,
 /* Full closed-route audit for newly attached guest, unchanged owner. */
 int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *);
 /* Terminal, single-system-only: fence, restore untouched original
- * capture without saving the departing desktop over it. No regrant.
- * Call release only after separately verified BIOS restoration. */
-int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *);
+ * entry capture without saving the departing desktop over it. No regrant.
+ * Entry is the state observed by VMM, NOT necessarily pre-WIN DOS.
+ * Call release only after separately verified entry BIOS restoration. */
+int pal_win31_vdd_runtime_restore_entry(PAL_Win31VddRuntime *);
 int pal_win31_vdd_runtime_release_system(PAL_Win31VddRuntime *);
 #endif

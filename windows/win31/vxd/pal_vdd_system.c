@@ -89,7 +89,7 @@ static int bios_stable(PAL_VddSystemPlatform *p,const BiosWitness *w)
     BiosWitness now;
     return bios_witness(p,&now) && now.high==w->high && now.pte==w->pte;
 }
-static int bios_read(PAL_VddSystemPlatform *p,const BiosWitness *w,PAL_VgaTextBios *out)
+static int bios_read(PAL_VddSystemPlatform *p,const BiosWitness *w,PAL_VgaBiosData *out)
 {
     const PAL_Win31V86Io *io=p->runtime->config.client;
     unsigned i;
@@ -108,20 +108,18 @@ static int initial(void *cookie,RG_VideoVmRef ref)
 {
     PAL_VddSystemPlatform *p=cookie;
     BiosWitness w;
-    PAL_VgaTextBios again;
+    PAL_VgaBiosData again;
     PAL_TRACE(0x46u,0);
     if(!control(PAL_VM_SYS_VM_INIT) || !same_ref(p,ref) ||
-       p->bios_valid || !bios_witness(p,&w) || !bios_read(p,&w,&p->bios) ||
-       !bios_read(p,&w,&again) || memcmp(&again,&p->bios,sizeof(again))) return 0;
-    /* Restricted real DOS color text startup. Do not reinterpret a
-     * graphics desktop as the firmware return image. */
-    PAL_TRACE(0x47u,p->bios.low[0]);
-    if(p->bios.low[0]!=3u) return 0;
-    PAL_TRACE(0x48u,p->bios.low[1]);
-    if(p->bios.low[1]!=80u || p->bios.low[2]) return 0;
-    PAL_TRACE(0x49u,p->bios.high[0]);
-    if(p->bios.high[0]!=24u) return 0;
-    p->bios_valid=1;
+       p->entry_bios_valid || !bios_witness(p,&w) || !bios_read(p,&w,&p->entry_bios) ||
+       !bios_read(p,&w,&again) || memcmp(&again,&p->entry_bios,sizeof(again))) return 0;
+    /* WIN.COM may already have drawn its splash in graphics mode.
+     * BDA bytes are captured and restored verbatim, never interpreted
+     * as a text seed or authority to program a mode. The shared
+     * bootstrap derives its route from captured hardware state,
+     * not the BDA mode/columns/rows fields. */
+    PAL_TRACE(0x47u,p->entry_bios.low[0]);
+    p->entry_bios_valid=1;
     return 1;
 }
 static int write_slice(PAL_VddSystemPlatform *p,const BiosWitness *w,
@@ -157,17 +155,29 @@ static int write_slice(PAL_VddSystemPlatform *p,const BiosWitness *w,
 static int restore_bios(PAL_VddSystemPlatform *p)
 {
     BiosWitness w;
-    PAL_VgaTextBios observed;
-    return p->bios_valid && bios_witness(p,&w) &&
-           write_slice(p,&w,0x449,p->bios.low,sizeof(p->bios.low)) &&
-           write_slice(p,&w,0x484,p->bios.high,sizeof(p->bios.high)) &&
-           bios_read(p,&w,&observed) && !memcmp(&observed,&p->bios,sizeof(observed));
+    PAL_VgaBiosData observed;
+    return p->entry_bios_valid && bios_witness(p,&w) &&
+           write_slice(p,&w,0x449,p->entry_bios.low,sizeof(p->entry_bios.low)) &&
+           write_slice(p,&w,0x484,p->entry_bios.high,sizeof(p->entry_bios.high)) &&
+           bios_read(p,&w,&observed) && !memcmp(&observed,&p->entry_bios,sizeof(observed));
 }
 static int routes(void *cookie,const RG_VideoVmRef *ref)
 {
     PAL_VddSystemPlatform *p=cookie;
-    return ref && same_ref(p,*ref) && p->bios_valid && scope(p,ref->handle) &&
-           rg_video_vm_physical(&p->runtime->registry,*ref)!=0;
+    BiosWitness w;
+    PAL_VgaBiosData observed;
+    if(!ref || !same_ref(p,*ref) || !p->entry_bios_valid || !scope(p,ref->handle) ||
+       !rg_video_vm_physical(&p->runtime->registry,*ref)) return 0;
+    /* The same raw BDA and hardware snapshot must remain coherent
+     * through the initial capture/replay. Once booted, the desktop
+     * can legitimately update its current BDA. */
+    if(!p->runtime->booted &&
+       (!bios_witness(p,&w) || !bios_read(p,&w,&observed) ||
+        memcmp(&observed,&p->entry_bios,sizeof(observed)))) {
+        PAL_TRACE(0x4cu,0);
+        return 0;
+    }
+    return 1;
 }
 static int switch_scope(void *cookie,PAL_VddSwitchOrigin origin,unsigned long vm,
                         const PAL_VddControlFrame *f)
@@ -241,13 +251,13 @@ static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
             p->exited=1; return PAL_VDD_CONTROL_OK;
         }
         if(!sole(p,system) || p->rejected ||
-           !pal_win31_vdd_runtime_restore_firmware(r) ||
+           !pal_win31_vdd_runtime_restore_entry(r) ||
            !restore_bios(p) || !pal_win31_vdd_runtime_release_system(r))
             return PAL_VDD_CONTROL_FATAL;
         p->restored=1; p->exited=1;
         return PAL_VDD_CONTROL_OK;
     case PAL_VM_SYS_CRITICAL_EXIT:
-        /* System_Exit already restored original video/BDA or no
+        /* System_Exit already restored the captured entry video/BDA or no
          * hardware was ever touched. No late BIOS or VMM calls. */
         return p->exited?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     default: return PAL_VDD_CONTROL_FATAL;

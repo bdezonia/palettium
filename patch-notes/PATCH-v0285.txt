@@ -1,0 +1,14 @@
+Palettium v0285 incremental overlay (apply over v0284).
+- Actual v0284 native trace 47:12 green 03 red 02: valid
+  graphics splash BDA refused by previous text-only guard.
+- Separate captured video BDA representation from text seed.
+  No mode/column/row interpretation for opaque entry state;
+  same exact native platform and complete hardware gates.
+- Recheck entry BDA during initial arm, reject changed data.
+- Rename internal teardown to restore_entry: captures VMM
+  entry, not assumed DOS text. Actual DOS handback pending.
+- VGA and ET4000AX selected platform regression, graphics
+  and text entry, real owner aperture, full restore and
+  lease teardown, BDA mutation quarantine.
+- Sharper trace for bootstrap fence/capture/restore/arm.
+  Same traced lab build and pack, no UMB/probe or INI change.

@@ -12,8 +12,11 @@ static int fence(void *cookie)
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
     PAL_TRACE(0x42u,0);
-    if(pal_win31_vdd_fence_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED)
+    if(pal_win31_vdd_fence_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED) {
+        PAL_TRACE(0x42u,report.result);
+        if(report.page) PAL_TRACE(0x4au,report.page);
         return 0;
+    }
     pal_vga_owner_map_closed(&r->owner_map);
     return 1;
 }
@@ -21,16 +24,31 @@ static int arm(void *cookie,const RG_VideoVmRef *ref)
 {
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
-    PAL_TRACE(0x44u,0);
+    PAL_TRACE(0x44u,1);
     if(r->bus.phase!=PAL_VDD_BUS_IDLE ||
        (ref && (!rg_video_vm_physical(&r->registry,*ref) || !pal_vga_owner_map_ready(&r->owner_map))) ||
-       (!ref && r->owner.current) ||
-       pal_win31_vdd_audit_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED ||
-       (!r->config.routes(r->config.cookie,ref)) ||
-       (r->session.runtime && !pal_win31_vdd_session_refresh(&r->session))) return 0;
+       (!ref && r->owner.current)) goto refused;
+    PAL_TRACE(0x44u,2);
+    if(pal_win31_vdd_audit_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED) {
+        PAL_TRACE(0x4au,report.page?report.page:report.result);
+        goto refused;
+    }
+    PAL_TRACE(0x44u,3);
+    if(!r->config.routes(r->config.cookie,ref) ||
+       (r->session.runtime && !pal_win31_vdd_session_refresh(&r->session))) goto refused;
     /* Post-platform proof fresh audit. Never enable a raw client
      * page or port in the arm operation. */
-    return pal_win31_vdd_audit_v86(&r->fence,&report)==PAL_VDD_FENCE_V86_CLOSED;
+    PAL_TRACE(0x44u,4);
+    if(pal_win31_vdd_audit_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED) {
+        PAL_TRACE(0x4au,report.page?report.page:report.result);
+        goto refused;
+    }
+    return 1;
+refused:
+    /* Map coordinator attempts best-effort refence after arm refusal.
+     * Preserve the real first reason rather than that cleanup step. */
+    PAL_TRACE_FREEZE(2u);
+    return 0;
 }
 static const RG_VideoMapOps map_ops={fence,arm};
 static int authorize(void *cookie,RG_VideoVmRef ref)
@@ -173,7 +191,7 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
         /* The exclusive single-system lifetime cannot change owners.
          * A same-owner focus notification is already satisfied; do
          * not queue a save/restore event that could overwrite the
-         * immutable firmware image. Other device focus is not ours. */
+         * immutable entry image. Other device focus is not ours. */
         if(r->config.system_only) {
             if(f->edx && f->edx!=PAL_VDD_DEVICE_ID) return PAL_VDD_CONTROL_OK;
             return f->ebx==r->native.system &&
@@ -248,11 +266,11 @@ int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *r)
     return fence(r) && arm(r,ref);
 }
 
-int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *r)
+int pal_win31_vdd_runtime_restore_entry(PAL_Win31VddRuntime *r)
 {
     RG_VideoVmRef ref;
     if(!r || !r->config.system_only || !r->booted || r->failed ||
-       r->firmware_restored || !r->control->busy ||
+       r->entry_restored || !r->control->busy ||
        r->control->stage!=PAL_VDD_START_SYSTEM ||
        r->registry.head!=&r->system.entry || r->registry.system!=&r->system.entry ||
        r->system.entry.next || r->system.slot.snapshot_serial!=1UL ||
@@ -262,7 +280,7 @@ int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *r)
     ref=r->system.entry.ref;
     if(!rg_video_map_physical(&r->map,ref) ||
        !runtime_scope(r,ref.handle) || !fence(r)) return 0;
-    /* The immutable captured firmware image must not be overwritten
+    /* The immutable captured entry image must not be overwritten
      * by ordinary capture of the desktop. This is irreversible session
      * teardown, not a switch to a second owner or an alternate grant. */
     r->map.phase=RG_MAP_BUSY;
@@ -275,13 +293,13 @@ int pal_win31_vdd_runtime_restore_firmware(PAL_Win31VddRuntime *r)
     rg_video_map_quarantine(&r->map);
     if(!pal_win31_vdd_switch_close(r->switcher)) return 0;
     pal_win31_vdd_bus_close(&r->bus);
-    r->firmware_restored=1;
+    r->entry_restored=1;
     return 1;
 }
 int pal_win31_vdd_runtime_release_system(PAL_Win31VddRuntime *r)
 {
     PAL_VgaVmStorageResult rc;
-    if(!r || !r->firmware_restored || r->failed || !r->control->busy ||
+    if(!r || !r->entry_restored || r->failed || !r->control->busy ||
        r->owner.phase!=RG_VIDEO_IDLE || r->owner.current ||
        r->system.entry.state!=RG_VM_STOPPED ||
        !runtime_scope(r,r->system.entry.ref.handle)) return 0;

@@ -4,13 +4,11 @@
 #include "vga_vm_storage.h"
 #include "rg_video_map.h"
 
-/* Exact video-related BIOS data read by the platform: 0040:0049-0066
- * and 0040:0084-008A inclusive (little endian). Not a whole BDA, IVT,
- * firmware state, or machine-independent BIOS emulator. */
-typedef struct PAL_VgaTextBios {
-    rg_u8 low[30];
-    rg_u8 high[7];
-} PAL_VgaTextBios;
+#include "vga_bios_data.h"
+
+/* Same raw representation, but only the qualified text-seed
+ * algorithms may interpret these bytes as a text startup image. */
+typedef PAL_VgaBiosData PAL_VgaTextBios;
 
 #define PAL_VGA_TEXT_GLYPHS 256u
 #define PAL_VGA_TEXT_HEIGHT 16u

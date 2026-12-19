@@ -1,3 +1,18 @@
+# Current v0285 checkpoint
+
+Read `handoff/HANDOFF-v0285.md` and `docs/v0285-native-entry-video-state.md`.
+v0284 actual trace 47:12, green 03, red 02: Sys_VM_Init reached
+stable graphics-mode BDA but text-only preflight refused it.
+WIN.COM logo precedes WIN386. System snapshot now mode-independent
+(opaque BDA, actual register/VRAM capture, all existing hardware
+gates) while DOS text seed remains independently qualified.
+Recheck BDA before first map publication. Restore VMM entry
+snapshot, not assumed pre-WIN text state. Native DOS handback
+must be verified. Test both selected boards and text/graphics
+entry, changed BDA refusal. Continue same traced PALVDBG.386
+build/pack and native boot; keep logo and report full status
+bar or desktop plus normal DOS exit. No D000 or separate probe.
+
 # Current v0284 checkpoint
 
 Read `handoff/HANDOFF-v0284.md` and `docs/v0284-startup-cursor-services.md`.

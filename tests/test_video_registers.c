@@ -5506,7 +5506,7 @@ static unsigned sys_bda_bad,sys_bda_stores;
 static int sys_pte(unsigned long a,unsigned long *v)
 {
     if(a<4096UL || (a>=NV_HIGH && a<NV_HIGH+4096UL)) {
-        *v=(a>=NV_HIGH && sys_bda_bad?0x11000UL:0x10000UL)|7UL;
+        *v=(a>=NV_HIGH && sys_bda_bad==1?0x11000UL:0x10000UL)|7UL;
         return 1;
     }
     return nv_pte(a,v);
@@ -5514,7 +5514,10 @@ static int sys_pte(unsigned long a,unsigned long *v)
 static rg_u8 sys_read(unsigned long a)
 {
     if(a<4096UL) return sys_bda[a];
-    if(a>=NV_HIGH && a<NV_HIGH+4096UL) return sys_bda[a-NV_HIGH];
+    if(a>=NV_HIGH && a<NV_HIGH+4096UL) {
+        a-=NV_HIGH;
+        return (rg_u8)(sys_bda[a]^((sys_bda_bad==2 && a==0x449UL)?1u:0u));
+    }
     return nv_read(a);
 }
 static void sys_write(unsigned long a,unsigned long v)
@@ -5558,12 +5561,35 @@ static void startup_cursor_call(unsigned ordinal,unsigned long vm,
     assert(pal_vdd_public_dispatch_native(ordinal,&f)==expect &&
            !memcmp(&f,&before,sizeof(f)));
 }
-static void system_platform_test(unsigned pages,int et)
+/* Mode 12h display shape for the stock VGA logo test only. The
+ * production entry snapshot never programs from a mode table.
+ * Preserve arbitrary plane content and non-text BDA metadata. */
+static void splash_fixture(BootModel *b)
+{
+    static const rg_u8 crtc[25]={
+        0x5f,0x4f,0x50,0x82,0x54,0x80,0x0b,0x3e,
+        0x00,0x40,0x00,0x00,0x00,0x00,0x00,0x00,
+        0xea,0x8c,0xdf,0x28,0x00,0xe7,0x04,0xe3,0xff
+    };
+    m.misc=0xe3; m.seq[1]=1; m.seq[2]=15; m.seq[4]=6;
+    m.gc[5]=0; m.gc[6]=5; m.gc[7]=15;
+    memcpy(m.crtc,crtc,sizeof(crtc));
+    m.attr[0x10]|=1u; m.attr[0x12]=15u; m.mask=255u;
+    b->bios.low[0]=0x12; b->bios.low[3]=0; b->bios.low[4]=0xa0;
+    b->bios.low[7]=b->bios.low[8]=0;
+    b->bios.high[0]=29; /* 480 / 16 - 1 */
+}
+static void change_entry_bda(void)
+{
+    sys_bda[0x449]^=1u;
+}
+static void system_platform_test(unsigned pages,int et,int splash,int mutate)
 {
     RuntimeFixture *t=&runtime_fixture;
     PAL_Win31VddRuntime *r=&t->selected.runtime;
     PAL_VddControlFrame f;
     BootModel b;
+    PAL_VgaRegisterState entry_regs;
     RG_VideoVmRef ref;
     rg_u8 original;
     unsigned long acc,ports,reads,writes;
@@ -5571,7 +5597,9 @@ static void system_platform_test(unsigned pages,int et)
     unsigned long j;
     memset(&b,0,sizeof(b)); memset(t,0,sizeof(*t));
     memset(&sys_platform,0,sizeof(sys_platform)); memset(&sys_board,0,sizeof(sys_board));
-    text_fixture(&b,pages,et); t->pages=pages; t->et=et;
+    text_fixture(&b,pages,et);
+    if(splash) splash_fixture(&b);
+    t->pages=pages; t->et=et;
     memset(sys_bda,0xb7,sizeof(sys_bda));
     memcpy(sys_bda+0x449,b.bios.low,sizeof(b.bios.low));
     memcpy(sys_bda+0x484,b.bios.high,sizeof(b.bios.high));
@@ -5648,17 +5676,33 @@ static void system_platform_test(unsigned pages,int et)
            !sys_bda_stores && t->allocs==1);
     puts("PASS: native startup cursor metadata, exact creating lifetime, phase and scope, no physical grant or aperture access");
 
-    /* PTE mismatch rejected before any firmware publication. */
+    /* PTE and aliased-data mismatch refused before any publication. */
     memset(&f,0,sizeof(f)); f.eax=PAL_VM_SYS_VM_INIT; f.ebx=100;
     assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f.eax,f.ebx,&f));
     sys_bda_bad=1;
-    assert(!r->config.boot_authorize(r->config.cookie,ref) && !sys_platform.bios_valid);
+    assert(!r->config.boot_authorize(r->config.cookie,ref) && !sys_platform.entry_bios_valid);
+    sys_bda_bad=2;
+    assert(!r->config.boot_authorize(r->config.cookie,ref) && !sys_platform.entry_bios_valid);
     sys_bda_bad=0;
     assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
+    if(mutate) {
+        nv_mem_hook=change_entry_bda;
+        assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_FATAL);
+        assert(r->failed && !r->booted && r->map.phase==RG_MAP_FAULT &&
+               !rg_video_map_physical(&r->map,ref) && !sys_bda_stores &&
+               !route_maps && !nv_mem_hook && !r->session.runtime);
+        route_mode=bus_model=0; fence_reset();
+        puts("PASS: changed entry BDA during capture/replay prevents system route publication");
+        return;
+    }
     assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK && r->booted &&
-           sys_platform.bios_valid && !r->session.runtime && r->system.slot.snapshot_serial==1 &&
+           sys_platform.entry_bios_valid && !r->session.runtime && r->system.slot.snapshot_serial==1 &&
            rg_video_map_physical(&r->map,ref));
     assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
+    assert(!memcmp(&sys_platform.entry_bios,&b.bios,sizeof(b.bios)));
+    assert((r->system.image.regs.attr[0x10]&1u)==(unsigned)splash);
+    entry_regs=r->system.image.regs;
+    check_live(&entry_regs,0);
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
     assert(!pal_vdd_public_context.system_hidden);
     for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
@@ -5677,11 +5721,16 @@ static void system_platform_test(unsigned pages,int et)
     assert(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,100,0xa0,0));
     assert(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO));
     /* Native owner path: actual I/O completion plus normal mapped
-     * B800 page. Changing desktop must never overwrite the original. */
+     * A000 graphics or B800 text page. Changing desktop must never
+     * overwrite the captured entry state. */
     acc=0xaabbcc00UL;
     assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
-    assert(pal_vdd_page_resolve_native(0xb8,100));
+    assert(pal_vdd_page_resolve_native(splash?0xa0u:0xb8u,100));
     original=m.plane[0][0]; m.plane[0][0]^=0xffu;
+    /* Change a live VGA register as well as all BIOS video bytes. */
+    acc=0x00000102UL;
+    assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3c4));
+    assert(m.seq[2]!=entry_regs.seq[2]);
     for(i=0;i<sizeof(b.bios.low);++i) sys_bda[0x449+i]^=0x55u;
     for(i=0;i<sizeof(b.bios.high);++i) sys_bda[0x484+i]^=0x33u;
     sys_bda[0x448]=0x45; sys_bda[0x467]=0x67; sys_bda[0x48b]=0x89;
@@ -5701,11 +5750,12 @@ static void system_platform_test(unsigned pages,int et)
            sys_platform.terminating && !r->native.closed);
     acc=0; assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
     assert(sys_entry(PAL_VM_SYSTEM_EXIT,0)==PAL_VDD_CONTROL_OK &&
-           sys_platform.restored && sys_platform.exited && r->firmware_restored &&
+           sys_platform.restored && sys_platform.exited && r->entry_restored &&
            r->native.closed && !r->booted && t->free_count==1 && !r->registry.head &&
            r->bus.phase==PAL_VDD_BUS_CLOSED && sys_bda_stores==10);
     assert(m.plane[0][0]==original && !memcmp(sys_bda,sys_bda_expected,sizeof(sys_bda)));
-    /* Restore ALL original bytes, not just a text rectangle. */
+    check_live(&entry_regs,0);
+    /* Restore ALL entry bytes, not just the visible text or logo. */
     for(i=0;i<4u;++i)
         for(j=0;j<pages*BANK_SIZE;++j)
             assert(m.plane[i][j]==runtime_memory[i*pages*BANK_SIZE+j]);
@@ -5713,11 +5763,24 @@ static void system_platform_test(unsigned pages,int et)
     startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
     assert(!pal_vdd_public_context.system_hidden);
     route_mode=bus_model=0; fence_reset();
-    puts("PASS: concrete selected single-system native platform, explicit board, ingress/roster/BDA witness, actual owner I/O/page, DOS VM veto, untouched firmware VRAM+BDA restore and native lease release");
+    puts(splash?"PASS: native system entry graphics logo, direct owner graphics page, full entry registers/VRAM/BDA restored, DOS VM veto and native lease release":
+                "PASS: native system entry text, direct owner text page, full entry registers/VRAM/BDA restored, DOS VM veto and native lease release");
 }
 
-int main(void)
+int main(int argc,char **argv)
 {
+    /* Real native board factories bind one resident instance per
+     * process/session. Run alternate initial states in fresh processes
+     * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--system-entry-splash")) {
+        system_platform_test(1,0,1,0); system_platform_test(4,1,1,0);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--system-entry-bda-fault")) {
+        system_platform_test(1,0,1,1);
+        return 0;
+    }
+    assert(argc==1);
     registers();
     extensions();
     extension_bank_restore();
@@ -5782,7 +5845,7 @@ int main(void)
     session_tests(1,0,0); session_tests(4,1,0);
     session_tests(1,0,1); session_tests(4,1,1);
     dos_text_seed(1,0,1);
-    system_platform_test(1,0); system_platform_test(4,1);
+    system_platform_test(1,0,0,0); system_platform_test(4,1,0,0);
     puts("PASS: independent firmware text startup seed, matching BIOS data, active glyphs only, full clean private VRAM, backing faults and recycled guest isolation");
     return 0;
 }

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_context.h"
+#include "pal_vdd_lab_trace.h"
 
 int pal_win31_vdd_context_bind(PAL_Win31VddContext *c,PAL_Win31VddBus *b,
     const PAL_Win31VddFence *f,const PAL_VgaContextIo *binding,rg_u8 *buf,unsigned n,
@@ -128,8 +129,11 @@ static int restore(void *cookie,const void *storage)
     PAL_Win31VddContext *c=cookie;
     const PAL_VgaContextImage *i=storage;
     int ok;
+    PAL_TRACE(0x4bu,1);
     if(!begin(c,i)) return 0;
+    PAL_TRACE(0x4bu,2);
     ok=pal_vga_context_restore(c->binding,i,&c->verification,&c->scratch,c->buffer,c->size);
+    if(ok) PAL_TRACE(0x4bu,3);
     if(!end(c,ok)) return 0;
     c->access=i->access;
     (void)pal_vga_owner_map_seed(c->owner_map,i,&c->verification);
@@ -139,9 +143,12 @@ const RG_VideoOps pal_win31_vdd_context_ops={quiet,capture,restore,0};
 int pal_win31_vdd_context_initial(PAL_Win31VddContext *c,PAL_VgaContextImage *i,rg_offset row)
 {
     int ok;
+    PAL_TRACE(0x43u,1);
     if(!c || !c->fence || c->fence->control->stage!=PAL_VDD_START_SYSTEM_INIT ||
        !begin(c,i)) return 0;
+    PAL_TRACE(0x43u,2);
     ok=pal_vga_context_capture_initial(c->binding,i,row,c->buffer,c->size);
+    if(ok) PAL_TRACE(0x43u,3);
     return end(c,ok);
 }
 

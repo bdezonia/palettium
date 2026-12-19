@@ -3,6 +3,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_selected.h"
 #include "pal_vdd_ingress.h"
+#include "vga_bios_data.h"
 
 /* Explicit board selection, not autodetection. Each board-specific
  * implementation supplies a complete known port inventory/context.
@@ -24,9 +25,9 @@ int pal_vdd_system_board_et4k(PAL_VddSystemBoard *);
 typedef struct PAL_VddSystemPlatform {
     PAL_Win31VddRuntime *runtime;
     PAL_VddSystemBoard board;
-    PAL_VgaTextBios bios;
+    PAL_VgaBiosData entry_bios;  /* actual VMM entry, may be WIN.COM graphics logo */
     rg_u8 transfer[4096];
-    unsigned bios_valid,terminating,restored,exited;
+    unsigned entry_bios_valid,terminating,restored,exited;
     unsigned long rejected;
 } PAL_VddSystemPlatform;
 int pal_win31_vdd_system_config(PAL_VddSystemPlatform *,PAL_Win31VddRuntime *,

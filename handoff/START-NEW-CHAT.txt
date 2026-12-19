@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0284. If using the historical v0255 full snapshot,
+snapshot, including v0285. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0284.md and docs/v0284-startup-cursor-services.md
+HANDOFF-v0285.md and docs/v0285-native-entry-video-state.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,17 +22,19 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0285. Actual v0283 traced replacement ran and
-reported 63:03 with green 01 and red 02: native VDD_Hide_Cursor
-terminal refusal during Device_Init broadcast. v0284 separates
-documented cursor-presentation flags from physical ownership
-gates at HOOKED/CHECKED, with strict actual system scope and
-creating lifetime. Further service refusals are distinguished
-(66 ingress, 67 admission/scope, 68 execution). User builds and
-packs with --board et4k --system-only-lab --trace-isabugger,
-copies fresh PALVDBG.386, same sole [386Enh] display entry
-and stock VGA display/grabber, then cold boots. Report complete
-emulator status bar if unsuccessful. No separate probe, D000
-reservation, or unsupported service fake success. Repair next
-actual native startup blocker, then matched services/PM/display
-and guest ownership/teardown.
+Resume with v0286. Actual v0284 native trace 47:12, green 03,
+red 02 proves the prior cursor service blocker is passed and
+Sys_VM_Init reached the mode-12h splash BDA. WIN.COM logo runs
+before WIN386; v0285 corrects text-only entry assumption.
+Capture actual entry hardware and opaque BDA independent of
+strict DOS text seed. Preserve all fence, scope, full capture
+verification and route checks. Correct DOS return after full
+boot isn't established: teardown restores the VMM entry image,
+not claimed pre-WIN mode-03h. User builds/packs with
+--board et4k --system-only-lab --trace-isabugger, copies fresh
+PALVDBG.386, keeps same VM/sole display line and stock VGA
+display/grabber. Cold boot WIN /3 /B; keep logo. If success,
+normal exit without DOS VM. Otherwise report complete status
+bar. No separate probe, UMB reservation, fabricated text
+state or unsupported service success. Resolve actual next
+blocker, then matched services/PM/display and guest ownership.
