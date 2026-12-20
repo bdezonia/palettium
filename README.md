@@ -1228,3 +1228,11 @@ can reproduce the reset prefix in DOS and check banked VRAM, latches,
 extension registers and palette access. The next run uses
 [the DOS test procedure](handoff/HANDOFF-v0301.md). See
 [the captured sequence and test scope](docs/v0301-reset-qualification.md).
+
+### v0302 — corrected ET4000AX latch measurement
+
+The v0301 DOS probe stopped before reset in both starting modes.
+PALVCTX RESET now uses the existing banked mode-1 latch snapshot
+and runs the full VRAM comparisons independently. See the
+[one-command DOS test](handoff/HANDOFF-v0302.md) and
+[native findings](docs/v0302-reset-latch-witness.md).

@@ -1642,7 +1642,7 @@ static int reset_check_vram(const RefMap *map,unsigned variant)
 }
 /* Observed GC00..08 from the trace. Verify the original A000 bank
  * before any KEY recovery or reference_map reprogramming. Earlier
- * latch and sequencer checks must already have completed. */
+ * sequencer and indexed-control checks must already have completed. */
 static int reset_check_aperture(unsigned bank,unsigned variant)
 {
     static const rg_u8 gc_data[9]={0,0,0,0,0,0,5,15,255};
@@ -1661,40 +1661,68 @@ static int reset_setup_failed(unsigned mode,const char *step)
     fprintf(logfile,"RESET mode=%02X failed at %s\n",mode,step);
     return 0;
 }
-static int reset_latches_match(unsigned variant)
+/* The RESET suite runs exclusively on the seeded disposable adapter.
+ * Bank zero contains both the verified scratch row and the latch seed;
+ * the two addresses have different byte patterns in all four planes. */
+static int reset_latches_match(unsigned bank,unsigned variant,PAL_VgaLatchImage *latch)
 {
-    PAL_VgaLatchImage latch;
+    PAL_VgaLatchScratch scratch;
     unsigned i;
-    if(!pal_vga_read_latches_cr22(&io.ports,&latch)) return 0;
+    scratch.address=ORACLE_ADDR;
+    for(i=0;i<4u;++i) scratch.original[i]=pattern(i,ORACLE_ADDR,variant);
+    if(!et4k_snapshot_latches(&io,store.capacity,1,(rg_u8)((bank<<4)|bank),
+                              &scratch,latch)) return 0;
     for(i=0;i<4u;++i)
-        if(latch.bytes[i]!=pattern(i,SEED_ADDR,variant)) return 0;
+        if(latch->bytes[i]!=pattern(i,SEED_ADDR,variant)) return 0;
     return 1;
 }
-static int run_reset_case(unsigned mode,unsigned bank)
+static void report_reset_latches(const char *stage,unsigned variant,const PAL_VgaLatchImage *latch)
+{
+    unsigned i;
+    fprintf(logfile,"Latch %s expected=",stage);
+    for(i=0;i<4u;++i) fprintf(logfile,"%s%02X",i?",":"",(unsigned)pattern(i,SEED_ADDR,variant));
+    fprintf(logfile," observed=");
+    if(latch->valid)
+        for(i=0;i<4u;++i) fprintf(logfile,"%s%02X",i?",":"",(unsigned)latch->bytes[i]);
+    else fprintf(logfile,"unavailable (scratch transfer failed)");
+    fputc('\n',logfile);
+}
+static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
 {
     ET4K_ExtRegisters before,after;
     RefMap map,post;
+    PAL_VgaLatchImage entry_latch,post_latch;
     unsigned i,clock,misc,cr31,cr3f,cr3f_after,cr3f_echo=256u;
     unsigned key_before,key_after,bank_after,variant=mode==3u?1u:2u;
     unsigned old_ac,trial_ac,observed_ac,observed_attr16,dac_r,dac_g,dac_b;
     unsigned long saved_seq;
-    int programmed,release,inventory,latch_ok,ram,control,live=-1,visible=1;
+    int programmed,release,inventory,latch_ok=-1,ram=-1,control,live=-1,visible=1;
+    fprintf(logfile,"RESET mode=%02X pass=%s\n",mode,measure_latches?"latches":"memory");
     /* Establish the full memory baseline before the operation under
      * test, then load the known latch row without writing memory. */
     if(!context_mode(mode) || !(inp(0x3cc)&1u) || !et_inventory() ||
        !reference_page(bank) || !map_save(&map) || !seed(variant,&map) ||
        !et4k_capture_extensions(&io.ports,&before,1))
         return reset_setup_failed(mode,"entry layout/KEY/seed");
-    if(!reset_check_vram(&map,variant) || !map_enter(&map) ||
-       !reference_page(0) || !reference_set(&map,4,0))
-        return reset_setup_failed(mode,"entry VRAM/bank");
-    (void)raw_read(SEED_ADDR);
-    if(!map_exit(&map) || !reset_latches_match(variant))
-        return reset_setup_failed(mode,"entry latch witness");
+    if(!reset_check_vram(&map,variant)) return reset_setup_failed(mode,"entry VRAM");
+    if(measure_latches) {
+        if(!map_enter(&map) || !reference_page(0) || !reference_set(&map,4,0))
+            return reset_setup_failed(mode,"entry latch seed mapping");
+        (void)raw_read(SEED_ADDR);
+        if(!map_exit(&map)) return reset_setup_failed(mode,"entry map restore");
+        if(!reset_latches_match(bank,variant,&entry_latch)) {
+            report_reset_latches("entry",variant,&entry_latch);
+            return reset_setup_failed(mode,"entry mode-1 latch witness");
+        }
+    }
     cr31=reg_read(0x3d4u,0x31); cr3f=reg_read(0x3d4u,0x3f);
     clock=reg_read(SEQ,1); misc=inp(0x3cc);
     if(cr31>255u || cr3f>255u || clock>255u || (before.crtc32_37[2]&0xb4u) ||
-       (before.crtc32_37[3]&0x40u)) return reset_setup_failed(mode,"entry control profile");
+       (before.crtc32_37[3]&0x40u)) {
+        fprintf(logfile,"CR31=%02X CR34=%02X CR35=%02X CR3F=%02X SR01=%02X\n",
+                cr31,(unsigned)before.crtc32_37[2],(unsigned)before.crtc32_37[3],cr3f,clock);
+        return reset_setup_failed(mode,"entry control profile");
+    }
 
     /* Same reversible palette-bypass challenge as PALVCTX QUAL. */
     reset_attr16(before.attr16^0x80u);
@@ -1743,7 +1771,6 @@ static int run_reset_case(unsigned mode,unsigned bank)
     for(i=0;i<2u;++i)
         if(reg_read(SEQ,6u+i)!=before.seq6_7[i]) visible=0;
     if(reg_read(0x3d4u,0x31u)!=cr31 || inp(0x3cc)!=0xe3) visible=0;
-    latch_ok=reset_latches_match(variant);
     if(!reg_write(SEQ,1,0x21u)) return reset_setup_failed(mode,"post-reset blank");
     outp(0x3c0,trial_ac); /* First AC operation since reset entry */
     observed_ac=pal_vga_attr_read(&io.ports,0x3da,0);
@@ -1753,7 +1780,7 @@ static int run_reset_case(unsigned mode,unsigned bank)
     dac_r=inp(0x3c9); dac_g=inp(0x3c9); dac_b=inp(0x3c9);
     observed_attr16=pal_vga_attr_read(&io.ports,0x3da,0x16);
     control=bank_after==before.bank && saved_seq==0x010f0006UL;
-    if(control && visible && observed_attr16==before.attr16 && cr3f_echo==0)
+    if(!measure_latches && control && visible && observed_attr16==before.attr16 && cr3f_echo==0)
         live=reset_check_aperture(bank,variant);
     reset_attr16(before.attr16^0x80u);
     key_after=pal_vga_attr_read(&io.ports,0x3da,0x16);
@@ -1764,7 +1791,14 @@ static int run_reset_case(unsigned mode,unsigned bank)
     reset_attr16(before.attr16);
     inventory=et4k_capture_extensions(&io.ports,&after,1) && reset_inventory_equal(&before,&after);
     result.mismatch_valid=0;
-    ram=inventory && control && map_save(&post) && reset_check_vram(&post,variant);
+    if(inventory && control) {
+        if(measure_latches) latch_ok=reset_latches_match(bank,variant,&post_latch);
+        else ram=map_save(&post) && reset_check_vram(&post,variant);
+    }
+    if(measure_latches) {
+        report_reset_latches("entry",variant,&entry_latch);
+        if(latch_ok>=0) report_reset_latches("post-release/rekey",variant,&post_latch);
+    }
     fprintf(logfile,"RESET mode=%02X bank=%02X/%02X Misc=%02X/E3 SR01-04=%08lX "
             "CR34=%02X CR31=%02X SR06/07=%02X/%02X\n",mode,(unsigned)before.bank,bank_after,
             misc,saved_seq,(unsigned)before.crtc32_37[2],cr31,(unsigned)before.seq6_7[0],
@@ -1773,8 +1807,9 @@ static int run_reset_case(unsigned mode,unsigned bank)
             cr3f || cr3f_after?"SKIPPED":cr3f_echo==0?"PASS":"FAIL");
     fprintf(logfile,"AC16 trial before=%02X after=%02X expected=%02X; "
             "rekeyed inventory=%s latches=%s full VRAM=%s\n",key_before,key_after,
-            (unsigned)(before.attr16^0x80u),inventory?"PASS":"FAIL",latch_ok?"PASS":"FAIL",
-            !inventory || !control?"SKIPPED":ram?"PASS":"FAIL");
+            (unsigned)(before.attr16^0x80u),inventory?"PASS":"FAIL",
+            latch_ok<0?"SKIPPED":latch_ok?"PASS":"FAIL",
+            ram<0?"SKIPPED":ram?"PASS":"FAIL");
     if(result.mismatch_valid)
         fprintf(logfile,"VRAM offset=%lu expected=%02X got=%02X\n",result.mismatch,result.want,result.got);
     fprintf(logfile,"AC16 entry/observed=%02X/%02X AC phase=%s DAC continuation=%02X,%02X,%02X\n",
@@ -1782,17 +1817,23 @@ static int run_reset_case(unsigned mode,unsigned bank)
             dac_r,dac_g,dac_b);
     fprintf(logfile,"Post-release indexed controls before rekey=%s A000 plane reads=%s\n",
             visible?"PASS":"FAIL",live<0?"SKIPPED":live?"PASS":"FAIL");
-    return live==1 && visible && observed_attr16==before.attr16 && observed_ac==trial_ac &&
+    return (measure_latches?latch_ok==1:(live==1 && ram==1)) && visible && observed_attr16==before.attr16 && observed_ac==trial_ac &&
            dac_r==0x11u && dac_g==0x22u && dac_b==0x33u &&
-           control && inventory && latch_ok && ram && key_after==key_before &&
+           control && inventory && key_after==key_before &&
            cr3f==0 && cr3f_echo==0;
 }
 static int run_reset(void)
 {
-    int text,graphics;
-    fprintf(logfile,"RESET build v0301: stock setup prefix; ET4000AX 1 MiB\n");
-    text=run_reset_case(3u,0);
-    graphics=run_reset_case(0x12u,1u);
+    int text,graphics,text_latches,graphics_latches;
+    fprintf(logfile,"RESET build v0302: stock setup prefix; ET4000AX 1 MiB\n");
+    text=run_reset_case(3u,0,0);
+    graphics=run_reset_case(0x12u,1u,0);
+    text_latches=run_reset_case(3u,0,1);
+    graphics_latches=run_reset_case(0x12u,1u,1);
+    fprintf(logfile,"Memory passes text=%s planar=%s; latch passes text=%s planar=%s\n",
+            text?"PASS":"FAIL",graphics?"PASS":"FAIL",text_latches?"PASS":"FAIL",
+            graphics_latches?"PASS":"FAIL");
+    text=text && text_latches; graphics=graphics && graphics_latches;
     fprintf(logfile,"RESET text=%s planar=%s\n",text?"PASS":"FAIL",graphics?"PASS":"FAIL");
     return text && graphics;
 }
@@ -1805,7 +1846,7 @@ int main(int argc,char **argv)
     int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0, latchreg=0, packbank=0, reset=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD %s\n",argc>1 && !strcmp(argv[1],"RESET")?"v0301":"v0221");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD %s\n",argc>1 && !strcmp(argv[1],"RESET")?"v0302":"v0221");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }

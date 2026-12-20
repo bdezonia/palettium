@@ -166,6 +166,7 @@ int outp(unsigned p,int v)
             assert(!fault("PAL_SURVEY_DIFFERENT") && !fault("PAL_CROSS_PREFLIGHT_CHANGED"));
             ++reset_count;
             if(!reset_probe || fault("PAL_RESET_KEY_LOST")) key=0;
+            if(reset_probe && fault("PAL_RESET_SCRATCH_LOST")) planes[0][0x1234u]^=1;
             if(reset_probe && fault("PAL_RESET_VRAM_LOST")) planes[3][4UL*65536UL-1]^=1;
             if(reset_probe && fault("PAL_RESET_AC_LOST")) phase=0;
             if(reset_probe && fault("PAL_RESET_DAC_LOST")) di=0;
@@ -179,6 +180,9 @@ int outp(unsigned p,int v)
     case 0x3ce: gi=b; break;
     case 0x3cf: assert(gi<9); gc[gi]=b; break;
     case 0x3d4:
+        /* Native v0260 ET4000AX qualification: CR22 cannot supply
+         * latch values. RESET must use the mode-1 scratch transport. */
+        assert(!reset_probe || b!=0x22u);
         if(b==0x32u && ++inventory_reads==5u && fault("PAL_CROSS_PREFLIGHT_CHANGED"))
             crtc[0x34]^=1;
         ci=b; break;
@@ -247,6 +251,8 @@ void mock_vctx_ap_write(unsigned off,rg_u8 b)
     if(gc[5]&3) ++dumps;
     for(p=0;p<4;++p) if(seq[2]&(1u<<p)) {
         unsigned char value=(gc[5]&3)?latches[p]:b;
+        if(reset_probe && (gc[5]&3u)==1u && !reset_count && p==2 &&
+           fault("PAL_RESET_ENTRY_WITNESS_BAD")) value^=1u;
         if((gc[5]&3) && p==2 &&
            (fault("PAL_LATCH_BAD") ||
             (dumps==2 && fault("PAL_CAPTURE_ORACLE_BAD")) ||

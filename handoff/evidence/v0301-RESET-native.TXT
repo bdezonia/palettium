@@ -1,0 +1,9 @@
+PALETTIUM PALVCTX BUILD v0301
+Board=ET4000AX capacity=1048576 bytes
+Starting sequencer reset suite
+RESET build v0301: stock setup prefix; ET4000AX 1 MiB
+RESET mode=03 failed at entry latch witness
+RESET mode=12 failed at entry latch witness
+RESET text=FAIL planar=FAIL
+Text restored=03 page 0
+Result exit code=1

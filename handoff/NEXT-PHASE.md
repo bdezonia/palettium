@@ -1,3 +1,10 @@
+# v0302 — corrected DOS reset qualification
+
+Follow [the v0302 DOS procedure](HANDOFF-v0302.md). The v0301 native
+probe stopped before reset in both modes. The corrected test uses
+the existing mode-1 latch snapshot and independently checks all VRAM
+bytes. Use PALVCTX.TXT for this step.
+
 # v0301 — DOS reset qualification
 
 Use [the v0301 procedure](HANDOFF-v0301.md). One DOS run checks

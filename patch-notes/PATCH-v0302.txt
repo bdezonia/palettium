@@ -1,0 +1,6 @@
+Palettium v0302 incremental source overlay for v0301.
+Correct the DOS RESET latch measurement, run independent memory
+and latch passes, preserve v0301 native evidence, and exercise
+the ET4000AX CR22 limitation and independent results in host tests.
+Verify with sha256sum -c checksums/CHECKSUMS-v0302.sha256.
+Follow handoff/HANDOFF-v0302.md for the DOS test.
