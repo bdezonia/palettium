@@ -1,3 +1,11 @@
+# v0303 — resume Windows desktop qualification
+
+The native v0302 DOS report passed both memory and both latch cases.
+Follow [the v0303 Enhanced-mode procedure](HANDOFF-v0303.md) with
+the stock VGA display and grabber. Record desktop entry and, if it
+starts, normal exit with a responsive DOS prompt. The header and Q
+record identify the build and first reset outcome on a traced abort.
+
 # v0302 — corrected DOS reset qualification
 
 Follow [the v0302 DOS procedure](HANDOFF-v0302.md). The v0301 native

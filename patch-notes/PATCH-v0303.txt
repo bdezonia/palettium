@@ -1,0 +1,6 @@
+Palettium v0303 incremental source overlay for v0302.
+Qualify the measured system-owner reset and active CR3F zero repeat
+on the 1 MiB ET4000AX profile. Preserve v0302 native evidence and
+the first reset outcome in the host serial trace.
+Verify with sha256sum -c checksums/CHECKSUMS-v0303.sha256.
+Follow handoff/HANDOFF-v0303.md for one Enhanced-mode Windows run.

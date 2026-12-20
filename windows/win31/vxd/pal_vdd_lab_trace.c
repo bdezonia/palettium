@@ -25,6 +25,19 @@ static unsigned lcr,ier,dll,dlm,green,stage_byte,detail_byte;
 static unsigned last_page,last_code;
 static unsigned blocked_port,blocked_index,blocked_value,blocked_prior,loss_value;
 static unsigned long last_layout;
+static unsigned reset_seen,reset_done,reset_misc,reset_clock,reset_phases,reset_attr,reset_config,reset_step;
+void pal_vdd_lab_reset_entry(unsigned misc,unsigned clock,unsigned phases,unsigned attr)
+{
+    if(dumped || reset_seen) return;
+    reset_seen=1; reset_misc=misc; reset_clock=clock;
+    reset_phases=phases; reset_attr=attr;
+}
+void pal_vdd_lab_reset_state(unsigned config,unsigned step,int pending)
+{
+    if(dumped || !reset_seen || reset_done) return;
+    reset_config=config; reset_step=step;
+    reset_done=!pending;
+}
 void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout)
 {
     if(!dumped) { last_page=page; last_code=code; last_layout=layout; }
@@ -125,7 +138,7 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0301u,4); field(reason,2);
+    character('V'); field(0x0303u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();
@@ -142,6 +155,10 @@ static void dump_events(unsigned reason)
         const TraceEvent *first=&events[(next+BEFORE-1u)%BEFORE];
         character('X'); field(first->port,4); field(first->value>>8,2);
         field(loss_value,2); field(first->state,2); line_end();
+    }
+    if(reset_seen) {
+        character('Q'); field(reset_misc,2); field(reset_clock,2); field(reset_phases,2);
+        field(reset_attr,2); field(reset_config,2); field(reset_step,2); line_end();
     }
     slot=(next+BEFORE-count)%BEFORE;
     for(i=0;i<count && !uart_dead;++i) {

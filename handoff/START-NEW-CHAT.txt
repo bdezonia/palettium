@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0302. If using the historical v0255 full snapshot,
+snapshot, including v0303. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0302.md and docs/v0302-reset-latch-witness.md
+HANDOFF-v0303.md and docs/v0303-qualified-owner-reset.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,7 +22,7 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume v0303 from the corrected v0302 real-DOS RESET report.
-Both v0301 cases stopped before reset at the entry latch check.
-The v0300 Windows trace showed a blocked sequencer reset and a
-later CR3F=00 epoch loss. Desktop and normal DOS exit remain open.
+Resume from v0303. The native v0302 DOS run passed the two memory
+and two latch cases. The v0303 VDD now checks the observed reset and
+CR3F zero repeat. Use the next native Windows result to guide v0304.
+Desktop startup and a normal Windows-to-DOS exit remain open.

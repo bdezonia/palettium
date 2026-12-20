@@ -43,6 +43,7 @@ typedef struct Mock {
     rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
     unsigned ac_data, dac_read, dac_pos;
     unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
+    unsigned measured_reset;
     unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release, corrupt_control;
     unsigned force_bank, force_bank_value, force_clock;
     rg_u8 rgb[3];
@@ -117,7 +118,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     }
     if (port == crtc_port() + 1u) {
         ++v->data_writes;
-        assert(v->seq[1] & 0x20u);
+        assert(v->measured_reset || (v->seq[1] & 0x20u));
         /* Only explicit owner tests permit extension data writes. */
         assert(v->crtc_index <= 0x18u || v->allow_owner_ext);
         if (v->crtc_index < 8u && (v->crtc[0x11] & 0x80u)) return;
@@ -136,7 +137,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     switch (port) {
     case 0x3c2:
         ++v->data_writes;
-        assert((v->seq[0] & 3u) == 1u && (v->seq[1] & 0x20u));
+        assert((v->seq[0] & 3u) == 1u && (v->measured_reset || (v->seq[1] & 0x20u)));
         if (!v->drop_misc) v->misc = value;
         break;
     case 0x3c4:
@@ -152,7 +153,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         assert(v->seq_index < 5u);
         if (v->seq_index == 1u && ((v->seq[1] ^ value) & ~0x20u))
             assert((v->seq[0] & 3u) == 1u);
-        if(v->context_pages && v->seq_index==0u && (value&3u)==1u) v->key=0;
+        if(v->context_pages && !v->measured_reset && v->seq_index==0u && (value&3u)==1u) v->key=0;
         if(v->seq_index==0u && (v->seq[0]&3u)==1u && (value&3u)==3u) {
             if(v->drop_reset_release) break;
             /* Hypothetical reset-dependent mapping change, to prove
@@ -4087,6 +4088,106 @@ static void coverage_crtc_controls(void)
     puts("PASS: corrupt CR35 readback and alternate read-modify-write owner seed refuse");
 }
 
+/* Exercise real owner callbacks with the stock Windows byte order, including
+ * its CR34 and CR31 reads. Injections cover both qualification boundaries. */
+static void coverage_profile_reset(void)
+{
+    SwitchTest s;
+    unsigned trial,i;
+    unsigned long value=0,reads,writes;
+    PAL_VgaScratchCoverage before;
+    for(trial=0;trial<11u;++trial) {
+        coverage_setup(&s,4,1);
+        m.measured_reset=m.owner_key_test=m.allow_owner_ext=1;
+        m.misc=s.owner_map.regs->misc=(rg_u8)(trial==1u?0xe3u:0x67u);
+        m.bank=s.et_owner.regs.bank=(rg_u8)(trial==1u?0x11u:0);
+        m.seq[0]=s.owner_map.regs->seq[0]=3;
+        m.seq[1]=s.owner_map.regs->seq[1]=0;
+        m.seq[6]=s.et_owner.regs.seq6_7[0]=0;
+        m.seq[7]=s.et_owner.regs.seq6_7[1]=0xfc;
+        m.crtc[0x34]=s.et_owner.regs.crtc32_37[2]=8;
+        m.crtc[0x31]=m.crtc[0x3f]=0;
+        m.attr[0x16]=s.et_owner.regs.attr16=0;
+        m.ac_data=s.context.access.attr_data=1;
+        m.attr_index=s.context.access.attr_index=0;
+        s.context.access.color_io=1;
+        native_owner_write(&s,0x3bf,3,0);
+        native_owner_write(&s,0x3d8,0xa0,0);
+        assert(s.et_owner.key_seen);
+        assert(pal_vdd_page_resolve_native(0xa0,100));
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        before=s.owner_map.coverage;
+        if(trial==2) m.crtc[0x3f]=1;
+        if(trial==3) m.drop_ext_select=1;
+        if(trial==4) s.context.access.attr_index=32;
+        native_owner_write(&s,0x3c4,0,0);
+        expect_out_closed=1;
+        native_owner_write(&s,0x3c5,1,0);
+        assert(!s.owner_map.exposed && !expect_out_closed &&
+               pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED);
+        if(trial>=2 && trial<=4) {
+            assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.et_owner.cr3f_zero &&
+                   s.owner_map.blocked_write.value==1 && m.crtc_index==s.owner_map.regs->crtc_index);
+            continue;
+        }
+        assert(s.owner_map.config==PAL_VGA_CONFIG_PROFILE_RESET);
+        if(trial==5) {
+            native_owner_write(&s,0x3c4,0x0300,1);
+            assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_SEQUENCE);
+            continue;
+        }
+        if(trial==6) m.force_clock=1;
+        native_owner_write(&s,0x3c4,0x0101,1);
+        if(trial==6) {
+            assert(!s.owner_map.valid && !s.et_owner.cr3f_zero);
+            continue;
+        }
+        native_owner_write(&s,0x3c4,0x0f02,1);
+        native_owner_write(&s,0x3c4,0x0003,1);
+        native_owner_write(&s,0x3c4,0x0604,1);
+        native_owner_write(&s,0x3c2,0xe3,0);
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        for(i=0;i<2u;++i) {
+            native_owner_write(&s,0x3d4,i?0x31:0x34,0);
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3d5,&value));
+            native_owner_write(&s,0x3d4,i?0x0031:0x0834,1);
+        }
+        native_owner_write(&s,0x3c4,0x0006,1);
+        native_owner_write(&s,0x3c4,0xfc07,1);
+        if(trial==7) m.crtc[0x3f]=1;
+        if(trial==8) m.reset_map_change=1;
+        native_owner_write(&s,0x3c4,0x0300,1);
+        assert(!s.owner_map.exposed && m.seq_index==0 && m.crtc_index==0x31 &&
+               m.gc_index==s.owner_map.regs->gc_index);
+        if(trial==7 || trial==8) {
+            assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_REFRESH &&
+                   !s.et_owner.cr3f_zero && !pal_vdd_page_resolve_native(0xa0,100));
+            continue;
+        }
+        assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) && s.et_owner.cr3f_zero &&
+               !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+               pal_vdd_page_resolve_native(0xa0,100));
+        if(trial==10) m.crtc[0x3f]=1; /* Changed after release; OUT would hide it. */
+        expect_out_closed=1;
+        native_owner_write(&s,0x3d4,trial==9?0x013f:0x003f,1);
+        assert(!expect_out_closed && !s.owner_map.exposed && m.aperture_reads==reads &&
+               m.aperture_writes==writes);
+        if(trial==10) assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION &&
+                             m.crtc[0x3f]==0 && !pal_vdd_page_resolve_native(0xa0,100));
+        else if(trial==9) assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_INDEXED_WRITE);
+        else {
+            assert(s.owner_map.valid && pal_vdd_page_resolve_native(0xa0,100));
+            value=0;
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3d5,&value));
+            assert(value==0 && s.owner_map.valid);
+            expect_out_closed=1;
+            native_owner_write(&s,0x3d5,0,0);
+            assert(!expect_out_closed && s.owner_map.valid && !s.owner_map.exposed);
+        }
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: measured reset profile, ordered data, live inventory, selector recovery, CR3F zero and demand remap");
+}
 static void coverage_extended_config(void)
 {
     SwitchTest s;
@@ -6654,7 +6755,7 @@ int main(int argc,char **argv)
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
-    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads(); coverage_control_write(); coverage_cr31(); coverage_seq_controls(); coverage_crtc_controls();
+    coverage_reset_recheck(); coverage_profile_reset(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads(); coverage_control_write(); coverage_cr31(); coverage_seq_controls(); coverage_crtc_controls();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

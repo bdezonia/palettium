@@ -21,22 +21,24 @@ static int key_read(const PAL_VgaRegisterState *r,unsigned port,rg_u8 value)
 /* Only repeat the known enable sequence in a seeded physical epoch.
  * The owner issued both OUTs. Mode-control readback is not a KEY
  * oracle. Verify the active decode and unchanged bank after A0. */
-static int finish_key(const void *cookie,const PAL_VgaRegisterState *r,
+static int finish_key(void *cookie,const PAL_VgaRegisterState *r,
                       const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 value)
 {
-    const ET4K_OwnerMapState *s=cookie;
+    ET4K_OwnerMapState *s=cookie;
     rg_u8 misc,bank;
-    return s && s->regs.valid && r && io && io->read &&
+    if(!s) return 0;
+    s->key_seen=(rg_u8)(s->regs.valid && r && io && io->read &&
            port==((r->misc&1u)?0x3d8u:0x3b8u) && value==0xa0u &&
            io->read(io->cookie,0x3ccu,&misc) && misc==r->misc &&
-           io->read(io->cookie,BANK_PORT,&bank) && bank==s->regs.bank;
+           io->read(io->cookie,BANK_PORT,&bank) && bank==s->regs.bank);
+    return s->key_seen;
 }
 
 static int seed(void *cookie,const PAL_VgaContextImage *i)
 {
     ET4K_OwnerMapState *s=cookie;
     if(!s) return 0;
-    s->cr31_seen=0;
+    s->key_seen=s->cr3f_zero=s->cr31_seen=0;
     s->cr31=0;
     if(!et4k_context_seed_extra(i->binding,&s->regs,i->extra)) return 0;
     /* CR35 bit 6 enables alternate read-modify-write. The current
@@ -88,21 +90,6 @@ static int inventory_byte(const ET4K_ExtRegisters *e,const PAL_VgaRegisterState 
     else return 0;
     return 1;
 }
-/* Observe the original data IN without selecting or rereading data.
- * Only the stable indexed bytes already checked by restore qualify.
- * AC16 requires separate phase handling and is deliberately absent. */
-static PAL_VgaOwnerMapEvent inventory_read(const ET4K_ExtRegisters *e,
-                  const PAL_VgaRegisterState *r,const PAL_VgaOwnerReadIo *io,
-                  unsigned port,rg_u8 value)
-{
-    rg_u8 index=port==0x3c5u?r->seq_index:r->crtc_index;
-    rg_u8 expected,misc,selector;
-    if(!inventory_byte(e,r,port,index,&expected)) return PAL_VGA_OWNER_UNKNOWN;
-    if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
-       misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
-       selector!=index || value!=expected) return PAL_VGA_OWNER_MISMATCH;
-    return PAL_VGA_OWNER_UNCHANGED;
-}
 /* ET4000 data book pp. 131-134. Exclude translation ROM, tri-state
  * and 6845 compatibility. Require every bit including clocks unchanged. */
 static int control_profile(const ET4K_ExtRegisters *e)
@@ -133,11 +120,36 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
 static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                          unsigned port,unsigned index,rg_u8 *prior)
 {
+    if(index==0x3fu && port==0x3d5u && (r->misc&1u) && s->cr3f_zero) {
+        *prior=0;
+        return 1;
+    }
     if(index==0x31u && s->cr31_seen && port==((r->misc&1u)?0x3d5u:0x3b5u)) {
         *prior=s->cr31;
         return 1;
     }
     return inventory_byte(&s->regs,r,port,index,prior);
+}
+/* Observe the original data IN without selecting or rereading data.
+ * The prior must come from a verified inventory or reset boundary.
+ * AC16 requires separate phase handling and is deliberately absent. */
+static PAL_VgaOwnerMapEvent inventory_read(const ET4K_OwnerMapState *s,
+                  const PAL_VgaRegisterState *r,const PAL_VgaOwnerReadIo *io,
+                  unsigned port,rg_u8 value)
+{
+    rg_u8 index=port==0x3c5u?r->seq_index:r->crtc_index;
+    rg_u8 expected,misc,selector;
+    if(!control_prior(s,r,port,index,&expected)) return PAL_VGA_OWNER_UNKNOWN;
+    if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
+       misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
+       selector!=index || value!=expected) return PAL_VGA_OWNER_MISMATCH;
+    return PAL_VGA_OWNER_UNCHANGED;
+}
+static int repeat_prior(const void *cookie,const PAL_VgaRegisterState *r,
+                        const PAL_VgaOwnerWrite *w,rg_u8 *prior)
+{
+    return w->index==0x3fu && w->value==0 &&
+           control_prior(cookie,r,w->port,w->index,prior);
 }
 static int control_write(const ET4K_OwnerMapState *s,unsigned index,rg_u8 prior,rg_u8 value)
 {
@@ -154,7 +166,7 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
     if(!writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x31u)
         return sample_cr31(s,r,io,port,value);
     if(!writing && port!=BANK_PORT)
-        return inventory_read(&s->regs,r,io,port,value);
+        return inventory_read(s,r,io,port,value);
     if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
     /* The common observer has already processed any selector byte
      * of an OUTW. Verify the same effective index as the forecast. */
@@ -194,8 +206,54 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
            (s && r && control_prior(s,r,w->port,w->index,&prior) &&
             control_write(s,w->index,prior,w->value)));
 }
-/* Reset persistence of the complete extension configuration has
- * not been established. Do not certify standard-only refresh. */
+/* Measured on the 1 MiB 86Box AX profile in modes 03 and 12. */
+static const PAL_VgaOwnerWrite setup_writes[]={
+    {0x3c5,0,1}, {0x3c5,1,1}, {0x3c5,2,15}, {0x3c5,3,0}, {0x3c5,4,6},
+    {0x3c2,0,0xe3}, {0x3d5,0x34,8}, {0x3d5,0x31,0},
+    {0x3c5,6,0}, {0x3c5,7,0xfc}, {0x3c5,0,3}
+};
+static int reset_eligible(const void *cookie,const PAL_VgaRegisterState *r,
+                          const PAL_VgaAccessState *a)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    unsigned phases=PAL_VGA_KNOWN_MISC|PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC;
+    return s && s->key_seen && control_profile(&s->regs) && r->seq[0]==3 &&
+           !(r->seq[1]&0x20u) && a && a->color_io && a->attr_data && !a->attr_index &&
+           (a->known&phases)==phases &&
+           ((r->misc==0x67u && s->regs.bank==0) || (r->misc==0xe3u && s->regs.bank==0x11u)) &&
+           s->regs.crtc32_37[2]==8 && !s->regs.seq6_7[0] && s->regs.seq6_7[1]==0xfcu &&
+           !s->regs.attr16;
+}
+static int port_equals(const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 expected)
+{
+    rg_u8 actual;
+    return io->read(io->cookie,port,&actual) && actual==expected;
+}
+static int verify_reset(void *cookie,const PAL_VgaRegisterState *r,
+                        const PAL_VgaOwnerReadIo *io,int release)
+{
+    ET4K_OwnerMapState *s=cookie;
+    static const rg_u8 ci[]={0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x3f};
+    static const rg_u8 si[]={0,1,6,7};
+    rg_u8 cr[8],sr[4];
+    unsigned i;
+    s->cr3f_zero=0; s->key_seen=0;
+    cr[0]=cr[7]=0;
+    for(i=0;i<6u;++i) cr[i+1u]=s->regs.crtc32_37[i];
+    sr[0]=3; sr[1]=r->seq[1]; sr[2]=0; sr[3]=0xfc;
+    if(!io || !io->read || !io->select || !port_equals(io,0x3cc,r->misc) ||
+       !port_equals(io,BANK_PORT,s->regs.bank) ||
+       !pal_vga_owner_check_indices(io,0x3d4,r->crtc_index,ci,cr,8) ||
+       !pal_vga_owner_check_indices(io,0x3c4,r->seq_index,si,sr,4) ||
+       (s->cr31_seen && s->cr31)) return 0;
+    s->cr31_seen=1; s->cr31=0;
+    s->cr3f_zero=(rg_u8)release;
+    return 1;
+}
+static const PAL_VgaResetProfile setup_reset={
+    setup_writes,sizeof(setup_writes)/sizeof(setup_writes[0]),reset_eligible,verify_reset
+};
+
 static int byte(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
                   rg_offset physical,int writing,PAL_VgaMemAddress *address)
 {
@@ -226,7 +284,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key};
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,&setup_reset,repeat_prior};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

@@ -50,7 +50,8 @@ static int owner_select(void *cookie,unsigned port,rg_u8 value)
        pal_vga_owner_map_ready(c->owner_map) || !c->port_busy ||
        !c->bus || c->bus->phase!=PAL_VDD_BUS_IDLE || !c->bus->control ||
        !c->bus->control->native ||
-       (port!=0x3c4u && port!=0x3ceu) ||
+       (port!=0x3c4u && port!=0x3ceu &&
+        (!c->owner_map->regs || port!=((c->owner_map->regs->misc&1u)?0x3d4u:0x3b4u))) ||
        !pal_vga_resource_ports_contains(&c->bus->control->native->resources.ports,port) ||
        !pal_vga_resource_ports_contains(&c->bus->control->native->resources.ports,port+1u))
         return 0;
@@ -81,6 +82,9 @@ static int observe(PAL_Win31VddContext *c,const RG_VideoMap *map,unsigned long v
     {
         PAL_VgaOwnerMap *m=c->owner_map;
         unsigned state=m?((m->valid?1u:0u)|(m->exposed?2u:0u)|(m->config<<2)):0xffu;
+        if(m && m->valid && writing && port==0x3c5u && !m->regs->seq_index && value==1u)
+            pal_vdd_lab_reset_entry(m->regs->misc,m->regs->seq[1],c->access.known,
+                         c->access.attr_index|(c->access.attr_data?0x80u:0u));
         if(m && m->blocked_write.port)
             pal_vdd_lab_first_block(m->blocked_write.port,m->blocked_write.index,
                                     m->blocked_write.value,m->blocked_prior);
@@ -89,6 +93,9 @@ static int observe(PAL_Win31VddContext *c,const RG_VideoMap *map,unsigned long v
 #endif
     result=pal_vga_owner_map_observe(c->owner_map,&io,&c->access,&c->scratch,port,writing,value);
 #ifdef PAL_VDD_LAB_COM2
+    if(c->owner_map)
+        pal_vdd_lab_reset_state(c->owner_map->config,c->owner_map->reset_step,
+                                c->owner_map->config==PAL_VGA_CONFIG_PROFILE_RESET);
     if(c->owner_map && c->owner_map->loss.reason &&
        c->owner_map->loss.port==port) {
         const PAL_VgaOwnerLoss *l=&c->owner_map->loss;
@@ -248,9 +255,12 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
         /* Failed prospective closure: no OUT. */
         return port_fault(c);
     }
-    if(type!=PAL_WIN31_IO_BYTE_IN)
-        pal_vga_owner_map_prepare(c->owner_map,&c->access,port,
-               type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc);
+    if(type!=PAL_WIN31_IO_BYTE_IN) {
+        PAL_VgaOwnerReadIo io;
+        io.cookie=c; io.read=owner_readback; io.select=owner_select;
+        pal_vga_owner_map_prepare_io(c->owner_map,&c->access,port,
+               type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc,&io,&c->scratch);
+    }
     if(type==PAL_WIN31_IO_WORD_OUT) {
         PAL_TRACE_EVENT('I',port,(unsigned)(*acc&65535u),2u);
         pal_vdd_os_out16(port,(unsigned)(*acc&0xffffUL));

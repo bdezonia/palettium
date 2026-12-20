@@ -15,6 +15,10 @@ typedef struct PAL_VgaOwnerReadIo {
     int (*read)(void *,unsigned,rg_u8 *);
     int (*select)(void *,unsigned,rg_u8);
 } PAL_VgaOwnerReadIo;
+/* Compare ordinary indexed controls and restore the saved selector, even
+ * after an intermediate mismatch. Requires serialized, closed access. */
+int pal_vga_owner_check_indices(const PAL_VgaOwnerReadIo *,unsigned port,rg_u8 saved,
+                                const rg_u8 *indices,const rg_u8 *expected,unsigned count);
 typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNKNOWN=0,
     PAL_VGA_OWNER_UNCHANGED,
@@ -53,7 +57,8 @@ typedef enum PAL_VgaOwnerConfig {
     PAL_VGA_CONFIG_STABLE=0,
     PAL_VGA_CONFIG_RESET, /* qualified synchronous reset in progress */
     PAL_VGA_CONFIG_SEQUENCE, /* board must qualify next observation */
-    PAL_VGA_CONFIG_BLOCKED /* no recovery within this backing epoch */
+    PAL_VGA_CONFIG_BLOCKED, /* no recovery within this backing epoch */
+    PAL_VGA_CONFIG_PROFILE_RESET /* board-qualified ordered transaction */
 } PAL_VgaOwnerConfig;
 
 /* A qualified aperture block can currently decode no video RAM.
@@ -73,6 +78,16 @@ typedef enum PAL_VgaOwnerConfig {
  * Callbacks use only their caller-owned board state; never map memory,
  * transfer VRAM, allocate, or authorize anything. NULL extension
  * supports only the standard qualified VGA register path. */
+/* A board can qualify an ordered set of owner data writes. The common
+ * observer still verifies selectors, extensions and each standard OUT.
+ * Both boundary checks run with the aperture closed. */
+typedef struct PAL_VgaResetProfile {
+    const PAL_VgaOwnerWrite *writes;
+    unsigned count;
+    int (*eligible)(const void *,const PAL_VgaRegisterState *,const PAL_VgaAccessState *);
+    int (*verify)(void *,const PAL_VgaRegisterState *,const PAL_VgaOwnerReadIo *,int release);
+} PAL_VgaResetProfile;
+
 typedef struct PAL_VgaOwnerMapOps {
     int (*seed)(void *,const PAL_VgaContextImage *);
     /* Non-NULL candidate is a recognized prospective extension
@@ -117,8 +132,13 @@ typedef struct PAL_VgaOwnerMapOps {
     /* Optional single observed read before completion. Pure predicate,
      * never initiates I/O or permits aperture access. */
     int (*sequence_read)(const PAL_VgaRegisterState *,unsigned,rg_u8);
-    int (*finish_sequence)(const void *,const PAL_VgaRegisterState *,
+    int (*finish_sequence)(void *,const PAL_VgaRegisterState *,
                            const PAL_VgaOwnerReadIo *,unsigned,rg_u8);
+    const PAL_VgaResetProfile *reset;
+    /* Optional board-specific read of the physical prior for a qualified
+     * indexed repeat. Nonzero requires a fence even on an atomic OUTW. */
+    int (*repeat_prior)(const void *,const PAL_VgaRegisterState *,
+                        const PAL_VgaOwnerWrite *,rg_u8 *);
 } PAL_VgaOwnerMapOps;
 
 /* Optional same-device absolute byte transport, separate from the
@@ -157,7 +177,7 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaRegisterState *regs;
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
-    unsigned valid, ever_exposed, sequence_read_seen;
+    unsigned valid, ever_exposed, sequence_read_seen, reset_step;
     PAL_VgaOwnerConfig config;
     PAL_VgaOwnerLoss loss;
     /* First unsupported standard transition, even if no epoch loss
@@ -210,6 +230,9 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
  * direct grants during reset or unqualified configuration. */
 void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
                                unsigned port,unsigned width,unsigned value);
+void pal_vga_owner_map_prepare_io(PAL_VgaOwnerMap *,const PAL_VgaAccessState *,
+                               unsigned port,unsigned width,unsigned value,const PAL_VgaOwnerReadIo *,
+                               PAL_VgaScratchShadow *);
 /* Pending/blocked configuration cannot grant a page or capture. */
 int pal_vga_owner_map_ready(const PAL_VgaOwnerMap *);
 /* Only after actual complete aperture revocation/readback under

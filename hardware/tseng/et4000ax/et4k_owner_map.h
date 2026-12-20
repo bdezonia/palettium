@@ -9,7 +9,7 @@
 typedef struct ET4K_OwnerMapState {
     ET4K_ExtRegisters regs;
     /* Physical owner observation only. Never saved or replayed. */
-    rg_u8 cr31,cr31_seen;
+    rg_u8 cr31,cr31_seen,key_seen,cr3f_zero;
 } ET4K_OwnerMapState;
 int et4k_owner_map_bind(PAL_VgaOwnerMap *,ET4K_OwnerMapState *,
                          const ET4K_ContextIo *);

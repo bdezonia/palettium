@@ -24,6 +24,8 @@
 void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout);
 void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned value,unsigned prior,unsigned reason);
 void pal_vdd_lab_first_block(unsigned port,unsigned index,unsigned value,unsigned prior);
+void pal_vdd_lab_reset_entry(unsigned misc,unsigned clock,unsigned phases,unsigned attr);
+void pal_vdd_lab_reset_state(unsigned config,unsigned step,int pending);
 void pal_vdd_lab_event(unsigned kind,unsigned port,unsigned value,unsigned state);
 void pal_vdd_lab_terminal(unsigned message,unsigned rc,unsigned flags,unsigned phase);
 #define PAL_TRACE_EVENT(k,p,v,s) pal_vdd_lab_event((k),(p),(v),(s))

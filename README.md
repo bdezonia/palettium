@@ -1236,3 +1236,12 @@ PALVCTX RESET now uses the existing banked mode-1 latch snapshot
 and runs the full VRAM comparisons independently. See the
 [one-command DOS test](handoff/HANDOFF-v0302.md) and
 [native findings](docs/v0302-reset-latch-witness.md).
+
+### v0303 — qualified owner reset and CR3F repeat
+
+The v0302 native DOS run retained 1 MiB of VRAM and the four latch
+bytes in both tested modes. The system-only VDD now verifies the
+measured reset sequence with pages closed, checks the live pipeline
+on release, and verifies the subsequent CR3F zero repeat. Follow the
+[Windows test procedure](handoff/HANDOFF-v0303.md) and see the
+[native measurements and qualification limits](docs/v0303-qualified-owner-reset.md).
