@@ -70,6 +70,7 @@ static rg_u8 mock_in(void *cookie, unsigned port)
     assert(v == &m);
     ++v->io_count;
     if (port == crtc_port()) return v->crtc_index;
+    if (port == (crtc_port()^0x60u) || port == (crtc_port()^0x60u)+1u) return 0xffu;
     if (port == crtc_port() + 1u)
         return v->cr22 && v->crtc_index==0x22u ? v->latch[v->gc[4]&3u] : v->crtc[v->crtc_index];
     if (port == crtc_port() + 6u) {
@@ -2983,6 +2984,64 @@ static void live_owner_byte(unsigned pages,int et)
            s.bus.phase==PAL_VDD_BUS_FAULT && !s.owner_map.valid && !s.context.scratch.known);
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication");
+}
+static void coverage_passive_probes(unsigned pages,int et)
+{
+    SwitchTest s;
+    PAL_VgaScratchCoverage before;
+    unsigned active,inactive,closes,index;
+    unsigned long value,reads,writes;
+    rg_u8 latch[4];
+    coverage_setup(&s,pages,et);
+    active=crtc_port(); inactive=active^0x60u;
+    before=s.owner_map.coverage;
+    reads=m.aperture_reads; writes=m.aperture_writes;
+    index=m.crtc_index;
+    memcpy(latch,m.latch,4);
+    value=0x12345600UL;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,inactive,&value) &&
+           value==0x123456ffUL);
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,inactive+1u,&value) &&
+           m.crtc_index==index);
+    native_owner_write(&s,active,0x22,0);
+    m.cr22=1;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,active+1u,&value) &&
+           (value&255u)==latch[m.gc[4]&3u]);
+    assert(s.owner_map.valid && !s.owner_map.loss.reason &&
+           !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+           !memcmp(latch,m.latch,4) && m.aperture_reads==reads && m.aperture_writes==writes);
+    native_owner_write(&s,active,index,0);
+    assert(pal_vdd_page_resolve_native(0xa0,100));
+    closes=fence_closes;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,inactive,&value) &&
+           fence_closes==closes && s.owner_map.valid && s.owner_map.exposed==1UL);
+    /* An unknown active CRTC data read is still unqualified. Close
+     * all exposed routes and retain the original causal event. */
+    native_owner_write(&s,active,0x27,0);
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,active+1u,&value));
+    assert(!s.owner_map.valid && !s.owner_map.exposed && !s.owner_map.coverage.store &&
+           s.owner_map.loss.reason==PAL_VGA_LOSS_EXTENSION &&
+           s.owner_map.loss.port==active+1u && s.owner_map.loss.index==0x27u &&
+           !s.owner_map.loss.writing);
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+               (0xc50027UL|((unsigned long)((active+1u)&255u)<<8)) &&
+           route_maps==1);
+    /* A changed actual IOAS makes even a previously passive probe
+     * unproven. No grant and first reason survives later reads. */
+    coverage_setup(&s,pages,et);
+    active=crtc_port(); inactive=active^0x60u;
+    m.misc^=2u;
+    value=0;
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,inactive,&value));
+    assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION &&
+           s.owner_map.loss.port==inactive);
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+               (0xc600ffUL|((unsigned long)(inactive&255u)<<8)) && !route_maps);
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: qualified passive CRTC reads retain provenance, unknown or contradictory read records first cause and refuses page");
 }
 /* Windows can request any page in the entire VGA reservation, even
  * when only one of the standard hardware windows is decoded. */
@@ -6051,6 +6110,7 @@ int main(int argc,char **argv)
     runtime_boot_tests(1,0); runtime_boot_tests(4,1);
     native_routed_owner(0,0); native_routed_owner(1,0);
     native_routed_owner(0,1); native_routed_owner(1,1);
+    coverage_passive_probes(1,0); coverage_passive_probes(4,1);
     coverage_inactive_window(1,0); coverage_inactive_window(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();

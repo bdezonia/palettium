@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0290. If using the historical v0255 full snapshot,
+snapshot, including v0291. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0290.md and docs/v0290-owner-map-publication.md
+HANDOFF-v0291.md and docs/v0291-owner-observation-and-handback.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,17 +22,17 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0291. Native verified v0289 repeat 75:00 green 15
-red 02, BOOTLOG(7).TXT identical to (5),(6). Layout-specific
-trace unavailable. v0290 prevents ignored required owner seed
-failure from publishing physical owner; separates epoch checks
-from config stability, shows 4C / 4D / 7E / E0..FF. See docs.
-Both board fault-injection tests and existing suite pass; native
-cause not yet proved. Same build/pack --board et4k
---system-only-lab --trace-isabugger, copy fresh PALVDBG.386
-with identical name. No SYSTEM.INI or other naming changes.
-Cold boot WIN /3 /B, report full status bar and new BOOTLOG
-if available. If desktop, normal exit without DOS apps/grab.
-No new probe or UMB reservation. Production matched PM/services/
-driver/grabber, guest ownership and normal DOS return remain
-unqualified.
+Resume with v0292. Actual v0290 7E:A0 green 05 red 02
+proves initialized epoch invalidated before direct map. BOOTLOG(8)
+unchanged; VM rebooted while copying after failed WIN. v0291
+qualifies documented passive CRTC reads, retains first loss event
+C/D:port + green selector/value, independently shows exit outcome
+in red upper bits. Both selected regression suites pass; actual
+specific initiating event and reboot cause not yet proved.
+Build and pack --board et4k --system-only-lab --trace-isabugger,
+replace same PALVDBG.386, no SYSTEM.INI changes. Use backed-up
+disposable VM, cold boot WIN /3 /B. Screenshot before cold restart,
+copy new log only after cold boot or offline extraction. No DOS
+apps/normal handback claim until actually tested. No new probe or
+UMB reservation. Production matched PM/services/driver/grabber,
+guest ownership and normal DOS return remain unqualified.

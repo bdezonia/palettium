@@ -1127,3 +1127,15 @@ from configuration stability. Missing epoch reports exact reason.
 Both selected board injection regressions and native/packer tests
 pass. Installed naming and repaired SYSTEM.INI unchanged.
 See [v0290 owner-map publication](docs/v0290-owner-map-publication.md).
+
+### v0291 — passive VGA reads and first owner loss evidence
+
+Actual v0290 trace 7E:A0 green 05 confirms post-seed invalidation
+rather than missing initialization. Qualify passive CRTC reads
+on explicitly selected adapters with approved current readback;
+unknown and contradictory operations retain existing refusals.
+Preserve first causal I/O event, plus independent measured
+System_Exit outcome in traced lab. Both selected board suites
+pass. Unexpected native reboot remains unqualified; use backed-up
+VM and cold restart after failed startup. See
+[v0291 observation and handback](docs/v0291-owner-observation-and-handback.md).

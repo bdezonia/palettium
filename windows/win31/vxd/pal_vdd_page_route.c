@@ -155,10 +155,17 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
     PAL_VgaEpochStatus epoch;
     unsigned detail,flags;
     if(!p || p->failure!=PAL_PAGE_FAIL_ADMISSION ||
-       p->admission!=PAL_VGA_ADMIT_UNPROVEN ||
+       (p->admission!=PAL_VGA_ADMIT_UNPROVEN && p->admission!=PAL_VGA_ADMIT_BLOCKED) ||
        page<PAL_VDD_APERTURE_FIRST || page>=PAL_VDD_APERTURE_FIRST+PAL_VDD_APERTURE_COUNT) return 0;
     m=p->context?p->context->owner_map:0;
     epoch=pal_vga_owner_map_epoch_status(m);
+    if(m && !m->valid && m->loss.reason!=PAL_VGA_LOSS_NONE) {
+        const PAL_VgaOwnerLoss *loss=&m->loss;
+        unsigned info=loss->index!=255u?loss->index:loss->value;
+        return ((unsigned long)((loss->writing?0xd0u:0xc0u)|loss->reason)<<16)|
+               ((unsigned long)(loss->port&255u)<<8)|info;
+    }
+    if(p->admission!=PAL_VGA_ADMIT_UNPROVEN) return 0;
     /* No ambiguous 75:00 fallback on this path. Show exact faulting
      * page and why the pre-existing owner epoch cannot be used. */
     if(epoch!=PAL_VGA_EPOCH_READY)

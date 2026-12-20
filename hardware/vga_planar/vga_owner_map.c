@@ -29,6 +29,7 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
     if(!m) return;
     m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
     m->config=PAL_VGA_CONFIG_STABLE;
+    memset(&m->loss,0,sizeof(m->loss));
     pal_vga_coverage_forget(&m->coverage);
 }
 PAL_VgaSeedResult pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
@@ -61,8 +62,9 @@ PAL_VgaEpochStatus pal_vga_owner_map_epoch_status(const PAL_VgaOwnerMap *m)
 }
 
 /* Monotone union of all potentially writable rows of exposed blocks. */
-static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch)
+static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch,PAL_VgaOwnerLossReason reason)
 {
+    if(!m->loss.reason) m->loss.reason=reason;
     m->valid=0;
     if(m->config!=PAL_VGA_CONFIG_STABLE) m->config=PAL_VGA_CONFIG_BLOCKED;
     /* A contradiction/unknown event after previous exposure might
@@ -312,7 +314,7 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     if(m->ops->extension)
         result=m->ops->extension(m->board,m->regs,a,io,port,writing,value);
     if(result==PAL_VGA_OWNER_CHANGED) return 1;
-    if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch);
+    if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch,PAL_VGA_LOSS_EXTENSION);
     return 0;
 }
 
@@ -328,9 +330,9 @@ static int observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     rg_u8 previous;
     if(port==0x3c4u || port==0x3ceu || port==0x3b4u || port==0x3d4u) {
         if((port==0x3b4u || port==0x3d4u) && port!=active) {
-            lose(m,scratch); return 0;
+            lose(m,scratch,PAL_VGA_LOSS_INACTIVE_WRITE); return 0;
         }
-        if(!read_eq(io,port,value)) { lose(m,scratch); return 0; }
+        if(!read_eq(io,port,value)) { lose(m,scratch,PAL_VGA_LOSS_SELECTOR); return 0; }
         if(port==0x3c4u) r->seq_index=value;
         else if(port==0x3ceu) r->gc_index=value;
         else r->crtc_index=value;
@@ -339,12 +341,12 @@ static int observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     switch(port) {
     case 0x3c5u:
         index=r->seq_index;
-        if(!read_eq(io,port-1u,(rg_u8)index)) { lose(m,scratch); return 0; }
+        if(!read_eq(io,port-1u,(rg_u8)index)) { lose(m,scratch,PAL_VGA_LOSS_SELECTOR); return 0; }
         if(index>=5u) break;
         previous=r->seq[index];
         if(!read_byte(io,port,&r->seq[index])) {
             if(index<2u) m->config=PAL_VGA_CONFIG_BLOCKED;
-            lose(m,scratch); return 0;
+            lose(m,scratch,PAL_VGA_LOSS_READBACK); return 0;
         }
         /* Actual configuration may differ from a safe request.
          * Unknown clock/reset effects are not just new row reach. */
@@ -352,31 +354,31 @@ static int observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
            (index==1u && ((m->config==PAL_VGA_CONFIG_RESET && !(r->seq[1]&0x20u)) ||
                 (m->config==PAL_VGA_CONFIG_STABLE && ((previous^r->seq[1])&~0x20u))))) {
             m->config=PAL_VGA_CONFIG_BLOCKED;
-            lose(m,scratch); return 0;
+            lose(m,scratch,PAL_VGA_LOSS_CONFIGURATION); return 0;
         }
         return 1;
     case 0x3cfu:
         index=r->gc_index;
-        if(!read_eq(io,port-1u,(rg_u8)index)) { lose(m,scratch); return 0; }
+        if(!read_eq(io,port-1u,(rg_u8)index)) { lose(m,scratch,PAL_VGA_LOSS_SELECTOR); return 0; }
         if(index>=9u) break;
-        if(!read_byte(io,port,&r->gc[index])) { lose(m,scratch); return 0; }
+        if(!read_byte(io,port,&r->gc[index])) { lose(m,scratch,PAL_VGA_LOSS_READBACK); return 0; }
         return 1;
     case 0x3c2u:
         if(!read_byte(io,0x3ccu,&r->misc) || r->misc!=value ||
            !read_byte(io,(r->misc&1u)?0x3d4u:0x3b4u,&r->crtc_index)) {
             m->config=PAL_VGA_CONFIG_BLOCKED;
-            lose(m,scratch); return 0;
+            lose(m,scratch,PAL_VGA_LOSS_CONFIGURATION); return 0;
         }
         return 1;
     case 0x3b5u: case 0x3d5u:
         if(port!=active+1u || !read_eq(io,active,r->crtc_index)) {
-            lose(m,scratch); return 0;
+            lose(m,scratch,PAL_VGA_LOSS_SELECTOR); return 0;
         }
         if(r->crtc_index<25u) return 0;
         break;
     case 0x3c0u:
         if(!a || (a->known&(PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC))!=
-           (PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC)) { lose(m,scratch); return 0; }
+           (PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC)) { lose(m,scratch,PAL_VGA_LOSS_ACCESS_PHASE); return 0; }
         if(!a->attr_data || (a->attr_index&31u)<=0x14u) return 0;
         break;
     case 0x3c6u: case 0x3c7u: case 0x3c8u: case 0x3c9u:
@@ -398,11 +400,23 @@ static int observe_read(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
        (port==0x3c5u && r->seq_index<5u && value!=r->seq[r->seq_index]) ||
        (port==0x3ceu && value!=r->gc_index) ||
        (port==0x3cfu && r->gc_index<9u && value!=r->gc[r->gc_index]) ||
-       (port==active && value!=r->crtc_index)) { lose(m,scratch); return 0; }
+       (port==active && value!=r->crtc_index)) { lose(m,scratch,PAL_VGA_LOSS_CONTRADICTION); return 0; }
     if(port==active || (port==active+1u && r->crtc_index<25u) ||
        port==0x3ccu || port==0x3c4u ||
        (port==0x3c5u && r->seq_index<5u) ||
        port==0x3ceu || (port==0x3cfu && r->gc_index<9u)) return 0;
+    if(m->ops->passive_crtc_reads &&
+       ((port==(active^0x60u) || port==(active^0x60u)+1u) ||
+        (port==active+1u && r->crtc_index==0x22u))) {
+        /* Verify that the passive-read interpretation really uses
+         * current IOAS and, for CR22, the actual current selector.
+         * These approved register readbacks have no aperture effect.
+         * A contradiction must still discard owner provenance. */
+        if(!read_eq(io,0x3ccu,r->misc) ||
+           (port==active+1u && !read_eq(io,active,r->crtc_index)))
+            lose(m,scratch,PAL_VGA_LOSS_CONTRADICTION);
+        return 0;
+    }
     switch(port) {
     case 0x3c1u:
         if(a && (a->known&PAL_VGA_KNOWN_INDEX) && (a->attr_index&31u)<=0x14u) return 0;
@@ -449,6 +463,16 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     int changed,touches;
     if(!m) return PAL_VGA_OBSERVE_OK;
     if(!m->valid) return m->exposed?PAL_VGA_OBSERVE_CLOSE:PAL_VGA_OBSERVE_OK;
+    /* Preserve the effective selector BEFORE observation can update
+     * it. A reason of NONE means the payload is not loss evidence. */
+    m->loss.port=port;
+    m->loss.writing=(rg_u8)(writing!=0);
+    m->loss.value=value;
+    m->loss.index=255u;
+    if(port==0x3c5u) m->loss.index=m->regs->seq_index;
+    else if(port==0x3cfu) m->loss.index=m->regs->gc_index;
+    else if(port==0x3b5u || port==0x3d5u) m->loss.index=m->regs->crtc_index;
+    else if((port==0x3c0u || port==0x3c1u) && a) m->loss.index=a->attr_index;
     changed=writing?observe_write(m,io,a,s,port,value):observe_read(m,io,a,s,port,value);
     /* A contradiction may indicate prior unobserved writes; it has
      * already invalidated that history. Do not let old pages escape
@@ -467,7 +491,7 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
      * half of an atomic word. An unsupported profile stays blocked. */
     if(m->valid && m->config==PAL_VGA_CONFIG_RESET && writing &&
        port==0x3c5u && m->regs->seq_index==0u && (m->regs->seq[0]&3u)==3u) {
-        if(!refresh_standard(m,io)) { lose(m,s); return PAL_VGA_OBSERVE_FAULT; }
+        if(!refresh_standard(m,io)) { lose(m,s,PAL_VGA_LOSS_REFRESH); return PAL_VGA_OBSERVE_FAULT; }
         m->config=PAL_VGA_CONFIG_STABLE;
     }
     return PAL_VGA_OBSERVE_OK;
@@ -550,7 +574,7 @@ static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
     (void)state;
     return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);

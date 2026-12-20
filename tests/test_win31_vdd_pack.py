@@ -62,7 +62,7 @@ def fixture(board='et4k',trace=False):
         syms['_pal_vdd_lab_update_stop']=(1,0x300)
         syms.update(_pal_vdd_lab_mark=(1,0x310),
                     _pal_vdd_lab_control=(1,0x320),_pal_vdd_lab_freeze=(1,0x330),
-                    _pal_vdd_lab_layout=(1,0x340))
+                    _pal_vdd_lab_layout=(1,0x340),_pal_vdd_lab_exit=(1,0x350))
         assert len(code)==size
     for i,sym in enumerate(('_pal_vdd_platform_config','memcpy_','memset_','memmove_','memcmp_',
                             '_pal_vdd_system_board_'+board)):

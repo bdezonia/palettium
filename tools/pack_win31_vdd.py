@@ -77,7 +77,7 @@ def parse_map(mapping, board, objects, trace=False):
     for sym in DISPATCH+('_pal_vdd_public_dispatch_native','_pal_vdd_platform_config',
                          'memcpy_','memset_','memmove_','memcmp_'):
         offset(sym,1,0,code)
-    markers=('_pal_vdd_lab_mark','_pal_vdd_lab_control','_pal_vdd_lab_freeze','_pal_vdd_lab_layout')
+    markers=('_pal_vdd_lab_mark','_pal_vdd_lab_control','_pal_vdd_lab_freeze','_pal_vdd_lab_layout','_pal_vdd_lab_exit')
     if trace:
         for sym in markers: offset(sym,1,0,code)
         offset('_pal_vdd_lab_update_stop',1,0,code)

@@ -22,7 +22,7 @@ unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame
     if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,f->eax,f->ebx,f)) {
         /* VMM is already exiting. Nested failure must not invoke the
          * fatal handler recursively or attempt an unsafe restore. */
-        if(exit) { shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK; }
+        if(exit) { shutdown_failed=1; selected.runtime.failed=1; PAL_TRACE_EXIT(0x80u); return PAL_VDD_CONTROL_OK; }
         PAL_TRACE(0x1eu,f->eax); PAL_TRACE_FREEZE(2u);
         return PAL_VDD_CONTROL_FATAL;
     }
@@ -32,7 +32,11 @@ unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame
     if(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL)) rc=PAL_VDD_CONTROL_FATAL;
     if(rc!=PAL_VDD_CONTROL_OK) PAL_TRACE_FREEZE(rc);
     else PAL_TRACE(0x19u,f->eax);
+    if(f->eax==PAL_VM_SYSTEM_EXIT)
+        PAL_TRACE_EXIT(rc!=PAL_VDD_CONTROL_OK || selected.runtime.failed?0x80u:
+            (selected.runtime.entry_restored && !selected.runtime.booted?0x40u:0x20u));
     if(exit && rc!=PAL_VDD_CONTROL_OK) {
+        PAL_TRACE_EXIT(0x80u);
         /* Exit notifications cannot fail; retain failed state and
          * permit VMM teardown. This is NOT a restored-hardware claim. */
         shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK;

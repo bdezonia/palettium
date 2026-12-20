@@ -6,7 +6,7 @@
  * the explicit lab compiler define may enable these fixed byte writes.
  * No detection by arbitrary I/O, no ISR, no allocation or VMM calls. */
 #ifdef PAL_VDD_LAB_TRACE
-static unsigned started,frozen;
+static unsigned started,frozen,red;
 static void reg(unsigned index,unsigned value)
 {
     pal_vdd_os_out8(0x7au,index);
@@ -45,7 +45,17 @@ void pal_vdd_lab_freeze(unsigned reason)
     if(frozen) return;
     start();
     frozen=1;
-    reg(0,reason);
+    red=reason&15u;
+    reg(0,red);
+}
+void pal_vdd_lab_exit(unsigned outcome)
+{
+    if(!frozen || (outcome!=0x20u && outcome!=0x40u && outcome!=0x80u)) return;
+    /* Only the red bank changes. Keep the terminal cause, and make
+     * exit failure sticky if a repeated terminal message arrives. */
+    if(red&0x80u) return;
+    red=(red&15u)|outcome;
+    reg(0,red);
 }
 #endif
 

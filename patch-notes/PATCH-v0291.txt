@@ -1,0 +1,9 @@
+Palettium v0291 incremental overlay (apply over v0290).
+- Actual 7E:A0 green 05: epoch invalidated after valid seed.
+- Handle qualified passive inactive CRTC and active CR22 reads
+  with approved actual readback and no memory effect.
+- Preserve first invalidating port event, exact causal trace.
+- Retain original failure and separately report exit outcome.
+- Regression tests for both boards and trace/packer audit.
+- No naming or SYSTEM.INI changes; disposable VM and cold
+  restart before collecting log after failed startup.

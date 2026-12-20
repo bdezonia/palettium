@@ -1,3 +1,18 @@
+# Current v0291 checkpoint
+
+Read `handoff/HANDOFF-v0291.md` and `docs/v0291-owner-observation-and-handback.md`.
+Actual v0290 7E:A0 green 05 red 02 confirms previously seeded
+epoch invalidated by subsequent observation before direct map.
+BOOTLOG(8) unchanged; unexpected reboot copying after fatal exit.
+Use disposable VM and cold restart before file access after failure.
+Qualified passive inactive CRTC / active CR22 reads now distinguish
+from unknown event, with real Misc/selector check. Both boards
+pass; unknown/contradictory reads still invalidate and fence.
+C1..C8/D1..D8 trace identifies causal port/index; red upper bits
+record independent actual exit result. Same PALVDBG.386 and INI,
+same build/pack and WIN /3 /B. Screenshot before cold restart,
+fresh log only if safely available. Resume v0292.
+
 # Current v0290 checkpoint
 
 Read `handoff/HANDOFF-v0290.md` and `docs/v0290-owner-map-publication.md`.

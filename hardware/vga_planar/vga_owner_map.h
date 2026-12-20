@@ -101,6 +101,10 @@ typedef struct PAL_VgaOwnerMapOps {
      * latch-dependent scratch write cannot be completed. */
     int (*snapshot)(const void *,const PAL_VgaContextIo *,
                     const PAL_VgaLatchScratch *,PAL_VgaLatchImage *);
+    /* Qualified VGA-compatible IOAS selection and CR22 latch read.
+     * Inactive CRTC reads and active CR22 reads cannot change VRAM
+     * or the address decoder. No extension read/write permission. */
+    unsigned passive_crtc_reads;
 } PAL_VgaOwnerMapOps;
 
 /* Optional same-device absolute byte transport, separate from the
@@ -112,6 +116,19 @@ typedef struct PAL_VgaLiveIo {
     int (*ready)(void *,rg_offset,unsigned);
     int (*byte)(void *,rg_offset,unsigned,rg_u8 *);
 } PAL_VgaLiveIo;
+/* Retain the first causal observation, not merely the eventual
+ * refusal of an aperture fault. Diagnostic only, never authority. */
+typedef enum PAL_VgaOwnerLossReason {
+    PAL_VGA_LOSS_NONE=0, PAL_VGA_LOSS_SELECTOR, PAL_VGA_LOSS_READBACK,
+    PAL_VGA_LOSS_CONFIGURATION, PAL_VGA_LOSS_ACCESS_PHASE,
+    PAL_VGA_LOSS_EXTENSION, PAL_VGA_LOSS_CONTRADICTION,
+    PAL_VGA_LOSS_REFRESH, PAL_VGA_LOSS_INACTIVE_WRITE
+} PAL_VgaOwnerLossReason;
+typedef struct PAL_VgaOwnerLoss {
+    PAL_VgaOwnerLossReason reason;
+    unsigned port;
+    rg_u8 writing,index,value;
+} PAL_VgaOwnerLoss;
 /* One object per exclusive physical device; zero-init before bind.
  * No OS or chipset-specific fields. A single backing remains
  * immutable for the life of a verified restored-owner epoch.
@@ -127,6 +144,7 @@ typedef struct PAL_VgaOwnerMap {
     unsigned long exposed;
     unsigned valid, ever_exposed;
     PAL_VgaOwnerConfig config;
+    PAL_VgaOwnerLoss loss;
 } PAL_VgaOwnerMap;
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,
