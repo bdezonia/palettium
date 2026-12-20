@@ -1182,3 +1182,11 @@ closing exposed pages. Refused CR34 requests can now report both
 the requested and saved bytes. Native desktop and DOS return remain
 pending. See [implementation notes](docs/v0296-owner-control-write.md)
 and [native test procedure](handoff/HANDOFF-v0296.md).
+
+### v0297 — observe CR31 within the current physical owner epoch
+
+The selected ET4000AX backend records a checked owner read of CR31
+and verifies subsequent reads and same-value writes. It adds no
+startup probe or restore write. Native desktop and DOS handback
+remain pending. See [implementation notes](docs/v0297-owner-cr31.md)
+and [native test procedure](handoff/HANDOFF-v0297.md).

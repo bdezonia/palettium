@@ -35,7 +35,10 @@ static int finish_key(const void *cookie,const PAL_VgaRegisterState *r,
 static int seed(void *cookie,const PAL_VgaContextImage *i)
 {
     ET4K_OwnerMapState *s=cookie;
-    return s && et4k_context_seed_extra(i->binding,&s->regs,i->extra);
+    if(!s) return 0;
+    s->cr31_seen=0;
+    s->cr31=0;
+    return et4k_context_seed_extra(i->binding,&s->regs,i->extra);
 }
 static int rows(const void *cookie,const PAL_VgaRegisterState *r,
                  const PAL_VgaOwnerWrite *candidate,rg_offset cap,
@@ -87,9 +90,42 @@ static PAL_VgaOwnerMapEvent inventory_read(const ET4K_ExtRegisters *e,
 }
 /* ET4000 data book pp. 131-134. Exclude translation ROM, tri-state
  * and 6845 compatibility. Require every bit including clocks unchanged. */
-static int repeat_control(const ET4K_ExtRegisters *e,rg_u8 value)
+static int control_profile(const ET4K_ExtRegisters *e)
 {
-    return e->valid && !(value&0xb4u) && value==e->crtc32_37[2];
+    return e->valid && !(e->crtc32_37[2]&0xb4u);
+}
+/* CR31 is outside the common restore inventory. On this selected
+ * model the first owner IN is a sample, never a requested probe.
+ * Reject a contradictory byte instead of silently refreshing it. */
+static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
+                 const PAL_VgaRegisterState *r,const PAL_VgaOwnerReadIo *io,
+                 unsigned port,rg_u8 value)
+{
+    rg_u8 misc,selector,bank;
+    if(!control_profile(&s->regs))
+        return PAL_VGA_OWNER_UNKNOWN;
+    if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
+       misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
+       selector!=0x31u || !io->read(io->cookie,BANK_PORT,&bank) ||
+       bank!=s->regs.bank || (s->cr31_seen && s->cr31!=value))
+        return PAL_VGA_OWNER_MISMATCH;
+    s->cr31=value;
+    s->cr31_seen=1;
+    return PAL_VGA_OWNER_UNCHANGED;
+}
+
+/* Shared forecast and completion rule. Treat every bit as significant,
+ * including possible high clock bits. Never grant a first write. */
+static int control_prior(const ET4K_OwnerMapState *s,unsigned index,rg_u8 *prior)
+{
+    if(index==0x34u) *prior=s->regs.crtc32_37[2];
+    else if(index==0x31u && s->cr31_seen) *prior=s->cr31;
+    else return 0;
+    return 1;
+}
+static int control_repeat(const ET4K_OwnerMapState *s,rg_u8 prior,rg_u8 value)
+{
+    return value==prior && control_profile(&s->regs);
 }
 static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
                   const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
@@ -99,15 +135,17 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
     rg_u8 misc,selector,actual,bank;
     (void)a;
     if(!s || !s->regs.valid || !r) return PAL_VGA_OWNER_UNKNOWN;
+    if(!writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x31u)
+        return sample_cr31(s,r,io,port,value);
     if(!writing && port!=BANK_PORT)
         return inventory_read(&s->regs,r,io,port,value);
     if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
-    if(writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x34u) {
-        *prior=s->regs.crtc32_37[2];
-        if(!repeat_control(&s->regs,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
+    if(writing && port==((r->misc&1u)?0x3d5u:0x3b5u) &&
+       control_prior(s,r->crtc_index,prior)) {
+        if(!control_repeat(s,*prior,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
         if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
            misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
-           selector!=0x34u || !io->read(io->cookie,port,&actual) ||
+           selector!=r->crtc_index || !io->read(io->cookie,port,&actual) ||
            actual!=value || !io->read(io->cookie,BANK_PORT,&bank) ||
            bank!=s->regs.bank) return PAL_VGA_OWNER_MISMATCH;
         return PAL_VGA_OWNER_UNCHANGED;
@@ -123,12 +161,13 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
                           const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w)
 {
     const ET4K_OwnerMapState *s=cookie;
+    rg_u8 prior;
     (void)a;
     /* rows() refuses non-bank projections, forcing a fence before
      * the prefix or repeated control OUT with pages exposed. */
     return w && (w->port==BANK_PORT || key_start(w->port,w->value) ||
            (s && r && w->port==((r->misc&1u)?0x3d5u:0x3b5u) &&
-            w->index==0x34u && repeat_control(&s->regs,w->value)));
+            control_prior(s,w->index,&prior) && control_repeat(s,prior,w->value)));
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */
