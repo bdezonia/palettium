@@ -43,7 +43,7 @@ typedef struct Mock {
     rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
     unsigned ac_data, dac_read, dac_pos;
     unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
-    unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release;
+    unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release, corrupt_control;
     unsigned force_bank, force_bank_value, force_clock;
     rg_u8 rgb[3];
     unsigned long io_count, data_writes, aperture_reads, aperture_writes;
@@ -118,11 +118,11 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     if (port == crtc_port() + 1u) {
         ++v->data_writes;
         assert(v->seq[1] & 0x20u);
-        /* Only an explicit negative owner-configuration test accepts
-         * an extension write in this strict model. */
+        /* Only explicit owner tests permit extension data writes. */
         assert(v->crtc_index <= 0x18u || v->allow_owner_ext);
         if (v->crtc_index < 8u && (v->crtc[0x11] & 0x80u)) return;
         if (v->crtc_index == 0x11u && !(value & 0x80u) && v->drop_unlock) return;
+        if(v->corrupt_control && v->crtc_index==0x34u) value^=1u;
         v->crtc[v->crtc_index] = value;
         return;
     }
@@ -3784,6 +3784,69 @@ static void coverage_inventory_reads(void)
     puts("PASS: contradicted extension data, selector and Misc close pages, unsupported registers and base VGA refuse");
 }
 
+static void coverage_control_write(void)
+{
+    SwitchTest s;
+    unsigned i,port,words;
+    unsigned long data,reads,writes,acc;
+    PAL_VgaScratchCoverage before;
+    rg_u8 prior,request;
+    for(i=0;i<11u;++i) {
+        coverage_setup(&s,4,1); blank_owner(&s);
+        m.allow_owner_ext=1;
+        m.misc=(rg_u8)(0x66u|(i&1u)); s.owner_map.regs->misc=m.misc;
+        port=crtc_port();
+        prior=(rg_u8)(i==6?0x10u:0x08u);
+        m.crtc[0x34]=s.et_owner.regs.crtc32_37[2]=prior;
+        m.owner_key_test=1;
+        native_owner_write(&s,0x3bf,3,0);
+        acc=0;
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&acc));
+        native_owner_write(&s,port+4u,0xa0,0);
+        native_owner_write(&s,port,0x34,0);
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,port+1u,&acc));
+        assert(acc==prior && s.owner_map.valid);
+        if(i!=0 && i!=9) assert(pal_vdd_page_resolve_native(0xa0,100));
+        before=s.owner_map.coverage;
+        data=m.data_writes; words=bus_words;
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        request=(rg_u8)(i==3?0x0au:i==4?0x0cu:prior);
+        if(i==5) m.bank^=1u;
+        if(i==7) m.misc^=2u;
+        if(i==8) {
+            fence_badlow=1; acc=0x0834;
+            assert(!pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_WORD_OUT,port,&acc));
+            assert(bus_words==words && m.data_writes==data);
+            continue;
+        }
+        if(i==9) s.owner_map.config=PAL_VGA_CONFIG_BLOCKED;
+        if(i==10) m.corrupt_control=1;
+        expect_out_closed=1;
+        if(i&1u) native_owner_write(&s,port,((unsigned long)request<<8)|0x34u,1);
+        else native_owner_write(&s,port+1u,request,0);
+        assert(!expect_out_closed && !s.owner_map.exposed && m.data_writes==data+1 &&
+               m.crtc[0x34]==(request^m.corrupt_control) && s.et_owner.regs.crtc32_37[2]==prior &&
+               m.aperture_reads==reads && m.aperture_writes==writes);
+        if(i<3) {
+            assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) &&
+                   !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+                   pal_vdd_page_resolve_native(0xa0,100));
+        } else if(i==9) {
+            assert(!pal_vga_owner_map_ready(&s.owner_map) && !pal_vdd_page_resolve_native(0xa0,100));
+        } else {
+            assert(!s.owner_map.valid && !s.owner_map.coverage.store &&
+                   !pal_vdd_page_resolve_native(0xa0,100));
+            if(i==5 || i==7 || i==10)
+                assert(s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION);
+            else assert(pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+                        (0xb40000UL|((unsigned long)request<<8)|prior));
+        }
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: CR34 identical byte and word OUT verified after closure, no replay or aperture access");
+    puts("PASS: CR34 changes report requested and saved bytes, unsafe profiles and failed verification refuse");
+}
+
 static void coverage_extended_config(void)
 {
     SwitchTest s;
@@ -6319,7 +6382,7 @@ int main(int argc,char **argv)
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
-    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads();
+    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads(); coverage_control_write();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

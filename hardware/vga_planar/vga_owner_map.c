@@ -318,7 +318,7 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
 {
     PAL_VgaOwnerMapEvent result=PAL_VGA_OWNER_UNKNOWN;
     if(m->ops->extension)
-        result=m->ops->extension(m->board,m->regs,a,io,port,writing,value);
+        result=m->ops->extension(m->board,m->regs,a,io,port,writing,value,&m->loss.prior);
     if(result==PAL_VGA_OWNER_PENDING && writing && !m->exposed &&
        m->config==PAL_VGA_CONFIG_STABLE && m->ops->finish_sequence) {
         m->sequence_read_seen=0;
@@ -326,7 +326,9 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
         return 0;
     }
     if(result==PAL_VGA_OWNER_CHANGED) return 1;
-    if(!writing && result==PAL_VGA_OWNER_MISMATCH)
+    if(writing && result==PAL_VGA_OWNER_REFUSED_WRITE)
+        lose(m,scratch,PAL_VGA_LOSS_INDEXED_WRITE);
+    else if(result==PAL_VGA_OWNER_MISMATCH)
         lose(m,scratch,PAL_VGA_LOSS_CONTRADICTION);
     else if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch,PAL_VGA_LOSS_EXTENSION);
     return 0;

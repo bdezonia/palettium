@@ -20,7 +20,8 @@ typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNCHANGED,
     PAL_VGA_OWNER_CHANGED,
     PAL_VGA_OWNER_PENDING, /* fenced first byte of a board transaction */
-    PAL_VGA_OWNER_MISMATCH /* known inventory contradicted by an IN */
+    PAL_VGA_OWNER_MISMATCH, /* inventory or readback contradicted */
+    PAL_VGA_OWNER_REFUSED_WRITE /* indexed OUT, prior byte supplied */
 } PAL_VgaOwnerMapEvent;
 
 /* Prospective direct exposure is not a physical grant. Only DIRECT
@@ -81,7 +82,7 @@ typedef struct PAL_VgaOwnerMapOps {
                 rg_offset,rg_offset,rg_offset,rg_offset *,rg_offset *);
     PAL_VgaOwnerMapEvent (*extension)(void *,const PAL_VgaRegisterState *,
               const PAL_VgaAccessState *,const PAL_VgaOwnerReadIo *,
-              unsigned,int,rg_u8);
+              unsigned,int,rg_u8,rg_u8 *prior);
     /* Explicit capability: during a blanked synchronous reset and
      * ordinary clock/Misc programming, all VRAM stays unchanged
      * with CPU apertures closed; only standard mapping fields
@@ -136,12 +137,12 @@ typedef enum PAL_VgaOwnerLossReason {
     PAL_VGA_LOSS_CONFIGURATION, PAL_VGA_LOSS_ACCESS_PHASE,
     PAL_VGA_LOSS_EXTENSION, PAL_VGA_LOSS_CONTRADICTION,
     PAL_VGA_LOSS_REFRESH, PAL_VGA_LOSS_INACTIVE_WRITE,
-    PAL_VGA_LOSS_SEQUENCE
+    PAL_VGA_LOSS_SEQUENCE, PAL_VGA_LOSS_INDEXED_WRITE
 } PAL_VgaOwnerLossReason;
 typedef struct PAL_VgaOwnerLoss {
     PAL_VgaOwnerLossReason reason;
     unsigned port;
-    rg_u8 writing,index,value;
+    rg_u8 writing,index,value,prior;
 } PAL_VgaOwnerLoss;
 /* One object per exclusive physical device; zero-init before bind.
  * No OS or chipset-specific fields. A single backing remains

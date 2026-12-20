@@ -85,16 +85,33 @@ static PAL_VgaOwnerMapEvent inventory_read(const ET4K_ExtRegisters *e,
        selector!=index || value!=expected) return PAL_VGA_OWNER_MISMATCH;
     return PAL_VGA_OWNER_UNCHANGED;
 }
+/* ET4000 data book pp. 131-134. Exclude translation ROM, tri-state
+ * and 6845 compatibility. Require every bit including clocks unchanged. */
+static int repeat_control(const ET4K_ExtRegisters *e,rg_u8 value)
+{
+    return e->valid && !(value&0xb4u) && value==e->crtc32_37[2];
+}
 static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
                   const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
-                  unsigned port,int writing,rg_u8 value)
+                  unsigned port,int writing,rg_u8 value,rg_u8 *prior)
 {
     ET4K_OwnerMapState *s=cookie;
+    rg_u8 misc,selector,actual,bank;
     (void)a;
     if(!s || !s->regs.valid || !r) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing && port!=BANK_PORT)
         return inventory_read(&s->regs,r,io,port,value);
     if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
+    if(writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x34u) {
+        *prior=s->regs.crtc32_37[2];
+        if(!repeat_control(&s->regs,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
+        if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
+           misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
+           selector!=0x34u || !io->read(io->cookie,port,&actual) ||
+           actual!=value || !io->read(io->cookie,BANK_PORT,&bank) ||
+           bank!=s->regs.bank) return PAL_VGA_OWNER_MISMATCH;
+        return PAL_VGA_OWNER_UNCHANGED;
+    }
     if(port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing)
         return value==s->regs.bank?PAL_VGA_OWNER_UNCHANGED:PAL_VGA_OWNER_UNKNOWN;
@@ -105,10 +122,13 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
 static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
                           const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w)
 {
-    (void)cookie; (void)r; (void)a;
-    /* rows() refuses non-bank projections, forcing the real fence
-     * before a KEY prefix if any previous mapping is exposed. */
-    return w && (w->port==BANK_PORT || key_start(w->port,w->value));
+    const ET4K_OwnerMapState *s=cookie;
+    (void)a;
+    /* rows() refuses non-bank projections, forcing a fence before
+     * the prefix or repeated control OUT with pages exposed. */
+    return w && (w->port==BANK_PORT || key_start(w->port,w->value) ||
+           (s && r && w->port==((r->misc&1u)?0x3d5u:0x3b5u) &&
+            w->index==0x34u && repeat_control(&s->regs,w->value)));
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */

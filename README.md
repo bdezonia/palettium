@@ -1174,3 +1174,11 @@ reads against the restored inventory, current selector and Misc.
 Contradictions still invalidate the owner map. Native desktop and
 DOS return remain pending. See [implementation notes](docs/v0295-owner-inventory-reads.md)
 and [native test procedure](handoff/HANDOFF-v0295.md).
+
+### v0296 — repeated compatibility control write
+
+The ET4000AX owner checks supported same-value CR34 writes after
+closing exposed pages. Refused CR34 requests can now report both
+the requested and saved bytes. Native desktop and DOS return remain
+pending. See [implementation notes](docs/v0296-owner-control-write.md)
+and [native test procedure](handoff/HANDOFF-v0296.md).
