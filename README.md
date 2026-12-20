@@ -1198,3 +1198,12 @@ the saved inventory. Traced builds also report blocked standard
 reset, clock and Misc requests. Native desktop and DOS handback
 remain pending. See [diagnostics](docs/v0298-sequencer-controls.md)
 and [native test procedure](handoff/HANDOFF-v0298.md).
+
+### v0299 — physical CRTC control writes
+
+The ET4000AX owner uses one lookup for the saved indexed register
+inventory. It verifies exact repeats across CR32–CR37 and refuses
+alternate read-modify-write mode at owner-map initialization.
+Native desktop and DOS return remain pending. See
+[implementation notes](docs/v0299-owner-crtc-controls.md) and
+[native test procedure](handoff/HANDOFF-v0299.md).

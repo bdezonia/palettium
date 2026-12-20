@@ -38,7 +38,14 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
     if(!s) return 0;
     s->cr31_seen=0;
     s->cr31=0;
-    return et4k_context_seed_extra(i->binding,&s->regs,i->extra);
+    if(!et4k_context_seed_extra(i->binding,&s->regs,i->extra)) return 0;
+    /* CR35 bit 6 enables alternate read-modify-write. The current
+     * owner model requires ordinary VGA read and latch semantics. */
+    if(s->regs.crtc32_37[3]&0x40u) {
+        s->regs.valid=0;
+        return 0;
+    }
+    return 1;
 }
 static int rows(const void *cookie,const PAL_VgaRegisterState *r,
                  const PAL_VgaOwnerWrite *candidate,rg_offset cap,
@@ -67,6 +74,20 @@ static int rows(const void *cookie,const PAL_VgaRegisterState *r,
     return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
                          r,cap,e->bank&15u,!e->bank,start,end,first,last);
 }
+/* One saved-byte lookup for data IN, prospective OUT (including
+ * the low byte of an indexed word) and observed OUT. No access
+ * to hardware and no inference from an inactive port pair. */
+static int inventory_byte(const ET4K_ExtRegisters *e,const PAL_VgaRegisterState *r,
+                          unsigned port,unsigned index,rg_u8 *prior)
+{
+    if(port==0x3c5u && (index==6u || index==7u))
+        *prior=e->seq6_7[index-6u];
+    else if(port==((r->misc&1u)?0x3d5u:0x3b5u) &&
+            index>=0x32u && index<=0x37u)
+        *prior=e->crtc32_37[index-0x32u];
+    else return 0;
+    return 1;
+}
 /* Observe the original data IN without selecting or rereading data.
  * Only the stable indexed bytes already checked by restore qualify.
  * AC16 requires separate phase handling and is deliberately absent. */
@@ -74,15 +95,9 @@ static PAL_VgaOwnerMapEvent inventory_read(const ET4K_ExtRegisters *e,
                   const PAL_VgaRegisterState *r,const PAL_VgaOwnerReadIo *io,
                   unsigned port,rg_u8 value)
 {
-    unsigned active=(r->misc&1u)?0x3d4u:0x3b4u;
-    rg_u8 index,expected,misc,selector;
-    if(port==active+1u && r->crtc_index>=0x32u && r->crtc_index<=0x37u) {
-        index=r->crtc_index;
-        expected=e->crtc32_37[index-0x32u];
-    } else if(port==0x3c5u && (r->seq_index==6u || r->seq_index==7u)) {
-        index=r->seq_index;
-        expected=e->seq6_7[index-6u];
-    } else return PAL_VGA_OWNER_UNKNOWN;
+    rg_u8 index=port==0x3c5u?r->seq_index:r->crtc_index;
+    rg_u8 expected,misc,selector;
+    if(!inventory_byte(e,r,port,index,&expected)) return PAL_VGA_OWNER_UNKNOWN;
     if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
        misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
        selector!=index || value!=expected) return PAL_VGA_OWNER_MISMATCH;
@@ -119,16 +134,11 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
 static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                          unsigned port,unsigned index,rg_u8 *prior)
 {
-    if(port==0x3c5u) {
-        if(index!=6u && index!=7u) return 0;
-        *prior=s->regs.seq6_7[index-6u];
+    if(index==0x31u && s->cr31_seen && port==((r->misc&1u)?0x3d5u:0x3b5u)) {
+        *prior=s->cr31;
         return 1;
     }
-    if(port!=((r->misc&1u)?0x3d5u:0x3b5u)) return 0;
-    if(index==0x34u) *prior=s->regs.crtc32_37[2];
-    else if(index==0x31u && s->cr31_seen) *prior=s->cr31;
-    else return 0;
-    return 1;
+    return inventory_byte(&s->regs,r,port,index,prior);
 }
 static int control_repeat(const ET4K_OwnerMapState *s,rg_u8 prior,rg_u8 value)
 {

@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0298. If using the historical v0255 full snapshot,
+snapshot, including v0299. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0298.md and docs/v0298-sequencer-controls.md
+HANDOFF-v0299.md and docs/v0299-owner-crtc-controls.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,8 +22,8 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume v0299 from actual v0298 results. Follow HANDOFF-v0298.md.
-v0297 D5:C5 green 06 red 82 identified an SR06 write.
+Resume v0300 from actual v0299 results. Follow HANDOFF-v0299.md.
+v0298 D5:D5 green 35 red 82 identified a CR35 write.
 Preserve PALVDBG.386 and SYSTEM.INI. Use a backed-up disposable VM
 and cold restart after failure before file access. Desktop and
 normal DOS handback pending.
