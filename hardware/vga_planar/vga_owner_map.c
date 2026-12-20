@@ -326,7 +326,9 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
         return 0;
     }
     if(result==PAL_VGA_OWNER_CHANGED) return 1;
-    if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch,PAL_VGA_LOSS_EXTENSION);
+    if(!writing && result==PAL_VGA_OWNER_MISMATCH)
+        lose(m,scratch,PAL_VGA_LOSS_CONTRADICTION);
+    else if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch,PAL_VGA_LOSS_EXTENSION);
     return 0;
 }
 

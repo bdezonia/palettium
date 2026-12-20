@@ -19,7 +19,8 @@ typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNKNOWN=0,
     PAL_VGA_OWNER_UNCHANGED,
     PAL_VGA_OWNER_CHANGED,
-    PAL_VGA_OWNER_PENDING /* fenced first byte of a board transaction */
+    PAL_VGA_OWNER_PENDING, /* fenced first byte of a board transaction */
+    PAL_VGA_OWNER_MISMATCH /* known inventory contradicted by an IN */
 } PAL_VgaOwnerMapEvent;
 
 /* Prospective direct exposure is not a physical grant. Only DIRECT

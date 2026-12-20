@@ -64,13 +64,36 @@ static int rows(const void *cookie,const PAL_VgaRegisterState *r,
     return pal_vga_owner_map_range(pal_vga_guest_profile(PAL_VGA_QUALIFIED_86BOX_ET4K_1024,cap),
                          r,cap,e->bank&15u,!e->bank,start,end,first,last);
 }
+/* Observe the original data IN without selecting or rereading data.
+ * Only the stable indexed bytes already checked by restore qualify.
+ * AC16 requires separate phase handling and is deliberately absent. */
+static PAL_VgaOwnerMapEvent inventory_read(const ET4K_ExtRegisters *e,
+                  const PAL_VgaRegisterState *r,const PAL_VgaOwnerReadIo *io,
+                  unsigned port,rg_u8 value)
+{
+    unsigned active=(r->misc&1u)?0x3d4u:0x3b4u;
+    rg_u8 index,expected,misc,selector;
+    if(port==active+1u && r->crtc_index>=0x32u && r->crtc_index<=0x37u) {
+        index=r->crtc_index;
+        expected=e->crtc32_37[index-0x32u];
+    } else if(port==0x3c5u && (r->seq_index==6u || r->seq_index==7u)) {
+        index=r->seq_index;
+        expected=e->seq6_7[index-6u];
+    } else return PAL_VGA_OWNER_UNKNOWN;
+    if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
+       misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
+       selector!=index || value!=expected) return PAL_VGA_OWNER_MISMATCH;
+    return PAL_VGA_OWNER_UNCHANGED;
+}
 static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
                   const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
                   unsigned port,int writing,rg_u8 value)
 {
     ET4K_OwnerMapState *s=cookie;
-    (void)r; (void)a;
-    if(!s || !s->regs.valid) return PAL_VGA_OWNER_UNKNOWN;
+    (void)a;
+    if(!s || !s->regs.valid || !r) return PAL_VGA_OWNER_UNKNOWN;
+    if(!writing && port!=BANK_PORT)
+        return inventory_read(&s->regs,r,io,port,value);
     if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
     if(port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing)

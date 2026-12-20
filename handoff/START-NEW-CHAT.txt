@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0294. If using the historical v0255 full snapshot,
+snapshot, including v0295. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0294.md and docs/v0294-owner-key-misc.md
+HANDOFF-v0295.md and docs/v0295-owner-inventory-reads.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,8 +22,8 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume v0295 from actual v0294 results. Follow HANDOFF-v0294.md.
-v0293 C9:CC green 67 red 82 identified a Misc read within KEY
-and a generic shutdown failure. Preserve PALVDBG.386 and SYSTEM.INI.
-Use a backed-up disposable VM and cold restart after failure before
-file access. Desktop and normal DOS handback pending.
+Resume v0296 from actual v0295 results. Follow HANDOFF-v0295.md.
+v0294 C5:D5 green 34 red 82 identified an active CR34 read.
+Preserve PALVDBG.386 and SYSTEM.INI. Use a backed-up disposable VM
+and cold restart after failure before file access. Desktop and
+normal DOS handback pending.

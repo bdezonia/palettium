@@ -3721,6 +3721,69 @@ static void coverage_owner_key(void)
     puts("PASS: physical ET4000 KEY re-enable fenced through checked completion, partial and contradicted sequences refused");
 }
 
+static void coverage_inventory_reads(void)
+{
+    SwitchTest s;
+    PAL_VgaScratchCoverage before;
+    ET4K_ExtRegisters saved;
+    unsigned i,j,port,index,closes,ports;
+    unsigned long value,reads,writes;
+    rg_u8 expected,latch[4];
+    for(i=0;i<2;++i) {
+        coverage_setup(&s,4,1);
+        m.owner_key_test=1;
+        m.misc=(rg_u8)(0x66u|i); s.owner_map.regs->misc=m.misc;
+        native_owner_write(&s,0x3bf,3,0);
+        value=0;
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        native_owner_write(&s,crtc_port()+4u,0xa0,0);
+        saved=s.et_owner.regs;
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        memcpy(latch,m.latch,4);
+        for(j=0;j<16;++j) {
+            if(j==8) assert(pal_vdd_page_resolve_native(0xa0,100));
+            before=s.owner_map.coverage;
+            closes=fence_closes;
+            index=j%8;
+            expected=index<6?saved.crtc32_37[index]:saved.seq6_7[index-6];
+            port=index<6?crtc_port():0x3c4u;
+            if(index<6) index+=0x32u;
+            native_owner_write(&s,port,index,0);
+            ports=bus_ports; value=0xdeadbe00UL;
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,port+1u,&value));
+            assert(value==(0xdeadbe00UL|expected) && bus_ports==ports+3 &&
+                   s.owner_map.valid && !s.owner_map.loss.reason && fence_closes==closes &&
+                   s.owner_map.exposed==(j>=8?1UL:0UL) &&
+                   (port==0x3c4u?m.seq_index:m.crtc_index)==index &&
+                   !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+                   !memcmp(latch,m.latch,4) && m.aperture_reads==reads && m.aperture_writes==writes &&
+                   !memcmp(&saved,&s.et_owner.regs,sizeof(saved)));
+        }
+    }
+    /* Original C5 remains for unrecognized registers and base VGA.
+     * A known field with a stale byte, selector or Misc reports C6. */
+    for(i=0;i<6;++i) {
+        coverage_setup(&s,i==5?1:4,i!=5);
+        assert(pal_vdd_page_resolve_native(0xa0,100));
+        port=i==3?0x3c4u:crtc_port();
+        index=i==3?7u:i==4?0x38u:0x34u;
+        native_owner_write(&s,port,index,0);
+        if(i==0) m.crtc[index]^=1u;
+        if(i==1) { m.crtc[0x35]=m.crtc[index]; m.crtc_index=0x35; }
+        if(i==2) m.misc^=2u;
+        if(i==3) m.seq[index]^=1u;
+        value=0;
+        assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,port+1u,&value));
+        assert(!s.owner_map.valid && !s.owner_map.exposed && !s.owner_map.coverage.store &&
+               !pal_vdd_page_resolve_native(0xa0,100) && route_maps==1 &&
+               pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+                  ((i<4?0xc60000UL:0xc50000UL)|(((port+1u)&255u)<<8)|index));
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: ET4000 CR32-37 and SR06-07 read inventory after KEY, before and after A000 exposure");
+    puts("PASS: contradicted extension data, selector and Misc close pages, unsupported registers and base VGA refuse");
+}
+
 static void coverage_extended_config(void)
 {
     SwitchTest s;
@@ -6256,7 +6319,7 @@ int main(int argc,char **argv)
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
-    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key();
+    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

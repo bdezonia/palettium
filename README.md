@@ -1166,3 +1166,11 @@ two physical KEY writes. Access stays fenced through completion.
 Traced shutdown now identifies outer control failures separately.
 See [diagnostic codes](docs/v0294-owner-key-misc.md) and
 [native test procedure](handoff/HANDOFF-v0294.md).
+
+### v0295 — checked extension register reads
+
+The ET4000AX physical owner now checks CR32–CR37 and SR06–SR07
+reads against the restored inventory, current selector and Misc.
+Contradictions still invalidate the owner map. Native desktop and
+DOS return remain pending. See [implementation notes](docs/v0295-owner-inventory-reads.md)
+and [native test procedure](handoff/HANDOFF-v0295.md).
