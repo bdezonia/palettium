@@ -31,6 +31,8 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
     m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
     m->config=PAL_VGA_CONFIG_STABLE;
     memset(&m->loss,0,sizeof(m->loss));
+    memset(&m->blocked_write,0,sizeof(m->blocked_write));
+    m->blocked_prior=0;
     pal_vga_coverage_forget(&m->coverage);
 }
 PAL_VgaSeedResult pal_vga_owner_map_seed(PAL_VgaOwnerMap *m,const PAL_VgaContextImage *i,
@@ -277,8 +279,15 @@ void pal_vga_owner_map_prepare(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a,
     PAL_VgaOwnerWrite w;
     int ext;
     if(!m || !m->valid || !m->regs) return;
-    m->config=data_out(m->regs,port,width,value,&w)?
-              next_config(m,a,&w,&ext):PAL_VGA_CONFIG_BLOCKED;
+    if(data_out(m->regs,port,width,value,&w)) {
+        PAL_VgaOwnerConfig next=next_config(m,a,&w,&ext);
+        if(next==PAL_VGA_CONFIG_BLOCKED && m->config!=PAL_VGA_CONFIG_BLOCKED &&
+           (w.port==0x3c2u || (w.port==0x3c5u && w.index<2u))) {
+            m->blocked_write=w;
+            m->blocked_prior=w.port==0x3c2u?m->regs->misc:m->regs->seq[w.index];
+        }
+        m->config=next;
+    } else m->config=PAL_VGA_CONFIG_BLOCKED;
     /* Defensive: a pending config must never have direct exposure.
      * The platform proves closure BEFORE preparing the actual OUT. */
     if(!pal_vga_owner_map_ready(m) && m->exposed) {

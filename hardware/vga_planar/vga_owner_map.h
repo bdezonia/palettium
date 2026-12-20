@@ -160,6 +160,10 @@ typedef struct PAL_VgaOwnerMap {
     unsigned valid, ever_exposed, sequence_read_seen;
     PAL_VgaOwnerConfig config;
     PAL_VgaOwnerLoss loss;
+    /* First unsupported standard transition, even if no epoch loss
+     * occurs. Diagnostic only, never consulted for authorization. */
+    PAL_VgaOwnerWrite blocked_write;
+    rg_u8 blocked_prior;
 } PAL_VgaOwnerMap;
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,

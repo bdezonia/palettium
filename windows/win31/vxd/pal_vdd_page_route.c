@@ -168,6 +168,12 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
         return ((unsigned long)((loss->writing?0xd0u:0xc0u)|loss->reason)<<16)|
                ((unsigned long)(loss->port&255u)<<8)|info;
     }
+    if(m && m->valid && m->config==PAL_VGA_CONFIG_BLOCKED &&
+       m->blocked_write.port && p->admission==PAL_VGA_ADMIT_BLOCKED) {
+        const PAL_VgaOwnerWrite *w=&m->blocked_write;
+        unsigned stage=w->port==0x3c2u?0x52u:0x50u+w->index;
+        return ((unsigned long)stage<<16)|((unsigned long)w->value<<8)|m->blocked_prior;
+    }
     if(m && m->valid && m->config==PAL_VGA_CONFIG_SEQUENCE)
         return 0x7f0000UL|(page<<8)|(unsigned long)m->loss.value;
     if(p->admission!=PAL_VGA_ADMIT_UNPROVEN) return 0;

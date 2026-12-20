@@ -116,8 +116,15 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
 
 /* Shared forecast and completion rule. Treat every bit as significant,
  * including possible high clock bits. Never grant a first write. */
-static int control_prior(const ET4K_OwnerMapState *s,unsigned index,rg_u8 *prior)
+static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
+                         unsigned port,unsigned index,rg_u8 *prior)
 {
+    if(port==0x3c5u) {
+        if(index!=6u && index!=7u) return 0;
+        *prior=s->regs.seq6_7[index-6u];
+        return 1;
+    }
+    if(port!=((r->misc&1u)?0x3d5u:0x3b5u)) return 0;
     if(index==0x34u) *prior=s->regs.crtc32_37[2];
     else if(index==0x31u && s->cr31_seen) *prior=s->cr31;
     else return 0;
@@ -132,7 +139,7 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
                   unsigned port,int writing,rg_u8 value,rg_u8 *prior)
 {
     ET4K_OwnerMapState *s=cookie;
-    rg_u8 misc,selector,actual,bank;
+    rg_u8 misc,selector,actual,bank,index;
     (void)a;
     if(!s || !s->regs.valid || !r) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x31u)
@@ -140,12 +147,14 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
     if(!writing && port!=BANK_PORT)
         return inventory_read(&s->regs,r,io,port,value);
     if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
-    if(writing && port==((r->misc&1u)?0x3d5u:0x3b5u) &&
-       control_prior(s,r->crtc_index,prior)) {
+    /* The common observer has already processed any selector byte
+     * of an OUTW. Verify the same effective index as the forecast. */
+    index=port==0x3c5u?r->seq_index:r->crtc_index;
+    if(writing && control_prior(s,r,port,index,prior)) {
         if(!control_repeat(s,*prior,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
         if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
            misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
-           selector!=r->crtc_index || !io->read(io->cookie,port,&actual) ||
+           selector!=index || !io->read(io->cookie,port,&actual) ||
            actual!=value || !io->read(io->cookie,BANK_PORT,&bank) ||
            bank!=s->regs.bank) return PAL_VGA_OWNER_MISMATCH;
         return PAL_VGA_OWNER_UNCHANGED;
@@ -166,8 +175,8 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
     /* rows() refuses non-bank projections, forcing a fence before
      * the prefix or repeated control OUT with pages exposed. */
     return w && (w->port==BANK_PORT || key_start(w->port,w->value) ||
-           (s && r && w->port==((r->misc&1u)?0x3d5u:0x3b5u) &&
-            control_prior(s,w->index,&prior) && control_repeat(s,prior,w->value)));
+           (s && r && control_prior(s,r,w->port,w->index,&prior) &&
+            control_repeat(s,prior,w->value)));
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */

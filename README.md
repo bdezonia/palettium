@@ -1190,3 +1190,11 @@ and verifies subsequent reads and same-value writes. It adds no
 startup probe or restore write. Native desktop and DOS handback
 remain pending. See [implementation notes](docs/v0297-owner-cr31.md)
 and [native test procedure](handoff/HANDOFF-v0297.md).
+
+### v0298 — sequencer control writes
+
+The ET4000AX owner verifies exact SR06 and SR07 repeats against
+the saved inventory. Traced builds also report blocked standard
+reset, clock and Misc requests. Native desktop and DOS handback
+remain pending. See [diagnostics](docs/v0298-sequencer-controls.md)
+and [native test procedure](handoff/HANDOFF-v0298.md).
