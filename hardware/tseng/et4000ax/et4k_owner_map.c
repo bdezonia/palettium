@@ -88,7 +88,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1};
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

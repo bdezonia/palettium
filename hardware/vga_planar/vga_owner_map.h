@@ -105,6 +105,9 @@ typedef struct PAL_VgaOwnerMapOps {
      * Inactive CRTC reads and active CR22 reads cannot change VRAM
      * or the address decoder. No extension read/write permission. */
     unsigned passive_crtc_reads;
+    /* Sole VGA decoder with IOAS disabling the opposite CRTC pair.
+     * Separate opt-in because passive reads imply no write policy. */
+    unsigned inactive_crtc_writes;
 } PAL_VgaOwnerMapOps;
 
 /* Optional same-device absolute byte transport, separate from the

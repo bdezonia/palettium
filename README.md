@@ -1139,3 +1139,13 @@ System_Exit outcome in traced lab. Both selected board suites
 pass. Unexpected native reboot remains unqualified; use backed-up
 VM and cold restart after failed startup. See
 [v0291 observation and handback](docs/v0291-owner-observation-and-handback.md).
+
+### v0292 — inactive CRTC writes
+
+The v0291 trace identified an inactive 03B4h selector write during
+display initialization and a shutdown failure. Both selected VGA
+models now check Misc and the active selector after inactive writes.
+Data writes retain the pre-OUT fence. Desktop startup and normal
+DOS return still require native verification. See
+[inactive CRTC writes](docs/v0292-inactive-crtc-writes.md) and
+[the test procedure](handoff/HANDOFF-v0292.md).

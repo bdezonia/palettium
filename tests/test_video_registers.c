@@ -109,6 +109,7 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     Mock *v = cookie;
     assert(v == &m);
     ++v->io_count;
+    if (port == (crtc_port()^0x60u) || port == (crtc_port()^0x60u)+1u) return;
     if (port == crtc_port()) {
         assert(value < 64u);
         if(!v->drop_ext_select || value!=0x36u) v->crtc_index = value;
@@ -2985,6 +2986,66 @@ static void live_owner_byte(unsigned pages,int et)
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: live owner fence, mapping/unblank snapshot failures and post-read scope loss quarantine without guest publication");
 }
+static void coverage_inactive_writes(unsigned pages,int et)
+{
+    SwitchTest s;
+    PAL_VgaOwnerMapOps restricted;
+    PAL_VgaScratchCoverage before;
+    unsigned port,index,words,closes;
+    unsigned long reads,writes;
+    rg_u8 latch[4];
+    int mono;
+    for(mono=0;mono<2;++mono) {
+        coverage_setup(&s,pages,et);
+        /* Seed both sides of the simulated IOAS decode consistently. */
+        m.misc=(rg_u8)((m.misc&0xfeu)|(mono?0u:1u));
+        s.owner_map.regs->misc=m.misc;
+        port=mono?0x3d4u:0x3b4u;
+        native_owner_write(&s,crtc_port(),0x0e,0);
+        index=m.crtc_index;
+        before=s.owner_map.coverage;
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        memcpy(latch,m.latch,4);
+        native_owner_write(&s,port,0x0f,0);
+        assert(s.owner_map.valid && !s.owner_map.loss.reason &&
+               s.owner_map.regs->crtc_index==index && m.crtc_index==index);
+        native_owner_write(&s,port+1u,0x55,0);
+        assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) &&
+               !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+        assert(pal_vdd_page_resolve_native(0xa0,100));
+        before=s.owner_map.coverage;
+        closes=fence_closes; words=bus_words;
+        expect_out_closed=1;
+        native_owner_write(&s,port,0xaa0f,1);
+        assert(!expect_out_closed && bus_words==words+1 && fence_closes>closes && !s.owner_map.exposed &&
+               s.owner_map.valid && !s.owner_map.loss.reason &&
+               s.owner_map.regs->crtc_index==index && m.crtc_index==index &&
+               !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+               !memcmp(latch,m.latch,4) && m.aperture_reads==reads && m.aperture_writes==writes);
+        assert(pal_vdd_page_resolve_native(0xa0,100));
+        m.crtc_index^=1u;
+        native_owner_write(&s,port,0x0f,0);
+        assert(!s.owner_map.valid && !s.owner_map.exposed &&
+               s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION &&
+               !pal_vdd_page_resolve_native(0xa0,100));
+    }
+    coverage_setup(&s,pages,et);
+    port=crtc_port()^0x60u;
+    m.misc^=2u;
+    native_owner_write(&s,port,0x0f,0);
+    assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION);
+    coverage_setup(&s,pages,et);
+    restricted=*s.owner_map.ops; restricted.inactive_crtc_writes=0;
+    s.owner_map.ops=&restricted;
+    port=crtc_port()^0x60u;
+    native_owner_write(&s,port,0x0f,0);
+    assert(!pal_vdd_page_resolve_native(0xa0,100) &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+           (0xd8000fUL|((unsigned long)(port&255u)<<8)));
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: inactive CRTC byte and word OUT, both IOAS routes, fenced remap and contradiction refusal");
+}
+
 static void coverage_passive_probes(unsigned pages,int et)
 {
     SwitchTest s;
@@ -6110,6 +6171,7 @@ int main(int argc,char **argv)
     runtime_boot_tests(1,0); runtime_boot_tests(4,1);
     native_routed_owner(0,0); native_routed_owner(1,0);
     native_routed_owner(0,1); native_routed_owner(1,1);
+    coverage_inactive_writes(1,0); coverage_inactive_writes(4,1);
     coverage_passive_probes(1,0); coverage_passive_probes(4,1);
     coverage_inactive_window(1,0); coverage_inactive_window(4,1);
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();

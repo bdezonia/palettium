@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0291. If using the historical v0255 full snapshot,
+snapshot, including v0292. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0291.md and docs/v0291-owner-observation-and-handback.md
+HANDOFF-v0292.md and docs/v0292-inactive-crtc-writes.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,17 +22,7 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0292. Actual v0290 7E:A0 green 05 red 02
-proves initialized epoch invalidated before direct map. BOOTLOG(8)
-unchanged; VM rebooted while copying after failed WIN. v0291
-qualifies documented passive CRTC reads, retains first loss event
-C/D:port + green selector/value, independently shows exit outcome
-in red upper bits. Both selected regression suites pass; actual
-specific initiating event and reboot cause not yet proved.
-Build and pack --board et4k --system-only-lab --trace-isabugger,
-replace same PALVDBG.386, no SYSTEM.INI changes. Use backed-up
-disposable VM, cold boot WIN /3 /B. Screenshot before cold restart,
-copy new log only after cold boot or offline extraction. No DOS
-apps/normal handback claim until actually tested. No new probe or
-UMB reservation. Production matched PM/services/driver/grabber,
-guest ownership and normal DOS return remain unqualified.
+Resume with v0293 after the native v0292 run. See HANDOFF-v0292.md
+for build and safe test steps. Actual v0291 D8:B4 green 0F red 82
+identified an inactive selector OUT plus failed shutdown. Preserve
+PALVDBG.386 and SYSTEM.INI. No DOS guests or grab tests yet.

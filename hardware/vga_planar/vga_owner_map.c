@@ -211,6 +211,8 @@ static PAL_VgaOwnerConfig next_config(const PAL_VgaOwnerMap *m,
         break;
     case 0x3b5u: case 0x3d5u:
         if(port==active+1u && index<25u) return state;
+        if(port==(active^0x60u)+1u && m->ops->inactive_crtc_writes)
+            return state;
         break;
     case 0x3c0u:
         if(a && (a->known&(PAL_VGA_KNOWN_INDEX|PAL_VGA_KNOWN_AC))==
@@ -250,6 +252,9 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
     if(!m || !m->valid || !m->regs) return 0;
     r=m->regs;
     if(!data_out(r,port,width,value,&w)) return 1;
+    /* Keep the pre-OUT fence for inactive data (including OUTW).
+     * An unexpected decode could otherwise touch a live layout. */
+    if(w.port==((r->misc&1u)?0x3b5u:0x3d5u)) return 1;
     next=next_config(m,a,&w,&ext);
     if(next!=PAL_VGA_CONFIG_STABLE &&
        (m->config==PAL_VGA_CONFIG_STABLE || m->exposed)) return 1;
@@ -328,10 +333,17 @@ static int observe_write(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     PAL_VgaRegisterState *r=m->regs;
     unsigned index,active=(r->misc&1u)?0x3d4u:0x3b4u;
     rg_u8 previous;
-    if(port==0x3c4u || port==0x3ceu || port==0x3b4u || port==0x3d4u) {
-        if((port==0x3b4u || port==0x3d4u) && port!=active) {
-            lose(m,scratch,PAL_VGA_LOSS_INACTIVE_WRITE); return 0;
-        }
+    if(port==(active^0x60u) || port==(active^0x60u)+1u) {
+        /* The bus has already issued the original byte or word.
+         * Never select a register or replay data on the active pair. */
+        if(!m->ops->inactive_crtc_writes)
+            lose(m,scratch,PAL_VGA_LOSS_INACTIVE_WRITE);
+        else if(!read_eq(io,0x3ccu,r->misc) ||
+                !read_eq(io,active,r->crtc_index))
+            lose(m,scratch,PAL_VGA_LOSS_CONTRADICTION);
+        return 0;
+    }
+    if(port==0x3c4u || port==0x3ceu || port==active) {
         if(!read_eq(io,port,value)) { lose(m,scratch,PAL_VGA_LOSS_SELECTOR); return 0; }
         if(port==0x3c4u) r->seq_index=value;
         else if(port==0x3ceu) r->gc_index=value;
@@ -574,7 +586,7 @@ static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
     (void)state;
     return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);
