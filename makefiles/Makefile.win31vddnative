@@ -11,6 +11,7 @@ test: tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddla
 	./tests/exes/vddnative-test
 	./tests/exes/vddnative-pages-test
 	./tests/exes/vddlabtrace-test
+	./tests/exes/vddlabtrace-test --outer-exit
 	python3 tests/test_vdd_resource_asm.py
 	python3 tests/test_vdd_entry_asm.py
 	python3 tests/test_vdd_fence_asm.py

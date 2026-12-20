@@ -11,6 +11,13 @@ static int key_start(unsigned port,rg_u8 value)
     return port==KEY_PORT && value==3u;
 }
 
+/* The caller may sample IOAS once between the two KEY writes.
+ * Compare all Misc bits, not only the color/mono selection. */
+static int key_read(const PAL_VgaRegisterState *r,unsigned port,rg_u8 value)
+{
+    return r && port==0x3ccu && value==r->misc;
+}
+
 /* Only repeat the known enable sequence in a seeded physical epoch.
  * The owner issued both OUTs. Mode-control readback is not a KEY
  * oracle. Verify the active decode and unchanged bank after A0. */
@@ -112,7 +119,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,finish_key};
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

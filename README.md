@@ -1158,3 +1158,11 @@ Only the ET4000AX backend qualifies the active continuation and
 checks Misc and bank. The traced lab build distinguishes shutdown
 failure stages. See [v0293 diagnostics](docs/v0293-owner-key-sequence.md)
 and [native procedure](handoff/HANDOFF-v0293.md).
+
+### v0294 — Misc read during KEY enable
+
+The ET4000AX backend permits one matching Misc read between the
+two physical KEY writes. Access stays fenced through completion.
+Traced shutdown now identifies outer control failures separately.
+See [diagnostic codes](docs/v0294-owner-key-misc.md) and
+[native test procedure](handoff/HANDOFF-v0294.md).

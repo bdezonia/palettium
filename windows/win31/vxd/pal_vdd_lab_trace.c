@@ -50,11 +50,11 @@ void pal_vdd_lab_freeze(unsigned reason)
 }
 void pal_vdd_lab_exit(unsigned outcome)
 {
-    if(!frozen || (outcome!=0x20u && outcome!=0x40u &&
-       (outcome<0x80u || outcome>0xf0u || (outcome&15u)))) return;
+    unsigned prior=red&0xf0u;
+    if(!frozen || !outcome || outcome>0xf0u || (outcome&15u)) return;
     /* Only the red bank changes. Keep the terminal cause, and make
      * exit failure sticky if a repeated terminal message arrives. */
-    if(red&0x80u) return;
+    if(prior && prior!=0x20u && prior!=0x40u) return;
     red=(red&15u)|outcome;
     reg(0,red);
 }

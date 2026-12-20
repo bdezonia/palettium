@@ -112,6 +112,9 @@ typedef struct PAL_VgaOwnerMapOps {
     unsigned inactive_crtc_writes;
     /* An observed PENDING extension keeps all apertures closed.
      * Only the board may verify the immediate continuation. */
+    /* Optional single observed read before completion. Pure predicate,
+     * never initiates I/O or permits aperture access. */
+    int (*sequence_read)(const PAL_VgaRegisterState *,unsigned,rg_u8);
     int (*finish_sequence)(const void *,const PAL_VgaRegisterState *,
                            const PAL_VgaOwnerReadIo *,unsigned,rg_u8);
 } PAL_VgaOwnerMapOps;
@@ -152,7 +155,7 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaRegisterState *regs;
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
-    unsigned valid, ever_exposed;
+    unsigned valid, ever_exposed, sequence_read_seen;
     PAL_VgaOwnerConfig config;
     PAL_VgaOwnerLoss loss;
 } PAL_VgaOwnerMap;

@@ -3653,14 +3653,14 @@ static void coverage_owner_key(void)
 {
     SwitchTest s;
     PAL_VgaScratchCoverage before;
-    unsigned mode,keys,i;
+    unsigned mode,keys,i,ports;
     unsigned long value,reads,writes;
-    for(i=0;i<2;++i) {
+    for(i=0;i<4;++i) {
         coverage_setup(&s,4,1);
         m.owner_key_test=1;
-        m.misc=(rg_u8)((m.misc&0xfeu)|i); s.owner_map.regs->misc=m.misc;
+        m.misc=(rg_u8)(0x66u|(i&1u)); s.owner_map.regs->misc=m.misc;
         mode=crtc_port()+4u; keys=m.key_count;
-        if(i) assert(pal_vdd_page_resolve_native(0xa0,100));
+        if(i&1u) assert(pal_vdd_page_resolve_native(0xa0,100));
         before=s.owner_map.coverage;
         reads=m.aperture_reads; writes=m.aperture_writes;
         expect_out_closed=1;
@@ -3669,35 +3669,55 @@ static void coverage_owner_key(void)
                s.owner_map.valid && s.owner_map.config==PAL_VGA_CONFIG_SEQUENCE &&
                pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED &&
                !pal_vga_owner_byte_ready(&s.owner_map,0xa0000UL,0));
+        if(i>=2) {
+            value=0xaabbcc00UL; ports=bus_ports;
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+            assert(value==(0xaabbcc00UL|m.misc) && bus_ports==ports+1 &&
+                   s.owner_map.valid && !s.owner_map.exposed && m.key==2 &&
+                   s.owner_map.config==PAL_VGA_CONFIG_SEQUENCE &&
+                   pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED &&
+                   !pal_vga_owner_byte_ready(&s.owner_map,0xa0000UL,0));
+        }
         native_owner_write(&s,mode,0xa0,0);
         assert(m.key==1 && m.key_count==keys+1 && s.owner_map.valid &&
                pal_vga_owner_map_ready(&s.owner_map) && !s.owner_map.exposed &&
                !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
                m.aperture_reads==reads && m.aperture_writes==writes);
-        assert(pal_vdd_page_resolve_native(0xa0,100) && route_maps==1+i);
+        assert(pal_vdd_page_resolve_native(0xa0,100) && route_maps==1+(i&1u));
     }
     coverage_setup(&s,4,1); m.owner_key_test=1;
     native_owner_write(&s,0x3bf,3,0);
     assert(!pal_vdd_page_resolve_native(0xa0,100) && !route_maps &&
            pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==0x7fa003UL);
-    for(i=0;i<7;++i) {
+    coverage_setup(&s,4,1); m.owner_key_test=1; value=0;
+    native_owner_write(&s,0x3bf,3,0);
+    assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && !route_maps &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==(0x7fa000UL|m.misc));
+    for(i=0;i<11;++i) {
         coverage_setup(&s,4,1); m.owner_key_test=1;
         mode=crtc_port()+4u; value=0;
         if(i!=6) native_owner_write(&s,0x3bf,i==5?1:3,0);
         if(i==0) mode^=0x60u;
         if(i==1) m.bank^=1u;
         if(i==2) m.misc^=2u;
-        if(i==3) {
-            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        if(i==3) m.misc^=2u;
+        if(i==3 || i>=7) {
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,
+                                              i==8?0x3c4:0x3cc,&value));
+            if(i==7) assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+            if(i==9) m.bank^=1u;
+            if(i==10) mode^=0x60u;
         }
         native_owner_write(&s,mode,i==4?0x29:0xa0,0);
         assert(!s.owner_map.valid &&
-               s.owner_map.loss.reason==(i<5?PAL_VGA_LOSS_SEQUENCE:PAL_VGA_LOSS_EXTENSION) &&
+               s.owner_map.loss.reason==(i==5 || i==6?PAL_VGA_LOSS_EXTENSION:PAL_VGA_LOSS_SEQUENCE) &&
                !pal_vdd_page_resolve_native(0xa0,100) && !route_maps);
         if(i==3) assert(pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
                         (0xc9cc00UL|m.misc));
     }
     switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: ET4000 KEY allows one matching Misc IN, rejects repeated, unrelated and contradictory reads");
     puts("PASS: physical ET4000 KEY re-enable fenced through checked completion, partial and contradicted sequences refused");
 }
 

@@ -4,6 +4,12 @@
 /* Explicit emulator lab only; no I/O or argument evaluation in ordinary
  * builds. First terminal refusal freezes the displays through teardown. */
 /* Red upper nibble. Preserve the first terminal failure. */
+#define PAL_EXIT_INGRESS   0x10u
+#define PAL_EXIT_LEAVE     0x30u
+#define PAL_EXIT_TERM_RC   0x50u
+#define PAL_EXIT_SYSTEM_RC 0x60u
+#define PAL_EXIT_CRIT_RC   0x70u
+#define PAL_EXIT_FAILED    0x80u
 #define PAL_EXIT_TERMINATE 0x90u
 #define PAL_EXIT_ROSTER    0xa0u
 #define PAL_EXIT_ENTRY     0xb0u

@@ -12,9 +12,11 @@ void PAL_LIFE_CALL pal_vdd_os_out8(unsigned port,unsigned value)
     else { assert(port==0x7b); reg[idx]=value; }
     ++writes;
 }
-int main(void)
+int main(int argc,char **argv)
 {
     unsigned old;
+    unsigned failure=argc>1?PAL_EXIT_CRIT_RC:PAL_EXIT_RESTORE;
+    (void)argv;
     PAL_TRACE_CONTROL(1);
     assert(reg[1]==1 && reg[4]==0x10 && reg[2]==1 && reg[0]==0);
     PAL_TRACE(0x31,0x3c4);
@@ -33,13 +35,14 @@ int main(void)
     assert(reg[0]==0x42 && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
     PAL_TRACE_EXIT(0x91u);
     assert(reg[0]==0x42);
-    PAL_TRACE_EXIT(PAL_EXIT_RESTORE);
-    assert(reg[0]==0xd2);
+    PAL_TRACE_EXIT(failure);
+    assert(reg[0]==(failure|2u));
     old=writes;
     PAL_TRACE_EXIT(0x80u);
     PAL_TRACE_EXIT(PAL_EXIT_RELEASE);
     PAL_TRACE_EXIT(0x40u);
-    assert(writes==old && reg[0]==0xd2 && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
-    puts("PASS: explicit debug-card trace retains first failure and independently reports sticky handback outcome");
+    assert(writes==old && reg[0]==(failure|2u) && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
+    if(argc>1) puts("PASS: outer shutdown control refusal remains sticky across later exit results");
+    else puts("PASS: explicit debug-card trace retains first failure and independently reports sticky handback outcome");
     return 0;
 }

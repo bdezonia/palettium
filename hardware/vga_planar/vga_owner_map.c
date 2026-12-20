@@ -27,6 +27,7 @@ int pal_vga_owner_map_bind_live(PAL_VgaOwnerMap *m,const PAL_VgaLiveIo *live)
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
 {
     if(!m) return;
+    m->sequence_read_seen=0;
     m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
     m->config=PAL_VGA_CONFIG_STABLE;
     memset(&m->loss,0,sizeof(m->loss));
@@ -320,6 +321,7 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
         result=m->ops->extension(m->board,m->regs,a,io,port,writing,value);
     if(result==PAL_VGA_OWNER_PENDING && writing && !m->exposed &&
        m->config==PAL_VGA_CONFIG_STABLE && m->ops->finish_sequence) {
+        m->sequence_read_seen=0;
         m->config=PAL_VGA_CONFIG_SEQUENCE;
         return 0;
     }
@@ -491,8 +493,13 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     else if(port==0x3b5u || port==0x3d5u) m->loss.index=m->regs->crtc_index;
     else if((port==0x3c0u || port==0x3c1u) && a) m->loss.index=a->attr_index;
     if(m->config==PAL_VGA_CONFIG_SEQUENCE) {
-        /* Never let an unrelated event complete a partial sequence.
-         * No ordinary observer or synthesized port access in between. */
+        /* An approved intermediate read consumes the original IN
+         * exactly once. It cannot complete the sequence or remap. */
+        if(!writing && !m->exposed && !m->sequence_read_seen &&
+           m->ops->sequence_read && m->ops->sequence_read(m->regs,port,value)) {
+            m->sequence_read_seen=1;
+            return PAL_VGA_OBSERVE_OK;
+        }
         if(writing && !m->exposed && m->ops->finish_sequence &&
            m->ops->finish_sequence(m->board,m->regs,io,port,value))
             m->config=PAL_VGA_CONFIG_STABLE;
@@ -600,7 +607,7 @@ static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
     (void)state;
     return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1,0};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1,0,0};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);
