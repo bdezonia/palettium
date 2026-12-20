@@ -158,6 +158,17 @@ class PackTest(unittest.TestCase):
             mutated=bytearray(out);mutated[h(0x80)+CP*PAGE]=1
             with self.assertRaises(p.AuditError):p.audit_packed(mutated,parts)
 
+    def test_serial_marker_contract(self):
+        raw,mapping=fixture(trace=True)
+        with self.assertRaises(p.AuditError):
+            p.pack(raw,mapping,'et4k',True,True)
+        row=next(x for x in mapping.splitlines() if '_pal_vdd_lab_layout' in x)
+        for sym in ('event','terminal','first_loss'):
+            mapping+='\n'+row.replace('lab_layout','lab_'+sym)
+        p.pack(raw,mapping,'et4k',True,True)
+        with self.assertRaises(p.AuditError):
+            p.pack(raw,mapping,'et4k',True)
+
     def test_traced_native_shape(self):
         raw,mapping=fixture(trace=True)
         out,parts=p.pack(raw,mapping,'et4k',trace=True)

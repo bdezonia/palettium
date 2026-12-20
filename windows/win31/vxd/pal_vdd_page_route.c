@@ -191,6 +191,7 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
 int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long vm)
 {
     int ok;
+    PAL_TRACE_EVENT('P',(unsigned)page,0,0);
     if(!pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,vm,page,0)) {
         PAL_TRACE(0x70u,page); PAL_TRACE_FREEZE(2u); return 0;
     }
@@ -202,6 +203,9 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
 #ifdef PAL_VDD_LAB_TRACE
         unsigned code=pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,page);
         unsigned long layout=pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,page);
+#ifdef PAL_VDD_LAB_COM2
+        pal_vdd_lab_page_failure((unsigned)page,code,layout);
+#endif
         if(layout) pal_vdd_lab_layout((unsigned)(layout>>16),(unsigned)(layout>>8),(unsigned)layout);
         else PAL_TRACE(code>>8,code);
 #endif

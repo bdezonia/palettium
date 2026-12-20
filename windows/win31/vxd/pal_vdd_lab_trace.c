@@ -7,8 +7,146 @@
  * No detection by arbitrary I/O, no ISR, no allocation or VMM calls. */
 #ifdef PAL_VDD_LAB_TRACE
 static unsigned started,frozen,red;
+/* Opt-in disposable emulator with a dedicated COM2. Record original
+ * callbacks in resident memory. Transmit only at terminal boundaries.
+ * No guest files, VMM service, CRT data, allocation or IRQ is needed. */
+#ifdef PAL_VDD_LAB_COM2
+#define UART 0x2f8u
+#define BEFORE 256u
+#define AFTER 256u
+typedef struct TraceEvent {
+    unsigned short port,value,repeat;
+    unsigned char kind,state;
+} TraceEvent;
+static TraceEvent events[BEFORE+AFTER];
+static unsigned next,count,after,loss,dumped,uart_dead,emitting;
+static unsigned long older,later;
+static unsigned lcr,ier,dll,dlm,green,stage_byte,detail_byte;
+static unsigned last_page,last_code;
+static unsigned long last_layout;
+void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout)
+{
+    if(!dumped) { last_page=page; last_code=code; last_layout=layout; }
+}
+
+void pal_vdd_lab_event(unsigned kind,unsigned port,unsigned value,unsigned state)
+{
+    TraceEvent *e;
+    unsigned slot;
+    if(dumped) return;
+    if(loss && after==AFTER) { ++later; return; }
+    if((loss && after) || (!loss && count)) {
+        slot=loss?BEFORE+after-1u:(next+BEFORE-1u)%BEFORE;
+        e=&events[slot];
+        if(e->kind==kind && e->port==port && e->value==value &&
+           e->state==state && e->repeat<65535u) { ++e->repeat; return; }
+    }
+    if(loss) slot=BEFORE+after++;
+    else {
+        slot=next;
+        next=(next+1u)%BEFORE;
+        if(count<BEFORE) ++count; else older+=events[slot].repeat;
+    }
+    e=&events[slot];
+    e->kind=(unsigned char)kind; e->state=(unsigned char)state;
+    e->port=(unsigned short)port; e->value=(unsigned short)value; e->repeat=1;
+    if(kind=='L') loss=1;
+}
+void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned prior,unsigned reason)
+{
+    if(!loss) pal_vdd_lab_event('L',port,(index<<8)|prior,reason);
+}
+static int wait_uart(unsigned mask)
+{
+    unsigned n,status;
+    for(n=0;n<8192u;++n) {
+        status=pal_vdd_os_in8(UART+5u);
+        if(status==255u) break;
+        if((status&mask)==mask) return 1;
+    }
+    uart_dead=1;
+    return 0;
+}
+static int uart_begin(void)
+{
+    if(emitting || uart_dead || !wait_uart(0x60u)) return 0;
+    emitting=1;
+    lcr=pal_vdd_os_in8(UART+3u);
+    pal_vdd_os_out8(UART+3u,3);
+    ier=pal_vdd_os_in8(UART+1u);
+    pal_vdd_os_out8(UART+1u,0);
+    pal_vdd_os_out8(UART+3u,0x83u);
+    dll=pal_vdd_os_in8(UART); dlm=pal_vdd_os_in8(UART+1u);
+    pal_vdd_os_out8(UART,1); pal_vdd_os_out8(UART+1u,0);
+    pal_vdd_os_out8(UART+3u,3);
+    return 1;
+}
+static void uart_end(void)
+{
+    if(!uart_dead) (void)wait_uart(0x60u);
+    pal_vdd_os_out8(UART+3u,0x83u);
+    pal_vdd_os_out8(UART,dll); pal_vdd_os_out8(UART+1u,dlm);
+    pal_vdd_os_out8(UART+3u,3); pal_vdd_os_out8(UART+1u,ier);
+    pal_vdd_os_out8(UART+3u,lcr);
+    emitting=0;
+}
+static void character(unsigned c)
+{
+    if(!uart_dead && wait_uart(0x20u)) pal_vdd_os_out8(UART,c);
+}
+static void field(unsigned long value,unsigned digits)
+{
+    unsigned n;
+    character(' ');
+    while(digits) {
+        --digits;
+        n=(unsigned)((value>>(4u*digits))&15u);
+        character(n<10u?'0'+n:'A'+n-10u);
+    }
+}
+static void line_end(void) { character(13); character(10); }
+static void event_line(const TraceEvent *e)
+{
+    character(e->kind); field(e->port,4); field(e->value,4);
+    field(e->state,2); field(e->repeat,4); line_end();
+}
+static void dump_events(unsigned reason)
+{
+    unsigned i,slot;
+    dumped=1;
+    if(!uart_begin()) return;
+    character('V'); field(0x0300u,4); field(reason,2);
+    field(older,8); field(later,8); line_end();
+    slot=(next+BEFORE-count)%BEFORE;
+    for(i=0;i<count && !uart_dead;++i) {
+        event_line(&events[slot]); slot=(slot+1u)%BEFORE;
+    }
+    for(i=0;i<after && !uart_dead;++i) event_line(&events[BEFORE+i]);
+    character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
+    field(red,2); line_end();
+    if(last_code) {
+        character('D'); field(last_page,4); field(last_code,4);
+        field(last_layout,6); line_end();
+    }
+    character('Z'); line_end();
+    uart_end();
+}
+void pal_vdd_lab_terminal(unsigned message,unsigned rc,unsigned flags,unsigned phase)
+{
+    if(!dumped || !uart_begin()) return;
+    character('T'); field(message,4); field(rc,2); field(flags,2);
+    field(phase,2); field(red,2); line_end();
+    uart_end();
+}
+#endif
+
 static void reg(unsigned index,unsigned value)
 {
+#ifdef PAL_VDD_LAB_COM2
+    if(index==1u) green=value&255u;
+    if(index==4u) stage_byte=value&255u;
+    if(index==2u) detail_byte=value&255u;
+#endif
     pal_vdd_os_out8(0x7au,index);
     pal_vdd_os_out8(0x7bu,value&255u);
 }
@@ -47,6 +185,9 @@ void pal_vdd_lab_freeze(unsigned reason)
     frozen=1;
     red=reason&15u;
     reg(0,red);
+#ifdef PAL_VDD_LAB_COM2
+    dump_events(reason);
+#endif
 }
 void pal_vdd_lab_exit(unsigned outcome)
 {

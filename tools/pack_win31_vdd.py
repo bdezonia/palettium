@@ -33,7 +33,7 @@ DISPATCH = ('_pal_vdd_control_dispatch_native','_pal_vdd_page_resolve_native',
             '_pal_vdd_io_dispatch_native','_pal_vdd_pm_dispatch_native')
 
 
-def parse_map(mapping, board, objects, trace=False):
+def parse_map(mapping, board, objects, trace=False, com2=False):
     """Map is independent corroboration for native symbol/section offsets."""
     need(board in ('vga','et4k'), 'unknown selected board')
     need('creating a Windows VxD dynamic link library' in mapping and
@@ -78,6 +78,11 @@ def parse_map(mapping, board, objects, trace=False):
                          'memcpy_','memset_','memmove_','memcmp_'):
         offset(sym,1,0,code)
     markers=('_pal_vdd_lab_mark','_pal_vdd_lab_control','_pal_vdd_lab_freeze','_pal_vdd_lab_layout','_pal_vdd_lab_exit')
+    need(not com2 or trace, 'COM2 capture requires traced lab')
+    serial_markers=('_pal_vdd_lab_event','_pal_vdd_lab_terminal','_pal_vdd_lab_first_loss')
+    for sym in serial_markers:
+        if com2: offset(sym,1,0,code)
+        else: need(sym not in symbols, 'serial image requires --trace-com2')
     if trace:
         for sym in markers: offset(sym,1,0,code)
         offset('_pal_vdd_lab_update_stop',1,0,code)
@@ -170,7 +175,7 @@ def audit_bridges(code, symbols, bypos):
          'not the explicit terminal lab ordinal 0Dh')
 
 
-def components(image, mapping, board, trace=False):
+def components(image, mapping, board, trace=False, com2=False):
     h=header(image,max_pages=MAX_PAGES,device_id=DEVICE)
     need(h(0x44)==3 and h(0x84)==0 and h(0x94)==2 and h(0x2c)==DATA_SIZE,
          'not observed raw CODE/BSS/DATA VDD layout')
@@ -199,7 +204,7 @@ def components(image, mapping, board, trace=False):
          'unexpected data in raw code padding')
     pieces=[bytearray(code_bytes),bytearray(bss[0]),
             bytearray(take(image,h(0x80)+cp*PAGE,DATA_SIZE))]
-    syms=parse_map(mapping,board,objects,trace)
+    syms=parse_map(mapping,board,objects,trace,com2)
     expect=struct.pack('<IHHBBH8s9I',0,0x030a,DEVICE,1,0,0,b'VDD     ',
                        0x28000000,syms[BRIDGES[0]],0,syms[BRIDGES[3]],0,0,0,56,14)
     expect+=struct.pack('<14I',*(syms[s] for s in SERVICES))+MESSAGE
@@ -252,8 +257,8 @@ def audit_packed(image, parts):
     return len(parsed)
 
 
-def pack(image, mapping, board, trace=False):
-    parts=components(image,mapping,board,trace)
+def pack(image, mapping, board, trace=False, com2=False):
+    parts=components(image,mapping,board,trace,com2)
     packed=emit(image,parts,PROFILE,device_id=DEVICE)
     audit_packed(packed,parts)
     return packed,parts
@@ -264,6 +269,7 @@ def main():
     parser.add_argument('--board',choices=('et4k','vga'),required=True)
     parser.add_argument('--system-only-lab',action='store_true',required=True)
     parser.add_argument('--trace-isabugger',action='store_true',help='require traced lab symbols')
+    parser.add_argument('--trace-com2',action='store_true',help='require host serial capture symbols')
     parser.add_argument('--raw',type=Path)
     parser.add_argument('--map',type=Path)
     parser.add_argument('--output',type=Path)
@@ -276,7 +282,7 @@ def main():
         parser.error('output must differ from raw inputs')
     try:
         output.unlink(missing_ok=True)
-        packed,parts=pack(raw.read_bytes(),mapping.read_text(),args.board,args.trace_isabugger)
+        packed,parts=pack(raw.read_bytes(),mapping.read_text(),args.board,args.trace_isabugger,args.trace_com2)
         output.parent.mkdir(parents=True,exist_ok=True)
         output.write_bytes(packed)
         count=audit_packed(output.read_bytes(),parts)

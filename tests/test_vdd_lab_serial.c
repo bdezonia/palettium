@@ -1,0 +1,69 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+#include "pal_vdd_lab_trace.h"
+#include "pal_vdd_bus.h"
+
+static unsigned lcr=0x9bu,ier=5u,dll=12u,dlm=1u,status=0x60u;
+static unsigned used,polls,fail_after,lsr_delay;
+static char output[16384];
+
+unsigned PAL_LIFE_CALL pal_vdd_os_in8(unsigned port)
+{
+    if(port==0x2fdu) {
+        ++polls;
+        if(fail_after && used>=fail_after) return 0;
+        if(lsr_delay) { --lsr_delay; return 0; }
+        return status;
+    }
+    if(port==0x2fbu) return lcr;
+    if(port==0x2f9u) return (lcr&128u)?dlm:ier;
+    assert(port==0x2f8u && (lcr&128u)); return dll;
+}
+void PAL_LIFE_CALL pal_vdd_os_out8(unsigned port,unsigned value)
+{
+    if(port==0x7au || port==0x7bu) return;
+    if(port==0x2fbu) lcr=value;
+    else if(port==0x2f9u) { if(lcr&128u) dlm=value; else ier=value; }
+    else {
+        assert(port==0x2f8u);
+        if(lcr&128u) dll=value;
+        else {
+            assert(lcr==3u && !ier && dll==1 && !dlm && used+1u<sizeof(output));
+            output[used++]=(char)value;
+            lsr_delay=1;
+        }
+    }
+}
+int main(int argc,char **argv)
+{
+    unsigned i;
+    if(argc>1) fail_after=6;
+    (void)argv;
+    for(i=0;i<270u;++i) PAL_TRACE_EVENT('W',0x3d4u,i,1);
+    PAL_TRACE_EVENT('W',0x3d5u,0x18,1);
+    pal_vdd_lab_first_loss(0x3d5,0x35,0x08,5);
+    for(i=0;i<6u;++i) {
+        pal_vdd_lab_first_loss(0x3d5,0x31,0x55,1);
+        PAL_TRACE_EVENT('R',0x3cc,0x67,0);
+    }
+    for(i=0;i<256u;++i) PAL_TRACE_EVENT('W',0x3c5,i,0);
+    assert(!used && !polls);
+    pal_vdd_lab_layout(0xd5,0xd5,0x35);
+    pal_vdd_lab_page_failure(0xa0,0x7500,0xd5d535UL);
+    PAL_TRACE_FREEZE(2);
+    PAL_TRACE_EXIT(0x40);
+    pal_vdd_lab_terminal(3,0,4,0);
+    assert(lcr==0x9b && ier==5 && dll==12 && dlm==1);
+    if(argc>1) {
+        assert(used==6 && polls<8300);
+        puts("PASS: stalled serial capture stops within its poll bound and restores UART");
+    } else {
+        assert(strstr(output,"V 0300 02 00000010 00000001\r\nW 03D4 0010 01 0001\r\n")==output);
+        assert(strstr(output,"W 03D5 0018 01 0001\r\nL 03D5 3508 05 0001\r\nR 03CC 0067 00 0006\r\n"));
+        assert(strstr(output,"W 03C5 00FE 00 0001\r\nK D5 D5 35 02\r\nD 00A0 7500 D5D535\r\nZ\r\nT 0003 00 04 00 42\r\n"));
+        puts("PASS: bounded chronological capture, retained loss, post-loss I/O, exact omission counts and terminal flags");
+    }
+    return 0;
+}

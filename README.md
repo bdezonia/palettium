@@ -1207,3 +1207,15 @@ alternate read-modify-write mode at owner-map initialization.
 Native desktop and DOS return remain pending. See
 [implementation notes](docs/v0299-owner-crtc-controls.md) and
 [native test procedure](handoff/HANDOFF-v0299.md).
+
+### v0300 — scanout changes during Windows startup
+
+The ET4000AX backend tracks verified changes to the display and cursor
+start address bits and the high vertical scanout bits, and can replay
+them during blanked context restore. The traced system-only VDD can
+capture owner I/O, page refusal and shutdown results to a host file on
+a dedicated emulator COM2. The latest native screenshot reports entry
+restore and release after an aborted startup (red 42h). Desktop startup
+and normal DOS return remain unverified. See the
+[one-boot procedure](handoff/HANDOFF-v0300.md) and
+[technical notes](docs/v0300-scanout-and-startup-trace.md).

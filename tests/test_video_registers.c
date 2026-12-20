@@ -4022,13 +4022,43 @@ static void coverage_crtc_controls(void)
         }
         assert(pal_vdd_page_resolve_native(0xa0,100));
     }
+    /* Cross the actual owner adapter, then replay the immutable entry
+     * extensions with standard protection set. Exercise each decode. */
+    for(i=0;i<2u;++i) {
+        coverage_setup(&s,4,1); blank_owner(&s);
+        m.allow_owner_ext=1;
+        m.misc=(rg_u8)(0x66u|i); s.owner_map.regs->misc=m.misc;
+        m.crtc[0x34]=s.et_owner.regs.crtc32_37[2]=8;
+        m.crtc[0x11]&=0x7fu; s.owner_map.regs->crtc[0x11]=m.crtc[0x11];
+        extra=s.et_owner.regs;
+        for(index=0x33;index<=0x35;index+=2) {
+            assert(pal_vdd_page_resolve_native(0xa0,100));
+            prior=m.crtc[index];
+            request=(rg_u8)(prior^et4k_scanout_mask(index));
+            expect_out_closed=1;
+            native_owner_write(&s,crtc_port(),((unsigned long)request<<8)|index,1);
+            assert(!expect_out_closed && !s.owner_map.exposed && s.owner_map.valid &&
+                   m.crtc[index]==request && s.et_owner.regs.crtc32_37[index-0x32u]==request);
+        }
+        m.crtc[0x11]|=0x80u; /* standard CR11 can change after seed */
+        prior=m.crtc[0x35]; request=(rg_u8)(prior^0x0fu);
+        native_owner_write(&s,crtc_port()+1u,request,0);
+        assert(s.owner_map.valid && m.crtc[0x35]==prior && pal_vdd_page_resolve_native(0xa0,100));
+        m.drop_unlock=1;
+        assert(!et4k_restore_context_extensions(&io,&extra,1) && m.crtc_index==0x35u &&
+               (m.crtc[0x11]&0x80u) && m.crtc[0x35]==prior);
+        m.drop_unlock=0;
+        assert(et4k_restore_context_extensions(&io,&extra,1) && m.crtc_index==0x35u &&
+               (m.crtc[0x11]&0x80u) && !memcmp(extra.crtc32_37,m.crtc+0x32,6u));
+    }
+    puts("PASS: ET4000AX scanout changes fence and remap, protected CR35 readback, blanked replay restores selector and protection");
     for(index=0x32;index<=0x37;++index) {
         coverage_setup(&s,4,1); blank_owner(&s);
         m.allow_owner_ext=1;
         m.crtc[0x34]=s.et_owner.regs.crtc32_37[2]=8;
         m.crtc[0x11]|=0x80u;
         prior=m.crtc[index];
-        request=(rg_u8)(prior^(index==0x35u?0x40u:1u));
+        request=(rg_u8)(prior^(index==0x35u?0x40u:index==0x33u?0x10u:1u));
         assert(pal_vdd_page_resolve_native(0xa0,100));
         expect_out_closed=1;
         native_owner_write(&s,crtc_port(),((unsigned long)request<<8)|index,1);
@@ -6265,7 +6295,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     PAL_VgaRegisterState entry_regs;
     PAL_VgaOwnerMapOps failing_ops;
     RG_VideoVmRef ref;
-    rg_u8 original;
+    rg_u8 original,cr33,cr35;
     unsigned long acc,ports,reads,writes;
     unsigned i;
     unsigned long j;
@@ -6273,6 +6303,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     memset(&sys_platform,0,sizeof(sys_platform)); memset(&sys_board,0,sizeof(sys_board));
     text_fixture(&b,pages,et);
     if(splash) splash_fixture(&b);
+    if(et) m.crtc[0x34]=8;
+    cr33=m.crtc[0x33]; cr35=m.crtc[0x35];
     t->pages=pages; t->et=et;
     memset(sys_bda,0xb7,sizeof(sys_bda));
     memcpy(sys_bda+0x449,b.bios.low,sizeof(b.bios.low));
@@ -6501,6 +6533,17 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     acc=0x00000102UL;
     assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3c4));
     assert(m.seq[2]!=entry_regs.seq[2]);
+    if(et) {
+        m.allow_owner_ext=1;
+        acc=((unsigned long)(m.seq[1]|0x20u)<<8)|1u;
+        assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,0x3c4));
+        acc=((unsigned long)(cr33^3u)<<8)|0x33u;
+        assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,crtc_port()));
+        acc=((unsigned long)(cr35^0x10u)<<8)|0x35u;
+        assert(pal_vdd_io_dispatch_native(&acc,100,PAL_WIN31_IO_WORD_OUT,crtc_port()));
+        assert(m.crtc[0x33]==(cr33^3u) && m.crtc[0x35]==(cr35^0x10u));
+        assert(pal_vdd_page_resolve_native(splash?0xa0u:0xb8u,100));
+    }
     for(i=0;i<sizeof(b.bios.low);++i) sys_bda[0x449+i]^=0x55u;
     for(i=0;i<sizeof(b.bios.high);++i) sys_bda[0x484+i]^=0x33u;
     sys_bda[0x448]=0x45; sys_bda[0x467]=0x67; sys_bda[0x48b]=0x89;
@@ -6527,6 +6570,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
            r->bus.phase==PAL_VDD_BUS_CLOSED && sys_bda_stores==10);
     assert(m.plane[0][0]==original && !memcmp(sys_bda,sys_bda_expected,sizeof(sys_bda)));
     check_live(&entry_regs,0);
+    assert(m.crtc[0x33]==cr33 && m.crtc[0x35]==cr35);
     /* Restore ALL entry bytes, not just the visible text or logo. */
     for(i=0;i<4u;++i)
         for(j=0;j<pages*BANK_SIZE;++j)

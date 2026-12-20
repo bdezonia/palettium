@@ -37,6 +37,7 @@ static int owner_readback(void *cookie,unsigned port,rg_u8 *out)
        !c->bus->control->native || !pal_vga_resource_ports_contains(&c->bus->control->native->resources.ports,port))
         return 0;
     *out=(rg_u8)pal_vdd_os_in8(port);
+    PAL_TRACE_EVENT('B',port,*out,0);
     return 1;
 }
 /* A closed, serialized refresh may write ordinary index selectors,
@@ -76,7 +77,22 @@ static int observe(PAL_Win31VddContext *c,const RG_VideoMap *map,unsigned long v
     PAL_VgaOwnerReadIo io;
     PAL_VgaOwnerObservation result;
     io.cookie=c; io.read=owner_readback; io.select=owner_select;
+#ifdef PAL_VDD_LAB_COM2
+    {
+        PAL_VgaOwnerMap *m=c->owner_map;
+        unsigned state=m?((m->valid?1u:0u)|(m->exposed?2u:0u)|(m->config<<2)):0xffu;
+        PAL_TRACE_EVENT(writing?'W':'R',port,value,state);
+    }
+#endif
     result=pal_vga_owner_map_observe(c->owner_map,&io,&c->access,&c->scratch,port,writing,value);
+#ifdef PAL_VDD_LAB_COM2
+    if(c->owner_map && c->owner_map->loss.reason &&
+       c->owner_map->loss.port==port) {
+        const PAL_VgaOwnerLoss *l=&c->owner_map->loss;
+        /* Add the retained first loss exactly once in the recorder. */
+        pal_vdd_lab_first_loss(l->port,l->index,l->prior,l->reason);
+    }
+#endif
     if(result!=PAL_VGA_OBSERVE_OK &&
        (result!=PAL_VGA_OBSERVE_CLOSE || !close_owner_pages(c,map,vm))) return 0;
     pal_vga_access_observe(&c->access,port,writing,value);
@@ -225,6 +241,7 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
     if(type!=PAL_WIN31_IO_BYTE_IN && pal_vga_owner_map_needs_fence(c->owner_map,&c->access,&c->scratch,port,
              type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc) &&
        !close_owner_pages(c,map,vm)) {
+        PAL_TRACE_EVENT('F',port,(unsigned)(*acc&65535u),type==PAL_WIN31_IO_WORD_OUT?2u:1u);
         /* Failed prospective closure: no OUT. */
         return port_fault(c);
     }
@@ -232,6 +249,7 @@ int pal_win31_vdd_context_port(PAL_Win31VddContext *c,const RG_VideoMap *map,
         pal_vga_owner_map_prepare(c->owner_map,&c->access,port,
                type==PAL_WIN31_IO_WORD_OUT?2u:1u,(unsigned)*acc);
     if(type==PAL_WIN31_IO_WORD_OUT) {
+        PAL_TRACE_EVENT('I',port,(unsigned)(*acc&65535u),2u);
         pal_vdd_os_out16(port,(unsigned)(*acc&0xffffUL));
         if(!observe(c,map,vm,port,1,(rg_u8)*acc) ||
            !observe(c,map,vm,port+1u,1,(rg_u8)(*acc>>8))) return port_fault(c);

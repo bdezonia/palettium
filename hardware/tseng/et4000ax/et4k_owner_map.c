@@ -129,8 +129,7 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
     return PAL_VGA_OWNER_UNCHANGED;
 }
 
-/* Shared forecast and completion rule. Treat every bit as significant,
- * including possible high clock bits. Never grant a first write. */
+/* Look up a verified prior byte before projecting any control OUT. */
 static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                          unsigned port,unsigned index,rg_u8 *prior)
 {
@@ -140,9 +139,9 @@ static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState 
     }
     return inventory_byte(&s->regs,r,port,index,prior);
 }
-static int control_repeat(const ET4K_OwnerMapState *s,rg_u8 prior,rg_u8 value)
+static int control_write(const ET4K_OwnerMapState *s,unsigned index,rg_u8 prior,rg_u8 value)
 {
-    return value==prior && control_profile(&s->regs);
+    return !((value^prior)&~et4k_scanout_mask(index)) && control_profile(&s->regs);
 }
 static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r,
                   const PAL_VgaAccessState *a,const PAL_VgaOwnerReadIo *io,
@@ -161,12 +160,19 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
      * of an OUTW. Verify the same effective index as the forecast. */
     index=port==0x3c5u?r->seq_index:r->crtc_index;
     if(writing && control_prior(s,r,port,index,prior)) {
-        if(!control_repeat(s,*prior,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
+        if(!control_write(s,index,*prior,value)) return PAL_VGA_OWNER_REFUSED_WRITE;
         if(!io || !io->read || !io->read(io->cookie,0x3ccu,&misc) ||
            misc!=r->misc || !io->read(io->cookie,port-1u,&selector) ||
            selector!=index || !io->read(io->cookie,port,&actual) ||
-           actual!=value || !io->read(io->cookie,BANK_PORT,&bank) ||
+           !io->read(io->cookie,BANK_PORT,&bank) ||
            bank!=s->regs.bank) return PAL_VGA_OWNER_MISMATCH;
+        /* Protected CR35 can ignore the low timing nibble. Accept
+         * the documented masked result or the requested byte. CR11
+         * itself is not continuously shadowed. Even
+         * protected writes must request no unqualified bit changes. */
+        if(actual!=value && !(index==0x35u &&
+           actual==((value&0xf0u)|(*prior&0x0fu)))) return PAL_VGA_OWNER_MISMATCH;
+        if(et4k_scanout_mask(index)) s->regs.crtc32_37[index-0x32u]=actual;
         return PAL_VGA_OWNER_UNCHANGED;
     }
     if(port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
@@ -186,7 +192,7 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
      * the prefix or repeated control OUT with pages exposed. */
     return w && (w->port==BANK_PORT || key_start(w->port,w->value) ||
            (s && r && control_prior(s,r,w->port,w->index,&prior) &&
-            control_repeat(s,prior,w->value)));
+            control_write(s,w->index,prior,w->value)));
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */

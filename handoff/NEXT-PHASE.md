@@ -1,3 +1,13 @@
+# v0300 — startup and DOS handback
+
+Use [the v0300 procedure](HANDOFF-v0300.md) for one Enhanced-mode run.
+The latest native result is v0298, red 42h. This corrects the red 82h
+transcription in the historical entries below. Look for Program Manager
+and a normal exit. On failure, use the host serial trace to identify
+the full owner I/O sequence around the first invalidation and page
+refusal. v0299 was not run. Preserve mapping checks and use the
+evidence for the next batch.
+
 # v0299 — physical CRTC controls
 
 Read docs/v0299-owner-crtc-controls.md. v0298 D5:D5 green 35

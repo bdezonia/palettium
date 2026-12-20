@@ -56,18 +56,58 @@ int et4k_capture_extensions(const PAL_VgaPaletteIo *io, ET4K_ExtRegisters *s,
     return 1;
 }
 
-int et4k_restore_extension_bank(const PAL_VgaPaletteIo *io,
-                                 const ET4K_ExtRegisters *saved,
-                                 int key_confirmed)
+unsigned et4k_scanout_mask(unsigned index)
+{
+    if(index==0x33u) return 0x0fu;
+    if(index==0x35u) return 0x1fu;
+    return 0;
+}
+
+/* Caller retains the selector until the whole replay finishes. */
+static int crtc_write(const PAL_VgaPaletteIo *io,unsigned port,rg_u8 index,rg_u8 value)
+{
+    io->out_port(io->cookie,port,index);
+    if(io->in_port(io->cookie,port)!=index) return 0;
+    io->out_port(io->cookie,port+1u,value);
+    return io->in_port(io->cookie,port+1u)==value;
+}
+static int replay_scanout(const PAL_VgaPaletteIo *io,const ET4K_ExtRegisters *now,
+                          const ET4K_ExtRegisters *saved)
+{
+    unsigned port=(io->in_port(io->cookie,0x3ccu)&1u)?0x3d4u:0x3b4u;
+    rg_u8 index=io->in_port(io->cookie,port),protect=0;
+    int ok=1,unlock=0;
+    if(now->crtc32_37[3]!=saved->crtc32_37[3]) {
+        if(!indexed_read_checked(io,port,0x11u,&protect)) return 0;
+        unlock=(protect&0x80u)!=0;
+        if(unlock) ok=crtc_write(io,port,0x11u,(rg_u8)(protect&0x7fu));
+        if(ok) ok=crtc_write(io,port,0x35u,saved->crtc32_37[3]);
+        if(unlock && !crtc_write(io,port,0x11u,protect)) ok=0;
+    }
+    if(ok && now->crtc32_37[1]!=saved->crtc32_37[1])
+        ok=crtc_write(io,port,0x33u,saved->crtc32_37[1]);
+    io->out_port(io->cookie,port,index);
+    return io->in_port(io->cookie,port)==index && ok;
+}
+static int restore_extensions(const PAL_VgaPaletteIo *io,
+                              const ET4K_ExtRegisters *saved,
+                              int key_confirmed,int scanout)
 {
     ET4K_ExtRegisters current;
+    unsigned i,delta,changed=0;
     if (!saved || !saved->valid || !key_confirmed ||
         (saved->crtc32_37[4] & 0x30u)) return 0;
     if (!et4k_capture_extensions(io, &current, key_confirmed) ||
-        memcmp(current.crtc32_37, saved->crtc32_37, 6u) ||
         memcmp(current.seq6_7, saved->seq6_7, 2u) ||
         current.attr16 != saved->attr16) return 0;
 
+    for(i=0;i<6u;++i) {
+        delta=current.crtc32_37[i]^saved->crtc32_37[i];
+        if(delta && (!scanout || (delta&~et4k_scanout_mask(0x32u+i)))) return 0;
+        changed|=delta;
+    }
+    if(changed && ((saved->crtc32_37[2]&0xb4u) || (saved->crtc32_37[3]&0x40u) ||
+                    !replay_scanout(io,&current,saved))) return 0;
     io->out_port(io->cookie, BANK_PORT, saved->bank);
     if (io->in_port(io->cookie, BANK_PORT) == saved->bank) return 1;
     /* No success if target selection is not established. Best effort
@@ -75,6 +115,17 @@ int et4k_restore_extension_bank(const PAL_VgaPaletteIo *io,
     io->out_port(io->cookie, BANK_PORT, current.bank);
     (void)io->in_port(io->cookie, BANK_PORT);
     return 0;
+}
+
+int et4k_restore_extension_bank(const PAL_VgaPaletteIo *io,const ET4K_ExtRegisters *saved,
+                                int key_confirmed)
+{
+    return restore_extensions(io,saved,key_confirmed,0);
+}
+int et4k_restore_context_extensions(const PAL_VgaPaletteIo *io,const ET4K_ExtRegisters *saved,
+                                    int key_confirmed)
+{
+    return restore_extensions(io,saved,key_confirmed,1);
 }
 
 /* Satisfy only the simple packed memory path. More modes require a

@@ -10,6 +10,17 @@ PAL_Win31VddSwitch pal_vdd_switch_context;
 static PAL_VddSelected selected;
 static volatile unsigned shutdown_failed;
 
+#ifdef PAL_VDD_LAB_COM2
+static void terminal_result(unsigned long message,unsigned rc)
+{
+    unsigned flags=(selected.runtime.booted?1u:0u)|(selected.runtime.failed?2u:0u)|
+                   (selected.runtime.entry_restored?4u:0u);
+    PAL_TRACE_TERMINAL(message,rc,flags,selected.runtime.map.phase);
+}
+#else
+#define terminal_result(m,r) ((void)0)
+#endif
+
 unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame *f)
 {
     unsigned rc,exit;
@@ -25,6 +36,7 @@ unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame
         if(exit) {
             shutdown_failed=1; selected.runtime.failed=1;
             PAL_TRACE_EXIT(PAL_EXIT_INGRESS);
+            terminal_result(f->eax,PAL_VDD_CONTROL_FATAL);
             return PAL_VDD_CONTROL_OK;
         }
         PAL_TRACE(0x1eu,f->eax); PAL_TRACE_FREEZE(2u);
@@ -47,8 +59,10 @@ unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame
             (f->eax==PAL_VM_SYSTEM_EXIT?PAL_EXIT_SYSTEM_RC:PAL_EXIT_CRIT_RC));
         /* Exit notifications cannot fail; retain failed state and
          * permit VMM teardown. This is NOT a restored-hardware claim. */
-        shutdown_failed=1; selected.runtime.failed=1; return PAL_VDD_CONTROL_OK;
+        shutdown_failed=1; selected.runtime.failed=1;
+        terminal_result(f->eax,rc); return PAL_VDD_CONTROL_OK;
     }
+    if(exit) terminal_result(f->eax,rc);
     return rc;
 }
 

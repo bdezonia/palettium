@@ -9,12 +9,18 @@
  * Caller must KNOW chip type, have exclusive ownership, confirm
  * extension KEY is enabled, running sequencer, scanout blanked, and AC
  * access normalized.
- * These functions NEVER unlock/lock extensions or change chipset
- * configuration. No blind replay of board timing/ROM/mapping registers. */
+ * The caller establishes the extension KEY. Context restore may replay
+ * the captured scanout fields below while blanked. */
 typedef struct ET4K_ExtRegisters {
     rg_u8 crtc32_37[6], seq6_7[2], attr16, bank;
     unsigned valid;
 } ET4K_ExtRegisters;
+
+/* ET4000AX CR33 start/cursor address and CR35 vertical bit-10 fields.
+ * These affect scanout only. All other extension bits remain guarded. */
+unsigned et4k_scanout_mask(unsigned index);
+int et4k_restore_context_extensions(const PAL_VgaPaletteIo *,
+                                    const ET4K_ExtRegisters *, int key_confirmed);
 
 int et4k_capture_extensions(const PAL_VgaPaletteIo *, ET4K_ExtRegisters *,
                             int key_confirmed);

@@ -43,6 +43,9 @@ for board in ("vga","et4k"):
     traced,_,_,_=plan(board,LAB_UPDATE,True)
     assert all(("-dPAL_VDD_LAB_TRACE" in cmd)==(cmd[0]=="wcc386") for cmd,_ in traced)
     assert all("-dPAL_VDD_LAB_TRACE" not in cmd for cmd,_ in commands)
+    serial,_,_,_=plan(board,LAB_UPDATE,True,True)
+    assert all(("-dPAL_VDD_LAB_COM2" in cmd)==(cmd[0]=="wcc386") for cmd,_ in serial)
+    assert all("-dPAL_VDD_LAB_COM2" not in cmd for cmd,_ in traced)
     try:
         plan(board, "strict-provider.asm",True)
     except ValueError:
@@ -107,14 +110,15 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     assert re.search(r"00000009\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
     assert re.search(r"00000002\s+\S+\s+R_386_PC32\s+\S+\s+_pal_vdd_lab_update_stop",report)
     for board,label,trace in (("vga","base VGA",False),("et4k","ET4000AX",False),
-                              ("vga","base VGA trace",True),("et4k","ET4000AX trace",True)):
+                              ("vga","base VGA trace",True),("et4k","ET4000AX trace",True),
+                              ("vga","base VGA COM2",True),("et4k","ET4000AX COM2",True)):
         objects=[]
         for i,source in enumerate(resident_sources(board)):
             if not source.endswith(".c"): continue
             obj=tmp/("%s-c%d.o"%(board,i))
             inc=["-Ihardware/tseng/et4000ax"] if board=="et4k" else []
             define="-DPAL_VDD_BOARD_"+("ET4K" if board=="et4k" else "VGA")
-            subprocess.run(cc+opts+inc+([ "-DPAL_VDD_LAB_TRACE"] if trace else [])+[define,"-c",source,"-o",str(obj)],cwd=root,check=True)
+            subprocess.run(cc+opts+inc+(["-DPAL_VDD_LAB_COM2"] if "COM2" in label else [])+([ "-DPAL_VDD_LAB_TRACE"] if trace else [])+[define,"-c",source,"-o",str(obj)],cwd=root,check=True)
             objects.append(obj)
         obj=tmp/"graph.o"
         modes=((True,set()),) if trace else ((False,{"PAL_VDD_CHECK_UPDATE_SOON_SVC"}),(True,set()))
@@ -127,5 +131,6 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
             assert {"memcpy_","memset_","memmove_","memcmp_"} <= defined
             assert not {"_memcpy","_memset","_memmove","_memcmp"} & defined
             assert ("_pal_vdd_lab_mark" in defined)==trace
+            assert ("_pal_vdd_lab_event" in defined)==("COM2" in label)
             print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (ordinal 0Dh explicitly fatal)"))
     print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal")

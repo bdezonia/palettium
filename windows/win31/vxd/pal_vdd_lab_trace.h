@@ -17,6 +17,20 @@
 #define PAL_EXIT_RESTORE   0xd0u
 #define PAL_EXIT_CLOSE     0xe0u
 #define PAL_EXIT_RELEASE   0xf0u
+#ifdef PAL_VDD_LAB_COM2
+#ifndef PAL_VDD_LAB_TRACE
+#error COM2 capture requires explicit lab trace
+#endif
+void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout);
+void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned prior,unsigned reason);
+void pal_vdd_lab_event(unsigned kind,unsigned port,unsigned value,unsigned state);
+void pal_vdd_lab_terminal(unsigned message,unsigned rc,unsigned flags,unsigned phase);
+#define PAL_TRACE_EVENT(k,p,v,s) pal_vdd_lab_event((k),(p),(v),(s))
+#define PAL_TRACE_TERMINAL(m,r,f,p) pal_vdd_lab_terminal((unsigned)(m),(r),(f),(p))
+#else
+#define PAL_TRACE_EVENT(k,p,v,s) ((void)0)
+#define PAL_TRACE_TERMINAL(m,r,f,p) ((void)0)
+#endif
 #ifdef PAL_VDD_LAB_TRACE
 void pal_vdd_lab_mark(unsigned stage,unsigned detail);
 void pal_vdd_lab_layout(unsigned stage,unsigned detail,unsigned flags);

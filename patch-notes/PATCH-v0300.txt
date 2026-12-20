@@ -1,0 +1,10 @@
+Palettium v0300 incremental source overlay for v0299.
+
+Verified ET4000AX scanout changes and blanked entry replay, optional
+COM2 host trace including retained first loss and shutdown results,
+corrected v0298 red-bank transcription, regression tests and handoff.
+
+Verify from the source root with
+    sha256sum -c checksums/CHECKSUMS-v0300.sha256
+
+Follow handoff/HANDOFF-v0300.md for the build and one native run.

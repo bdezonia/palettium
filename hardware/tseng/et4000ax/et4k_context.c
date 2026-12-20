@@ -14,7 +14,7 @@ static int restore_extra(void *cookie,const void *image)
 {
     ET4K_ContextIo *b=cookie;
     return b->ensure_key(b->key_cookie) &&
-           et4k_restore_extension_bank(&b->base.io->ports,image,1);
+           et4k_restore_context_extensions(&b->base.io->ports,image,1);
 }
 static int capture_planes(void *cookie,const RG_VideoStore *s,rg_u8 *buf,unsigned n,
                           const PAL_VgaLatchScratch *known,PAL_VgaLatchImage *l)
