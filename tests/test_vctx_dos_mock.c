@@ -15,7 +15,7 @@ static unsigned dac_read,reset_count,replay_target,replay_armed,inventory_reads;
 static unsigned char pending[3];
 static unsigned mode=3,shape=0x0607,pos=0x0a11,initialized,mode_sets,dumps,bank,pages=1,key,herc;
 static unsigned qual_key,mode_control,status_reads,board_et;
-static unsigned pack_budget;
+static unsigned pack_budget,reset_probe;
 static unsigned long pack_accesses;
 static void count_aperture(void)
 { if(pack_budget) assert(++pack_accesses<=15360UL); }
@@ -29,6 +29,11 @@ static void init_mode(unsigned m)
     memset(crtc,0,sizeof(crtc)); memset(attr,0,sizeof(attr));
     memset(planes,0,sizeof(planes)); memset(latches,0,sizeof(latches));
     mode=m; dumps=0; reset_count=0; replay_target=0; replay_armed=0; dac_read=0; key=0; herc=0; bank=0; qual_key=0; mode_control=0; status_reads=0; seq[0]=3; seq[1]=1; seq[2]=15;
+    if(reset_probe) {
+        crtc[0x34]=8; seq[7]=0xfc;
+        if(fault("PAL_RESET_CR3F")) crtc[0x3f]=1;
+        qual_key=1;
+    }
     seq[4]=(m==3?2:m==0x12?6:14);
     gc[5]=(m==3?0x10:m==0x12?0:0x40);
     gc[6]=(m==3?0x0e:5); gc[8]=255;
@@ -55,6 +60,7 @@ static void initialize(void)
     unsigned i;
     if(initialized) return;
     initialized=1;
+    reset_probe=(unsigned)fault("PAL_RESET_PROBE");
     pack_budget=(unsigned)fault("PAL_PACKBANK_BUDGET");
     if(getenv("PAL_ET_PAGES")) { board_et=1; pages=(unsigned)atoi(getenv("PAL_ET_PAGES")); }
     assert(pages==1 || pages==2 || pages==4);
@@ -158,7 +164,13 @@ int outp(unsigned p,int v)
     case 0x3c5: assert(si<8);
         if(si==0 && (b&3u)==1u) {
             assert(!fault("PAL_SURVEY_DIFFERENT") && !fault("PAL_CROSS_PREFLIGHT_CHANGED"));
-            ++reset_count; key=0; replay_armed=1; replay_target=0;
+            ++reset_count;
+            if(!reset_probe || fault("PAL_RESET_KEY_LOST")) key=0;
+            if(reset_probe && fault("PAL_RESET_VRAM_LOST")) planes[3][4UL*65536UL-1]^=1;
+            if(reset_probe && fault("PAL_RESET_AC_LOST")) phase=0;
+            if(reset_probe && fault("PAL_RESET_DAC_LOST")) di=0;
+            if(reset_probe && fault("PAL_RESET_LATCH_LOST")) latches[0]^=1;
+            replay_armed=1; replay_target=0;
             if(fault("PAL_ACCESS_EXT_CHANGED")) crtc[0x36]^=1;
         }
         if(si==1 && !(b&32u) && replay_armed==0 && replay_target &&

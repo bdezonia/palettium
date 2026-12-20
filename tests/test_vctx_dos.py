@@ -15,13 +15,14 @@ def run(args, fault, code, *expected):
             env["PAL_ET_PAGES"]=str(int(args[-1])//256)
         if len(args)>1 and args[0]=="QUAL":
             env["PAL_ADDR_ET" if args[1]=="ET4K" else "PAL_ADDR_IBM"]="1"
+        if args[0:1]==["RESET"]: env["PAL_RESET_PROBE"]="1"
         if fault:
             env[fault] = "1"
         proc = subprocess.run([str(exe), *args], cwd=tmp, env=env,
                               capture_output=True, text=True, timeout=30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and "BUILD v0221" in report
+        assert "stale log" not in report and ("BUILD v0301" if args[0:1]==["RESET"] else "BUILD v0221") in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -195,3 +196,20 @@ run(["LATCHREG","ET4K","1024"],None,0,"LATCHREG passed=16/16","Text restored=03 
 run(["LATCHREG","256"],"PAL_LATCHREG_ABSENT",1,"compare=FAIL","LATCHREG passed=0/6")
 run(["LATCHREG","256"],"PAL_LATCHREG_CORRUPT",1,"oracle+VRAM=FAIL","LATCHREG passed=0/6")
 print("PASS: PALVCTX LATCHREG supported, absent and destructive read distinctions")
+
+board=["RESET","ET4K","1024"]
+report=run(board,None,0,"RESET build v0301","RESET text=PASS planar=PASS","Text restored=03 page 0")
+assert report.count("SR01-04=010F0006")==2 and "bank=11/11" in report
+assert report.count("zero-repeat=PASS")==2 and report.count("latches=PASS full VRAM=PASS")==2
+assert report.count("A000 plane reads=PASS")==2
+assert report.count("AC phase=PASS DAC continuation=11,22,33")==2
+run(board,"PAL_RESET_AC_LOST",1,"AC phase=FAIL")
+run(board,"PAL_RESET_DAC_LOST",1,"RESET text=FAIL planar=FAIL")
+run(board,"PAL_RESET_KEY_LOST",1,"AC16 trial before=80 after=00 expected=80","full VRAM=PASS")
+run(board,"PAL_RESET_LATCH_LOST",1,"latches=FAIL full VRAM=PASS")
+run(board,"PAL_RESET_VRAM_LOST",1,"full VRAM=FAIL","VRAM offset=1048575")
+run(board,"PAL_ACCESS_EXT_CHANGED",1,"inventory=FAIL","full VRAM=SKIPPED")
+run(board,"PAL_RESET_CR3F",1,"before=01 after=01 zero-repeat=SKIPPED")
+run(["RESET","ET4K","512"],None,2,"confirmed 1MiB only")
+run(board,"PAL_WINDOWS",2,"Windows detected")
+print("PASS: RESET stock setup prefix, both bank witnesses, VRAM, latch, protected register, CR3F and preflight failures")

@@ -1,3 +1,10 @@
+# v0301 — DOS reset qualification
+
+Use [the v0301 procedure](HANDOFF-v0301.md). One DOS run checks
+the observed reset sequence and CR3F zero write before changing
+the owner-map policy. The retained v0300 COM2 data identifies both
+the earlier configuration block and the later epoch loss.
+
 # v0300 — startup and DOS handback
 
 Use [the v0300 procedure](HANDOFF-v0300.md) for one Enhanced-mode run.

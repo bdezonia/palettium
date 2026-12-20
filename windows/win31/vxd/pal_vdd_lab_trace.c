@@ -23,6 +23,7 @@ static unsigned next,count,after,loss,dumped,uart_dead,emitting;
 static unsigned long older,later;
 static unsigned lcr,ier,dll,dlm,green,stage_byte,detail_byte;
 static unsigned last_page,last_code;
+static unsigned blocked_port,blocked_index,blocked_value,blocked_prior,loss_value;
 static unsigned long last_layout;
 void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout)
 {
@@ -52,9 +53,18 @@ void pal_vdd_lab_event(unsigned kind,unsigned port,unsigned value,unsigned state
     e->port=(unsigned short)port; e->value=(unsigned short)value; e->repeat=1;
     if(kind=='L') loss=1;
 }
-void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned prior,unsigned reason)
+void pal_vdd_lab_first_block(unsigned port,unsigned index,unsigned value,unsigned prior)
 {
-    if(!loss) pal_vdd_lab_event('L',port,(index<<8)|prior,reason);
+    if(!dumped && !blocked_port) {
+        blocked_port=port; blocked_index=index; blocked_value=value; blocked_prior=prior;
+    }
+}
+void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned value,unsigned prior,unsigned reason)
+{
+    if(!loss && !dumped) {
+        loss_value=value;
+        pal_vdd_lab_event('L',port,(index<<8)|prior,reason);
+    }
 }
 static int wait_uart(unsigned mask)
 {
@@ -115,19 +125,29 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0300u,4); field(reason,2);
+    character('V'); field(0x0301u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
-    slot=(next+BEFORE-count)%BEFORE;
-    for(i=0;i<count && !uart_dead;++i) {
-        event_line(&events[slot]); slot=(slot+1u)%BEFORE;
-    }
-    for(i=0;i<after && !uart_dead;++i) event_line(&events[BEFORE+i]);
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();
     if(last_code) {
         character('D'); field(last_page,4); field(last_code,4);
         field(last_layout,6); line_end();
     }
+    if(blocked_port) {
+        character('G'); field(blocked_port,4); field(blocked_index,2);
+        field(blocked_value,2); field(blocked_prior,2); line_end();
+    }
+    if(loss) {
+        /* First loss is the final entry in the frozen pre-loss ring. */
+        const TraceEvent *first=&events[(next+BEFORE-1u)%BEFORE];
+        character('X'); field(first->port,4); field(first->value>>8,2);
+        field(loss_value,2); field(first->state,2); line_end();
+    }
+    slot=(next+BEFORE-count)%BEFORE;
+    for(i=0;i<count && !uart_dead;++i) {
+        event_line(&events[slot]); slot=(slot+1u)%BEFORE;
+    }
+    for(i=0;i<after && !uart_dead;++i) event_line(&events[BEFORE+i]);
     character('Z'); line_end();
     uart_end();
 }

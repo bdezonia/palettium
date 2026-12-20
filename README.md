@@ -1219,3 +1219,12 @@ restore and release after an aborted startup (red 42h). Desktop startup
 and normal DOS return remain unverified. See the
 [one-boot procedure](handoff/HANDOFF-v0300.md) and
 [technical notes](docs/v0300-scanout-and-startup-trace.md).
+
+### v0301 — sequencer reset during stock VGA startup
+
+The native COM2 trace shows that page admission was blocked during
+sequencer reset before the first unsupported CR3F write. PALVCTX
+can reproduce the reset prefix in DOS and check banked VRAM, latches,
+extension registers and palette access. The next run uses
+[the DOS test procedure](handoff/HANDOFF-v0301.md). See
+[the captured sequence and test scope](docs/v0301-reset-qualification.md).

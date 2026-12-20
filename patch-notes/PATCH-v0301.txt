@@ -1,0 +1,5 @@
+Palettium v0301 incremental source overlay for v0300.
+DOS reset qualification, compact terminal trace prefix, regression
+tests, original v0300 native evidence and handoff.
+Verify with sha256sum -c checksums/CHECKSUMS-v0301.sha256.
+Follow handoff/HANDOFF-v0301.md for the next DOS run.

@@ -1,0 +1,17 @@
+PALETTIUM PALVCTX BUILD v0301
+Board=ET4000AX capacity=1048576 bytes
+Starting sequencer reset suite
+RESET build v0301: stock setup prefix; ET4000AX 1 MiB
+RESET mode=03 bank=00/00 Misc=67/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=PASS full VRAM=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=PASS
+RESET mode=12 bank=11/11 Misc=63/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=PASS full VRAM=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=PASS
+RESET text=PASS planar=PASS
+Text restored=03 page 0
+Result exit code=0

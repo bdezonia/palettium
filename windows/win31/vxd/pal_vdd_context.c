@@ -81,6 +81,9 @@ static int observe(PAL_Win31VddContext *c,const RG_VideoMap *map,unsigned long v
     {
         PAL_VgaOwnerMap *m=c->owner_map;
         unsigned state=m?((m->valid?1u:0u)|(m->exposed?2u:0u)|(m->config<<2)):0xffu;
+        if(m && m->blocked_write.port)
+            pal_vdd_lab_first_block(m->blocked_write.port,m->blocked_write.index,
+                                    m->blocked_write.value,m->blocked_prior);
         PAL_TRACE_EVENT(writing?'W':'R',port,value,state);
     }
 #endif
@@ -90,7 +93,7 @@ static int observe(PAL_Win31VddContext *c,const RG_VideoMap *map,unsigned long v
        c->owner_map->loss.port==port) {
         const PAL_VgaOwnerLoss *l=&c->owner_map->loss;
         /* Add the retained first loss exactly once in the recorder. */
-        pal_vdd_lab_first_loss(l->port,l->index,l->prior,l->reason);
+        pal_vdd_lab_first_loss(l->port,l->index,l->value,l->prior,l->reason);
     }
 #endif
     if(result!=PAL_VGA_OBSERVE_OK &&
