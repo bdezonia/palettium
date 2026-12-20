@@ -1,0 +1,38 @@
+mkdir -p tests/exes
+cc -std=c89 -O2 -Wall -Wextra -Werror -pedantic -DPAL_VDD_LAB_TRACE -Iinclude -Iwindows/win31/vxd -Ihardware/vga_planar -Ihardware/tseng/et4000ax windows/win31/vxd/pal_vdd_lab_trace.c tests/test_vdd_lab_trace.c -o tests/exes/vddlabtrace-test
+./tests/exes/vddnative-test
+PASS: Win386 native adapter gates exact system, reservation, immutable VGA/ET4K hooks and global enables
+PASS: wrong lifecycle, VMM ABI, actual system handle, or attestation fail closed without registration
+PASS: partial registrations retain precise counts; errors and closed adapters never retry
+./tests/exes/vddnative-pages-test
+PASS: resident freestanding memory primitives, zero length, overlapping copies and unsigned comparison
+PASS: selected native PG_SYS allocator validates size/address, retains malformed lease and exact free handle
+./tests/exes/vddlabtrace-test
+PASS: explicit debug-card trace retains first failure and independently reports sticky handback outcome
+python3 tests/test_vdd_resource_asm.py
+PASS: seven VMM assembly shims: exact instructions, argument layout, saved registers and two fixed handler relocations
+python3 tests/test_vdd_entry_asm.py
+PASS: 56-byte Win3.1 DDB, fourteen exact service relocations, distinct control/page/I/O/PM return and fatal paths
+python3 tests/test_vdd_fence_asm.py
+PASS: eight VMM fence shims: exact service bytes, arguments, branches, saved registers and no relocations
+python3 tests/test_vdd_owner_bus_asm.py
+PASS: eight resident bus/owner page shims: exact service bytes, arguments, saved registers and no relocations
+python3 tests/test_vdd_switch_asm.py
+PASS: fixed global event schedule/cancel ordinals, callback ticket ABI, exact bytes and fixed relocations
+python3 tests/test_vdd_public_asm.py
+PASS: thirteen ring-0 VDD thunks, exact ordinals, frame preservation, result and fatal paths; lab grab no-effect return and exact address relocation
+CC="cc" python3 tests/test_vdd_link_graph.py
+PASS: shared native raw-link source manifest, exact selected board separation, resident flags and strict/lab preflight
+base VGA strict: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC
+base VGA LAB: fully resolved (ordinal 0Dh explicitly fatal)
+ET4000AX strict: unresolved: PAL_VDD_CHECK_UPDATE_SOON_SVC
+ET4000AX LAB: fully resolved (ordinal 0Dh explicitly fatal)
+base VGA trace LAB: fully resolved (ordinal 0Dh explicitly fatal)
+ET4000AX trace LAB: fully resolved (ordinal 0Dh explicitly fatal)
+PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal
+python3 tests/test_win31_vdd_pack.py
+...
+----------------------------------------------------------------------
+Ran 3 tests in 0.010s
+
+OK

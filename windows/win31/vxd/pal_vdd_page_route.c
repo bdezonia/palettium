@@ -165,6 +165,8 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
         return ((unsigned long)((loss->writing?0xd0u:0xc0u)|loss->reason)<<16)|
                ((unsigned long)(loss->port&255u)<<8)|info;
     }
+    if(m && m->valid && m->config==PAL_VGA_CONFIG_SEQUENCE)
+        return 0x7f0000UL|(page<<8)|(unsigned long)m->loss.value;
     if(p->admission!=PAL_VGA_ADMIT_UNPROVEN) return 0;
     /* No ambiguous 75:00 fallback on this path. Show exact faulting
      * page and why the pre-existing owner epoch cannot be used. */

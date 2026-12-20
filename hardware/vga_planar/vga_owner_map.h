@@ -18,7 +18,8 @@ typedef struct PAL_VgaOwnerReadIo {
 typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNKNOWN=0,
     PAL_VGA_OWNER_UNCHANGED,
-    PAL_VGA_OWNER_CHANGED
+    PAL_VGA_OWNER_CHANGED,
+    PAL_VGA_OWNER_PENDING /* fenced first byte of a board transaction */
 } PAL_VgaOwnerMapEvent;
 
 /* Prospective direct exposure is not a physical grant. Only DIRECT
@@ -49,6 +50,7 @@ typedef struct PAL_VgaOwnerWrite {
 typedef enum PAL_VgaOwnerConfig {
     PAL_VGA_CONFIG_STABLE=0,
     PAL_VGA_CONFIG_RESET, /* qualified synchronous reset in progress */
+    PAL_VGA_CONFIG_SEQUENCE, /* board must qualify next observation */
     PAL_VGA_CONFIG_BLOCKED /* no recovery within this backing epoch */
 } PAL_VgaOwnerConfig;
 
@@ -108,6 +110,10 @@ typedef struct PAL_VgaOwnerMapOps {
     /* Sole VGA decoder with IOAS disabling the opposite CRTC pair.
      * Separate opt-in because passive reads imply no write policy. */
     unsigned inactive_crtc_writes;
+    /* An observed PENDING extension keeps all apertures closed.
+     * Only the board may verify the immediate continuation. */
+    int (*finish_sequence)(const void *,const PAL_VgaRegisterState *,
+                           const PAL_VgaOwnerReadIo *,unsigned,rg_u8);
 } PAL_VgaOwnerMapOps;
 
 /* Optional same-device absolute byte transport, separate from the
@@ -125,7 +131,8 @@ typedef enum PAL_VgaOwnerLossReason {
     PAL_VGA_LOSS_NONE=0, PAL_VGA_LOSS_SELECTOR, PAL_VGA_LOSS_READBACK,
     PAL_VGA_LOSS_CONFIGURATION, PAL_VGA_LOSS_ACCESS_PHASE,
     PAL_VGA_LOSS_EXTENSION, PAL_VGA_LOSS_CONTRADICTION,
-    PAL_VGA_LOSS_REFRESH, PAL_VGA_LOSS_INACTIVE_WRITE
+    PAL_VGA_LOSS_REFRESH, PAL_VGA_LOSS_INACTIVE_WRITE,
+    PAL_VGA_LOSS_SEQUENCE
 } PAL_VgaOwnerLossReason;
 typedef struct PAL_VgaOwnerLoss {
     PAL_VgaOwnerLossReason reason;

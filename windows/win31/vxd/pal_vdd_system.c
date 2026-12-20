@@ -271,7 +271,10 @@ static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
         if(f->eax==PAL_VM_DESTROY) p->rejected=0;
         return PAL_VDD_CONTROL_OK;
     case PAL_VM_SYS_VM_TERMINATE:
-        if(!r->booted || f->ebx!=system || !sole(p,system)) return PAL_VDD_CONTROL_FATAL;
+        if(!r->booted || f->ebx!=system || !sole(p,system)) {
+            PAL_TRACE_EXIT(PAL_EXIT_TERMINATE);
+            return PAL_VDD_CONTROL_FATAL;
+        }
         p->terminating=1; return PAL_VDD_CONTROL_OK;
     case PAL_VM_SYSTEM_EXIT:
         /* Registered until this callback completes, not closed at
@@ -280,10 +283,19 @@ static unsigned lifecycle(void *cookie,const PAL_VddControlFrame *f)
         if(!r->booted && r->map.phase==RG_MAP_UNINITIALIZED) {
             p->exited=1; return PAL_VDD_CONTROL_OK;
         }
-        if(!sole(p,system) || p->rejected ||
-           !pal_win31_vdd_runtime_restore_entry(r) ||
-           !restore_bios(p) || !pal_win31_vdd_runtime_release_system(r))
+        if(!sole(p,system) || p->rejected) {
+            PAL_TRACE_EXIT(PAL_EXIT_ROSTER);
             return PAL_VDD_CONTROL_FATAL;
+        }
+        if(!pal_win31_vdd_runtime_restore_entry(r)) return PAL_VDD_CONTROL_FATAL;
+        if(!restore_bios(p)) {
+            PAL_TRACE_EXIT(PAL_EXIT_CLOSE);
+            return PAL_VDD_CONTROL_FATAL;
+        }
+        if(!pal_win31_vdd_runtime_release_system(r)) {
+            PAL_TRACE_EXIT(PAL_EXIT_RELEASE);
+            return PAL_VDD_CONTROL_FATAL;
+        }
         p->restored=1; p->exited=1;
         return PAL_VDD_CONTROL_OK;
     case PAL_VM_SYS_CRITICAL_EXIT:

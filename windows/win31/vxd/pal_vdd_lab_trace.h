@@ -3,6 +3,14 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Explicit emulator lab only; no I/O or argument evaluation in ordinary
  * builds. First terminal refusal freezes the displays through teardown. */
+/* Red upper nibble. Preserve the first terminal failure. */
+#define PAL_EXIT_TERMINATE 0x90u
+#define PAL_EXIT_ROSTER    0xa0u
+#define PAL_EXIT_ENTRY     0xb0u
+#define PAL_EXIT_FENCE     0xc0u
+#define PAL_EXIT_RESTORE   0xd0u
+#define PAL_EXIT_CLOSE     0xe0u
+#define PAL_EXIT_RELEASE   0xf0u
 #ifdef PAL_VDD_LAB_TRACE
 void pal_vdd_lab_mark(unsigned stage,unsigned detail);
 void pal_vdd_lab_layout(unsigned stage,unsigned detail,unsigned flags);

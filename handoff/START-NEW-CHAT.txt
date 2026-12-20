@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0292. If using the historical v0255 full snapshot,
+snapshot, including v0293. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0292.md and docs/v0292-inactive-crtc-writes.md
+HANDOFF-v0293.md and docs/v0293-owner-key-sequence.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,7 +22,7 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume with v0293 after the native v0292 run. See HANDOFF-v0292.md
-for build and safe test steps. Actual v0291 D8:B4 green 0F red 82
-identified an inactive selector OUT plus failed shutdown. Preserve
-PALVDBG.386 and SYSTEM.INI. No DOS guests or grab tests yet.
+Resume v0294 from actual v0293 results. Follow HANDOFF-v0293.md.
+v0292 D5:BF green 03 red 82 shows the KEY prefix and a terminal
+failure. Preserve PALVDBG.386, SYSTEM.INI and the disposable VM
+cold restart procedure. Desktop and normal DOS handback pending.

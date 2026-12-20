@@ -182,7 +182,7 @@ static PAL_VgaOwnerConfig next_config(const PAL_VgaOwnerMap *m,
     unsigned active=(r->misc&1u)?0x3d4u:0x3b4u;
     PAL_VgaOwnerConfig state=m->config;
     *extension=0;
-    if(state==PAL_VGA_CONFIG_BLOCKED) return state;
+    if(state==PAL_VGA_CONFIG_BLOCKED || state==PAL_VGA_CONFIG_SEQUENCE) return state;
     switch(port) {
     case 0x3c5u:
         if(index==0u) {
@@ -318,6 +318,11 @@ static int expand(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io,
     PAL_VgaOwnerMapEvent result=PAL_VGA_OWNER_UNKNOWN;
     if(m->ops->extension)
         result=m->ops->extension(m->board,m->regs,a,io,port,writing,value);
+    if(result==PAL_VGA_OWNER_PENDING && writing && !m->exposed &&
+       m->config==PAL_VGA_CONFIG_STABLE && m->ops->finish_sequence) {
+        m->config=PAL_VGA_CONFIG_SEQUENCE;
+        return 0;
+    }
     if(result==PAL_VGA_OWNER_CHANGED) return 1;
     if(result!=PAL_VGA_OWNER_UNCHANGED) lose(m,scratch,PAL_VGA_LOSS_EXTENSION);
     return 0;
@@ -485,6 +490,15 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     else if(port==0x3cfu) m->loss.index=m->regs->gc_index;
     else if(port==0x3b5u || port==0x3d5u) m->loss.index=m->regs->crtc_index;
     else if((port==0x3c0u || port==0x3c1u) && a) m->loss.index=a->attr_index;
+    if(m->config==PAL_VGA_CONFIG_SEQUENCE) {
+        /* Never let an unrelated event complete a partial sequence.
+         * No ordinary observer or synthesized port access in between. */
+        if(writing && !m->exposed && m->ops->finish_sequence &&
+           m->ops->finish_sequence(m->board,m->regs,io,port,value))
+            m->config=PAL_VGA_CONFIG_STABLE;
+        else lose(m,s,PAL_VGA_LOSS_SEQUENCE);
+        return m->exposed?PAL_VGA_OBSERVE_CLOSE:PAL_VGA_OBSERVE_OK;
+    }
     changed=writing?observe_write(m,io,a,s,port,value):observe_read(m,io,a,s,port,value);
     /* A contradiction may indicate prior unobserved writes; it has
      * already invalidated that history. Do not let old pages escape
@@ -586,7 +600,7 @@ static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
     (void)state;
     return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1,0};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);

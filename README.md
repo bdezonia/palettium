@@ -1149,3 +1149,12 @@ Data writes retain the pre-OUT fence. Desktop startup and normal
 DOS return still require native verification. See
 [inactive CRTC writes](docs/v0292-inactive-crtc-writes.md) and
 [the test procedure](handoff/HANDOFF-v0292.md).
+
+### v0293 — physical owner KEY sequence
+
+The v0292 trace identified the ET4000AX KEY enable prefix. The
+shared owner map now blocks access during a board-defined sequence.
+Only the ET4000AX backend qualifies the active continuation and
+checks Misc and bank. The traced lab build distinguishes shutdown
+failure stages. See [v0293 diagnostics](docs/v0293-owner-key-sequence.md)
+and [native procedure](handoff/HANDOFF-v0293.md).

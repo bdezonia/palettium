@@ -281,22 +281,32 @@ int pal_win31_vdd_runtime_restore_entry(PAL_Win31VddRuntime *r)
        r->system.entry.next || r->system.slot.snapshot_serial!=1UL ||
        r->system.slot.saved || !r->system.image.valid ||
        r->system.entry.ref.generation!=1UL || r->switcher->handle ||
-       !rg_video_map_ready(&r->map)) return 0;
+       !rg_video_map_ready(&r->map)) {
+        PAL_TRACE_EXIT(PAL_EXIT_ENTRY);
+        return 0;
+    }
     ref=r->system.entry.ref;
     if(!rg_video_map_physical(&r->map,ref) ||
-       !runtime_scope(r,ref.handle) || !fence(r)) return 0;
+       !runtime_scope(r,ref.handle) || !fence(r)) {
+        PAL_TRACE_EXIT(PAL_EXIT_FENCE);
+        return 0;
+    }
     /* The immutable captured entry image must not be overwritten
      * by ordinary capture of the desktop. This is irreversible session
      * teardown, not a switch to a second owner or an alternate grant. */
     r->map.phase=RG_MAP_BUSY;
     r->owner.phase=RG_VIDEO_SWITCHING; r->owner.current=0;
     if(!r->owner.ops.restore(r->owner.hardware,&r->system.image)) {
+        PAL_TRACE_EXIT(PAL_EXIT_RESTORE);
         r->owner.phase=RG_VIDEO_FAULT; rg_video_map_quarantine(&r->map); return 0;
     }
     r->owner.phase=RG_VIDEO_IDLE;
     r->system.entry.state=RG_VM_STOPPED;
     rg_video_map_quarantine(&r->map);
-    if(!pal_win31_vdd_switch_close(r->switcher)) return 0;
+    if(!pal_win31_vdd_switch_close(r->switcher)) {
+        PAL_TRACE_EXIT(PAL_EXIT_CLOSE);
+        return 0;
+    }
     pal_win31_vdd_bus_close(&r->bus);
     r->entry_restored=1;
     return 1;

@@ -31,11 +31,15 @@ int main(void)
     assert(writes==old && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7 && reg[0]==2);
     PAL_TRACE_EXIT(0x40u);
     assert(reg[0]==0x42 && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
-    PAL_TRACE_EXIT(0x80u);
-    assert(reg[0]==0x82);
+    PAL_TRACE_EXIT(0x91u);
+    assert(reg[0]==0x42);
+    PAL_TRACE_EXIT(PAL_EXIT_RESTORE);
+    assert(reg[0]==0xd2);
     old=writes;
+    PAL_TRACE_EXIT(0x80u);
+    PAL_TRACE_EXIT(PAL_EXIT_RELEASE);
     PAL_TRACE_EXIT(0x40u);
-    assert(writes==old && reg[0]==0x82 && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
+    assert(writes==old && reg[0]==0xd2 && reg[4]==0xf8 && reg[2]==0x53 && reg[1]==0xa7);
     puts("PASS: explicit debug-card trace retains first failure and independently reports sticky handback outcome");
     return 0;
 }

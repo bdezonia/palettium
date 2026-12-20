@@ -5,6 +5,26 @@
 #include "vga_guest_profile.h"
 
 #define BANK_PORT 0x3cdu
+#define KEY_PORT 0x3bfu
+static int key_start(unsigned port,rg_u8 value)
+{
+    return port==KEY_PORT && value==3u;
+}
+
+/* Only repeat the known enable sequence in a seeded physical epoch.
+ * The owner issued both OUTs. Mode-control readback is not a KEY
+ * oracle. Verify the active decode and unchanged bank after A0. */
+static int finish_key(const void *cookie,const PAL_VgaRegisterState *r,
+                      const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 value)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    rg_u8 misc,bank;
+    return s && s->regs.valid && r && io && io->read &&
+           port==((r->misc&1u)?0x3d8u:0x3b8u) && value==0xa0u &&
+           io->read(io->cookie,0x3ccu,&misc) && misc==r->misc &&
+           io->read(io->cookie,BANK_PORT,&bank) && bank==s->regs.bank;
+}
+
 static int seed(void *cookie,const PAL_VgaContextImage *i)
 {
     ET4K_OwnerMapState *s=cookie;
@@ -43,7 +63,9 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
 {
     ET4K_OwnerMapState *s=cookie;
     (void)r; (void)a;
-    if(!s || !s->regs.valid || port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
+    if(!s || !s->regs.valid) return PAL_VGA_OWNER_UNKNOWN;
+    if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
+    if(port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing)
         return value==s->regs.bank?PAL_VGA_OWNER_UNCHANGED:PAL_VGA_OWNER_UNKNOWN;
     if(!io || !io->read || !io->read(io->cookie,port,&s->regs.bank))
@@ -54,7 +76,9 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
                           const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w)
 {
     (void)cookie; (void)r; (void)a;
-    return w && w->port==BANK_PORT;
+    /* rows() refuses non-bank projections, forcing the real fence
+     * before a KEY prefix if any previous mapping is exposed. */
+    return w && (w->port==BANK_PORT || key_start(w->port,w->value));
 }
 /* Reset persistence of the complete extension configuration has
  * not been established. Do not certify standard-only refresh. */
@@ -88,7 +112,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1};
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,finish_key};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

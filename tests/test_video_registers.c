@@ -52,7 +52,7 @@ typedef struct Mock {
     rg_offset capacity;
     rg_u8 vram[MAX_VRAM];
     rg_u8 plane[4][4UL*BANK_SIZE], latch[4];
-    unsigned context_pages, context_et, key, key_count, drop_unblank, cr22, live_model;
+    unsigned owner_key_test, context_pages, context_et, key, key_count, drop_unblank, cr22, live_model;
 } Mock;
 
 static Mock m;
@@ -206,10 +206,17 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
         v->dac_pos = (v->dac_pos + 1) % 768u;
         break;
     case 0x3bf:
+        if(v->owner_key_test) {
+            assert(v->context_et);
+            v->key=value==3u?2u:0u;
+            break;
+        }
         assert(v->context_et && (v->seq[1]&32u) && value==3u);
         v->key=2; break;
     case 0x3b8: case 0x3d8:
-        assert(v->context_et && (v->seq[1]&32u) && value==0xa0u &&
+        if(v->owner_key_test && (port!=crtc_port()+4u || value!=0xa0u || v->key!=2u))
+            break;
+        assert(v->context_et && (v->owner_key_test || (v->seq[1]&32u)) && value==0xa0u &&
                v->key==2 && port==crtc_port()+4u);
         v->key=1; ++v->key_count; break;
     case 0x3cd:
@@ -3642,6 +3649,58 @@ static void coverage_reset_recheck(void)
     puts("PASS: pending reset and unqualified reset forms cannot map or capture, dropped release cannot requalify, even when scratch was known");
 }
 
+static void coverage_owner_key(void)
+{
+    SwitchTest s;
+    PAL_VgaScratchCoverage before;
+    unsigned mode,keys,i;
+    unsigned long value,reads,writes;
+    for(i=0;i<2;++i) {
+        coverage_setup(&s,4,1);
+        m.owner_key_test=1;
+        m.misc=(rg_u8)((m.misc&0xfeu)|i); s.owner_map.regs->misc=m.misc;
+        mode=crtc_port()+4u; keys=m.key_count;
+        if(i) assert(pal_vdd_page_resolve_native(0xa0,100));
+        before=s.owner_map.coverage;
+        reads=m.aperture_reads; writes=m.aperture_writes;
+        expect_out_closed=1;
+        native_owner_write(&s,0x3bf,3,0);
+        assert(!expect_out_closed && m.key==2 && !s.owner_map.exposed &&
+               s.owner_map.valid && s.owner_map.config==PAL_VGA_CONFIG_SEQUENCE &&
+               pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED &&
+               !pal_vga_owner_byte_ready(&s.owner_map,0xa0000UL,0));
+        native_owner_write(&s,mode,0xa0,0);
+        assert(m.key==1 && m.key_count==keys+1 && s.owner_map.valid &&
+               pal_vga_owner_map_ready(&s.owner_map) && !s.owner_map.exposed &&
+               !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
+               m.aperture_reads==reads && m.aperture_writes==writes);
+        assert(pal_vdd_page_resolve_native(0xa0,100) && route_maps==1+i);
+    }
+    coverage_setup(&s,4,1); m.owner_key_test=1;
+    native_owner_write(&s,0x3bf,3,0);
+    assert(!pal_vdd_page_resolve_native(0xa0,100) && !route_maps &&
+           pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==0x7fa003UL);
+    for(i=0;i<7;++i) {
+        coverage_setup(&s,4,1); m.owner_key_test=1;
+        mode=crtc_port()+4u; value=0;
+        if(i!=6) native_owner_write(&s,0x3bf,i==5?1:3,0);
+        if(i==0) mode^=0x60u;
+        if(i==1) m.bank^=1u;
+        if(i==2) m.misc^=2u;
+        if(i==3) {
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        }
+        native_owner_write(&s,mode,i==4?0x29:0xa0,0);
+        assert(!s.owner_map.valid &&
+               s.owner_map.loss.reason==(i<5?PAL_VGA_LOSS_SEQUENCE:PAL_VGA_LOSS_EXTENSION) &&
+               !pal_vdd_page_resolve_native(0xa0,100) && !route_maps);
+        if(i==3) assert(pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+                        (0xc9cc00UL|m.misc));
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: physical ET4000 KEY re-enable fenced through checked completion, partial and contradicted sequences refused");
+}
+
 static void coverage_extended_config(void)
 {
     SwitchTest s;
@@ -6177,7 +6236,7 @@ int main(int argc,char **argv)
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
-    coverage_reset_recheck(); coverage_extended_config();
+    coverage_reset_recheck(); coverage_extended_config(); coverage_owner_key();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");
