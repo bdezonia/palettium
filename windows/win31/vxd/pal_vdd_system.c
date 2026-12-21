@@ -224,6 +224,30 @@ static int pm_scope(void *cookie,unsigned long vm,unsigned long frame)
     const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
     return g->kind==PAL_VDD_INGRESS_PM && g->a==vm && g->b==frame && sole(cookie,vm);
 }
+static int display_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmReply *reply)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    /* Win3.1 DspDrvr_Addresses. This platform gives all display memory
+     * to the sole system VM and preserves its own latch scratch. Since
+     * no other VM can claim a page, the caller's save-bits flag never
+     * needs invalidation. Do not retain or translate its far pointer. */
+    if(!r->config.system_only || r->session.runtime || p->terminating ||
+       p->rejected || !same_ref(p,r->system.entry.ref) ||
+       (req->gpr[PAL_PM_EAX]&0xffffUL)!=0x000cUL) return 0;
+    if(req->gpr[PAL_PM_EDX]&0xffffUL) {
+#ifdef PAL_VDD_LAB_TRACE
+        pal_vdd_lab_layout(0x6au,req->gpr[PAL_PM_EDX]&255u,
+                           (req->gpr[PAL_PM_EDX]>>8)&255u);
+        PAL_TRACE_FREEZE(2u);
+#endif
+        return 0;
+    }
+    reply->mask=1u<<PAL_PM_EAX;
+    reply->gpr[PAL_PM_EAX]=(req->gpr[PAL_PM_EAX]&0xffff0000UL) |
+                            (req->gpr[PAL_PM_EBX]&0xffffUL);
+    return 1;
+}
 static int vm_policy(void *cookie,RG_VideoVmRef ref,PAL_Win31VddService op,
                      unsigned long value)
 {
@@ -331,6 +355,6 @@ int pal_win31_vdd_system_config(PAL_VddSystemPlatform *p,PAL_Win31VddRuntime *r,
     out->public_services.scope=public_scope; out->public_services.vm_policy=vm_policy;
     out->public_services.grab=grab;
     /* No fictitious capture, message/mod-time/raw access providers. */
-    out->pm.cookie=p; out->pm.scope=pm_scope; /* no OEM API requests */
+    out->pm.cookie=p; out->pm.scope=pm_scope; out->pm.request=display_request;
     return 1;
 }

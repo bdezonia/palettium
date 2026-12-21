@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0304. If using the historical v0255 full snapshot,
+snapshot, including v0305. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0304.md and docs/v0304-owner-attribute-repeats.md
+HANDOFF-v0305.md and docs/v0305-display-address-notification.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,8 +22,8 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0304. The v0303 Windows result was D5:C0 / 16 / 42,
-an AC16 data write. The historical v0300 trace contains AC16=00 and
-AC17=00, then the 01/Misc/29 KEY sequence. The fresh BOOTLOG still ends during display initialization.
-Use the v0304 DOS qualification and resulting Windows evidence to
-guide v0305. Desktop startup and normal DOS recovery remain open.
+Resume from v0305. Native v0304 DOS qualification passed. The Windows
+run reached a validated protected-mode request with AL=0Ch. The v0305
+system platform implements DspDrvr_Addresses with full AX and DX checks.
+Test v0305 once in Enhanced mode and use that result to guide v0306.
+Desktop entry and a normal return to DOS still need native confirmation.

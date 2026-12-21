@@ -1253,3 +1253,10 @@ pairs an extended DOS qualification with the updated system-only VDD,
 covering the observed AC16 and AC17 zero repeats and subsequent KEY sequence.
 See the [test procedure](handoff/HANDOFF-v0304.md) and
 [measurements and VDD behavior](docs/v0304-owner-attribute-repeats.md).
+
+### v0305 — protected-mode display initialization
+
+The system-only Win3.1 VDD now accepts the VGA display driver's address
+notification. Native v0304 passed DOS qualification and reached the PM
+interface during Windows startup. Follow the [v0305 desktop and exit
+test](handoff/HANDOFF-v0305.md).

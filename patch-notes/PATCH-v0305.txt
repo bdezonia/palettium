@@ -1,0 +1,5 @@
+Palettium v0305 incremental source overlay for v0304.
+Implements the system-only VGA address notification, adds selected PM
+frame tests and preserves the v0304 DOS report, boot log and status card.
+Verify with sha256sum -c checksums/CHECKSUMS-v0305.sha256.
+Follow handoff/HANDOFF-v0305.md for one Enhanced-mode Windows run.

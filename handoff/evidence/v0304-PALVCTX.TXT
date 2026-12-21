@@ -1,0 +1,52 @@
+PALETTIUM PALVCTX BUILD v0304
+Board=ET4000AX capacity=1048576 bytes
+Starting sequencer reset suite
+RESET build v0304: stock setup prefix; ET4000AX 1 MiB
+RESET mode=03 pass=memory
+AC16 prior=000 after=000 next=000 PASS
+AC17 prior=000 after=000 next=000 PASS
+Standard attributes and full DAC palette=PASS
+RESET mode=03 bank=00/00 Misc=67/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=SKIPPED full VRAM=PASS
+Owner KEY 01/Misc/29 live inventory=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=PASS
+RESET mode=12 pass=memory
+AC16 prior=000 after=000 next=000 PASS
+AC17 prior=000 after=000 next=000 PASS
+Standard attributes and full DAC palette=PASS
+RESET mode=12 bank=11/11 Misc=E3/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=SKIPPED full VRAM=PASS
+Owner KEY 01/Misc/29 live inventory=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=PASS
+RESET mode=03 pass=latches
+AC16 prior=000 after=000 next=000 PASS
+AC17 prior=000 after=000 next=000 PASS
+Standard attributes and full DAC palette=PASS
+Latch entry expected=B8,E1,0A,B3 observed=B8,E1,0A,B3
+Latch post-release/rekey expected=B8,E1,0A,B3 observed=B8,E1,0A,B3
+RESET mode=03 bank=00/00 Misc=67/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=PASS full VRAM=SKIPPED
+Owner KEY 01/Misc/29 live inventory=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=SKIPPED
+RESET mode=12 pass=latches
+AC16 prior=000 after=000 next=000 PASS
+AC17 prior=000 after=000 next=000 PASS
+Standard attributes and full DAC palette=PASS
+Latch entry expected=51,08,E3,5A observed=51,08,E3,5A
+Latch post-release/rekey expected=51,08,E3,5A observed=51,08,E3,5A
+RESET mode=12 bank=11/11 Misc=E3/E3 SR01-04=010F0006 CR34=08 CR31=00 SR06/07=00/FC
+CR3F before=00 after=00 zero-repeat=PASS
+AC16 trial before=80 after=80 expected=80; rekeyed inventory=PASS latches=PASS full VRAM=SKIPPED
+Owner KEY 01/Misc/29 live inventory=PASS
+AC16 entry/observed=00/00 AC phase=PASS DAC continuation=11,22,33
+Post-release indexed controls before rekey=PASS A000 plane reads=SKIPPED
+Memory passes text=PASS planar=PASS; latch passes text=PASS planar=PASS
+RESET text=PASS planar=PASS
+Text restored=03 page 0
+Result exit code=0

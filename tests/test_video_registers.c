@@ -6493,6 +6493,46 @@ static int refuse_owner_seed(void *cookie,const PAL_VgaContextImage *image)
     ++seed_refused;
     return 0;
 }
+/* Exercise the selected PM entry and compare the entire saved frame. */
+static void system_display_addresses(PAL_Win31VddRuntime *r)
+{
+    static const unsigned offsets[]={0x9600,0xffff,0,0x000c};
+    rg_u8 expected[sizeof(nv_frame)];
+    PAL_VddPmContext trial;
+    unsigned i;
+    unsigned long ports=m.io_count,reads=m.aperture_reads,writes=m.aperture_writes;
+    unsigned long maps=route_maps,bda=sys_bda_stores;
+    for(i=0;i<sizeof(offsets)/sizeof(offsets[0]);++i) {
+        pm_frame(r);
+        nv_store(0x1c,0xface000cUL); nv_store(0x10,0xbeef0000UL|offsets[i]);
+        nv_store(0x14,0x43210000UL); nv_store(0x2c,0x246UL|(i&1u));
+        memcpy(expected,nv_frame,sizeof(expected));
+        expected[0x1c]=(rg_u8)offsets[i]; expected[0x1d]=(rg_u8)(offsets[i]>>8);
+        assert(pal_vdd_pm_dispatch_native(100,NV_FRAME));
+        assert(!memcmp(nv_frame,expected,sizeof(expected)) &&
+               nv_stores==(unsigned)(offsets[i]!=0x000c));
+    }
+    for(i=0;i<5u;++i) {
+        pm_frame(r); nv_store(0x1c,0x000c); nv_store(0x14,0);
+        switch(i) {
+        case 0: nv_store(0x1c,0x010c); break;
+        case 1: nv_store(0x14,0x0100); break;
+        case 2: nv_store(0x1c,0x000b); break;
+        case 3: sys_platform.terminating=1; break;
+        case 4: sys_platform.rejected=101; break;
+        }
+        trial=pal_vdd_pm_context;
+        memcpy(expected,nv_frame,sizeof(expected));
+        assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PM,100,NV_FRAME,0));
+        assert(!pal_win31_vdd_pm_dispatch(&trial,100,NV_FRAME) && trial.failed);
+        assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PM));
+        assert(!nv_stores && !memcmp(nv_frame,expected,sizeof(expected)));
+        sys_platform.terminating=0; sys_platform.rejected=0;
+    }
+    assert(ports==m.io_count && reads==m.aperture_reads && writes==m.aperture_writes &&
+           maps==route_maps && bda==sys_bda_stores);
+    puts("PASS: system display address notification returns only AX, preserves flags and refuses unsupported PM requests");
+}
 static void system_platform_test(unsigned pages,int et,int splash,int mutate)
 {
     RuntimeFixture *t=&runtime_fixture;
@@ -6654,6 +6694,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
     assert(!memcmp(&sys_platform.entry_bios,&b.bios,sizeof(b.bios)));
     assert((r->system.image.regs.attr[0x10]&1u)==(unsigned)splash);
+    system_display_addresses(r);
     entry_regs=r->system.image.regs;
     check_live(&entry_regs,0);
     ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;

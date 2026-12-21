@@ -1,3 +1,9 @@
+# v0305 — stock VGA display-driver PM call
+
+The v0304 DOS qualification passed and the Windows trace reached 65:0C.
+Run the [v0305 Enhanced-mode desktop and exit test](HANDOFF-v0305.md).
+See the [PM contract and status decoder](../docs/v0305-display-address-notification.md).
+
 # v0304 — verify the attribute writes and retry Windows
 
 Use the [v0304 procedure](HANDOFF-v0304.md). One DOS RESET command

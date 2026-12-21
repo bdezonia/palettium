@@ -111,13 +111,15 @@ int pal_win31_vdd_pm_dispatch(PAL_VddPmContext *p,unsigned long vm,unsigned long
     req.ip=orig[PM_IP]; req.cs=orig[PM_CS]&0xffffUL;
     req.flags=orig[PM_FLAGS]; req.sp=orig[PM_SP]; req.ss=orig[PM_SS]&0xffffUL;
     memset(&reply,0,sizeof(reply));
-    if(!p->config.request) {
-        /* Validated frame; preserve unsupported request's AX low byte. */
-        PAL_TRACE(0x65u,req.gpr[0]); PAL_TRACE_FREEZE(2u);
+    if(!p->config.request || !p->config.request(p->config.cookie,&req,&reply)) {
+#ifdef PAL_VDD_LAB_TRACE
+        pal_vdd_lab_layout(0x65u,req.gpr[PAL_PM_EAX]&255u,
+                           (req.gpr[PAL_PM_EAX]>>8)&255u);
+        PAL_TRACE_FREEZE(2u);
+#endif
         goto fail;
     }
-    if(!p->config.request(p->config.cookie,&req,&reply) ||
-       (reply.mask&~0x7fu) || reply.carry>1u ||
+    if((reply.mask&~0x7fu) || reply.carry>1u ||
        !stable(p,vm,frame,&w,orig)) goto fail;
     /* Validate every output before the first store. */
     for(i=0;i<PAL_PM_GPRS;++i)
