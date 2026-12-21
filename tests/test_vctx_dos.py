@@ -24,7 +24,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=60 if reset else 30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and ("BUILD v0306" if command=="RETURN" else "BUILD v0304" if reset else "BUILD v0221") in report
+        assert "stale log" not in report and ("BUILD v0307" if command=="RETURN" else "BUILD v0304" if reset else "BUILD v0221") in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -240,3 +240,8 @@ assert report.count("zero-repeat=PASS")==2
 run(return_case,"PAL_RESET_VRAM_LOST",1,"RETURN graphics-to-text memory=FAIL latches=PASS")
 run(return_case,"PAL_RESET_LATCH_LOST",1,"RETURN graphics-to-text memory=PASS latches=FAIL")
 run(["RETURN","ET4K","512"],None,2,"confirmed 1MiB only")
+
+assert "B800 text and A000 font aperture checks=PASS" in report
+assert report.count("AC17 prior=000 after=000 next=000 PASS")==2
+run(return_case,"PAL_RETURN_FONT_WRONG_PLANE",1,"RETURN graphics-to-text memory=FAIL latches=PASS")
+run(return_case,"PAL_AC17_NONZERO",1,"AC17 prior=001 after=100 next=100 FAIL")

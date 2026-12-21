@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0306. If using the historical v0255 full snapshot,
+snapshot, including v0307. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0306.md and docs/v0306-desktop-and-text-return.md
+HANDOFF-v0307.md and docs/v0307-text-attributes-and-font-access.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,10 +22,10 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0306. Desktop entry is native-confirmed on v0305. After
-exit, DOS VER succeeded once and the VM rebooted. The trace records a
-blocked graphics-to-text sequencer reset, CR3F loss and A000 refusal.
-v0306 qualifies the text reset in the sole system VM. Run the native
-DOS RETURN probe, then on pass test Windows exit and DOS stability.
-The delayed reboot's cause remains open. Continue the hardware-independent
-VDD service work after stabilizing DOS handback.
+Resume from v0307. Windows reaches Program Manager. The v0306 DOS
+RETURN result passed, and the Windows text reset completed. Windows
+lost owner state at AC16 and refused the later A000 font page. After exit,
+VER worked once and the VM crashed on mouse movement. v0307 covers
+the observed attribute, KEY and font layout sequence. Run its extended
+RETURN test and, on pass, check Windows exit and DOS stability. Use the
+next native result to guide v0308.

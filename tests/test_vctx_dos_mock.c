@@ -281,7 +281,10 @@ static rg_offset guest_address(unsigned seg,unsigned off,int writing,
                                unsigned *read,unsigned *mask2)
 {
     unsigned page=writing?(bank&15u):(bank>>4);
-    assert((seq[1]&32) && (seq[0]&3)==3);
+    int text_return=reset_probe && misc==0x67u && !bank && !seq[1] && reset_count &&
+        ((seq[4]==2 && seq[2]==3 && gc[5]==0x10 && gc[6]==0x0e) ||
+         (seq[4]==7 && seq[2]==4 && !gc[5] && gc[6]==4));
+    assert(((seq[1]&32) || text_return) && (seq[0]&3)==3);
     *mask2=seq[2]&15u; *read=gc[4]&3u;
     if(seq[4]&8u) {
         assert(seg==0xa000u && (gc[6]&12u)==4u);
@@ -304,8 +307,8 @@ static rg_offset guest_address(unsigned seg,unsigned off,int writing,
         assert(seg==0xb800u && (gc[6]&12u)==12u && (gc[5]&16u));
         *read=(gc[4]&2u)|(off&1u);
         *mask2&=(off&1u)?10u:5u;
-        off=(fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM") || fault("PAL_ADDR_ET") || fault("PAL_ADDR_ALT_LATCH"))?off&~1u:off>>1;
-    } else assert(seg==0xa000u && (gc[6]&15u)==5u);
+        off=(text_return || fault("PAL_MEM_ALIGNED") || fault("PAL_ADDR_IBM") || fault("PAL_ADDR_ET") || fault("PAL_ADDR_ALT_LATCH"))?off&~1u:off>>1;
+    } else assert(seg==0xa000u && ((gc[6]&15u)==5u || text_return));
     assert(page<pages);
     return (rg_offset)page*65536UL+off;
 }
@@ -338,6 +341,7 @@ void mock_vctx_guest_write(unsigned seg,unsigned off,rg_u8 host)
     unsigned p,b,mode2=gc[5]&3u,read,mask2,old,d,value,op;
     rg_offset addr=guest_address(seg,off,1,&read,&mask2);
     count_aperture();
+    if(reset_probe && seq[4]==7 && fault("PAL_RETURN_FONT_WRONG_PLANE")) mask2=2;
     for(p=0;p<4u;++p) if(mask2&(1u<<p)) {
         value=0;
         for(b=0;b<8u;++b) {

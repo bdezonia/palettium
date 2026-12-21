@@ -142,7 +142,7 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0306u,4); field(reason,2);
+    character('V'); field(0x0307u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();

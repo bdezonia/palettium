@@ -7,6 +7,13 @@
 #define BANK_PORT 0x3cdu
 #define KEY_PORT 0x3bfu
 static const rg_u8 setup_gc[9]={0,0,0,0,0,0,5,15,255};
+static const rg_u8 text_gc[9]={0,0,0,0,0,0x10,0x0e,0,255};
+enum { KEY_DISABLED_GRAPHICS=1, KEY_DISABLED_TEXT };
+static int text_layout(const PAL_VgaRegisterState *r,const ET4K_OwnerMapState *s)
+{
+    return s->system_only && !s->regs.bank && r->misc==0x67 && r->seq[0]==3 &&
+           !r->seq[1] && r->seq[2]==3 && !r->seq[3] && r->seq[4]==2;
+}
 static int setup_layout(const PAL_VgaRegisterState *r,const ET4K_OwnerMapState *s)
 {
     return r->misc==0xe3u && r->seq[0]==3 && r->seq[1]==1 && r->seq[2]==15 &&
@@ -16,11 +23,14 @@ static int key_start(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                      unsigned port,rg_u8 value)
 {
     unsigned i;
+    const rg_u8 *gc;
     if(port!=KEY_PORT) return 0;
     if(value==3u) return 1;
-    if(value!=1u || !s->system_only || !s->setup_verified || s->attr_stage!=2 ||
-       !setup_layout(r,s)) return 0;
-    for(i=0;i<9u;++i) if(r->gc[i]!=setup_gc[i]) return 0;
+    if(value!=1u || !s->system_only || s->attr_stage!=2) return 0;
+    if(s->text_verified && text_layout(r,s)) gc=text_gc;
+    else if(s->setup_verified && setup_layout(r,s)) gc=setup_gc;
+    else return 0;
+    for(i=0;i<9u;++i) if(r->gc[i]!=gc[i]) return 0;
     return 1;
 }
 
@@ -43,12 +53,13 @@ static int finish_key(void *cookie,const PAL_VgaRegisterState *r,
     if(!s) return 0;
     if(s->disable_pending) {
         static const rg_u8 indices[]={0,1,2,3,4,5,6,7,8};
-        static const rg_u8 seq_data[]={15,0,6};
+        unsigned mode=s->disable_pending;
+        const rg_u8 *gc=mode==KEY_DISABLED_TEXT?text_gc:setup_gc;
         s->disable_pending=0;
         if(!read_seen || port!=0x3d8u || value!=0x29u || !check_setup_controls(s,r,io) ||
-           !pal_vga_owner_check_indices(io,0x3c4u,r->seq_index,indices+2,seq_data,3) ||
-           !pal_vga_owner_check_indices(io,0x3ceu,r->gc_index,indices,setup_gc,9)) return 0;
-        s->disable_seen=1; s->key_seen=s->text_verified=s->setup_verified=s->attr_stage=0;
+           !pal_vga_owner_check_indices(io,0x3c4u,r->seq_index,indices+2,r->seq+2,3) ||
+           !pal_vga_owner_check_indices(io,0x3ceu,r->gc_index,indices,gc,9)) return 0;
+        s->disable_seen=(rg_u8)mode; s->key_seen=s->text_verified=s->setup_verified=s->attr_stage=0;
         return 1;
     }
     s->key_seen=(rg_u8)(s->regs.valid && r && io && io->read &&
@@ -75,10 +86,16 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
     }
     return 1;
 }
-/* The disable request qualifies only the measured standard planar
- * decoder. Each mapping still has to satisfy the shared row checks. */
+/* After KEY disable, admit only the layouts qualified for that
+ * sequence. Each aperture block still needs the shared row checks. */
 static int owner_decoder(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r)
 {
+    if(s->disable_seen==KEY_DISABLED_TEXT) {
+        if(!r || !s->system_only || s->regs.bank || r->misc!=0x67u ||
+           r->seq[0]!=3 || r->seq[1] || r->seq[3]) return 0;
+        return (r->seq[2]==3 && r->seq[4]==2 && r->gc[5]==0x10 && r->gc[6]==0x0e) ||
+               (r->seq[2]==4 && r->seq[4]==7 && !r->gc[5] && r->gc[6]==4);
+    }
     return !s->disable_seen || (r && r->misc==0xe3u && r->seq[0]==3 &&
            (r->seq[1]&~32u)==1 && r->seq[4]==6 && !(r->gc[5]&0x70u) &&
            (r->gc[6]&15u)==5 && (!s->regs.bank || s->regs.bank==0x11u));
@@ -156,8 +173,7 @@ static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState 
                          unsigned port,unsigned index,rg_u8 *prior)
 {
     if(index==0x3fu && port==0x3d5u && (r->misc&1u) &&
-       (s->setup_verified || (s->text_verified && r->misc==0x67 && !s->regs.bank &&
-        r->seq[0]==3 && !r->seq[1] && r->seq[2]==3 && !r->seq[3] && r->seq[4]==2))) {
+       (s->setup_verified || (s->text_verified && text_layout(r,s)))) {
         *prior=0;
         return 1;
     }
@@ -187,7 +203,8 @@ static int repeat_prior(const void *cookie,const PAL_VgaRegisterState *r,
 {
     const ET4K_OwnerMapState *s=cookie;
     if(w->port==0x3c0u && (w->index==0x16u || w->index==0x17u) && w->value==0 &&
-       s->setup_verified && !s->regs.attr16 && setup_layout(r,s) &&
+       !s->regs.attr16 && ((s->setup_verified && setup_layout(r,s)) ||
+       (s->text_verified && text_layout(r,s))) &&
        (w->index==0x16u || s->attr_stage==1u)) {
         *prior=0;
         return 1;
@@ -217,7 +234,7 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
         return PAL_VGA_OWNER_UNCHANGED;
     }
     if(writing && key_start(s,r,port,value)) {
-        s->disable_pending=(rg_u8)(value==1u);
+        s->disable_pending=(rg_u8)(value==1u?(s->text_verified?KEY_DISABLED_TEXT:KEY_DISABLED_GRAPHICS):0);
         return PAL_VGA_OWNER_PENDING;
     }
     /* In the measured state rely only on the retained bank and the

@@ -1,0 +1,6 @@
+Palettium v0307 incremental source overlay for v0306.
+Adds system-only text attribute and KEY qualification, gated font and
+text window mapping, focused host regressions and DOS font-plane checks.
+Includes all four v0306 evidence files.
+Verify with sha256sum -c checksums/CHECKSUMS-v0307.sha256.
+Follow handoff/HANDOFF-v0307.md for the native run.

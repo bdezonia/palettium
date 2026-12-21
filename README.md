@@ -1268,3 +1268,11 @@ VM subsequently rebooted. v0306 qualifies the observed text-mode reset in
 the system-only VDD and adds a DOS measurement for this direction of travel.
 See the [evidence](docs/v0306-desktop-and-text-return.md) and the
 [native procedure](handoff/HANDOFF-v0306.md).
+
+### v0307 — text attributes and font access during DOS handback
+
+The native v0306 text reset completed. Windows then requested a font
+page after writing the extended text attributes and selecting plane 2.
+v0307 handles this sequence in the system-only AX backend. See the
+[trace analysis](docs/v0307-text-attributes-and-font-access.md) and
+[native test](handoff/HANDOFF-v0307.md).

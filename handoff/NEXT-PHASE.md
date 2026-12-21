@@ -1,3 +1,10 @@
+# v0307 — test the A000 font page on exit
+
+The native v0306 DOS qualification passed and Windows reached the desktop.
+The exit trace completed its text reset, lost ownership tracking on AC16
+and refused the font page. Run the [v0307 test](HANDOFF-v0307.md).
+Record the status at the prompt and whether DOS survives idle and mouse input.
+
 # v0306 — qualify a stable return to DOS
 
 v0305 reached Program Manager and ran VER after exit, then the VM rebooted.
