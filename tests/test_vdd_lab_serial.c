@@ -39,6 +39,7 @@ void PAL_LIFE_CALL pal_vdd_os_out8(unsigned port,unsigned value)
 int main(int argc,char **argv)
 {
     unsigned i;
+    unsigned char seq[5]={3,0,3,0,3},gc[9]={0,0,0,0,0,16,14,0,255};
     if(argc>1) fail_after=6;
     (void)argv;
     pal_vdd_lab_first_block(0x3c5,0,1,3);
@@ -58,6 +59,9 @@ int main(int argc,char **argv)
     for(i=0;i<256u;++i) PAL_TRACE_EVENT('W',0x3c5,i,0);
     assert(!used && !polls);
     pal_vdd_lab_layout(0xd5,0xd5,0x35);
+    pal_vdd_lab_page_registers(0x67,seq,gc,0x01000000UL);
+    seq[4]=2;
+    pal_vdd_lab_page_registers(0xe3,seq,gc,0);
     pal_vdd_lab_page_failure(0xa0,0x7500,0xd5d535UL);
     PAL_TRACE_FREEZE(2);
     PAL_TRACE_EXIT(0x40);
@@ -67,7 +71,7 @@ int main(int argc,char **argv)
         assert(used==6 && polls<8300);
         puts("PASS: stalled serial capture stops within its poll bound and restores UART");
     } else {
-        assert(strstr(output,"V 0307 02 00000010 00000001\r\nK D5 D5 35 02\r\nD 00A0 7500 D5D535\r\nG 03C5 00 01 03\r\nX 03D5 35 18 05\r\nQ E3 01 03 00 03 00\r\nN W 03D5 0018 01 0001\r\nN W 03D4 010D 01 0001\r\n")==output);
+        assert(strstr(output,"V 0308 02 00000010 00000001\r\nK D5 D5 35 02\r\nD 00A0 7500 D5D535\r\nH 67 03 00 03 00 03 00 00 00 00 00 10 0E 00 FF 01000000\r\nG 03C5 00 01 03\r\nX 03D5 35 18 05\r\nQ E3 01 03 00 03 00\r\nN W 03D5 0018 01 0001\r\nN W 03D4 010D 01 0001\r\n")==output);
         assert(strstr(output,"W 03D5 0018 01 0001\r\nL 03D5 3508 05 0001\r\nR 03CC 0067 00 0006\r\n"));
         assert(strstr(output,"W 03C5 00FE 00 0001\r\nZ\r\nT 0003 00 04 00 42\r\n"));
         puts("PASS: bounded chronological capture, retained loss, post-loss I/O, exact omission counts and terminal flags");

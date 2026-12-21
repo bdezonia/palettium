@@ -184,6 +184,10 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
     if(epoch!=PAL_VGA_EPOCH_READY)
         return 0x7e0000UL|(page<<8)|(unsigned long)epoch;
     r=m->regs;
+    if(m->ops->row_diagnostic) {
+        unsigned long board=m->ops->row_diagnostic(m->board,r,(rg_offset)page*4096UL,m->row_failure);
+        if(board) return board;
+    }
     detail=((r->seq[4]&14u)>>1)|((r->gc[5]&16u)>>1)|((r->gc[6]&15u)<<4);
     flags=(r->seq[0]&3u)|((r->misc&2u)<<1)|((r->gc[5]&3u)<<3)|
           ((r->gc[1]&15u)?32u:0u)|((r->gc[3]&31u)?64u:0u)|
@@ -206,6 +210,13 @@ int PAL_LIFE_CALL pal_vdd_page_resolve_native(unsigned long page,unsigned long v
         unsigned code=pal_win31_vdd_page_diagnostic(&pal_vdd_page_route,page);
         unsigned long layout=pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,page);
 #ifdef PAL_VDD_LAB_COM2
+        {
+            const PAL_Win31VddContext *c=pal_vdd_page_route.context;
+            const PAL_VgaOwnerMap *m=c?c->owner_map:0;
+            if(m && pal_vdd_page_route.failure==PAL_PAGE_FAIL_ADMISSION &&
+               pal_vga_owner_map_epoch_status(m)==PAL_VGA_EPOCH_READY)
+                pal_vdd_lab_page_registers(m->regs->misc,m->regs->seq,m->regs->gc,m->exposed);
+        }
         pal_vdd_lab_page_failure((unsigned)page,code,layout);
 #endif
         if(layout) pal_vdd_lab_layout((unsigned)(layout>>16),(unsigned)(layout>>8),(unsigned)layout);

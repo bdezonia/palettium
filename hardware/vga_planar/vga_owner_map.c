@@ -28,7 +28,7 @@ void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
 {
     if(!m) return;
     m->sequence_read_seen=0; m->reset_step=0; m->active_reset=0;
-    m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
+    m->valid=0; m->ever_exposed=0; m->exposed=0; m->row_failure=0; m->regs=0;
     m->config=PAL_VGA_CONFIG_STABLE;
     memset(&m->loss,0,sizeof(m->loss));
     memset(&m->blocked_write,0,sizeof(m->blocked_write));
@@ -84,7 +84,7 @@ static void lose(PAL_VgaOwnerMap *m,PAL_VgaScratchShadow *scratch,PAL_VgaOwnerLo
  * prospective mapping changes and actual readback. */
 static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask,
                            const PAL_VgaOwnerWrite *candidate,const PAL_VgaScratchShadow *scratch,
-                           PAL_VgaScratchCoverage *next,int *touches)
+                           PAL_VgaScratchCoverage *next,int *touches,unsigned *row_failure)
 {
     rg_offset start,first,last,addr,limit;
     unsigned j;
@@ -100,8 +100,11 @@ static PAL_VgaOwnerAdmission project(const PAL_VgaOwnerMap *m,unsigned long mask
         rows=m->ops->rows(m->board,m->regs,candidate,m->binding->capacity,
                          start,start+BLOCK_BYTES-1UL,&first,&last);
         if(rows==PAL_VGA_ROWS_EMPTY) continue;
-        if(rows!=PAL_VGA_ROWS_INTERVAL || !pal_vga_coverage_mark(next,first,last))
+        if(rows!=PAL_VGA_ROWS_INTERVAL || !pal_vga_coverage_mark(next,first,last)) {
+            if(row_failure) *row_failure=((unsigned)(start/BLOCK_BYTES)<<8) |
+                (rows==PAL_VGA_ROWS_INTERVAL?2u:1u);
             return PAL_VGA_ADMIT_UNPROVEN;
+        }
         if(scratch && scratch->address>=first && scratch->address<=last) *touches=1;
     }
     limit=next->store->capacity/4UL;
@@ -132,7 +135,7 @@ PAL_VgaOwnerAdmission pal_vga_owner_map_preview(const PAL_VgaOwnerMap *m,rg_offs
     if(!m || start<APERTURE_START || start>=APERTURE_END || start%BLOCK_BYTES)
         return PAL_VGA_ADMIT_UNPROVEN;
     return project(m,m->exposed|(1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES)),
-                   0,scratch,&next,&touches);
+                   0,scratch,&next,&touches,0);
 }
 PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset start,
                                                PAL_VgaScratchShadow *scratch)
@@ -141,11 +144,12 @@ PAL_VgaOwnerAdmission pal_vga_owner_map_expose(PAL_VgaOwnerMap *m,rg_offset star
     PAL_VgaOwnerAdmission result;
     unsigned long mask;
     int touches;
+    if(m) m->row_failure=0;
     if(!pal_vga_owner_map_ready(m)) return PAL_VGA_ADMIT_BLOCKED;
     if(!m || start<APERTURE_START || start>=APERTURE_END || start%BLOCK_BYTES)
         return PAL_VGA_ADMIT_UNPROVEN;
     mask=m->exposed|(1UL<<(unsigned)((start-APERTURE_START)/BLOCK_BYTES));
-    result=project(m,mask,0,scratch,&next,&touches);
+    result=project(m,mask,0,scratch,&next,&touches,&m->row_failure);
     if(result==PAL_VGA_ADMIT_DIRECT) {
         commit(m,&next,scratch,touches);
         m->ever_exposed=1; m->exposed=mask;
@@ -281,12 +285,12 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
        w.port==0x3c5u && w.index==0u && (w.value&3u)==3u) return 1;
     if(!m->exposed) return 0;
     if(m->ops->repeat_prior && m->ops->repeat_prior(m->board,r,&w,&old)) return 1;
-    if(ext) return project(m,m->exposed,&w,scratch,&candidate,&touches)!=PAL_VGA_ADMIT_DIRECT;
+    if(ext) return project(m,m->exposed,&w,scratch,&candidate,&touches,0)!=PAL_VGA_ADMIT_DIRECT;
     if(w.port==0x3c5u && w.index>=2u && w.index<5u) field=&r->seq[w.index];
     else if(w.port==0x3cfu && w.index<9u) field=&r->gc[w.index];
     if(!field || *field==w.value) return 0;
     old=*field; *field=w.value;
-    result=project(m,m->exposed,0,scratch,&candidate,&touches);
+    result=project(m,m->exposed,0,scratch,&candidate,&touches,0);
     *field=old;
     return result!=PAL_VGA_ADMIT_DIRECT;
 }
@@ -650,7 +654,7 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     if(m->exposed) {
         if(!m->valid || !pal_vga_owner_map_ready(m)) return PAL_VGA_OBSERVE_CLOSE;
         if(changed) {
-            if(project(m,m->exposed,0,s,&next,&touches)!=PAL_VGA_ADMIT_DIRECT)
+            if(project(m,m->exposed,0,s,&next,&touches,0)!=PAL_VGA_ADMIT_DIRECT)
                 return PAL_VGA_OBSERVE_CLOSE;
             commit(m,&next,s,touches);
         }
@@ -742,7 +746,7 @@ static int base_snapshot(const void *state,const PAL_VgaContextIo *binding,
     (void)state;
     return pal_vga_snapshot_banked_latches(binding->io,0,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1,0,0,0,0};
+static const PAL_VgaOwnerMapOps base_ops={base_seed,base_rows,0,1,0,base_byte,base_snapshot,1,1,0,0,0,0,0};
 int pal_vga_owner_map_bind_ibm(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b)
 {
     return base_binding(b) && pal_vga_owner_map_bind(m,b,&base_ops,0);

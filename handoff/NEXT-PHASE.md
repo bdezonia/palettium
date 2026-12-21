@@ -1,3 +1,8 @@
+# v0308 — collect the precise B800 state
+
+Follow [the one-run procedure](HANDOFF-v0308.md). The owner runs full
+regressions locally. Use focused checks during development.
+
 # v0307 — test the A000 font page on exit
 
 The native v0306 DOS qualification passed and Windows reached the desktop.

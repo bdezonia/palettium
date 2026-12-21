@@ -4103,7 +4103,7 @@ static void coverage_profile_reset(void)
     unsigned trial,i;
     unsigned long value=0,reads,writes;
     PAL_VgaScratchCoverage before;
-    for(trial=0;trial<16u;++trial) {
+    for(trial=0;trial<19u;++trial) {
         int text=trial>=11u;
         coverage_setup(&s,4,1);
         m.measured_reset=m.owner_key_test=m.allow_owner_ext=1;
@@ -4217,6 +4217,23 @@ static void coverage_profile_reset(void)
                 native_owner_write(&s,0x3ce,0x1005,1);
                 native_owner_write(&s,0x3ce,0x0e06,1);
                 assert(pal_vdd_page_resolve_native(0xb8,100));
+                if(trial>=16) {
+                    unsigned long code,ports;
+                    /* Each variant has the original E9/07 masked signature
+                     * except the last, which exercises the generic row refusal. */
+                    if(trial==18) native_owner_write(&s,0x3ce,0x0101,1);
+                    else {
+                        native_owner_write(&s,0x3c4,0x0304,1);
+                        if(trial==17) native_owner_write(&s,0x3c4,0x0102,1);
+                    }
+                    assert(!s.owner_map.exposed && !pal_vdd_page_resolve_native(0xb8,100));
+                    assert(s.owner_map.valid && s.owner_map.row_failure==0xb801u &&
+                           pal_vdd_page_route.admission==PAL_VGA_ADMIT_UNPROVEN);
+                    ports=m.io_count;
+                    code=pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xb8);
+                    assert(code==(trial==16?0x080301UL:trial==17?0x080303UL:0x04b801UL));
+                    assert(ports==m.io_count && !s.owner_map.exposed);
+                }
                 assert(reads==m.aperture_reads && writes==m.aperture_writes);
             }
             continue;
@@ -4243,6 +4260,7 @@ static void coverage_profile_reset(void)
         }
     }
     switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: exact B800 text mismatch, multiple masked-register differences and common row refusal");
     puts("PASS: text attributes, KEY close and qualified plane-2 A000 demand with B800 handback");
     puts("PASS: system-only text return, sequence selection, release checks and late CR3F prior mismatch");
     puts("PASS: measured reset profile, ordered data, live inventory, selector recovery, CR3F zero and demand remap");

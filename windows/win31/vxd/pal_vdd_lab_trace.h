@@ -21,6 +21,8 @@
 #ifndef PAL_VDD_LAB_TRACE
 #error COM2 capture requires explicit lab trace
 #endif
+void pal_vdd_lab_page_registers(unsigned misc,const unsigned char *seq,const unsigned char *gc,
+                                unsigned long exposed);
 void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout);
 void pal_vdd_lab_first_loss(unsigned port,unsigned index,unsigned value,unsigned prior,unsigned reason);
 void pal_vdd_lab_first_block(unsigned port,unsigned index,unsigned value,unsigned prior);

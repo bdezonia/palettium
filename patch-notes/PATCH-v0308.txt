@@ -1,0 +1,1 @@
+v0308 source overlay for v0307. Adds B800 refusal evidence on the card and optional serial register snapshot. Follow handoff/HANDOFF-v0308.md.

@@ -1276,3 +1276,9 @@ page after writing the extended text attributes and selecting plane 2.
 v0307 handles this sequence in the system-only AX backend. See the
 [trace analysis](docs/v0307-text-attributes-and-font-access.md) and
 [native test](handoff/HANDOFF-v0307.md).
+
+### v0308 — B800 text-page refusal
+
+The v0307 DOS font test passed. The pre-mouse screenshot records a later
+B800 page refusal. See the [decoder](docs/v0308-b800-refusal.md) and
+[Windows test](handoff/HANDOFF-v0308.md).

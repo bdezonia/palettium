@@ -24,7 +24,18 @@ static unsigned long older,later;
 static unsigned lcr,ier,dll,dlm,green,stage_byte,detail_byte;
 static unsigned last_page,last_code;
 static unsigned blocked_port,blocked_index,blocked_value,blocked_prior,loss_value;
-static unsigned long last_layout;
+static unsigned long last_layout,reg_exposed;
+static unsigned reg_valid,reg_misc;
+static unsigned char reg_seq[5],reg_gc[9];
+void pal_vdd_lab_page_registers(unsigned misc,const unsigned char *seq,const unsigned char *gc,
+                                unsigned long exposed)
+{
+    unsigned i;
+    if(dumped || reg_valid) return;
+    reg_valid=1; reg_misc=misc; reg_exposed=exposed;
+    for(i=0;i<5u;++i) reg_seq[i]=seq[i];
+    for(i=0;i<9u;++i) reg_gc[i]=gc[i];
+}
 /* The startup reset may finish long before another reset starts on
  * exit. Keep the most recent assertion and its own completion state. */
 static unsigned reset_seen,reset_done,reset_misc,reset_clock,reset_phases,reset_attr,reset_config,reset_step;
@@ -142,13 +153,19 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0307u,4); field(reason,2);
+    character('V'); field(0x0308u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();
     if(last_code) {
         character('D'); field(last_page,4); field(last_code,4);
         field(last_layout,6); line_end();
+    }
+    if(reg_valid) {
+        character('H'); field(reg_misc,2);
+        for(i=0;i<5u;++i) field(reg_seq[i],2);
+        for(i=0;i<9u;++i) field(reg_gc[i],2);
+        field(reg_exposed,8); line_end();
     }
     if(blocked_port) {
         character('G'); field(blocked_port,4); field(blocked_index,2);

@@ -403,7 +403,38 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && !s->disable_seen && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,select_reset,repeat_prior};
+/* Decode the specific ready-epoch B800 text refusal without touching
+ * hardware. Compare the cached values with the measured post-font
+ * text state. The first differing byte and all mismatch bits fit on
+ * the lab card. Other layouts keep the generic diagnostic. */
+static unsigned long text_row_diagnostic(const void *cookie,const PAL_VgaRegisterState *r,
+                                         rg_offset start,unsigned row_failure)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    static const rg_u8 expected[]={2,3,0,0,0x67,3,0x10,0x0e};
+    rg_u8 observed[8];
+    unsigned i,first=0,mask=0;
+    if(!s || !s->system_only || !r || start!=0xb8000UL ||
+       (r->seq[4]&14u)!=2u || !(r->gc[5]&0x10u) || (r->gc[6]&15u)!=0x0e)
+        return 0;
+    if(!s->regs.valid || (s->regs.crtc32_37[4]&0x30u))
+        return 0x010000UL|((unsigned long)s->regs.crtc32_37[4]<<8)|s->regs.valid;
+    if(s->disable_seen!=KEY_DISABLED_TEXT)
+        return 0x020000UL|((unsigned long)s->disable_seen<<8)|s->regs.bank;
+    if(s->regs.bank) return 0x030000UL|((unsigned long)s->regs.bank<<8)|r->misc;
+    observed[0]=r->seq[4]; observed[1]=r->seq[2]; observed[2]=r->seq[1];
+    observed[3]=r->seq[3]; observed[4]=r->misc; observed[5]=r->seq[0];
+    observed[6]=r->gc[5]; observed[7]=r->gc[6];
+    for(i=0;i<8u;++i) {
+        if(observed[i]!=expected[i]) {
+            if(!mask) first=i;
+            mask|=1u<<i;
+        }
+    }
+    if(mask) return ((0x08UL+first)<<16)|((unsigned long)observed[first]<<8)|mask;
+    return 0x040000UL|row_failure; /* Exact row projection that refused. */
+}
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,select_reset,repeat_prior,text_row_diagnostic};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

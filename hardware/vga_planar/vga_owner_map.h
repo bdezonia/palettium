@@ -145,6 +145,9 @@ typedef struct PAL_VgaOwnerMapOps {
      * indexed repeat. Nonzero requires a fence even on an atomic OUTW. */
     int (*repeat_prior)(const void *,const PAL_VgaRegisterState *,
                         const PAL_VgaOwnerWrite *,rg_u8 *);
+    /* Optional read-only detail for a ready but unproven page. Return zero
+     * to retain the standard page diagnostic. Never an admission input. */
+    unsigned long (*row_diagnostic)(const void *,const PAL_VgaRegisterState *,rg_offset,unsigned);
 } PAL_VgaOwnerMapOps;
 
 /* Optional same-device absolute byte transport, separate from the
@@ -183,6 +186,9 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaRegisterState *regs;
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
+    /* Last expose attempt only: (physical page << 8) | 1 for unknown
+     * rows, or | 2 for a range outside the coverage store. */
+    unsigned row_failure;
     unsigned valid, ever_exposed, sequence_read_seen, reset_step;
     const PAL_VgaResetProfile *active_reset;
     PAL_VgaOwnerConfig config;
