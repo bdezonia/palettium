@@ -1310,3 +1310,7 @@ The system-only lab implements the full-screen return for Windows 3.1 Check_Upda
 ### v0314 — windowed DOS change-check scheduling
 
 Repeated input hints share a per-VM deadline. Timeout and keyboard polling issue one change check. See the [qualification and build commands](handoff/HANDOFF-v0314.md).
+
+## v0315 windowed DOS text updates
+
+Deferred change checks now compare the private 80×25 text page against its last acknowledged frame. The [v0315 handoff](handoff/HANDOFF-v0315.md) gives the supported layout and build commands.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "et4k_guest_vm.h"
 #include "et4k_memory.h"
+#include <string.h>
 
 static PAL_VgaGuestResult check(PAL_VgaGuestMemory *g,const void *b)
 {
@@ -37,7 +38,15 @@ static PAL_VgaGuestResult indexed(PAL_VgaGuestMemory *g,const void *b,
 {
     return et4k_guest_port_write_indexed(g,b,m,p,value);
 }
-static const PAL_VgaGuestBoardOps ops={check,decode,read,write,indexed};
+static int text_layout_matches(const void *current,const void *seed)
+{
+    const ET4K_ExtRegisters *a=current,*b=seed;
+    return a && b && a->valid && b->valid && a->bank==b->bank &&
+           a->attr16==b->attr16 &&
+           !memcmp(a->crtc32_37,b->crtc32_37,sizeof(a->crtc32_37)) &&
+           !memcmp(a->seq6_7,b->seq6_7,sizeof(a->seq6_7));
+}
+static const PAL_VgaGuestBoardOps ops={check,decode,read,write,indexed,text_layout_matches};
 int et4k_guest_vm_bind(PAL_VgaGuestVm *vm,RG_VideoContext *slot,
                        PAL_VgaContextImage *image,const ET4K_ContextIo *b)
 {

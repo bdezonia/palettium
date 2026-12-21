@@ -1,3 +1,7 @@
+# v0315 — native delivery for a windowed DOS guest
+
+Page-zero comparison and matched acknowledgment are host-tested on both boards. Next connect the native VM timer, keyboard poll, shell event and completion. See the [v0315 handoff](HANDOFF-v0315.md).
+
 # v0314 — detect changes after a windowed DOS update hint
 
 See the [v0314 handoff](HANDOFF-v0314.md). The two trigger paths share one pending check. Next connect the check to real guest state and display-change delivery.

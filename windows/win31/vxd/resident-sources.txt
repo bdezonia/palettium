@@ -10,6 +10,7 @@ windows/win31/vxd/pal_vdd_selected.c
 windows/win31/vxd/pal_vdd_public.c
 windows/win31/vxd/pal_vdd_session.c
 windows/win31/vxd/pal_vdd_update.c
+windows/win31/vxd/pal_vdd_text.c
 windows/win31/vxd/pal_vdd_runtime.c
 windows/win31/vxd/pal_vmm_alloc.c
 windows/win31/vxd/pal_v86_client.c

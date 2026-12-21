@@ -12,6 +12,16 @@ typedef enum PAL_VddPresentation {
     PAL_VDD_PRESENTATION_UNKNOWN=0, PAL_VDD_FULLSCREEN, PAL_VDD_WINDOWED
 } PAL_VddPresentation;
 
+/* Page zero of the qualified firmware 80x25 color text mode. All fields
+ * are bytes, including the paired character/attribute stream. */
+typedef struct PAL_VddTextFrame {
+    rg_u8 cells[4000],glyph[256][16],dac[256][3],palette[16];
+    rg_u8 cursor[4],hidden,pel_mask;
+} PAL_VddTextFrame;
+typedef struct PAL_VddTextPair {
+    PAL_VddTextFrame frame[2];
+} PAL_VddTextPair;
+
 typedef struct PAL_VddGuestRecord {
     PAL_VgaVmStorage storage;
     PAL_Win31PageBlock pages;
@@ -22,18 +32,25 @@ typedef struct PAL_VddGuestRecord {
     PAL_VddPresentation presentation;
     unsigned long update_ticket,update_timer;
     unsigned polls_left;
+    PAL_VddTextPair *text; /* disjoint provider-owned resident workspace per guest */
+    unsigned acknowledged; /* 0 = none, otherwise frame index + 1 */
+    unsigned long display_ticket;
 } PAL_VddGuestRecord;
 
 /* Optional resident window-update provider. All timer, poll, public and
  * lifecycle entries must be serialized, including publication of the timer
  * handle. Arm supersedes ordinary polling and returns a cancellable handle
  * (zero = failed, ordinary polling still intact). Deliver the captured ref and ticket on expiry.
- * Cancel consumes the handle. Check must examine actual changes and arrange
- * matched delivery or ordinary polling. A false check is a provider error. */
+ * Cancel consumes the timer. Check receives NULL/0 for a clean check,
+ * or a frame and ticket for delivery. Copy any needed bytes before returning.
+ * Complete accepted deliveries separately with the exact ref and ticket.
+ * Maintain ordinary polling after clean, failed or completed updates,
+ * including a failed capture. Serialize callbacks without re-entry. */
 typedef struct PAL_VddUpdateOps {
     unsigned long (*arm)(void *,RG_VideoVmRef,unsigned long ticket,unsigned ms);
     void (*cancel)(void *,unsigned long timer);
-    int (*check)(void *,RG_VideoVmRef,int boosted);
+    int (*check)(void *,RG_VideoVmRef,int boosted,const PAL_VddTextFrame *,
+                 unsigned long ticket);
 } PAL_VddUpdateOps;
 
 /* Platform callbacks perform actual BIOS/board/OS work, not generic
@@ -87,6 +104,9 @@ const PAL_Win31GuestBinding *pal_win31_vdd_session_lookup(PAL_VddSession *,RG_Vi
 int pal_win31_vdd_update_hint(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_update_timeout(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket);
 int pal_win31_vdd_update_poll(PAL_VddSession *,RG_VideoVmRef,unsigned ah);
+int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);
+int pal_win31_vdd_display_complete(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
+                                   int delivered);
 void pal_win31_vdd_update_cancel(PAL_VddSession *,PAL_VddGuestRecord *);
 void pal_win31_vdd_session_close_updates(PAL_VddSession *);
 /* Rebase after a physical->private transition; never while physical. */

@@ -1,0 +1,1 @@
+v0315 adds acknowledged private text-frame comparison to both deferred Windows 3.1 update paths. Apply over v0314. See handoff/HANDOFF-v0315.md for the focused host test and Watcom build commands. Keep the tested v0309 PALVDBG.386 installed.

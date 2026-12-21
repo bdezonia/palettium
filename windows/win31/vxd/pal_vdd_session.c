@@ -21,11 +21,13 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
         PAL_VddGuestRecord *g=&c->records[i];
         if(g->storage.phase || g->pages.handle || g->binding.guest ||
            g->critical || g->initialized || g->terminating || g->update_timer ||
-           g->update_ticket || g->polls_left ||
+           g->update_ticket || g->polls_left || g->display_ticket || g->acknowledged ||
+           (c->updates && !g->text) ||
            (!!g->extra!=!!c->seed_extra) || (g->extra && g->extra==c->seed_extra))
             return 0;
         for(j=0;j<i;++j)
-            if(g->extra && g->extra==c->records[j].extra) return 0;
+            if((g->extra && g->extra==c->records[j].extra) ||
+               (g->text && g->text==c->records[j].text)) return 0;
     }
     s->runtime=r; s->config=*c;
     return 1;

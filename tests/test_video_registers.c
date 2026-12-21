@@ -6204,26 +6204,53 @@ static void update_cancel(void *cookie,unsigned long timer)
     assert(cookie==&runtime_fixture && timer==23 && !life_guest.update_ticket);
     ++update_cancels;
 }
-static int update_check(void *cookie,RG_VideoVmRef ref,int boosted)
+static PAL_VddTextPair text_pair;
+static unsigned update_frames;
+static unsigned long frame_ticket;
+static PAL_VddTextFrame delivered_frame;
+static int update_check(void *cookie,RG_VideoVmRef ref,int boosted,
+                        const PAL_VddTextFrame *frame,unsigned long ticket)
 {
     assert(cookie==&runtime_fixture && ref.generation==life_guest.storage.entry.ref.generation);
     assert(!life_guest.update_ticket && !life_guest.update_timer);
     ++update_checks;
     update_boosts+=boosted;
+    assert((frame!=0)==(ticket!=0));
+    if(frame && update_check_ok) {
+        ++update_frames;
+        delivered_frame=*frame;
+        frame_ticket=ticket;
+    }
     return update_check_ok;
 }
 static const PAL_VddUpdateOps update_ops={update_arm,update_cancel,update_check};
 
+static int run_update(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    assert(pal_win31_vdd_update_hint(s,ref));
+    return pal_win31_vdd_update_timeout(s,ref,life_guest.update_ticket);
+}
+static int fail_font_read(void *cookie,rg_offset offset,rg_u8 *data,unsigned n)
+{
+    (void)cookie;
+    if(offset>=life_guest.storage.store.capacity/2UL) return 0;
+    memcpy(data,life_memory+offset,n);
+    return 1;
+}
 static void windowed_update_tests(PAL_VddControlFrame *f)
 {
     PAL_VddSession *s=&runtime_fixture.selected.runtime.session;
     RG_VideoVmRef ref=life_guest.storage.entry.ref;
     PAL_VddControlFrame before=*f;
     unsigned long first,second;
+    RG_VideoStore *store=&life_guest.storage.store;
+    int (*read_store)(void *,rg_offset,rg_u8 *,unsigned)=store->read;
+    PAL_VgaLatchImage latches=life_guest.storage.image.latches;
     const PAL_VddUpdateOps *saved=s->config.updates;
     s->config.updates=0;
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
     s->config.updates=saved;
+    update_frames=0;
     update_arms=update_cancels=update_checks=update_boosts=0;
     update_check_ok=1; update_arm_ok=0;
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
@@ -6243,18 +6270,56 @@ static void windowed_update_tests(PAL_VddControlFrame *f)
     assert(!update_checks && !update_cancels);
     assert(pal_win31_vdd_update_poll(s,ref,0x11));
     assert(update_checks==1 && update_boosts==1 && update_cancels==1);
+    assert(!memcmp(latches.bytes,life_guest.storage.image.latches.bytes,sizeof(latches.bytes)));
+    assert(update_frames==1 && frame_ticket==first && delivered_frame.cells[0]=='Z');
+    assert(pal_win31_vdd_display_complete(s,ref,first,1));
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
     second=life_guest.update_ticket;
     assert(second!=first && pal_win31_vdd_update_timeout(s,ref,first));
     assert(life_guest.update_ticket==second && life_guest.polls_left==4);
     assert(pal_win31_vdd_update_timeout(s,ref,second));
     assert(pal_win31_vdd_update_timeout(s,ref,second) && pal_win31_vdd_update_poll(s,ref,1));
-    assert(update_checks==2 && update_boosts==1 && update_cancels==1);
+    assert(update_checks==2 && update_boosts==1 && update_cancels==1 && update_frames==1);
+    /* Off-page writes and selecting a CRTC register do not change this page. */
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb9000UL,'T')==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_out(&life_guest.storage.guest,0x3d4,1,15)==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && update_frames==1);
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8f9eUL,'X')==PAL_VGA_GUEST_OK);
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8f9fUL,0x2a)==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && update_frames==2 && delivered_frame.cells[3998]=='X' &&
+           delivered_frame.cells[3999]==0x2a);
+    assert(!pal_win31_vdd_display_complete(s,ref,first,1));
+    /* Move cursor while this delivery is outstanding. Its acknowledgment
+     * can only promote the frozen frame, never the newer guest state. */
+    assert(pal_vga_guest_vm_out(&life_guest.storage.guest,0x3d4,2,0x030f)==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && update_frames==2);
+    assert(pal_win31_vdd_display_complete(s,ref,frame_ticket,1));
+    assert(run_update(s,ref) && update_frames==3 && delivered_frame.cursor[3]==3);
+    assert(pal_win31_vdd_display_complete(s,ref,frame_ticket,0));
+    assert(run_update(s,ref) && update_frames==4);
+    assert(pal_win31_vdd_display_complete(s,ref,frame_ticket,1));
+    assert(run_update(s,ref) && update_frames==4);
+    /* A page flip requires a different layout. Refuse until it is supported. */
+    assert(pal_vga_guest_vm_out(&life_guest.storage.guest,0x3d4,2,0x080c)==PAL_VGA_GUEST_OK);
+    assert(!run_update(s,ref) && !life_guest.display_ticket);
+    assert(pal_vga_guest_vm_out(&life_guest.storage.guest,0x3d4,2,0x000c)==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && update_frames==4);
+    store->read=fail_font_read;
+    assert(!run_update(s,ref) && !life_guest.display_ticket && update_frames==4);
+    store->read=read_store;
+    if(life_guest.extra) {
+        life_guest_extra.crtc32_37[1]^=1;
+        assert(!run_update(s,ref));
+        life_guest_extra.crtc32_37[1]^=1;
+    }
+    assert(run_update(s,ref) && update_frames==4);
     update_check_ok=0;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
     assert(!pal_win31_vdd_update_timeout(s,ref,life_guest.update_ticket));
     assert(!life_guest.update_ticket);
     update_check_ok=1;
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8000UL,'A')==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && life_guest.display_ticket && update_frames==5);
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
     assert(!memcmp(f,&before,sizeof(before)));
 }
@@ -6302,6 +6367,8 @@ static void public_tests(void)
     f.eax=0;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
     assert(!life_guest.update_ticket && update_cancels==2);
+    assert(!pal_win31_vdd_display_complete(&runtime_fixture.selected.runtime.session,
+                                           life_guest.storage.entry.ref,frame_ticket,1));
     f=before;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
            !memcmp(&f,&before,sizeof(f)));
@@ -6454,6 +6521,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     cfg.client=&pm_io; cfg.retire_scope=runtime_retire_scope; cfg.lifecycle=runtime_lifecycle;
     memset(&sc,0,sizeof(sc)); sc.records=&life_guest; sc.count=1; sc.seed=&life_seed;
     sc.cookie=t; sc.seed_extra=et?&life_seed_extra:0; sc.seed_copy=et?et4k_context_seed_text_extra:0;
+    life_guest.text=&text_pair;
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.guest_bios=life_guest_bios;
     sc.guest_prepare=life_prepare; sc.refresh=life_refresh;
@@ -6574,6 +6642,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts("PASS: private text frame, clean comparison, cell and cursor changes, matched display completion");
     puts("PASS: windowed DOS update timer and fourth poll, coalescing, cancellation, stale delivery and recycled VM handle");
     puts("PASS: native control session text seed, per-VM allocation, mapping closure, private dispatch, suspend/resume, termination, destruction and recycled handle isolation");
     puts("PASS: ring-0 service return envelope, exact PIF/type/hide/track, real provider gates, message dimensions, query refusal and qualified update hints");

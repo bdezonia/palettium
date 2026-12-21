@@ -17,6 +17,9 @@ typedef struct PAL_VgaGuestBoardOps {
                                 const PAL_VgaPortModel *,unsigned,rg_u8);
     PAL_VgaGuestResult (*indexed)(PAL_VgaGuestMemory *,const void *,
                                   const PAL_VgaPortModel *,unsigned,unsigned long);
+    /* Same binding and qualified startup seed. Compare private extensions
+     * before interpreting the seed's text scanout layout. */
+    int (*text_layout_matches)(const void *current,const void *seed);
 } PAL_VgaGuestBoardOps;
 
 struct PAL_VgaGuestVm {

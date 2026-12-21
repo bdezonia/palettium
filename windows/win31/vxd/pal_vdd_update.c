@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_runtime.h"
+#include <string.h>
 
 static int eligible(const PAL_VddSession *s,const PAL_VddGuestRecord *g)
 {
@@ -30,12 +31,51 @@ static void retire(PAL_VddGuestRecord *g)
     g->polls_left=0;
 }
 
-void pal_win31_vdd_update_cancel(PAL_VddSession *s,PAL_VddGuestRecord *g)
+static void cancel_timer(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
     unsigned long timer=g->update_timer;
     if(!timer) return;
     retire(g);
     s->config.updates->cancel(s->config.cookie,timer);
+}
+
+/* Lifecycle invalidation also retires any unacknowledged display frame. */
+void pal_win31_vdd_update_cancel(PAL_VddSession *s,PAL_VddGuestRecord *g)
+{
+    cancel_timer(s,g);
+    g->display_ticket=0;
+    g->acknowledged=0;
+}
+
+static unsigned target(const PAL_VddGuestRecord *g)
+{
+    return g->acknowledged==1?1u:0u;
+}
+
+int pal_win31_vdd_display_complete(PAL_VddSession *s,RG_VideoVmRef ref,
+                                   unsigned long ticket,int delivered)
+{
+    PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
+    if(!ticket || !g || g->display_ticket!=ticket) return 0;
+    if(delivered) g->acknowledged=target(g)+1;
+    g->display_ticket=0;
+    return 1;
+}
+
+static int check_frame(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long ticket,int boosted)
+{
+    RG_VideoVmRef ref=g->storage.entry.ref;
+    PAL_VddTextFrame *frame;
+    if(g->display_ticket) return 1; /* ordinary polling resumes after completion */
+    if(!g->text) return 0;
+    frame=&g->text->frame[target(g)];
+    if(!pal_win31_vdd_capture_text(s,g,frame)) return 0;
+    if(g->acknowledged &&
+       !memcmp(frame,&g->text->frame[g->acknowledged-1],sizeof(*frame)))
+        return s->config.updates->check(s->config.cookie,ref,boosted,0,0);
+    if(!s->config.updates->check(s->config.cookie,ref,boosted,frame,ticket)) return 0;
+    g->display_ticket=ticket;
+    return 1;
 }
 
 int pal_win31_vdd_update_timeout(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long ticket)
@@ -46,19 +86,21 @@ int pal_win31_vdd_update_timeout(PAL_VddSession *s,RG_VideoVmRef ref,unsigned lo
      * must not consume a new check even if the timer handle is recycled. */
     retire(g);
     if(!eligible(s,g)) return 1;
-    return s->config.updates->check(s->config.cookie,ref,0);
+    return check_frame(s,g,ticket,0);
 }
 
 int pal_win31_vdd_update_poll(PAL_VddSession *s,RG_VideoVmRef ref,unsigned ah)
 {
     PAL_VddGuestRecord *g;
+    unsigned long ticket;
     if(ah!=1 && ah!=0x11) return 1;
     g=pal_win31_vdd_session_find(s,ref);
     if(!eligible(s,g) || !g->update_ticket) return 1;
     if(pal_vdd_sched_current()!=ref.handle) return 1;
     if(--g->polls_left) return 1;
-    pal_win31_vdd_update_cancel(s,g);
-    return s->config.updates->check(s->config.cookie,ref,1);
+    ticket=g->update_ticket;
+    cancel_timer(s,g);
+    return check_frame(s,g,ticket,1);
 }
 
 void pal_win31_vdd_session_close_updates(PAL_VddSession *s)
