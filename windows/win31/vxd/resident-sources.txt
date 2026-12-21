@@ -11,6 +11,8 @@ windows/win31/vxd/pal_vdd_public.c
 windows/win31/vxd/pal_vdd_session.c
 windows/win31/vxd/pal_vdd_update.c
 windows/win31/vxd/pal_vdd_text.c
+windows/win31/vxd/pal_display_post.c
+windows/win31/vxd/pal_vdd_delivery.c
 windows/win31/vxd/pal_vdd_runtime.c
 windows/win31/vxd/pal_vmm_alloc.c
 windows/win31/vxd/pal_v86_client.c
@@ -65,6 +67,7 @@ windows/win31/vxd/palvddentry.asm
 windows/win31/vxd/palvressvc.asm
 windows/win31/vxd/palvfence.asm
 windows/win31/vxd/palvswitch.asm
+windows/win31/vxd/palvpost.asm
 windows/win31/vxd/palvbus.asm
 windows/win31/vxd/palvpublic.asm
 windows/win31/vxd/palmemsvc.asm

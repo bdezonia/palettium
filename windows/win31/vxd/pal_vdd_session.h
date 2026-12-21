@@ -4,6 +4,7 @@
 #include "pal_vdd_entry.h"
 #include "pal_vmm_alloc.h"
 #include "vga_text_seed.h"
+#include "pal_display_post.h"
 
 struct PAL_Win31VddRuntime;
 enum { PAL_VDD_FIRMWARE_FAILED=0, PAL_VDD_FIRMWARE_TEXT=1,
@@ -35,6 +36,7 @@ typedef struct PAL_VddGuestRecord {
     PAL_VddTextPair *text; /* disjoint provider-owned resident workspace per guest */
     unsigned acknowledged; /* 0 = none, otherwise frame index + 1 */
     unsigned long display_ticket;
+    PAL_DisplayPost post;
 } PAL_VddGuestRecord;
 
 /* Optional resident window-update provider. All timer, poll, public and
@@ -104,6 +106,7 @@ const PAL_Win31GuestBinding *pal_win31_vdd_session_lookup(PAL_VddSession *,RG_Vi
 int pal_win31_vdd_update_hint(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_update_timeout(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket);
 int pal_win31_vdd_update_poll(PAL_VddSession *,RG_VideoVmRef,unsigned ah);
+int pal_win31_vdd_queue_frame(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,int boosted);
 int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);
 int pal_win31_vdd_display_complete(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
                                    int delivered);

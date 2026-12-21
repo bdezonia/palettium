@@ -1,3 +1,7 @@
+# v0316 — collect a Windows shell completion
+
+Run the [PALDISP DOS-window test](HANDOFF-v0316.md) in a stock-VGA clone. Then integrate the native VM-time/poll inputs with the frame and event paths.
+
 # v0315 — native delivery for a windowed DOS guest
 
 Page-zero comparison and matched acknowledgment are host-tested on both boards. Next connect the native VM timer, keyboard poll, shell event and completion. See the [v0315 handoff](HANDOFF-v0315.md).

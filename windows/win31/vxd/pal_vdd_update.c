@@ -44,6 +44,7 @@ void pal_win31_vdd_update_cancel(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
     cancel_timer(s,g);
     g->display_ticket=0;
+    g->post.stage=PAL_POST_IDLE;
     g->acknowledged=0;
 }
 
@@ -59,6 +60,7 @@ int pal_win31_vdd_display_complete(PAL_VddSession *s,RG_VideoVmRef ref,
     if(!ticket || !g || g->display_ticket!=ticket) return 0;
     if(delivered) g->acknowledged=target(g)+1;
     g->display_ticket=0;
+    g->post.stage=PAL_POST_IDLE;
     return 1;
 }
 
@@ -73,8 +75,11 @@ static int check_frame(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long tic
     if(g->acknowledged &&
        !memcmp(frame,&g->text->frame[g->acknowledged-1],sizeof(*frame)))
         return s->config.updates->check(s->config.cookie,ref,boosted,0,0);
-    if(!s->config.updates->check(s->config.cookie,ref,boosted,frame,ticket)) return 0;
     g->display_ticket=ticket;
+    if(!s->config.updates->check(s->config.cookie,ref,boosted,frame,ticket)) {
+        (void)pal_win31_vdd_display_complete(s,ref,ticket,0);
+        return 0;
+    }
     return 1;
 }
 

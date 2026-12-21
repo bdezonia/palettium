@@ -28,6 +28,7 @@ BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
+DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0316 DOS window display event',32,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -306,6 +307,25 @@ def audit_retirement_services(code):
     return tuple(spans),m.start('state'),m.start('call')
 
 
+def display_bridges(code):
+    """Locate the exact priority-event, shell-send and completion envelopes."""
+    literal=lambda h: re.escape(bytes.fromhex(h))
+    dword=b'(.{4})'
+    cleanup=b'(?:'+literal('83c408')+b'|'+literal('81c408000000')+b')'
+    def one(pattern):
+        matches=list(re.finditer(pattern,code,re.DOTALL))
+        need(len(matches)==1,'missing or ambiguous display event bridge')
+        return matches[0]
+    queue=one(literal('9c60fc 8b5c2428 8b54242c b810000000 b90b000000 be')+
+              dword+literal('cd2014000100 619dc3'))
+    event=one(literal('9c60fc 5253 e8')+dword+cleanup+literal('619dc3'))
+    send=one(literal('9c60fc 8b5c2428 cd2005000100 7218 8b54242c 8b442430 b91a040000 be')+
+             dword+literal('cd2002001700 0f93c0 0fb6c0 8944241c 619dc3'))
+    done=one(literal('9c60fc 0f93c0 0fb6c0 5052 e8')+dword+cleanup+literal('619dc3'))
+    spans=[m.span() for m in (queue,event,send,done)]
+    return spans,((queue.start(1),event.start()),(send.start(1),done.start())),(event.start(1),done.start(1))
+
+
 def components(image,profile=OBSERVER):
     data_size=56+profile.state
     h=header(image)
@@ -349,6 +369,11 @@ def components(image,profile=OBSERVER):
     control=realcontrol
     code=pieces[0]
     (start,end),states,calls=wrapper(code,control)
+    if profile==DISPLAY:
+        need(take(code,end,1)==b'\xb8' and take(code,end+5,1)==b'\xc3',
+             'missing resident display probe state accessor')
+        states+=(end+1,)
+        end+=6
     bridges=[(start,end)]
     if profile==PORT:
         span,state,call=audit_port_services(code)
@@ -375,6 +400,15 @@ def components(image,profile=OBSERVER):
         need(all(b<=c or d<=a for i,(a,b) in enumerate(bridges)
                  for c,d in bridges[i+1:]),'overlapping retirement control/allocation/service spans')
     bypos={r[1]:r for r in fix if r[0]==0}
+    callbacks=()
+    if profile==DISPLAY:
+        spans,callbacks,dispatch=display_bridges(code)
+        bridges.extend(spans)
+        need(all(b<=c or d<=a for i,(a,b) in enumerate(bridges)
+                 for c,d in bridges[i+1:]),'overlapping display event bridges')
+        for pos,target in callbacks:
+            need(bypos.get(pos)==(0,pos,7,0,target),'wrong display callback relocation')
+        calls+=dispatch
     for pos in states:
         need(bypos.get(pos)==(0,pos,7,ddbobj,ddboff+56) and
              u32(code,pos) in (0,ddboff+56),'missing/wrong wrapper state relocation')
@@ -395,7 +429,7 @@ def components(image,profile=OBSERVER):
         if protected(obj,pos):
             continue # recreate sole DDB fixup
         need(obj!=0 or not any(pos<b and pos+4>a for a,b in bridges) or
-             pos in states or pos in calls,'unrecognized relocation in wrapper')
+             pos in states or pos in calls or (pos, target) in callbacks,'unrecognized relocation in wrapper')
         need(not (dest==ddbobj and ddboff<=target<ddboff+data_size) or
              (obj==0 and pos in states),'unexpected reference to DDB/state')
         piece=pieces[obj]
@@ -499,7 +533,12 @@ def audit_packed(image,parts,profile=OBSERVER):
     need(parsed==[(0,p,7,0,t) for p,t in fixes],'wrong packed relocation model')
     for p,t in fixes:
         need(u32(image,h(0x80)+p)==t,'wrong packed operand')
-    _,states,_=wrapper(payload[:code_size],control)
+    (_,end),states,_=wrapper(payload[:code_size],control)
+    if profile==DISPLAY:
+        need(payload[end]==0xb8 and payload[end+5]==0xc3,'wrong packed display state accessor')
+        states+=(end+1,)
+        _,callbacks,_=display_bridges(payload[:code_size])
+        need(all(item in fixes for item in callbacks),'wrong packed display callback')
     if profile==PORT:
         _,state,_=audit_port_services(payload[:code_size])
         states+=(state,)
@@ -524,13 +563,14 @@ def main():
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument('--memory',action='store_true',help='audit PALMERAW -> PALMEM')
     modes.add_argument('--backing',action='store_true',help='audit PALBKRAW -> PALBACK')
+    modes.add_argument('--display',action='store_true',help='audit PALDSRAW -> PALDISP')
     modes.add_argument('--port',action='store_true',help='audit PALPORAW -> PALPORT')
     modes.add_argument('--retirement',action='store_true',help='audit PALRTRAW -> PALRET')
     modes.add_argument('--mapping',action='store_true',help='audit PALMPRAW -> PALMAP')
     parser.add_argument('input',type=Path)
     parser.add_argument('output',type=Path)
     args=parser.parse_args()
-    profile=RETIREMENT if args.retirement else MAPPING if args.mapping else PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
+    profile=DISPLAY if args.display else RETIREMENT if args.retirement else MAPPING if args.mapping else PORT if args.port else BACKING if args.backing else MEMORY if args.memory else OBSERVER
     if args.input.resolve()==args.output.resolve():
         parser.error('input and output must differ')
     try:

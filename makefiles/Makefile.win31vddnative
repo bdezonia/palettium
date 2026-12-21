@@ -7,7 +7,9 @@ INC = -Iinclude -I$(VXD) -I$(VGA) -I$(ET)
 SOURCES = $(VXD)/pal_vdd_resource_native.c $(VXD)/pal_vdd_resources.c $(VGA)/vga_resource_ports.c $(ET)/et4k_resource_ports.c tests/test_vdd_resource_native.c
 HDR = $(VXD)/pal_vdd_resource_native.h $(VXD)/pal_vdd_resources.h $(VXD)/pal_vdd_abi.h $(VXD)/pallife.h $(VXD)/pal_vm_events.h $(VGA)/vga_resource_ports.h $(ET)/et4k_resource_ports.h
 .PHONY: test clean
-test: tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test tests/exes/vddserial-test
+test: tests/exes/display-probe-test tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test tests/exes/vddserial-test
+	./tests/exes/display-probe-test
+	python3 tests/test_win31_display_pack.py
 	./tests/exes/vddnative-test
 	./tests/exes/vddnative-pages-test
 	./tests/exes/vddlabtrace-test
@@ -22,6 +24,9 @@ test: tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddla
 	python3 tests/test_vdd_public_asm.py
 	CC="$(CC)" python3 tests/test_vdd_link_graph.py
 	python3 tests/test_win31_vdd_pack.py
+tests/exes/display-probe-test: $(VXD)/pal_display_post.c $(VXD)/pal_post_probe.c tests/test_display_probe.c $(VXD)/pal_display_post.h $(VXD)/pal_post_probe.h $(VXD)/palquery.h $(VXD)/pallife.h $(VXD)/pal_vm_events.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) $(INC) $(filter %.c,$^) -o $@
 tests/exes/vddnative-test: $(SOURCES) $(HDR)
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) $(INC) $(SOURCES) -o $@
@@ -35,4 +40,4 @@ tests/exes/vddserial-test: $(VXD)/pal_vdd_lab_trace.c $(VXD)/pal_vdd_lab_trace.h
 	mkdir -p tests/exes
 	$(CC) $(CFLAGS) -DPAL_VDD_LAB_TRACE -DPAL_VDD_LAB_COM2 $(INC) $(filter %.c,$^) -o $@
 clean:
-	rm -f tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test tests/exes/vddserial-test
+	rm -f tests/exes/display-probe-test tests/exes/vddnative-test tests/exes/vddnative-pages-test tests/exes/vddlabtrace-test tests/exes/vddserial-test

@@ -1314,3 +1314,7 @@ Repeated input hints share a per-VM deadline. Timeout and keyboard polling issue
 ## v0315 windowed DOS text updates
 
 Deferred change checks now compare the private 80×25 text page against its last acknowledged frame. The [v0315 handoff](handoff/HANDOFF-v0315.md) gives the supported layout and build commands.
+
+## v0316 Windows 3.1 display event test
+
+The shared display-event transport can be tested in a real DOS window with PALDISP.386 and PALDISP.EXE. See the [build and VM instructions](handoff/HANDOFF-v0316.md).

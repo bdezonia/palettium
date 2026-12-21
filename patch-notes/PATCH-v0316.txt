@@ -1,0 +1,3 @@
+Apply over v0315. Build the two PALDISP files with
+sh windows/win31/vxd/build-display-test.sh
+Run PALDISP.EXE in a windowed MS-DOS Prompt in a stock-VGA Enhanced-mode clone with PALDISP.386 loaded as an additional device. Send PALDISP.TXT and whether the test line appeared. See handoff/HANDOFF-v0316.md.

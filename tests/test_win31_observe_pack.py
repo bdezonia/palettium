@@ -25,12 +25,13 @@ SIZE=CONTROL+118
 OFF=2*PAGE
 
 
-def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b'',extra_states=()):
+def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b'',extra_states=(),wrapper_tail=b'',code_refs=()):
     data_size=56+profile.state
     q=query_fixture()
     wrapper_size=struct.unpack_from('<I',q,LE+0xc4)[0]
     code=bytearray(bytes(SIZE))
     code[CONTROL:CONTROL+wrapper_size]=q[0x400:0x400+wrapper_size]
+    code[CONTROL+wrapper_size:CONTROL+wrapper_size+len(wrapper_tail)]=wrapper_tail
     for pos,dest in zip(CALLS,(16,32)):
         struct.pack_into('<i',code,pos,dest-pos-4)
     code[192:192+len(service_bytes)]=service_bytes
@@ -46,10 +47,13 @@ def raw_fixture(extra=False,profile=p.OBSERVER,service_bytes=b'',extra_states=()
     rel=struct.pack('<BBhBH',8,0,80,1,32)
     grouped=[struct.pack('<BBB BHhh',0x27,0,2,1,16,48,64)+rel+
              struct.pack('<BBhBH',7,0,PAGE-2,1,32)+
-             b''.join(struct.pack('<BBhBH',7,0,s,dobj,dpos+56) for s in extra_states),
+             b''.join(struct.pack('<BBhBH',7,0,s,dobj,dpos+56) for s in extra_states if s<PAGE),
              struct.pack('<BBhBH',7,0,-2,1,32)+
-             b''.join(struct.pack('<BBhBH',7,0,s-PAGE,dobj,dpos+56) for s in STATES),
+             b''.join(struct.pack('<BBhBH',7,0,s-PAGE,dobj,dpos+56) for s in STATES+tuple(s for s in extra_states if s>=PAGE)),
              struct.pack('<BBhBH',7,0,dpos+24,1,CONTROL)]
+    for pos,target in code_refs:
+        struct.pack_into('<I',code,pos,target)
+        grouped[pos//PAGE]+=struct.pack('<BBhBH',7,0,pos%PAGE,1,target)
     const=b''
     prefix=b''
     if extra:

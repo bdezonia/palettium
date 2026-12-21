@@ -6208,6 +6208,19 @@ static PAL_VddTextPair text_pair;
 static unsigned update_frames;
 static unsigned long frame_ticket;
 static PAL_VddTextFrame delivered_frame;
+static unsigned long queued_post,sent_post;
+static unsigned use_shell,send_ok;
+void PAL_LIFE_CALL pal_display_queue(unsigned long vm,unsigned long ticket)
+{
+    assert(vm==100 && ticket && life_guest.display_ticket==ticket);
+    queued_post=ticket;
+}
+int PAL_LIFE_CALL pal_display_send(unsigned long vm,unsigned long ticket,unsigned long boost)
+{
+    assert(vm==101 && ticket==queued_post && (boost==0 || boost==0x200000UL));
+    sent_post=ticket;
+    return send_ok;
+}
 static int update_check(void *cookie,RG_VideoVmRef ref,int boosted,
                         const PAL_VddTextFrame *frame,unsigned long ticket)
 {
@@ -6220,6 +6233,8 @@ static int update_check(void *cookie,RG_VideoVmRef ref,int boosted,
         ++update_frames;
         delivered_frame=*frame;
         frame_ticket=ticket;
+        if(use_shell) return pal_win31_vdd_queue_frame(&runtime_fixture.selected.runtime.session,
+                                                       ref,ticket,boosted);
     }
     return update_check_ok;
 }
@@ -6319,7 +6334,31 @@ static void windowed_update_tests(PAL_VddControlFrame *f)
     assert(!life_guest.update_ticket);
     update_check_ok=1;
     assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8000UL,'A')==PAL_VGA_GUEST_OK);
-    assert(run_update(s,ref) && life_guest.display_ticket && update_frames==5);
+    use_shell=1;
+    send_ok=0;
+    assert(run_update(s,ref) && queued_post==life_guest.display_ticket);
+    vap_current=100;
+    pal_display_event_native(100,queued_post);
+    assert(sent_post==queued_post && !life_guest.display_ticket);
+    vap_current=101;
+    send_ok=1;
+    assert(run_update(s,ref));
+    vap_current=100;
+    pal_display_event_native(100,queued_post);
+    assert(sent_post==queued_post && life_guest.display_ticket==queued_post);
+    pal_display_done_native(queued_post,0);
+    assert(!life_guest.display_ticket);
+    vap_current=101;
+    assert(run_update(s,ref));
+    vap_current=100;
+    pal_display_event_native(100,queued_post);
+    pal_display_done_native(queued_post,1);
+    assert(!life_guest.display_ticket && life_guest.acknowledged);
+    vap_current=101;
+    assert(run_update(s,ref) && update_frames==7);
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8000UL,'B')==PAL_VGA_GUEST_OK);
+    assert(run_update(s,ref) && life_guest.display_ticket && update_frames==8);
+    use_shell=0;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
     assert(!memcmp(f,&before,sizeof(before)));
 }
@@ -6367,6 +6406,11 @@ static void public_tests(void)
     f.eax=0;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
     assert(!life_guest.update_ticket && update_cancels==2);
+    vap_current=100;
+    pal_display_event_native(100,queued_post);
+    pal_display_done_native(queued_post,1);
+    assert(sent_post!=queued_post && !life_guest.acknowledged);
+    vap_current=101;
     assert(!pal_win31_vdd_display_complete(&runtime_fixture.selected.runtime.session,
                                            life_guest.storage.entry.ref,frame_ticket,1));
     f=before;
@@ -6642,6 +6686,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts("PASS: dirty frame queued, shell refusal retried, matched completion and stale event discarded");
     puts("PASS: private text frame, clean comparison, cell and cursor changes, matched display completion");
     puts("PASS: windowed DOS update timer and fourth poll, coalescing, cancellation, stale delivery and recycled VM handle");
     puts("PASS: native control session text seed, per-VM allocation, mapping closure, private dispatch, suspend/resume, termination, destruction and recycled handle isolation");
