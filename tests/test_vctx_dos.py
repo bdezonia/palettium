@@ -22,7 +22,7 @@ def run(args, fault, code, *expected):
                               capture_output=True, text=True, timeout=60 if args[0:1]==["RESET"] else 30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and ("BUILD v0302" if args[0:1]==["RESET"] else "BUILD v0221") in report
+        assert "stale log" not in report and ("BUILD v0304" if args[0:1]==["RESET"] else "BUILD v0221") in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -198,9 +198,18 @@ run(["LATCHREG","256"],"PAL_LATCHREG_CORRUPT",1,"oracle+VRAM=FAIL","LATCHREG pas
 print("PASS: PALVCTX LATCHREG supported, absent and destructive read distinctions")
 
 board=["RESET","ET4K","1024"]
-report=run(board,None,0,"RESET build v0302","RESET text=PASS planar=PASS","Text restored=03 page 0")
+report=run(board,None,0,"RESET build v0304","RESET text=PASS planar=PASS","Text restored=03 page 0")
 assert report.count("SR01-04=010F0006")==4 and "bank=11/11" in report
 assert report.count("zero-repeat=PASS")==4
+assert report.count("Owner KEY 01/Misc/29 live inventory=PASS")==4
+run(board,"PAL_RESET_LOCK_GC",1,"Owner KEY 01/Misc/29 live inventory=FAIL")
+run(board,"PAL_RESET_LOCK_EFFECTIVE",1,"AC16 trial before=80 after=00")
+assert report.count("Standard attributes and full DAC palette=PASS")==4
+run(board,"PAL_AC17_PALETTE",1,"Standard attributes and full DAC palette=FAIL")
+for index in ("16","17"):
+    assert report.count(f"AC{index} prior=000 after=000 next=000 PASS")==4
+run(board,"PAL_AC17_NONZERO",1,"AC17 prior=001 after=100 next=100 FAIL")
+run(board,"PAL_AC17_DAMAGE",1,"full VRAM=FAIL","VRAM offset=1048575")
 assert report.count("latches=SKIPPED full VRAM=PASS")==2
 assert report.count("latches=PASS full VRAM=SKIPPED")==2
 assert report.count("A000 plane reads=PASS")==2

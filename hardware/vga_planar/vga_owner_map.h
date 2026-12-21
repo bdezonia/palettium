@@ -7,7 +7,9 @@
  * or a hardware grant. The platform serializes actual port events and
  * reports every writable CPU aperture exposure before granting it.
  * This interface may read approved ordinary registers only, never
- * aperture, AC/DAC/status or a hidden side-effect register. Selector
+ * aperture, DAC/status or a hidden side-effect register. A board-qualified
+ * repeat may read the current AC selector and its already-selected data
+ * with all pages closed. These reads do not select or change AC phase. Selector
  * writes are permitted ONLY during closed-aperture revalidation,
  * with exact selector readback/restoration; never register data OUT. */
 typedef struct PAL_VgaOwnerReadIo {
@@ -19,6 +21,8 @@ typedef struct PAL_VgaOwnerReadIo {
  * after an intermediate mismatch. Requires serialized, closed access. */
 int pal_vga_owner_check_indices(const PAL_VgaOwnerReadIo *,unsigned port,rg_u8 saved,
                                 const rg_u8 *indices,const rg_u8 *expected,unsigned count);
+int pal_vga_owner_attr_equals(const PAL_VgaOwnerReadIo *,const PAL_VgaRegisterState *,
+                              rg_u8 index,rg_u8 expected);
 typedef enum PAL_VgaOwnerMapEvent {
     PAL_VGA_OWNER_UNKNOWN=0,
     PAL_VGA_OWNER_UNCHANGED,
@@ -133,7 +137,7 @@ typedef struct PAL_VgaOwnerMapOps {
      * never initiates I/O or permits aperture access. */
     int (*sequence_read)(const PAL_VgaRegisterState *,unsigned,rg_u8);
     int (*finish_sequence)(void *,const PAL_VgaRegisterState *,
-                           const PAL_VgaOwnerReadIo *,unsigned,rg_u8);
+                           const PAL_VgaOwnerReadIo *,unsigned,rg_u8,unsigned read_seen);
     const PAL_VgaResetProfile *reset;
     /* Optional board-specific read of the physical prior for a qualified
      * indexed repeat. Nonzero requires a fence even on an atomic OUTW. */
@@ -183,7 +187,7 @@ typedef struct PAL_VgaOwnerMap {
     /* First unsupported standard transition, even if no epoch loss
      * occurs. Diagnostic only, never consulted for authorization. */
     PAL_VgaOwnerWrite blocked_write;
-    rg_u8 blocked_prior;
+    rg_u8 blocked_prior, attr_repeat_pending;
 } PAL_VgaOwnerMap;
 
 int pal_vga_owner_map_bind(PAL_VgaOwnerMap *,const PAL_VgaContextIo *,

@@ -162,6 +162,8 @@ unsigned long pal_win31_vdd_page_layout_diagnostic(const PAL_Win31VddPageRoute *
     if(m && !m->valid && m->loss.reason!=PAL_VGA_LOSS_NONE) {
         const PAL_VgaOwnerLoss *loss=&m->loss;
         unsigned info=loss->index!=255u?loss->index:loss->value;
+        if(loss->writing && loss->port==0x3c0u && loss->index!=255u)
+            return ((0x40UL|loss->reason)<<16)|((unsigned long)loss->index<<8)|loss->value;
         /* Compact indexed OUT evidence. Never reread a failed device. */
         if(loss->reason==PAL_VGA_LOSS_INDEXED_WRITE && loss->writing && loss->index<64u)
             return ((0x80UL|loss->index)<<16)|((unsigned long)loss->value<<8)|loss->prior;

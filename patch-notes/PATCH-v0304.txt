@@ -1,0 +1,5 @@
+Palettium v0304 incremental source overlay for v0303.
+Preserve the latest native evidence, qualify the observed post-reset AC
+zero repeats and KEY transaction, and report the requested AC byte on the ISABugger.
+Verify with sha256sum -c checksums/CHECKSUMS-v0304.sha256.
+Follow handoff/HANDOFF-v0304.md for the conditional DOS and Windows runs.

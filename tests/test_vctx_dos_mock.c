@@ -7,7 +7,7 @@
 #include "conio.h"
 #include "vga_planes.h"
 
-static unsigned char seq[8],gc[9],crtc[64],attr[23],dac[768];
+static unsigned char seq[8],gc[9],crtc[64],attr[24],dac[768];
 static unsigned char planes[4][4UL*65536UL],latches[4],page_text[4000];
 static unsigned char rows=24;
 static unsigned si,gi,ci,ai,phase,di,mask,misc,feature;
@@ -31,6 +31,7 @@ static void init_mode(unsigned m)
     mode=m; dumps=0; reset_count=0; replay_target=0; replay_armed=0; dac_read=0; key=0; herc=0; bank=0; qual_key=0; mode_control=0; status_reads=0; seq[0]=3; seq[1]=1; seq[2]=15;
     if(reset_probe) {
         crtc[0x34]=8; seq[7]=0xfc;
+        if(fault("PAL_AC17_NONZERO")) attr[23]=1;
         if(fault("PAL_RESET_CR3F")) crtc[0x3f]=1;
         qual_key=1;
     }
@@ -128,7 +129,7 @@ int inp(unsigned p)
         return v;
     }
     case 0x3c0: return ai;
-    case 0x3c1: assert((ai&31)<23); return attr[ai&31];
+    case 0x3c1: assert((ai&31)<24); return attr[ai&31];
     case 0x3c6: return mask;
     case 0x3c7: return dac_read?3:0;
     case 0x3c8: return di/3u;
@@ -149,7 +150,12 @@ int outp(unsigned p,int v)
     case 0x3bf: herc=b; break;
     case 0x3d8:
         mode_control=b;
-        if(b==0x29) { qual_key=1; key=0; }
+        if(b==0x29) {
+            qual_key=1;
+            key=reset_probe && herc==1 && !fault("PAL_RESET_LOCK_EFFECTIVE") &&
+                !fault("PAL_RESET_KEY_LOST");
+            if(reset_probe && fault("PAL_RESET_LOCK_GC")) gc[6]^=1;
+        }
         else if(b==0xa0 && herc==3) key=1;
         else assert(qual_key);
         break;
@@ -194,7 +200,12 @@ int outp(unsigned p,int v)
     case 0x3da: feature=b; break;
     case 0x3c0:
         if(!phase) ai=b;
-        else { assert((ai&31)<23); if((ai&31)!=22u || !qual_key || key || fault("PAL_QUAL_KEY_ALWAYS")) attr[ai&31]=b; }
+        else { assert((ai&31)<24); if((ai&31)!=22u || !qual_key || key || fault("PAL_QUAL_KEY_ALWAYS")) attr[ai&31]=b; }
+        if(reset_probe && phase && ai==23u) {
+            assert(!b && !fault("PAL_AC17_NONZERO"));
+            if(fault("PAL_AC17_PALETTE")) dac[731]^=1;
+            if(fault("PAL_AC17_DAMAGE")) planes[3][4UL*65536UL-1]^=1;
+        }
         phase=!phase;
         if(replay_target && (b==0x13 || b==0x33) &&
            fault("PAL_ACCESS_AC_BAD")) phase=0;

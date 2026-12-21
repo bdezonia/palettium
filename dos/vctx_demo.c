@@ -1643,13 +1643,19 @@ static int reset_check_vram(const RefMap *map,unsigned variant)
 /* Observed GC00..08 from the trace. Verify the original A000 bank
  * before any KEY recovery or reference_map reprogramming. Earlier
  * sequencer and indexed-control checks must already have completed. */
+static const rg_u8 reset_gc_data[9]={0,0,0,0,0,0,5,15,255};
+static int reset_set_gc(void)
+{
+    unsigned i;
+    for(i=0;i<9u;++i) if(!reg_write(GC,i,reset_gc_data[i])) return 0;
+    return 1;
+}
 static int reset_check_aperture(unsigned bank,unsigned variant)
 {
-    static const rg_u8 gc_data[9]={0,0,0,0,0,0,5,15,255};
     unsigned i;
     int ok=1;
     for(i=0;i<9u;++i)
-        if(!reg_write(GC,i,gc_data[i])) return 0;
+        if(reg_read(GC,i)!=reset_gc_data[i]) return 0;
     for(i=0;i<4u && ok;++i) {
         if(!reg_write(GC,4,i)) ok=0;
         else ok=raw_read(ORACLE_ADDR)==pattern(i,bank*N+ORACLE_ADDR,variant);
@@ -1687,6 +1693,43 @@ static void report_reset_latches(const char *stage,unsigned variant,const PAL_Vg
     else fprintf(logfile,"unavailable (scratch transfer failed)");
     fputc('\n',logfile);
 }
+/* Called blanked, outside the DAC continuation witness. Reuse the
+ * existing register workspaces to compare all palette components. */
+static void reset_read_palette(PAL_VgaRegisterState *state)
+{
+    unsigned i,c;
+    for(i=0;i<sizeof(state->attr);++i)
+        state->attr[i]=pal_vga_attr_read(&io.ports,0x3da,i);
+    outp(0x3c7,0);
+    for(i=0;i<256u;++i)
+        for(c=0;c<3u;++c) state->dac[i][c]=(rg_u8)inp(0x3c9);
+}
+
+/* Run the stock zero write only on a live zero byte, at the selected
+ * address, PAS clear. A subsequent zero should select index zero. It
+ * also remains a zero if hardware unexpectedly stayed in data phase. */
+static int reset_attr_repeat(unsigned index,unsigned bank)
+{
+    unsigned selector,prior=256u,after=256u,next=256u;
+    (void)inp(0x3da);
+    outp(0x3c0,index);
+    selector=inp(0x3c0)&63u;
+    if(selector==index && inp(0x3cc)==0xe3 && (unsigned)inp(0x3cd)==bank) {
+        prior=inp(0x3c1);
+        if(!prior) {
+            outp(0x3c0,0);
+            if((inp(0x3c0)&63u)==index && inp(0x3cc)==0xe3 && (unsigned)inp(0x3cd)==bank)
+                after=inp(0x3c1);
+            if(!after) {
+                outp(0x3c0,0);
+                next=inp(0x3c0)&63u;
+            }
+        }
+    }
+    fprintf(logfile,"AC%02X prior=%03X after=%03X next=%03X %s\n",
+            index,prior,after,next,(!prior && !after && !next)?"PASS":"FAIL");
+    return !prior && !after && !next;
+}
 static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
 {
     ET4K_ExtRegisters before,after;
@@ -1696,7 +1739,7 @@ static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
     unsigned key_before,key_after,bank_after,variant=mode==3u?1u:2u;
     unsigned old_ac,trial_ac,observed_ac,observed_attr16,dac_r,dac_g,dac_b;
     unsigned long saved_seq;
-    int programmed,release,inventory,latch_ok=-1,ram=-1,control,live=-1,visible=1;
+    int lock_controls=0,palette_ok,attributes=0,programmed,release,inventory,latch_ok=-1,ram=-1,control,live=-1,visible=1;
     fprintf(logfile,"RESET mode=%02X pass=%s\n",mode,measure_latches?"latches":"memory");
     /* Establish the full memory baseline before the operation under
      * test, then load the known latch row without writing memory. */
@@ -1732,6 +1775,8 @@ static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
        pal_vga_attr_read(&io.ports,0x3da,0x16)!=before.attr16)
         return reset_setup_failed(mode,"entry AC16 access");
 
+    reset_read_palette(&registers);
+    registers.dac[240][0]=0x11; registers.dac[240][1]=0x22; registers.dac[240][2]=0x33;
     old_ac=pal_vga_attr_read(&io.ports,0x3da,0);
     trial_ac=(old_ac==0x12u)?0x13u:0x12u;
     /* Leave both interfaces in a distinguishable continuation state. */
@@ -1775,12 +1820,36 @@ static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
     outp(0x3c0,trial_ac); /* First AC operation since reset entry */
     observed_ac=pal_vga_attr_read(&io.ports,0x3da,0);
     (void)inp(0x3da); outp(0x3c0,0); outp(0x3c0,old_ac);
+    /* Reproduce both observed post-release AC transactions while SR01
+     * is unblanked. Leave the partial DAC write untouched. */
+    if(cr3f_echo==0 && visible && bank_after==before.bank && before.attr16==0 && reset_set_gc() && reg_write(SEQ,1,1)) {
+        attributes=reset_attr_repeat(0x16u,bank_after) && reset_attr_repeat(0x17u,bank_after);
+        if(attributes) {
+            static const rg_u8 seq_setup[]={3,1,15,0,6};
+            outp(0x3bf,1);
+            lock_controls=inp(0x3cc)==0xe3;
+            outp(0x3d8,0x29);
+            lock_controls=lock_controls && inp(0x3cc)==0xe3 && inp(0x3cd)==(int)bank_after &&
+                          reg_read(0x3d4,0x31)==0 && reg_read(0x3d4,0x3f)==0;
+            for(i=0;i<5u;++i) if(reg_read(SEQ,i)!=seq_setup[i]) lock_controls=0;
+            for(i=0;i<6u;++i)
+                if(reg_read(0x3d4,0x32u+i)!=before.crtc32_37[i]) lock_controls=0;
+            for(i=0;i<2u;++i)
+                if(reg_read(SEQ,6u+i)!=before.seq6_7[i]) lock_controls=0;
+            for(i=0;i<9u;++i) if(reg_read(GC,i)!=reset_gc_data[i]) lock_controls=0;
+        }
+        if(!reg_write(SEQ,1,0x21u)) return reset_setup_failed(mode,"post-attribute blank");
+    }
     outp(0x3c9,0x22); outp(0x3c9,0x33);
     outp(0x3c7,240);
     dac_r=inp(0x3c9); dac_g=inp(0x3c9); dac_b=inp(0x3c9);
+    reset_read_palette(&verification);
+    palette_ok=!memcmp(registers.attr,verification.attr,sizeof(registers.attr)) &&
+               !memcmp(registers.dac,verification.dac,sizeof(registers.dac));
+    fprintf(logfile,"Standard attributes and full DAC palette=%s\n",palette_ok?"PASS":"FAIL");
     observed_attr16=pal_vga_attr_read(&io.ports,0x3da,0x16);
     control=bank_after==before.bank && saved_seq==0x010f0006UL;
-    if(!measure_latches && control && visible && observed_attr16==before.attr16 && cr3f_echo==0)
+    if(!measure_latches && lock_controls && control && visible && observed_attr16==before.attr16 && cr3f_echo==0)
         live=reset_check_aperture(bank,variant);
     reset_attr16(before.attr16^0x80u);
     key_after=pal_vga_attr_read(&io.ports,0x3da,0x16);
@@ -1812,6 +1881,7 @@ static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
             ram<0?"SKIPPED":ram?"PASS":"FAIL");
     if(result.mismatch_valid)
         fprintf(logfile,"VRAM offset=%lu expected=%02X got=%02X\n",result.mismatch,result.want,result.got);
+    fprintf(logfile,"Owner KEY 01/Misc/29 live inventory=%s\n",lock_controls?"PASS":"FAIL");
     fprintf(logfile,"AC16 entry/observed=%02X/%02X AC phase=%s DAC continuation=%02X,%02X,%02X\n",
             (unsigned)before.attr16,observed_attr16,observed_ac==trial_ac?"PASS":"FAIL",
             dac_r,dac_g,dac_b);
@@ -1819,13 +1889,13 @@ static int run_reset_case(unsigned mode,unsigned bank,int measure_latches)
             visible?"PASS":"FAIL",live<0?"SKIPPED":live?"PASS":"FAIL");
     return (measure_latches?latch_ok==1:(live==1 && ram==1)) && visible && observed_attr16==before.attr16 && observed_ac==trial_ac &&
            dac_r==0x11u && dac_g==0x22u && dac_b==0x33u &&
-           control && inventory && key_after==key_before &&
+           attributes && lock_controls && palette_ok && control && inventory && key_after==key_before &&
            cr3f==0 && cr3f_echo==0;
 }
 static int run_reset(void)
 {
     int text,graphics,text_latches,graphics_latches;
-    fprintf(logfile,"RESET build v0302: stock setup prefix; ET4000AX 1 MiB\n");
+    fprintf(logfile,"RESET build v0304: stock setup prefix; ET4000AX 1 MiB\n");
     text=run_reset_case(3u,0,0);
     graphics=run_reset_case(0x12u,1u,0);
     text_latches=run_reset_case(3u,0,1);
@@ -1846,7 +1916,7 @@ int main(int argc,char **argv)
     int ok, text_ok=1, code=0, access=0, context=0, cross=0, memory=0, address=0, qual=0, latchreg=0, packbank=0, reset=0;
     logfile=fopen("PALVCTX.TXT","w");
     if(!logfile) { puts("Unable to open PALVCTX.TXT"); return 2; }
-    fprintf(logfile,"PALETTIUM PALVCTX BUILD %s\n",argc>1 && !strcmp(argv[1],"RESET")?"v0302":"v0221");
+    fprintf(logfile,"PALETTIUM PALVCTX BUILD %s\n",argc>1 && !strcmp(argv[1],"RESET")?"v0304":"v0221");
     if(argc>=2 && !strcmp(argv[1],"ACCESS")) { access=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CONTEXT")) { context=1; --argc; ++argv; }
     else if(argc>=2 && !strcmp(argv[1],"CROSS")) { cross=1; --argc; ++argv; }

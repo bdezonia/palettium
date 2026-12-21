@@ -6,9 +6,22 @@
 
 #define BANK_PORT 0x3cdu
 #define KEY_PORT 0x3bfu
-static int key_start(unsigned port,rg_u8 value)
+static const rg_u8 setup_gc[9]={0,0,0,0,0,0,5,15,255};
+static int setup_layout(const PAL_VgaRegisterState *r,const ET4K_OwnerMapState *s)
 {
-    return port==KEY_PORT && value==3u;
+    return r->misc==0xe3u && r->seq[0]==3 && r->seq[1]==1 && r->seq[2]==15 &&
+           !r->seq[3] && r->seq[4]==6 && (!s->regs.bank || s->regs.bank==0x11u);
+}
+static int key_start(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
+                     unsigned port,rg_u8 value)
+{
+    unsigned i;
+    if(port!=KEY_PORT) return 0;
+    if(value==3u) return 1;
+    if(value!=1u || !s->system_only || !s->setup_verified || s->attr_stage!=2 ||
+       !setup_layout(r,s)) return 0;
+    for(i=0;i<9u;++i) if(r->gc[i]!=setup_gc[i]) return 0;
+    return 1;
 }
 
 /* The caller may sample IOAS once between the two KEY writes.
@@ -18,19 +31,31 @@ static int key_read(const PAL_VgaRegisterState *r,unsigned port,rg_u8 value)
     return r && port==0x3ccu && value==r->misc;
 }
 
-/* Only repeat the known enable sequence in a seeded physical epoch.
- * The owner issued both OUTs. Mode-control readback is not a KEY
- * oracle. Verify the active decode and unchanged bank after A0. */
+/* Verify the owner's completed KEY transaction while pages are closed.
+ * A mode-control read cannot establish whether extensions are locked. */
+static int check_setup_controls(const ET4K_OwnerMapState *,const PAL_VgaRegisterState *,
+                                const PAL_VgaOwnerReadIo *);
 static int finish_key(void *cookie,const PAL_VgaRegisterState *r,
-                      const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 value)
+                      const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 value,unsigned read_seen)
 {
     ET4K_OwnerMapState *s=cookie;
     rg_u8 misc,bank;
     if(!s) return 0;
+    if(s->disable_pending) {
+        static const rg_u8 indices[]={0,1,2,3,4,5,6,7,8};
+        static const rg_u8 seq_data[]={15,0,6};
+        s->disable_pending=0;
+        if(!read_seen || port!=0x3d8u || value!=0x29u || !check_setup_controls(s,r,io) ||
+           !pal_vga_owner_check_indices(io,0x3c4u,r->seq_index,indices+2,seq_data,3) ||
+           !pal_vga_owner_check_indices(io,0x3ceu,r->gc_index,indices,setup_gc,9)) return 0;
+        s->disable_seen=1; s->key_seen=s->setup_verified=s->attr_stage=0;
+        return 1;
+    }
     s->key_seen=(rg_u8)(s->regs.valid && r && io && io->read &&
            port==((r->misc&1u)?0x3d8u:0x3b8u) && value==0xa0u &&
            io->read(io->cookie,0x3ccu,&misc) && misc==r->misc &&
            io->read(io->cookie,BANK_PORT,&bank) && bank==s->regs.bank);
+    if(s->key_seen) s->disable_seen=0;
     return s->key_seen;
 }
 
@@ -38,7 +63,8 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
 {
     ET4K_OwnerMapState *s=cookie;
     if(!s) return 0;
-    s->key_seen=s->cr3f_zero=s->cr31_seen=0;
+    s->key_seen=s->setup_verified=s->cr31_seen=0;
+    s->disable_pending=s->disable_seen=s->attr_stage=0;
     s->cr31=0;
     if(!et4k_context_seed_extra(i->binding,&s->regs,i->extra)) return 0;
     /* CR35 bit 6 enables alternate read-modify-write. The current
@@ -49,6 +75,14 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
     }
     return 1;
 }
+/* The disable request qualifies only the measured standard planar
+ * decoder. Each mapping still has to satisfy the shared row checks. */
+static int owner_decoder(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r)
+{
+    return !s->disable_seen || (r && r->misc==0xe3u && r->seq[0]==3 &&
+           (r->seq[1]&~32u)==1 && r->seq[4]==6 && !(r->gc[5]&0x70u) &&
+           (r->gc[6]&15u)==5 && (!s->regs.bank || s->regs.bank==0x11u));
+}
 static int rows(const void *cookie,const PAL_VgaRegisterState *r,
                  const PAL_VgaOwnerWrite *candidate,rg_offset cap,
                  rg_offset start,rg_offset end,rg_offset *first,rg_offset *last)
@@ -58,6 +92,7 @@ static int rows(const void *cookie,const PAL_VgaRegisterState *r,
     ET4K_ExtRegisters prospective;
     PAL_VgaMemLocation a,b;
     if(!s || !r || !first || !last || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    if(!owner_decoder(s,r)) return 0;
     e=&s->regs;
     if(candidate) {
         if(candidate->port!=BANK_PORT) return 0;
@@ -120,7 +155,7 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
 static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                          unsigned port,unsigned index,rg_u8 *prior)
 {
-    if(index==0x3fu && port==0x3d5u && (r->misc&1u) && s->cr3f_zero) {
+    if(index==0x3fu && port==0x3d5u && (r->misc&1u) && s->setup_verified) {
         *prior=0;
         return 1;
     }
@@ -148,6 +183,13 @@ static PAL_VgaOwnerMapEvent inventory_read(const ET4K_OwnerMapState *s,
 static int repeat_prior(const void *cookie,const PAL_VgaRegisterState *r,
                         const PAL_VgaOwnerWrite *w,rg_u8 *prior)
 {
+    const ET4K_OwnerMapState *s=cookie;
+    if(w->port==0x3c0u && (w->index==0x16u || w->index==0x17u) && w->value==0 &&
+       s->setup_verified && !s->regs.attr16 && setup_layout(r,s) &&
+       (w->index==0x16u || s->attr_stage==1u)) {
+        *prior=0;
+        return 1;
+    }
     return w->index==0x3fu && w->value==0 &&
            control_prior(cookie,r,w->port,w->index,prior);
 }
@@ -161,13 +203,29 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
 {
     ET4K_OwnerMapState *s=cookie;
     rg_u8 misc,selector,actual,bank,index;
-    (void)a;
     if(!s || !s->regs.valid || !r) return PAL_VGA_OWNER_UNKNOWN;
+    if(writing && port==0x3c0u && a && a->attr_data) {
+        PAL_VgaOwnerWrite w;
+        w.port=port; w.index=a->attr_index; w.value=value;
+        if(!repeat_prior(s,r,&w,prior)) return PAL_VGA_OWNER_UNKNOWN;
+        if(!pal_vga_owner_attr_equals(io,r,a->attr_index,*prior) ||
+           !io->read(io->cookie,BANK_PORT,&bank) || bank!=s->regs.bank)
+            return PAL_VGA_OWNER_MISMATCH;
+        s->attr_stage=(rg_u8)(a->attr_index==0x16u?1:2);
+        return PAL_VGA_OWNER_UNCHANGED;
+    }
+    if(writing && key_start(s,r,port,value)) {
+        s->disable_pending=(rg_u8)(value==1u);
+        return PAL_VGA_OWNER_PENDING;
+    }
+    /* In the measured state rely only on the retained bank and the
+     * standard pipeline. An explicit owner enable exits this state. */
+    if(s->disable_seen && (port!=BANK_PORT || (writing && value!=s->regs.bank)))
+        return PAL_VGA_OWNER_UNKNOWN;
     if(!writing && port==((r->misc&1u)?0x3d5u:0x3b5u) && r->crtc_index==0x31u)
         return sample_cr31(s,r,io,port,value);
     if(!writing && port!=BANK_PORT)
         return inventory_read(s,r,io,port,value);
-    if(writing && key_start(port,value)) return PAL_VGA_OWNER_PENDING;
     /* The common observer has already processed any selector byte
      * of an OUTW. Verify the same effective index as the forecast. */
     index=port==0x3c5u?r->seq_index:r->crtc_index;
@@ -190,8 +248,10 @@ static PAL_VgaOwnerMapEvent extension(void *cookie,const PAL_VgaRegisterState *r
     if(port!=BANK_PORT) return PAL_VGA_OWNER_UNKNOWN;
     if(!writing)
         return value==s->regs.bank?PAL_VGA_OWNER_UNCHANGED:PAL_VGA_OWNER_UNKNOWN;
-    if(!io || !io->read || !io->read(io->cookie,port,&s->regs.bank))
+    if(!io || !io->read || !io->read(io->cookie,port,&bank) ||
+       (s->disable_seen && bank!=s->regs.bank))
         return PAL_VGA_OWNER_UNKNOWN;
+    s->regs.bank=bank;
     return PAL_VGA_OWNER_CHANGED;
 }
 static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
@@ -202,9 +262,13 @@ static int extension_data(const void *cookie,const PAL_VgaRegisterState *r,
     (void)a;
     /* rows() refuses non-bank projections, forcing a fence before
      * the prefix or repeated control OUT with pages exposed. */
-    return w && (w->port==BANK_PORT || key_start(w->port,w->value) ||
-           (s && r && control_prior(s,r,w->port,w->index,&prior) &&
-            control_write(s,w->index,prior,w->value)));
+    if(!s || !r || !w) return 0;
+    if(s->disable_seen)
+        return key_start(s,r,w->port,w->value) || (w->port==BANK_PORT && w->value==s->regs.bank);
+    if(w->port==0x3c0u)
+        return repeat_prior(s,r,w,&prior);
+    return w->port==BANK_PORT || key_start(s,r,w->port,w->value) ||
+           (control_prior(s,r,w->port,w->index,&prior) && control_write(s,w->index,prior,w->value));
 }
 /* Measured on the 1 MiB 86Box AX profile in modes 03 and 12. */
 static const PAL_VgaOwnerWrite setup_writes[]={
@@ -229,15 +293,13 @@ static int port_equals(const PAL_VgaOwnerReadIo *io,unsigned port,rg_u8 expected
     rg_u8 actual;
     return io->read(io->cookie,port,&actual) && actual==expected;
 }
-static int verify_reset(void *cookie,const PAL_VgaRegisterState *r,
-                        const PAL_VgaOwnerReadIo *io,int release)
+static int check_setup_controls(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
+                                const PAL_VgaOwnerReadIo *io)
 {
-    ET4K_OwnerMapState *s=cookie;
     static const rg_u8 ci[]={0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x3f};
     static const rg_u8 si[]={0,1,6,7};
     rg_u8 cr[8],sr[4];
     unsigned i;
-    s->cr3f_zero=0; s->key_seen=0;
     cr[0]=cr[7]=0;
     for(i=0;i<6u;++i) cr[i+1u]=s->regs.crtc32_37[i];
     sr[0]=3; sr[1]=r->seq[1]; sr[2]=0; sr[3]=0xfc;
@@ -246,8 +308,16 @@ static int verify_reset(void *cookie,const PAL_VgaRegisterState *r,
        !pal_vga_owner_check_indices(io,0x3d4,r->crtc_index,ci,cr,8) ||
        !pal_vga_owner_check_indices(io,0x3c4,r->seq_index,si,sr,4) ||
        (s->cr31_seen && s->cr31)) return 0;
+    return 1;
+}
+static int verify_reset(void *cookie,const PAL_VgaRegisterState *r,
+                        const PAL_VgaOwnerReadIo *io,int release)
+{
+    ET4K_OwnerMapState *s=cookie;
+    s->attr_stage=s->setup_verified=s->key_seen=0;
+    if(!check_setup_controls(s,r,io)) return 0;
     s->cr31_seen=1; s->cr31=0;
-    s->cr3f_zero=(rg_u8)release;
+    s->setup_verified=(rg_u8)release;
     return 1;
 }
 static const PAL_VgaResetProfile setup_reset={
@@ -261,6 +331,7 @@ static int byte(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
     PAL_VgaCpuRoute route;
     PAL_VgaMemLocation loc;
     if(!s || !s->regs.valid || (s->regs.crtc32_37[4]&0x30u)) return 0;
+    if(!owner_decoder(s,r)) return 0;
     if(et4k_memory_sequential(r,&s->regs,cap,physical,writing,address)) return 1;
     if(s->regs.bank) {
         if(!et4k_memory_packed_location(r,&s->regs,cap,physical,writing,&loc)) return 0;
@@ -281,7 +352,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     const ET4K_OwnerMapState *s=cookie;
     /* The restored epoch established KEY; unobserved extension
      * or reset activity invalidates the owner map. No KEY write. */
-    return s && s->regs.valid && et4k_snapshot_latches(b->io,b->capacity,1,
+    return s && s->regs.valid && !s->disable_seen && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
 static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,&setup_reset,repeat_prior};

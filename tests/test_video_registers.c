@@ -43,7 +43,7 @@ typedef struct Mock {
     rg_u8 seq[8], crtc[64], gc[9], attr[32], dac[256 * 3], mask, bank;
     unsigned ac_data, dac_read, dac_pos;
     unsigned buffered_dac, drop_dac_address, bad_dac_state, drop_ext_select;
-    unsigned measured_reset;
+    unsigned measured_reset, ac_repeat_io, ac_reads, status_reads, corrupt_ac;
     unsigned reset_map_change, drop_gc_select, allow_owner_ext, drop_reset_release, corrupt_control;
     unsigned force_bank, force_bank_value, force_clock;
     rg_u8 rgb[3];
@@ -75,7 +75,7 @@ static rg_u8 mock_in(void *cookie, unsigned port)
     if (port == crtc_port() + 1u)
         return v->cr22 && v->crtc_index==0x22u ? v->latch[v->gc[4]&3u] : v->crtc[v->crtc_index];
     if (port == crtc_port() + 6u) {
-        v->ac_data = 0;
+        ++v->status_reads; v->ac_data = 0;
         return 0;
     }
     switch (port) {
@@ -87,6 +87,10 @@ static rg_u8 mock_in(void *cookie, unsigned port)
     case 0x3cf: return v->gc[v->gc_index];
     case 0x3c0: return v->attr_index;
     case 0x3c1:
+        if(v->ac_repeat_io && (v->attr_index==0x16 || v->attr_index==0x17)) {
+            ++v->ac_reads;
+            return v->attr[v->attr_index];
+        }
         assert(v->seq[1] & 0x20u);
         assert(!(v->attr_index & 0x20u));
         return v->attr[v->attr_index & 31u];
@@ -180,8 +184,11 @@ static void mock_out(void *cookie, unsigned port, rg_u8 value)
     case 0x3c0:
         if (v->ac_data) {
             ++v->data_writes;
-            assert((v->seq[1] & 0x20u) && !(v->attr_index & 0x20u));
-            assert((v->attr_index & 31u) <= 0x14u);
+            if(!v->ac_repeat_io) {
+                assert((v->seq[1] & 0x20u) && !(v->attr_index & 0x20u));
+                assert((v->attr_index & 31u) <= 0x14u);
+            }
+            if(v->corrupt_ac) value^=1;
             v->attr[v->attr_index & 31u] = value;
         } else {
             v->attr_index = (rg_u8)(value & 63u);
@@ -4126,7 +4133,7 @@ static void coverage_profile_reset(void)
         assert(!s.owner_map.exposed && !expect_out_closed &&
                pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED);
         if(trial>=2 && trial<=4) {
-            assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.et_owner.cr3f_zero &&
+            assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.et_owner.setup_verified &&
                    s.owner_map.blocked_write.value==1 && m.crtc_index==s.owner_map.regs->crtc_index);
             continue;
         }
@@ -4139,7 +4146,7 @@ static void coverage_profile_reset(void)
         if(trial==6) m.force_clock=1;
         native_owner_write(&s,0x3c4,0x0101,1);
         if(trial==6) {
-            assert(!s.owner_map.valid && !s.et_owner.cr3f_zero);
+            assert(!s.owner_map.valid && !s.et_owner.setup_verified);
             continue;
         }
         native_owner_write(&s,0x3c4,0x0f02,1);
@@ -4161,10 +4168,10 @@ static void coverage_profile_reset(void)
                m.gc_index==s.owner_map.regs->gc_index);
         if(trial==7 || trial==8) {
             assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_REFRESH &&
-                   !s.et_owner.cr3f_zero && !pal_vdd_page_resolve_native(0xa0,100));
+                   !s.et_owner.setup_verified && !pal_vdd_page_resolve_native(0xa0,100));
             continue;
         }
-        assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) && s.et_owner.cr3f_zero &&
+        assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) && s.et_owner.setup_verified &&
                !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)) &&
                pal_vdd_page_resolve_native(0xa0,100));
         if(trial==10) m.crtc[0x3f]=1; /* Changed after release; OUT would hide it. */
@@ -4187,6 +4194,105 @@ static void coverage_profile_reset(void)
     }
     switch_mock=0; route_mode=bus_model=0; fence_reset();
     puts("PASS: measured reset profile, ordered data, live inventory, selector recovery, CR3F zero and demand remap");
+}
+static void coverage_attr_repeats(void)
+{
+    SwitchTest s;
+    unsigned trial,i,index,status,samples;
+    unsigned long value=0,reads,writes,data;
+    for(trial=0;trial<9u;++trial) {
+        coverage_setup(&s,4,1);
+        /* Release and its setting of setup_verified are exercised above. */
+        s.et_owner.setup_verified=(rg_u8)(trial!=7);
+        s.et_owner.regs.attr16=m.attr[0x16]=m.attr[0x17]=0;
+        m.seq[0]=s.owner_map.regs->seq[0]=3;
+        m.seq[1]=s.owner_map.regs->seq[1]=1; m.seq[2]=s.owner_map.regs->seq[2]=15;
+        m.seq[3]=s.owner_map.regs->seq[3]=0;
+        m.ac_repeat_io=1;
+        m.misc=s.owner_map.regs->misc=0xe3; s.context.access.color_io=1;
+        for(i=0;i<2u;++i) {
+            index=0x16u+i;
+            assert(pal_vdd_page_resolve_native(0xa0,100));
+            assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3da,&value));
+            if(trial==4) index|=32u;
+            native_owner_write(&s,0x3c0,index,0);
+            assert(m.ac_data && s.context.access.attr_data && s.owner_map.exposed);
+            status=m.status_reads; samples=m.ac_reads; data=m.data_writes;
+            reads=m.aperture_reads; writes=m.aperture_writes;
+            if(trial==1 && i==1) m.attr[index]=1;
+            if(trial==2) m.corrupt_ac=1;
+            if(trial==3) m.attr_index=0x17;
+            if(trial==5) s.context.access.known&=~PAL_VGA_KNOWN_AC;
+            if(trial==8) s.context.access.known&=~PAL_VGA_KNOWN_MISC;
+            expect_out_closed=1;
+            native_owner_write(&s,0x3c0,trial==6?0x80u:0u,0);
+            assert(!expect_out_closed && !s.owner_map.exposed && m.data_writes==data+1 &&
+                   m.aperture_reads==reads && m.aperture_writes==writes && m.status_reads==status);
+            if(!trial || (trial==1 && !i)) {
+                assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) &&
+                       !m.ac_data && !s.context.access.attr_data && m.ac_reads==samples+2 &&
+                       m.attr_index==index && s.context.access.attr_index==index);
+            } else {
+                assert(!s.owner_map.valid && !pal_vdd_page_resolve_native(0xa0,100) &&
+                       s.owner_map.loss.port==0x3c0 && s.owner_map.loss.index==index);
+                assert(pal_win31_vdd_page_layout_diagnostic(&pal_vdd_page_route,0xa0)==
+                       (((0x40UL|s.owner_map.loss.reason)<<16)|(index<<8)|(trial==6?0x80u:0u)));
+                break;
+            }
+        }
+        if(!trial) assert(pal_vdd_page_resolve_native(0xa0,100));
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: AC16/17 verified live zero repeats, no status read or extra OUT, phase and exact failure evidence");
+}
+static void coverage_setup_key_disable(void)
+{
+    static const rg_u8 gc_setup[9]={0,0,0,0,0,0,5,15,255};
+    SwitchTest s;
+    unsigned trial;
+    unsigned long value=0;
+    for(trial=0;trial<7u;++trial) {
+        coverage_setup(&s,4,1);
+        s.et_owner.system_only=(rg_u8)(trial!=1);
+        s.et_owner.setup_verified=1; s.et_owner.attr_stage=(rg_u8)(trial==2?1:2);
+        s.et_owner.regs.seq6_7[0]=m.seq[6]=0; s.et_owner.regs.seq6_7[1]=m.seq[7]=0xfc;
+        m.crtc[0x31]=m.crtc[0x3f]=0;
+        m.owner_key_test=1; m.misc=s.owner_map.regs->misc=0xe3;
+        m.seq[0]=s.owner_map.regs->seq[0]=3; m.seq[1]=s.owner_map.regs->seq[1]=1;
+        m.seq[2]=s.owner_map.regs->seq[2]=15; m.seq[3]=s.owner_map.regs->seq[3]=0;
+        memcpy(m.gc,gc_setup,9); memcpy(s.owner_map.regs->gc,gc_setup,9);
+        assert(pal_vdd_page_resolve_native(0xa0,100));
+        expect_out_closed=1;
+        native_owner_write(&s,0x3bf,1,0);
+        assert(!expect_out_closed && !s.owner_map.exposed);
+        if(trial==1 || trial==2) {
+            assert(!s.owner_map.valid && !s.et_owner.disable_seen);
+            continue;
+        }
+        assert(s.owner_map.config==PAL_VGA_CONFIG_SEQUENCE &&
+               pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED);
+        if(trial!=3) assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
+        if(trial==4) m.gc[5]=1;
+        native_owner_write(&s,0x3d8,trial==5?0xa0:0x29,0);
+        if(trial>=3 && trial<=5) {
+            assert(!s.owner_map.valid && !s.et_owner.disable_seen);
+            continue;
+        }
+        assert(s.owner_map.valid && s.et_owner.disable_seen && !s.et_owner.key_seen &&
+               !s.et_owner.setup_verified && pal_vdd_page_resolve_native(0xa0,100));
+        if(trial==6) {
+            /* Unsupported bank change cannot retain the map. */
+            m.key=1; native_owner_write(&s,0x3cd,0x11,0);
+            assert(!s.owner_map.valid && !s.owner_map.exposed);
+        } else {
+            native_owner_write(&s,0x3c4,0x2101,1);
+            assert(s.owner_map.valid && s.et_owner.disable_seen);
+            native_owner_write(&s,0x3bf,3,0); native_owner_write(&s,0x3d8,0xa0,0);
+            assert(s.owner_map.valid && !s.et_owner.disable_seen && s.et_owner.key_seen);
+        }
+    }
+    switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: system-only ordered KEY disable, closed interval, verified pipeline, limited planar mapping and explicit re-enable");
 }
 static void coverage_extended_config(void)
 {
@@ -6755,7 +6861,7 @@ int main(int argc,char **argv)
     coverage_routed(1,0); coverage_routed(4,1); coverage_packed();
     coverage_standard_exhaustion(); coverage_readback_admission();
     coverage_mode_transition(1,0); coverage_mode_transition(4,1);
-    coverage_reset_recheck(); coverage_profile_reset(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads(); coverage_control_write(); coverage_cr31(); coverage_seq_controls(); coverage_crtc_controls();
+    coverage_reset_recheck(); coverage_profile_reset(); coverage_attr_repeats(); coverage_setup_key_disable(); coverage_extended_config(); coverage_owner_key(); coverage_inventory_reads(); coverage_control_write(); coverage_cr31(); coverage_seq_controls(); coverage_crtc_controls();
     direct_capture_readonly(1,0); direct_capture_readonly(4,1);
     puts("PASS: VDD native private I/O completion gates actual VGA/ET4K model, exact accumulator, registration and serialized-current proof");
     puts("PASS: Win3.1 VMM scalar I/O adapter, exhaustive low-word IOType refusals, exact binding and accumulator, atomic word OUT, physical handoff and image faults");

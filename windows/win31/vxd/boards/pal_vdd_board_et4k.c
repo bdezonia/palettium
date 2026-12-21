@@ -32,6 +32,9 @@ static const PAL_VgaContextIo *bind(void *cookie,const PAL_VgaPlaneIo *io,
     if(b!=&board_state || b->binding.base.io || !io ||
        !et4k_context_init(&b->binding,io,1048576UL,b,key) ||
        !et4k_owner_map_bind(map,&b->owner,&b->binding)) return 0;
+    /* This composition admits only the system VM and restores its
+     * immutable entry image on exit. No guest KEY context is captured. */
+    b->owner.system_only=1;
     return &b->binding.base;
 }
 int pal_vdd_system_board_et4k(PAL_VddSystemBoard *board)

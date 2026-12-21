@@ -1,3 +1,10 @@
+# v0304 — verify the attribute writes and retry Windows
+
+Use the [v0304 procedure](HANDOFF-v0304.md). One DOS RESET command
+checks AC16, AC17 and the subsequent KEY sequence, including VRAM, latches and palette retention.
+On PASS continue with one Enhanced-mode desktop and exit test. Use
+the status screenshot even if the host serial file remains empty.
+
 # v0303 — resume Windows desktop qualification
 
 The native v0302 DOS report passed both memory and both latch cases.

@@ -1245,3 +1245,11 @@ measured reset sequence with pages closed, checks the live pipeline
 on release, and verifies the subsequent CR3F zero repeat. Follow the
 [Windows test procedure](handoff/HANDOFF-v0303.md) and see the
 [native measurements and qualification limits](docs/v0303-qualified-owner-reset.md).
+
+### v0304 — extended attribute writes during display startup
+
+The v0303 status card identifies an AC16 data OUT. The v0304 overlay
+pairs an extended DOS qualification with the updated system-only VDD,
+covering the observed AC16 and AC17 zero repeats and subsequent KEY sequence.
+See the [test procedure](handoff/HANDOFF-v0304.md) and
+[measurements and VDD behavior](docs/v0304-owner-attribute-repeats.md).
