@@ -2,7 +2,7 @@
 #include "pal_post_probe.h"
 #include "pal_vm_events.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==32 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==40 ? 1 : -1];
 #endif
 
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
@@ -17,11 +17,40 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
        msg==PAL_VM_SYS_CRITICAL_EXIT) p->closed=1;
     if(p->closed || (vm==p->post.guest && (msg==PAL_VM_TERMINATE ||
        msg==PAL_VM_NOT_EXECUTABLE || msg==PAL_VM_DESTROY || msg==PAL_VM_SUSPEND))) {
+        unsigned long timer=p->timer;
+        p->timer=0;
+        p->fired=0;
         p->post.stage=PAL_POST_IDLE;
         p->post.ticket=0;
         p->post.guest=0;
+        if(timer) pal_timer_cancel(timer);
     }
     return PAL_Q_OK;
+}
+
+/* Publish identity before arming. A callback that wins before arm returns
+ * must never leave an already-consumed VMM handle in the record. */
+static void start_timer(PAL_PostProbe *p,unsigned long vm,unsigned long ticket)
+{
+    unsigned long timer;
+    p->post.guest=vm;
+    p->post.ticket=ticket;
+    p->post.stage=PAL_POST_WAIT_TIMER;
+    timer=pal_timer_arm(vm,ticket);
+    if(p->post.stage==PAL_POST_WAIT_TIMER && p->post.ticket==ticket) {
+        p->timer=timer;
+        if(!timer) p->post.stage=PAL_POST_FAILED;
+    }
+}
+void PAL_LIFE_CALL pal_timer_expired(unsigned long ticket,unsigned long vm)
+{
+    PAL_PostProbe *p=pal_post_probe_state();
+    if(!ticket || p->closed || p->post.ticket!=ticket ||
+       p->post.stage!=PAL_POST_WAIT_TIMER) return;
+    p->timer=0;
+    if(vm!=p->post.guest) { p->post.stage=PAL_POST_FAILED; return; }
+    p->fired=1;
+    (void)pal_display_post_start(&p->post,p->system,vm,ticket,0);
 }
 
 static void low(unsigned long *reg,unsigned long value)
@@ -32,21 +61,28 @@ static void low(unsigned long *reg,unsigned long value)
 int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_QueryFrame *f)
 {
     unsigned op=(unsigned)(f->edi&0xffffUL),stage=PAL_POST_REFUSED;
+    unsigned version=(unsigned)(f->esi&0xffffUL);
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX ||
-       (f->esi&0xffffUL)!=PAL_POST_VERSION || (op!=PAL_POST_START && op!=PAL_POST_STATUS))
+       (version!=PAL_POST_VERSION && version!=PAL_POST_LEGACY) ||
+       (op!=PAL_POST_START && op!=PAL_POST_STATUS &&
+        (op!=PAL_POST_TIMED || version!=PAL_POST_VERSION)))
         return 0;
     if(!p->closed && p->system && vm && vm!=p->system) {
-        if(op==PAL_POST_START) {
-            if(p->sequence!=0xffffffffUL && p->post.stage!=PAL_POST_QUEUED &&
-               p->post.stage!=PAL_POST_SENT &&
-               pal_display_post_start(&p->post,p->system,vm,++p->sequence,0))
-                ticket=p->sequence;
+        if(op!=PAL_POST_STATUS) {
+            if(p->sequence!=0xffffffffUL && p->post.stage!=PAL_POST_WAIT_TIMER &&
+               p->post.stage!=PAL_POST_QUEUED && p->post.stage!=PAL_POST_SENT) {
+                ticket=++p->sequence;
+                p->fired=0;
+                if(op==PAL_POST_TIMED) start_timer(p,vm,ticket);
+                else if(!pal_display_post_start(&p->post,p->system,vm,ticket,0)) ticket=0;
+            }
         } else if(vm==p->post.guest) ticket=p->post.ticket;
         if(ticket) stage=(unsigned)p->post.stage;
     }
-    low(&f->eax,PAL_POST_REPLY); low(&f->ebx,PAL_POST_VERSION);
+    low(&f->eax,PAL_POST_REPLY); low(&f->ebx,version);
+    if(version==PAL_POST_VERSION) low(&f->edi,ticket?p->fired:0);
     low(&f->ecx,stage); low(&f->edx,ticket); low(&f->esi,ticket>>16);
     return 1;
 }

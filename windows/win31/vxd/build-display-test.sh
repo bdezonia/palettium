@@ -8,6 +8,7 @@ exe=build/dos/PALDISP.EXE
 rm -f "$raw" "$out" "$exe"
 trap 'rm -f "$out" "$exe"' EXIT
 wasm -q -fo=build/vxd/dispent.obj "$src/paldisp.asm"
+wasm -q -fo=build/vxd/disptmr.obj "$src/palvtimer.asm"
 wasm -q -fo=build/vxd/dispsvc.obj "$src/palvpost.asm"
 wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -fo=build/vxd/dispcore.obj "$src/pal_post_probe.c"
 wcc386 -3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -fo=build/vxd/disppost.obj "$src/pal_display_post.c"

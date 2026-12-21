@@ -1318,3 +1318,7 @@ Deferred change checks now compare the private 80×25 text page against its last
 ## v0316 Windows 3.1 display event test
 
 The shared display-event transport can be tested in a real DOS window with PALDISP.386 and PALDISP.EXE. See the [build and VM instructions](handoff/HANDOFF-v0316.md).
+
+## v0317 native DOS VM timeout
+
+The v0316 DOS-window event received a matched shell acknowledgment. The [v0317 test](handoff/HANDOFF-v0317.md) places a five-millisecond VM execution timer before that delivery and reports both observations.

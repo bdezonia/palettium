@@ -1,3 +1,7 @@
+# v0317 — qualify native VM-time expiry
+
+The v0316 shell completion passed in the Windows 3.1 DOS window. Use the [v0317 handoff](HANDOFF-v0317.md) for the timer-to-shell test.
+
 # v0316 — collect a Windows shell completion
 
 Run the [PALDISP DOS-window test](HANDOFF-v0316.md) in a stock-VGA clone. Then integrate the native VM-time/poll inputs with the frame and event paths.

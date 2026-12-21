@@ -1,0 +1,1 @@
+Apply over v0316. Rebuild PALDISP.386 and PALDISP.EXE with sh windows/win31/vxd/build-display-test.sh. Use the existing stock-VGA clone. See handoff/HANDOFF-v0317.md for installation and the windowed DOS test.

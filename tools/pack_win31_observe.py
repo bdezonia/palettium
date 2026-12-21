@@ -28,7 +28,7 @@ BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
-DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0316 DOS window display event',32,False)
+DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0317 VM timer display event',40,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -322,8 +322,14 @@ def display_bridges(code):
     send=one(literal('9c60fc 8b5c2428 cd2005000100 7218 8b54242c 8b442430 b91a040000 be')+
              dword+literal('cd2002001700 0f93c0 0fb6c0 8944241c 619dc3'))
     done=one(literal('9c60fc 0f93c0 0fb6c0 5052 e8')+dword+cleanup+literal('619dc3'))
-    spans=[m.span() for m in (queue,event,send,done)]
-    return spans,((queue.start(1),event.start()),(send.start(1),done.start())),(event.start(1),done.start(1))
+    arm=one(literal('9c60fc 8b5c2428 8b54242c b805000000 be')+dword+
+            literal('cd203d000100 8974241c 619dc3'))
+    cancel=one(literal('9c60fc 8b742428 cd203e000100 619dc3'))
+    expiry=one(literal('9c60fc 5352 e8')+dword+cleanup+literal('619dc3'))
+    spans=[m.span() for m in (queue,event,send,done,arm,cancel,expiry)]
+    callbacks=((queue.start(1),event.start()),(send.start(1),done.start()),
+               (arm.start(1),expiry.start()))
+    return spans,callbacks,(event.start(1),done.start(1),expiry.start(1))
 
 
 def components(image,profile=OBSERVER):
