@@ -15,10 +15,13 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
        !c->scope || !c->startup_bios || !c->guest_bios ||
        !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
+    if(c->updates && (!c->updates->arm || !c->updates->cancel || !c->updates->check))
+        return 0;
     for(i=0;i<c->count;++i) {
         PAL_VddGuestRecord *g=&c->records[i];
         if(g->storage.phase || g->pages.handle || g->binding.guest ||
-           g->critical || g->initialized || g->terminating ||
+           g->critical || g->initialized || g->terminating || g->update_timer ||
+           g->update_ticket || g->polls_left ||
            (!!g->extra!=!!c->seed_extra) || (g->extra && g->extra==c->seed_extra))
             return 0;
         for(j=0;j<i;++j)
@@ -125,6 +128,7 @@ static int stop(PAL_VddSession *s,PAL_VddGuestRecord *g,int suspend)
     RG_VideoVmRef ref=g->storage.entry.ref;
     /* Cancel exact voluntary selection if this lifetime is halted.
      * Other latest targets survive; a canceled ticket cannot act. */
+    pal_win31_vdd_update_cancel(s,g);
     if(!pal_win31_vdd_switch_forget(r->switcher,ref)) return 0;
     return (suspend?rg_video_map_suspend(&r->map,ref):
                     rg_video_map_stop(&r->map,ref))==RG_MAP_OK &&
@@ -177,7 +181,9 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     case PAL_VM_TERMINATE:
         /* Real mode cleanup can still execute after this notification. */
         if(!g->critical || v->state==RG_VM_STOPPED) break;
-        g->terminating=1; return PAL_VDD_CONTROL_OK;
+        g->terminating=1;
+        pal_win31_vdd_update_cancel(s,g);
+        return PAL_VDD_CONTROL_OK;
     case PAL_VM_SUSPEND:
         return stop(s,g,1)?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     case PAL_VM_RESUME:

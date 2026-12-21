@@ -45,8 +45,8 @@ int pal_win31_vdd_public_bind(PAL_VddPublicContext *,PAL_Win31VddRuntime *,
 /* 1=normal service return (including Query_Access CF set), 0=no
  * valid documented return; bring-up fatal, never pretend successful.
  * Only specified outputs changed, all other registers/flags retained.
- * Service 0Dh returns for a qualified full-screen VM. Windowed VMs
- * require a deferred change check and a matched consumer. */
+ * Service 0Dh returns for a qualified full-screen VM. A windowed guest
+ * must have an armed deferred check and a matched provider. */
 int pal_win31_vdd_public_service(PAL_VddPublicContext *,unsigned,PAL_VddControlFrame *);
 extern PAL_VddPublicContext pal_vdd_public_context;
 int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned,PAL_VddControlFrame *);

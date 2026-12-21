@@ -1,0 +1,1 @@
+v0314 over v0313. Adds per-guest deferred update scheduling, poll and timeout completion, lifecycle cancellation, and a focused host test. Keep the v0309 native reference installed.

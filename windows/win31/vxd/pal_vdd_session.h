@@ -20,7 +20,21 @@ typedef struct PAL_VddGuestRecord {
     unsigned critical,initialized,terminating;
     unsigned pif,hidden,track;
     PAL_VddPresentation presentation;
+    unsigned long update_ticket,update_timer;
+    unsigned polls_left;
 } PAL_VddGuestRecord;
+
+/* Optional resident window-update provider. All timer, poll, public and
+ * lifecycle entries must be serialized, including publication of the timer
+ * handle. Arm supersedes ordinary polling and returns a cancellable handle
+ * (zero = failed, ordinary polling still intact). Deliver the captured ref and ticket on expiry.
+ * Cancel consumes the handle. Check must examine actual changes and arrange
+ * matched delivery or ordinary polling. A false check is a provider error. */
+typedef struct PAL_VddUpdateOps {
+    unsigned long (*arm)(void *,RG_VideoVmRef,unsigned long ticket,unsigned ms);
+    void (*cancel)(void *,unsigned long timer);
+    int (*check)(void *,RG_VideoVmRef,int boosted);
+} PAL_VddUpdateOps;
 
 /* Platform callbacks perform actual BIOS/board/OS work, not generic
  * ownership. All are resident and synchronous. Scope certifies real
@@ -48,12 +62,14 @@ typedef struct PAL_VddSessionConfig {
     int (*guest_bios)(void *,RG_VideoVmRef,const PAL_VgaTextBios *,PAL_VgaTextBios *);
     int (*guest_prepare)(void *,PAL_VgaVmStorage *);
     int (*refresh)(void *,PAL_VgaVmStorage *);
+    const PAL_VddUpdateOps *updates;
 } PAL_VddSessionConfig;
 
 typedef struct PAL_VddSession {
     struct PAL_Win31VddRuntime *runtime;
     PAL_VddSessionConfig config;
     unsigned closing,seed_unavailable;
+    unsigned long last_update_ticket;
 } PAL_VddSession;
 
 /* These methods are called by the selected runtime, never by a
@@ -66,6 +82,13 @@ int pal_win31_vdd_session_accept(PAL_VddSession *,RG_VideoMapResult);
 unsigned pal_win31_vdd_session_control(PAL_VddSession *,const PAL_VddControlFrame *,int *);
 PAL_VddGuestRecord *pal_win31_vdd_session_find(PAL_VddSession *,RG_VideoVmRef);
 const PAL_Win31GuestBinding *pal_win31_vdd_session_lookup(PAL_VddSession *,RG_VideoVmRef);
+/* Platform input adapters pass the exact guest lifetime. Benign stale
+ * expiry/irrelevant poll returns 1; 0 indicates a failed check or arm. */
+int pal_win31_vdd_update_hint(PAL_VddSession *,RG_VideoVmRef);
+int pal_win31_vdd_update_timeout(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket);
+int pal_win31_vdd_update_poll(PAL_VddSession *,RG_VideoVmRef,unsigned ah);
+void pal_win31_vdd_update_cancel(PAL_VddSession *,PAL_VddGuestRecord *);
+void pal_win31_vdd_session_close_updates(PAL_VddSession *);
 /* Rebase after a physical->private transition; never while physical. */
 int pal_win31_vdd_session_refresh(PAL_VddSession *);
 #endif

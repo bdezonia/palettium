@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0313. If using the historical v0255 full snapshot,
+snapshot, including v0314. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0313.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0314.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,7 +22,8 @@ The lab branch handles full-screen update hints and explicitly refuses
 windowed requests pending deferred check and delivery. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0313. Keep the tested v0309 driver for native comparison.
+Resume from v0314. Keep the tested v0309 driver for native comparison.
 Both DDK callers and the stock handler now have retail binary corroboration.
-Next qualify deferred windowed-VM change checking and matched delivery.
+Windowed timer and keyboard-poll arbitration is host-tested with a provider.
+Next implement actual change detection and matched native delivery.
 The owner runs the full suite locally. Use focused checks in development.

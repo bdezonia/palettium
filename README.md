@@ -1306,3 +1306,7 @@ The supplied Windows 3.1 executable confirms both input hooks and the deferred d
 ### v0313 — full-screen update hints
 
 The system-only lab implements the full-screen return for Windows 3.1 Check_Update_Soon. See the [v0313 handoff](handoff/HANDOFF-v0313.md).
+
+### v0314 — windowed DOS change-check scheduling
+
+Repeated input hints share a per-VM deadline. Timeout and keyboard polling issue one change check. See the [qualification and build commands](handoff/HANDOFF-v0314.md).

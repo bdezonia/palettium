@@ -6188,6 +6188,77 @@ static int public_access(void *cookie,RG_VideoVmRef ref)
     assert(cookie==&runtime_fixture && ref.handle==100);
     ++public_query; return 1;
 }
+/* Fake VM-time and change-check endpoints for the real session/dispatch path.
+ * Reuse the same timer handle to expose cancellations based on handle alone. */
+static unsigned update_arms,update_cancels,update_checks,update_boosts;
+static int update_arm_ok,update_check_ok;
+static unsigned long update_arm(void *cookie,RG_VideoVmRef ref,unsigned long ticket,unsigned ms)
+{
+    assert(cookie==&runtime_fixture && ref.handle==101 && ticket && ms==5);
+    assert(ref.generation==life_guest.storage.entry.ref.generation);
+    ++update_arms;
+    return update_arm_ok?23UL:0UL;
+}
+static void update_cancel(void *cookie,unsigned long timer)
+{
+    assert(cookie==&runtime_fixture && timer==23 && !life_guest.update_ticket);
+    ++update_cancels;
+}
+static int update_check(void *cookie,RG_VideoVmRef ref,int boosted)
+{
+    assert(cookie==&runtime_fixture && ref.generation==life_guest.storage.entry.ref.generation);
+    assert(!life_guest.update_ticket && !life_guest.update_timer);
+    ++update_checks;
+    update_boosts+=boosted;
+    return update_check_ok;
+}
+static const PAL_VddUpdateOps update_ops={update_arm,update_cancel,update_check};
+
+static void windowed_update_tests(PAL_VddControlFrame *f)
+{
+    PAL_VddSession *s=&runtime_fixture.selected.runtime.session;
+    RG_VideoVmRef ref=life_guest.storage.entry.ref;
+    PAL_VddControlFrame before=*f;
+    unsigned long first,second;
+    const PAL_VddUpdateOps *saved=s->config.updates;
+    s->config.updates=0;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    s->config.updates=saved;
+    update_arms=update_cancels=update_checks=update_boosts=0;
+    update_check_ok=1; update_arm_ok=0;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    assert(!life_guest.update_ticket && !life_guest.polls_left);
+    update_arm_ok=1;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    first=life_guest.update_ticket;
+    assert(first && life_guest.polls_left==4);
+    assert(pal_win31_vdd_update_poll(s,ref,2) && life_guest.polls_left==4);
+    vap_current=100;
+    assert(pal_win31_vdd_update_poll(s,ref,1) && life_guest.polls_left==4);
+    vap_current=101;
+    assert(pal_win31_vdd_update_poll(s,ref,1) && life_guest.polls_left==3);
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    assert(update_arms==2 && life_guest.update_ticket==first && life_guest.polls_left==3);
+    assert(pal_win31_vdd_update_poll(s,ref,0x11) && pal_win31_vdd_update_poll(s,ref,1));
+    assert(!update_checks && !update_cancels);
+    assert(pal_win31_vdd_update_poll(s,ref,0x11));
+    assert(update_checks==1 && update_boosts==1 && update_cancels==1);
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    second=life_guest.update_ticket;
+    assert(second!=first && pal_win31_vdd_update_timeout(s,ref,first));
+    assert(life_guest.update_ticket==second && life_guest.polls_left==4);
+    assert(pal_win31_vdd_update_timeout(s,ref,second));
+    assert(pal_win31_vdd_update_timeout(s,ref,second) && pal_win31_vdd_update_poll(s,ref,1));
+    assert(update_checks==2 && update_boosts==1 && update_cancels==1);
+    update_check_ok=0;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    assert(!pal_win31_vdd_update_timeout(s,ref,life_guest.update_ticket));
+    assert(!life_guest.update_ticket);
+    update_check_ok=1;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,f));
+    assert(!memcmp(f,&before,sizeof(before)));
+}
+
 static void public_tests(void)
 {
     PAL_VddControlFrame f,before;
@@ -6227,9 +6298,10 @@ static void public_tests(void)
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
            !memcmp(&f,&before,sizeof(f)));
     vap_current=101;
-    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f)); /* windowed */
+    windowed_update_tests(&f); /* leaves a timer for the mode change below */
     f.eax=0;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    assert(!life_guest.update_ticket && update_cancels==2);
     f=before;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
            !memcmp(&f,&before,sizeof(f)));
@@ -6354,6 +6426,8 @@ static void session_tests(unsigned pages,int et,int no_seed)
     PAL_VddPublicConfig pc;
     BootModel b;
     RG_VideoVmRef old,ref;
+    unsigned long prior_ticket=0;
+    PAL_VddControlFrame hint;
     unsigned long acc;
     rg_u8 value,physical;
     unsigned i;
@@ -6383,6 +6457,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.guest_bios=life_guest_bios;
     sc.guest_prepare=life_prepare; sc.refresh=life_refresh;
+    sc.updates=&update_ops;
     cfg.session=&sc;
     memset(&pc,0,sizeof(pc)); memset(&pal_vdd_public_context,0,sizeof(pal_vdd_public_context));
     pc.cookie=t; pc.version=0x0100; memcpy(pc.identity,"PALTEST ",8);
@@ -6434,7 +6509,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
         assert(ref.handle==101 && ref.generation>old.generation &&
                life_guest.storage.entry.state==RG_VM_CREATING && !route_pte[1][0]);
         assert(!pal_win31_vdd_session_lookup(&r->session,ref));
-        life_bad_bios=i==2;
+        life_bad_bios=i==0;
         if(life_bad_bios) {
             assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_VETO);
             assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
@@ -6457,12 +6532,36 @@ static void session_tests(unsigned pages,int et,int no_seed)
             vap_current=100;
             acc=0;
             assert(pal_win31_vdd_io_complete(&pal_vdd_io_context,&acc,100,PAL_WIN31_IO_BYTE_IN,0x3cc));
+            memset(&hint,0,sizeof(hint)); hint.ebx=101; hint.eax=1;
+            vap_current=101;
+            assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&hint));
+            assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&hint));
+            if(prior_ticket) {
+                assert(pal_win31_vdd_update_timeout(&r->session,old,prior_ticket));
+                assert(life_guest.update_ticket && life_guest.polls_left==4);
+            }
+            prior_ticket=life_guest.update_ticket;
+            vap_current=100;
             assert(selected_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK &&
                    !rg_video_map_guest(&r->map,ref));
             assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK &&
                    rg_video_map_guest(&r->map,ref));
+            assert(!life_guest.update_ticket && update_cancels==3);
+            vap_current=101;
+            assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&hint));
+            assert(pal_win31_vdd_update_timeout(&r->session,ref,prior_ticket));
+            assert(life_guest.update_ticket && life_guest.polls_left==4);
+            prior_ticket=life_guest.update_ticket;
+            if(i==2) {
+                pal_win31_vdd_session_close_updates(&r->session);
+                assert(!life_guest.update_ticket && update_cancels==4);
+                assert(pal_win31_vdd_update_timeout(&r->session,ref,prior_ticket));
+                assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&hint));
+            }
+            vap_current=100;
             assert(selected_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK &&
                    rg_video_map_guest(&r->map,ref)); /* still executing cleanup */
+            assert(!life_guest.update_ticket && update_cancels==4);
         }
         assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
         assert(!rg_video_map_guest(&r->map,ref));
@@ -6475,8 +6574,9 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts("PASS: windowed DOS update timer and fourth poll, coalescing, cancellation, stale delivery and recycled VM handle");
     puts("PASS: native control session text seed, per-VM allocation, mapping closure, private dispatch, suspend/resume, termination, destruction and recycled handle isolation");
-    puts("PASS: ring-0 service return envelope, exact PIF/type/hide/track, real provider gates, message dimensions, query refusal and missing ordinal");
+    puts("PASS: ring-0 service return envelope, exact PIF/type/hide/track, real provider gates, message dimensions, query refusal and qualified update hints");
 }
 
 /* Actual system-only platform configuration and both real selected
@@ -6944,6 +7044,10 @@ int main(int argc,char **argv)
     /* Real native board factories bind one resident instance per
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--windowed-update")) {
+        session_tests(1,0,0); session_tests(4,1,0);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--owner-profile-reset")) {
         coverage_profile_reset();
         return 0;

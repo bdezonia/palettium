@@ -214,7 +214,9 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
         if(r->session.runtime) {
             rc=pal_win31_vdd_session_control(&r->session,f,&handled);
             if(handled) return rc==PAL_VDD_CONTROL_FATAL?fail(r,rc):rc;
-            if(f->eax==PAL_VM_SYS_VM_TERMINATE) r->session.closing=1;
+            if(f->eax==PAL_VM_SYS_VM_TERMINATE || f->eax==PAL_VM_SYSTEM_EXIT ||
+               f->eax==PAL_VM_SYS_CRITICAL_EXIT)
+                pal_win31_vdd_session_close_updates(&r->session);
         }
         rc=r->config.lifecycle(r->config.cookie,f);
         return rc==PAL_VDD_CONTROL_FATAL?fail(r,rc):rc;

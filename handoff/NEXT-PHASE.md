@@ -1,3 +1,7 @@
+# v0314 — detect changes after a windowed DOS update hint
+
+See the [v0314 handoff](HANDOFF-v0314.md). The two trigger paths share one pending check. Next connect the check to real guest state and display-change delivery.
+
 # v0313 — deferred windowed DOS check
 
 The lab now handles the full-screen case. Continue from [v0313](HANDOFF-v0313.md) with the per-VM timer, keyboard-poll shortcut and matched change delivery. Keep the v0309 native baseline installed.

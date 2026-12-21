@@ -121,13 +121,15 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
         *hidden=f->eax!=0; return 1;
     case PAL_VDD_SET_VM_TYPE:
         if(!p->config.vm_policy || !p->config.vm_policy(p->config.cookie,v->ref,service,f->eax!=0)) return 0;
+        if(g && !f->eax) pal_win31_vdd_update_cancel(&r->session,g);
         *presentation=f->eax?PAL_VDD_WINDOWED:PAL_VDD_FULLSCREEN;
         return 1;
     case PAL_VDD_CHECK_UPDATE_SOON:
         /* Input hooks supply the current VM. Unknown presentation cannot
          * discharge a window update, even on a newly reused VM handle. */
-        return v->state==RG_VM_RUNNABLE && f->ebx==pal_vdd_sched_current() &&
-               *presentation==PAL_VDD_FULLSCREEN;
+        if(v->state!=RG_VM_RUNNABLE || f->ebx!=pal_vdd_sched_current()) return 0;
+        if(*presentation==PAL_VDD_FULLSCREEN) return 1;
+        return g && pal_win31_vdd_update_hint(&r->session,v->ref);
     case PAL_VDD_SET_HCUR_TRACK:
         *track=1; return 1;
     case PAL_VDD_GET_MOD_TIME:
