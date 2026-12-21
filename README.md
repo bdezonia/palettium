@@ -1294,3 +1294,7 @@ and the [native exit test](handoff/HANDOFF-v0309.md).
 
 Two v0309 Enhanced sessions returned to responsive DOS, including one with
 a group opened by mouse. See the [native results](docs/v0310-system-only-handback.md).
+
+### v0311 — Windows 3.1 update notification contract
+
+The VGA keyboard hook and virtual mouse driver request an early per-VM display change check. See the [caller contract](docs/v0311-check-update-soon.md) and [handoff](handoff/HANDOFF-v0311.md).

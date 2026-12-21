@@ -1,3 +1,7 @@
+# v0311 — windowed DOS change checks
+
+The [caller contract](../docs/v0311-check-update-soon.md) identifies the keyboard and mouse call sites. Resume at [the v0311 handoff](HANDOFF-v0311.md).
+
 # v0310 — qualify the shared Win3.1 VDD service contract
 
 Use the [v0310 handoff](HANDOFF-v0310.md). The two system-only native exit
