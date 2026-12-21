@@ -72,7 +72,8 @@ static void metadata_clear(PAL_VddGuestRecord *g)
     g->binding.ref.handle=g->binding.ref.generation=0;
     g->binding.guest=0;
     g->critical=g->initialized=g->terminating=0;
-    g->pif=g->hidden=g->windowed=g->track=0;
+    g->pif=g->hidden=g->track=0;
+    g->presentation=PAL_VDD_PRESENTATION_UNKNOWN;
 }
 static unsigned create(PAL_VddSession *s,unsigned long handle)
 {

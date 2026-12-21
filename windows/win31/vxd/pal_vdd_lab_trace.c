@@ -153,7 +153,7 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0309u,4); field(reason,2);
+    character('V'); field(0x0313u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();
@@ -274,8 +274,7 @@ void pal_vdd_lab_exit(unsigned outcome)
 }
 #endif
 
-/* Real lab ordinal 0Dh remains terminal. This entry never claims that
- * service succeeded. Ordinary untraced builds make no diagnostic I/O. */
+/* Unsupported ordinal 0Dh path. Untraced builds perform no diagnostic I/O. */
 void PAL_LIFE_CALL pal_vdd_lab_update_stop(void)
 {
     PAL_TRACE(0x64u,0x0du);

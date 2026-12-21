@@ -6162,7 +6162,7 @@ static int public_vm_policy(void *cookie,RG_VideoVmRef ref,PAL_Win31VddService o
 {
     assert(cookie==&runtime_fixture && ref.handle==101);
     assert((op==PAL_VDD_PIF_STATE && value==0x7654UL) ||
-           (op==PAL_VDD_SET_VM_TYPE && value==1));
+           (op==PAL_VDD_SET_VM_TYPE && value<=1));
     ++public_policy; return 1;
 }
 static int public_time(void *cookie,RG_VideoVmRef ref,unsigned long *v)
@@ -6198,10 +6198,14 @@ static void public_tests(void)
     f.esi=0x400000; f.ecx=8; f.edx=0x11223344; f.edi=0x55667788;
     f.ebp=0x1122; f.saved_esp=0xa1b2c3; f.eflags=0x246;
     before=f;
+    vap_current=101;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
+           !memcmp(&f,&before,sizeof(f))); /* new or recycled lifetime */
+    vap_current=100;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_PIF_STATE,&f) &&
            life_guest.pif==0x7654 && !memcmp(&f,&before,sizeof(f)));
     assert(pal_vdd_public_dispatch_native(PAL_VDD_HIDE_CURSOR,&f) && life_guest.hidden);
-    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f) && life_guest.windowed);
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f) && life_guest.presentation==PAL_VDD_WINDOWED);
     assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_HCUR_TRACK,&f) && life_guest.track &&
            !memcmp(&f,&before,sizeof(f)) && public_policy==2);
     assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_VERSION,&f));
@@ -6222,6 +6226,18 @@ static void public_tests(void)
     f=before;
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
            !memcmp(&f,&before,sizeof(f)));
+    vap_current=101;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f)); /* windowed */
+    f.eax=0;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    f=before;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) &&
+           !memcmp(&f,&before,sizeof(f)));
+    public_deny=1;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f));
+    public_deny=0;
+    vap_current=100;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f));
     assert(pal_vdd_public_dispatch_native(PAL_VDD_QUERY_ACCESS,&f) && (f.eflags&1UL) && !public_query);
     f.ebx=100;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_QUERY_ACCESS,&f) && !(f.eflags&1UL) && public_query==1);
@@ -6432,7 +6448,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
             assert(pal_vga_guest_vm_read(&life_guest.storage.guest,0xb8000UL,&value)==PAL_VGA_GUEST_OK && value==32);
             assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8000UL,'Z')==PAL_VGA_GUEST_OK);
             assert(m.plane[0][0]==physical);
-            assert(!life_guest.pif && !life_guest.hidden && !life_guest.windowed && !life_guest.track);
+            assert(!life_guest.pif && !life_guest.hidden && life_guest.presentation==PAL_VDD_PRESENTATION_UNKNOWN && !life_guest.track);
             public_tests();
             vap_current=101;
             acc=0xfedcba00UL;
@@ -6524,7 +6540,7 @@ static unsigned sys_entry(unsigned long msg,unsigned long vm)
 }
 /* Use the actual selected native public entry, not a permissive
  * stand-in scope. All caller registers and flags must be retained. */
-static void startup_cursor_call(unsigned ordinal,unsigned long vm,
+static void public_frame_call(unsigned ordinal,unsigned long vm,
                                 unsigned long eax,int expect)
 {
     PAL_VddControlFrame f,before;
@@ -6656,7 +6672,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     memset(&f,0,sizeof(f)); f.eax=0xaabb0000UL;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_GET_VERSION,&f) && f.eax==0xaabb0100UL);
     grab_lookup(100,0);
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,1,0);
     assert(!pal_vdd_public_context.system_hidden);
     assert(sys_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK && r->prepared &&
            t->allocs==1 && m.aperture_reads==reads && m.aperture_writes==writes);
@@ -6669,44 +6685,45 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     grab_lookup(0,0);
     /* Device_Init broadcast: the system entry exists but VRAM has
      * not been captured and no physical owner is granted. */
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,1);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,1,1);
     assert(pal_vdd_public_context.system_hidden);
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,101,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,101,0,0);
     route_single=0;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     route_single=1;
     vap_current=101;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     vap_current=100;
     fence_reentry=1;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     fence_reentry=0;
     r->system.entry.ref.generation=2;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     r->system.entry.ref=ref;
     r->control->busy=1;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     r->control->busy=0;
     r->page->busy=1;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     r->page->busy=0;
     r->switcher->busy=1;
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     r->switcher->busy=0;
     assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_IO,100,0x3cc,0));
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,0);
     assert(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_IO));
-    startup_cursor_call(PAL_VDD_SET_VM_TYPE,100,0,0);
+    public_frame_call(PAL_VDD_SET_VM_TYPE,100,0,0);
+    public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,100,0,0);
     assert(pal_vdd_public_context.system_hidden);
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,1);
     assert(!pal_vdd_public_context.system_hidden);
-    startup_cursor_call(PAL_VDD_SET_HCUR_TRACK,100,0,1);
+    public_frame_call(PAL_VDD_SET_HCUR_TRACK,100,0,1);
     assert(pal_vdd_public_context.system_track);
     memset(&f,0,sizeof(f)); f.ebx=100;
     assert(pal_vdd_public_dispatch_native(PAL_VDD_QUERY_ACCESS,&f) && (f.eflags&1UL));
     assert(sys_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
     assert(r->control->stage==PAL_VDD_START_CHECKED);
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0x80000000UL,1);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0x80000000UL,1);
     assert(pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track &&
            !r->booted && r->map.phase==RG_MAP_UNINITIALIZED &&
            rg_video_vm_bootstrap_eligible(&r->registry,ref) && !r->owner.current &&
@@ -6834,9 +6851,17 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                pal_vdd_public_context.system_hidden && pal_vdd_public_context.system_track);
         puts("PASS: system PM app begin/end notification pair, current exact VM, 16/32-bit clients, foreign/stale start veto, no video or lifecycle change");
     }
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,0,1);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,0,1);
     assert(!pal_vdd_public_context.system_hidden);
     for(i=0;i<4u;++i) assert(!memcmp(runtime_memory+i*pages*BANK_SIZE,m.plane[i],pages*BANK_SIZE));
+    ports=m.io_count; reads=m.aperture_reads; writes=m.aperture_writes;
+    public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,100,0,1);
+    public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,101,0,0);
+    r->system.entry.ref.generation=2;
+    public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,100,0,0);
+    r->system.entry.ref=ref;
+    assert(m.io_count==ports && m.aperture_reads==reads && m.aperture_writes==writes);
+    puts("PASS: full-screen update hint preserves the caller frame and performs no video I/O; foreign and stale lifetimes refused");
     /* No manufactured scheduler authority. Foreign VM in the actual
      * VMM roster refuses platform scope even with valid ingress. */
     assert(!r->config.fence_scope(r->config.cookie,100));
@@ -6906,7 +6931,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
             assert(m.plane[i][j]==runtime_memory[i*pages*BANK_SIZE+j]);
     assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
     grab_lookup(0,0);
-    startup_cursor_call(PAL_VDD_HIDE_CURSOR,100,1,0);
+    public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,100,0,0);
+    public_frame_call(PAL_VDD_HIDE_CURSOR,100,1,0);
     assert(!pal_vdd_public_context.system_hidden);
     route_mode=bus_model=0; fence_reset();
     puts(splash?"PASS: native system entry graphics logo, direct owner graphics page, full entry registers/VRAM/BDA restored, DOS VM veto and native lease release":

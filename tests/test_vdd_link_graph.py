@@ -101,14 +101,15 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
         subprocess.run(["as","--32","-o",str(obj),str(asm)],check=True)
         asm_objects.append(obj)
     lab=asm_objects.pop()
-    # Audit exact nonreturning lab fallback, not a simulated service.
+    # Audit the full-frame dispatch and terminal refusal in the lab entry.
     subprocess.run(["objcopy","-O","binary","-j",".text",str(lab),str(tmp/"lab.bin")],check=True)
-    assert (tmp/"lab.bin").read_bytes()==bytes.fromhex("fce8fcffffff31c0be00000000cd20be000100ebf8")
+    assert (tmp/"lab.bin").read_bytes()==bytes.fromhex("9c60fc89e0506a0de8fcffffff83c40883f8017503619dc3619dfce8fcffffff31c0be00000000cd20be000100ebf8")
     subprocess.run(["objcopy","-O","binary","-j",".data",str(lab),str(tmp/"lab-data.bin")],check=True)
     assert (tmp/"lab-data.bin").read_bytes()==b"Palettium lab: VDD Check_Update_Soon is unsupported\0"
     report=subprocess.check_output(["readelf","-rW",str(lab)],text=True)
-    assert re.search(r"00000009\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
-    assert re.search(r"00000002\s+\S+\s+R_386_PC32\s+\S+\s+_pal_vdd_lab_update_stop",report)
+    assert re.search(r"00000009\s+\S+\s+R_386_PC32\s+\S+\s+_pal_vdd_public_dispatch_native",report)
+    assert re.search(r"00000023\s+\S+\s+R_386_32\s+\S+\s+(?:\.data|PAL_VDD_UPDATE_MESSAGE)",report)
+    assert re.search(r"0000001c\s+\S+\s+R_386_PC32\s+\S+\s+_pal_vdd_lab_update_stop",report)
     for board,label,trace in (("vga","base VGA",False),("et4k","ET4000AX",False),
                               ("vga","base VGA trace",True),("et4k","ET4000AX trace",True),
                               ("vga","base VGA COM2",True),("et4k","ET4000AX COM2",True)):
@@ -132,5 +133,5 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
             assert not {"_memcpy","_memset","_memmove","_memcmp"} & defined
             assert ("_pal_vdd_lab_mark" in defined)==trace
             assert ("_pal_vdd_lab_event" in defined)==("COM2" in label)
-            print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (ordinal 0Dh explicitly fatal)"))
-    print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph fully linked with nonreturning refusal")
+            print(label+(" LAB: " if include_lab else " strict: ")+("unresolved: "+", ".join(sorted(undefined)) if undefined else "fully resolved (full-screen ordinal 0Dh)"))
+    print("PASS: real 32-bit selected native graphs, only unqualified update service in strict mode; LAB graph linked with checked full-screen return and terminal refusal")

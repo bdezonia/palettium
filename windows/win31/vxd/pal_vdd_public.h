@@ -36,7 +36,8 @@ typedef struct PAL_VddPublicContext {
     PAL_Win31VddRuntime *runtime;
     PAL_VddPublicConfig config;
     unsigned busy;
-    unsigned system_pif,system_hidden,system_windowed,system_track;
+    unsigned system_pif,system_hidden,system_track;
+    PAL_VddPresentation system_presentation;
 } PAL_VddPublicContext;
 
 int pal_win31_vdd_public_bind(PAL_VddPublicContext *,PAL_Win31VddRuntime *,
@@ -44,8 +45,8 @@ int pal_win31_vdd_public_bind(PAL_VddPublicContext *,PAL_Win31VddRuntime *,
 /* 1=normal service return (including Query_Access CF set), 0=no
  * valid documented return; bring-up fatal, never pretend successful.
  * Only specified outputs changed, all other registers/flags retained.
- * Service 0Dh remains deliberately unimplemented: exact 3.1 contract
- * not established. Does not imply matched grabber or API readiness. */
+ * Service 0Dh returns for a qualified full-screen VM. Windowed VMs
+ * require a deferred change check and a matched consumer. */
 int pal_win31_vdd_public_service(PAL_VddPublicContext *,unsigned,PAL_VddControlFrame *);
 extern PAL_VddPublicContext pal_vdd_public_context;
 int PAL_LIFE_CALL pal_vdd_public_dispatch_native(unsigned,PAL_VddControlFrame *);

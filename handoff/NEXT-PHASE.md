@@ -1,3 +1,7 @@
+# v0313 — deferred windowed DOS check
+
+The lab now handles the full-screen case. Continue from [v0313](HANDOFF-v0313.md) with the per-VM timer, keyboard-poll shortcut and matched change delivery. Keep the v0309 native baseline installed.
+
 # v0312 — retail Check_Update_Soon comparison
 
 Both callers and the stock display-change path match the DDK sample. See the [retail comparison](../docs/v0312-retail-update-soon.md) and [handoff](HANDOFF-v0312.md).

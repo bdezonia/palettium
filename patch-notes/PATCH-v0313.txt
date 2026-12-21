@@ -1,0 +1,1 @@
+v0313 over v0312. Implements the full-screen Check_Update_Soon return, tracks per-VM presentation, audits the lab call and return in the packer, and updates targeted host tests. Build/pack only. Keep v0309 installed.

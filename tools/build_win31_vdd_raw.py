@@ -4,9 +4,8 @@
 
 Uses the concrete single-system selected platform (explicit board).
 Strict mode requires a real Windows 3.1 ordinal 0Dh implementation.
-Explicit --system-only-lab links a terminal unsupported-service entry;
-this is NOT a supported service or installable VDD. The eventual native compatibility packer/audit and runtime
-qualification must precede installation.
+The system-only lab entry handles full-screen update hints. Pack and audit
+the raw image separately before native use.
 """
 import argparse
 from pathlib import Path
@@ -75,7 +74,7 @@ def main():
     parser.add_argument("--board", required=True, choices=("vga", "et4k"))
     parser.add_argument("--update-service", help="actual ordinal 0Dh ASM under source tree")
     parser.add_argument("--system-only-lab", action="store_true",
-                        help="explicitly link the terminal unsupported ordinal 0Dh lab entry")
+                        help="link the system-only full-screen ordinal 0Dh lab entry")
     parser.add_argument("--trace-isabugger", action="store_true",
                         help="explicit lab-only 86Box debug-card trace")
     parser.add_argument("--trace-com2", action="store_true", help="capture startup to a dedicated emulator COM2")
@@ -85,10 +84,10 @@ def main():
         for path in resident_sources(args.board):
             print(path)
         print("Selected concrete system-only platform")
-        print("REQUIRED: actual ordinal 0Dh ASM, or explicit --system-only-lab (fatal if invoked)")
+        print("REQUIRED: actual ordinal 0Dh ASM, or explicit --system-only-lab (full-screen only)")
         return
     if args.system_only_lab and args.update_service:
-        parser.error("select either actual update service or explicit lab refusal")
+        parser.error("select either actual update service or system-only lab entry")
     if not args.system_only_lab and not args.update_service:
         parser.error("real --update-service ASM or explicit --system-only-lab required; no raw link attempted")
     if args.trace_com2 and not args.trace_isabugger:

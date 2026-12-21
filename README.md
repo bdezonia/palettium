@@ -1302,3 +1302,7 @@ The VGA keyboard hook and virtual mouse driver request an early per-VM display c
 ### v0312 — retail Check_Update_Soon comparison
 
 The supplied Windows 3.1 executable confirms both input hooks and the deferred display check. See the [retail evidence](docs/v0312-retail-update-soon.md).
+
+### v0313 — full-screen update hints
+
+The system-only lab implements the full-screen return for Windows 3.1 Check_Update_Soon. See the [v0313 handoff](handoff/HANDOFF-v0313.md).

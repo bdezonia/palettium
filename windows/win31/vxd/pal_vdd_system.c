@@ -209,6 +209,9 @@ static int public_scope(void *cookie,PAL_Win31VddService service,const PAL_VddCo
     if(service==PAL_VDD_GET_GRAB_RTN)
         return sole(p,p->runtime->native.system) &&
                same_ref(p,p->runtime->system.entry.ref);
+    if(service==PAL_VDD_CHECK_UPDATE_SOON)
+        return !p->terminating && !p->rejected && sole(p,f->ebx) &&
+               same_ref(p,p->runtime->system.entry.ref);
     return sole(p,f->ebx);
 }
 static unsigned long grab(void *cookie)

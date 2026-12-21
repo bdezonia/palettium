@@ -24,8 +24,15 @@ BP=2
 DDB=(CP+BP)*PAGE
 
 
-def fixture(board='et4k',trace=False):
-    size=CODE_SIZE+(5 if trace else 0)
+def fixture(board='et4k',trace=False,fullscreen=False):
+    guard=b''
+    if fullscreen:
+        guard=(bytes.fromhex('9c60fc8bc4506a0de8')+
+               struct.pack('<i',0x150-(LAB+13))+
+               bytes.fromhex('83c40883f8017503619dc3619d'))
+    stop=LAB+len(guard)
+    diagnostic=trace or fullscreen
+    size=CODE_SIZE+len(guard)+(5 if diagnostic else 0)
     code=bytearray(size)
     # Four native callback envelopes and one common fatal continuation.
     # Calls go to synthetic C entry offsets, not executable functions.
@@ -56,10 +63,11 @@ def fixture(board='et4k',trace=False):
     syms[p.GRAB_ADDRESS]=(1,grab+1)
     code[grab:grab+7]=b'\xc3\xb8'+struct.pack('<I',grab)+b'\xc3'
     syms[p.SERVICES[-1]]=(1,LAB)
-    code[LAB:]=bytes.fromhex('fc33c0be70000000cd20be000100ebf8')
-    if trace:
-        code[LAB+1:LAB+1]=b'\xe8'+struct.pack('<i',0x300-(LAB+6))
+    code[LAB:]=guard+bytes.fromhex('fc33c0be70000000cd20be000100ebf8')
+    if diagnostic:
+        code[stop+1:stop+1]=b'\xe8'+struct.pack('<i',0x300-(stop+6))
         syms['_pal_vdd_lab_update_stop']=(1,0x300)
+    if trace:
         syms.update(_pal_vdd_lab_mark=(1,0x310),
                     _pal_vdd_lab_control=(1,0x320),_pal_vdd_lab_freeze=(1,0x330),
                     _pal_vdd_lab_layout=(1,0x340),_pal_vdd_lab_exit=(1,0x350))
@@ -94,7 +102,7 @@ def fixture(board='et4k',trace=False):
     groups[1]+=struct.pack('<BBhBH',7,0,-2,1,0x110)
     groups[0]+=struct.pack('<BBhBI',7,0x10,40,1,0x11004)
     groups[CP-1]+=struct.pack('<BBhBI',7,0x10,grab+2-(CP-1)*PAGE,1,grab)
-    groups[CP-1]+=struct.pack('<BBhBH',7,0,LAB+4+(5 if trace else 0)-(CP-1)*PAGE,3,112)
+    groups[CP-1]+=struct.pack('<BBhBH',7,0,stop+4+(5 if diagnostic else 0)-(CP-1)*PAGE,3,112)
     for pos,obj,dest in [(24,1,THUNK),(32,1,starts[-1]),(48,3,56)]+[
             (56+i*4,1,syms[s][1]) for i,s in enumerate(p.SERVICES)]:
         groups[CP]+=struct.pack('<BBhBI' if dest>65535 else '<BBhBH',
@@ -157,6 +165,18 @@ class PackTest(unittest.TestCase):
             self.assertEqual(p.audit_packed(out,parts),23)
             mutated=bytearray(out);mutated[h(0x80)+CP*PAGE]=1
             with self.assertRaises(p.AuditError):p.audit_packed(mutated,parts)
+
+    def test_fullscreen_service(self):
+        for trace in (False,True):
+            raw,mapping=fixture(trace=trace,fullscreen=True)
+            packed,parts=p.pack(raw,mapping,'et4k',trace)
+            self.assertEqual(p.audit_packed(packed,parts),23)
+            disk=struct.unpack_from('<I',raw,LE+0x80)[0]
+            for offset in (6,9,18,20,22,25):
+                corrupt=bytearray(raw)
+                corrupt[disk+LAB+offset]^=1
+                with self.assertRaises(p.AuditError):
+                    p.pack(corrupt,mapping,'et4k',trace)
 
     def test_serial_marker_contract(self):
         raw,mapping=fixture(trace=True)

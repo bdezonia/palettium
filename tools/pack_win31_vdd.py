@@ -3,7 +3,7 @@
 """Audit/pack the explicitly selected system-only VDD lab, not a release VDD.
 
 Accept the observed Watcom flat CODE / zero-file-pages BSS / _LDATA
-layout with the original VDD DDB, explicit terminal ordinal 0Dh and its
+layout with the original VDD DDB, audited lab ordinal 0Dh and its
 matching map. No OEM binary or new code is an input to the packer.
 """
 import argparse
@@ -155,6 +155,19 @@ def audit_bridges(code, symbols, bypos):
          not any(p<getter+6 and p+4>grab and p!=getter+1 for p in bypos),
          'wrong resident lab grab callback or address relocation')
     lab=svc[-1]
+    # v0313 checks the full-screen contract before the historical fatal
+    # suffix. Verify both branches, ordinal, call target and frame restore.
+    if take(code,lab,1)==b'\x9c':
+        head=bytes.fromhex('9c60fc8bc4506a0de8')
+        tail=bytes.fromhex('83c40883f8017503619dc3619d')
+        pos=lab+len(head)
+        end=pos+4+len(tail)
+        need(take(code,lab,len(head))==head and
+             relative_target(code,pos)==symbols['_pal_vdd_public_dispatch_native'] and
+             take(code,pos+4,len(tail))==tail and
+             not any(p<end and p+4>lab for p in bypos),
+             'wrong full-screen update dispatch or frame restore')
+        lab=end
     # v0283 adds a cdecl diagnostic call immediately following CLD;
     # v0282 raw artifacts remain packable without the optional trace.
     traced_stop='_pal_vdd_lab_update_stop' in symbols

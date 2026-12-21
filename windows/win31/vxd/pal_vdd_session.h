@@ -8,13 +8,18 @@
 struct PAL_Win31VddRuntime;
 enum { PAL_VDD_FIRMWARE_FAILED=0, PAL_VDD_FIRMWARE_TEXT=1,
        PAL_VDD_FIRMWARE_UNAVAILABLE=2 };
+typedef enum PAL_VddPresentation {
+    PAL_VDD_PRESENTATION_UNKNOWN=0, PAL_VDD_FULLSCREEN, PAL_VDD_WINDOWED
+} PAL_VddPresentation;
+
 typedef struct PAL_VddGuestRecord {
     PAL_VgaVmStorage storage;
     PAL_Win31PageBlock pages;
     PAL_Win31GuestBinding binding;
     void *extra; /* board-specific independently owned storage; never copied */
     unsigned critical,initialized,terminating;
-    unsigned pif,hidden,windowed,track;
+    unsigned pif,hidden,track;
+    PAL_VddPresentation presentation;
 } PAL_VddGuestRecord;
 
 /* Platform callbacks perform actual BIOS/board/OS work, not generic

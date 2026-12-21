@@ -25,6 +25,7 @@ int pal_win31_vdd_public_bind(PAL_VddPublicContext *p,PAL_Win31VddRuntime *r,
        !c->mod_time || !c->grab || !c->message || !c->query_access))) return 0;
     for(i=0;i<8u;++i) if(c->identity[i]<' ' || c->identity[i]>'~') return 0;
     p->runtime=r; p->config=*c;
+    p->system_presentation=r->config.system_only?PAL_VDD_FULLSCREEN:PAL_VDD_PRESENTATION_UNKNOWN;
     return 1;
 }
 static int runtime_live(const PAL_Win31VddRuntime *r)
@@ -82,7 +83,8 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
     const RG_VideoVm *v;
     PAL_VddGuestRecord *g;
     unsigned long a,b;
-    unsigned *pif,*hidden,*windowed,*track;
+    unsigned *pif,*hidden,*track;
+    PAL_VddPresentation *presentation;
     if(service==PAL_VDD_GET_VERSION) {
         /* Ring-0 identity of this implementation, not grabber ABI
          * negotiation or claim of hardware/PM readiness. */
@@ -106,10 +108,10 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
     v=rg_video_vm_find(&r->registry,f->ebx);
     if(!v || v->state==RG_VM_STOPPED) return 0;
     g=pal_win31_vdd_session_find(&r->session,v->ref);
-    if(g) { pif=&g->pif; hidden=&g->hidden; windowed=&g->windowed; track=&g->track; }
+    if(g) { pif=&g->pif; hidden=&g->hidden; presentation=&g->presentation; track=&g->track; }
     else if(v==r->registry.system) {
         pif=&p->system_pif; hidden=&p->system_hidden;
-        windowed=&p->system_windowed; track=&p->system_track;
+        presentation=&p->system_presentation; track=&p->system_track;
     } else return 0;
     switch(service) {
     case PAL_VDD_PIF_STATE:
@@ -119,7 +121,13 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
         *hidden=f->eax!=0; return 1;
     case PAL_VDD_SET_VM_TYPE:
         if(!p->config.vm_policy || !p->config.vm_policy(p->config.cookie,v->ref,service,f->eax!=0)) return 0;
-        *windowed=f->eax!=0; return 1;
+        *presentation=f->eax?PAL_VDD_WINDOWED:PAL_VDD_FULLSCREEN;
+        return 1;
+    case PAL_VDD_CHECK_UPDATE_SOON:
+        /* Input hooks supply the current VM. Unknown presentation cannot
+         * discharge a window update, even on a newly reused VM handle. */
+        return v->state==RG_VM_RUNNABLE && f->ebx==pal_vdd_sched_current() &&
+               *presentation==PAL_VDD_FULLSCREEN;
     case PAL_VDD_SET_HCUR_TRACK:
         *track=1; return 1;
     case PAL_VDD_GET_MOD_TIME:
@@ -148,7 +156,7 @@ int pal_win31_vdd_public_service(PAL_VddPublicContext *p,unsigned service,PAL_Vd
     int ok;
     if(!f || service>=PAL_VDD_SERVICE_COUNT) return 0;
     if(service==PAL_VDD_QUERY_ACCESS) return query(p,f);
-    if(!p || !p->runtime || p->busy || service==PAL_VDD_CHECK_UPDATE_SOON ||
+    if(!p || !p->runtime || p->busy ||
        !p->config.scope || !p->config.scope(p->config.cookie,(PAL_Win31VddService)service,f)) {
         PAL_TRACE(0x67u,service); PAL_TRACE_FREEZE(2u);
         return 0;
