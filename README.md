@@ -1289,3 +1289,8 @@ The v0308 register snapshot identified SR01 bit 5 as the sole mismatch
 on a B800 text-page demand. v0309 handles that display state in the
 qualified system-only text decoder. See the [evidence](docs/v0309-blanked-text-handback.md)
 and the [native exit test](handoff/HANDOFF-v0309.md).
+
+### v0310 — system-only native handback checkpoint
+
+Two v0309 Enhanced sessions returned to responsive DOS, including one with
+a group opened by mouse. See the [native results](docs/v0310-system-only-handback.md).

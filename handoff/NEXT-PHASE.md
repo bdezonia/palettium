@@ -1,3 +1,9 @@
+# v0310 — qualify the shared Win3.1 VDD service contract
+
+Use the [v0310 handoff](HANDOFF-v0310.md). The two system-only native exit
+comparisons are complete. Continue with Check_Update_Soon and the matched
+display/grabber contract before qualifying DOS VM switching.
+
 # v0309 — test blanked B800 admission and mouse movement after exit
 
 Follow the [v0309 test](HANDOFF-v0309.md). Capture the pre-mouse status,

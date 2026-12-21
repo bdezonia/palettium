@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0309. If using the historical v0255 full snapshot,
+snapshot, including v0310. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0309.md and docs/v0309-blanked-text-handback.md
+HANDOFF-v0310.md and docs/v0310-system-only-handback.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,8 +22,6 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0309. v0308 traced a B800 refusal with SR01=20h as the
-only mismatch. Mouse movement triggered the subsequent DOS crash.
-v0309 handles the observed screen blanking. Follow the Windows handback
-test and use the native status and DOS response to guide v0310.
-The owner runs the full suite locally; use focused checks in development.
+Resume from v0310. Keep the tested v0309 driver for native comparison.
+The next task is the shared Win3.1 VDD service and matched interfaces.
+The owner runs the full suite locally. Use focused checks in development.

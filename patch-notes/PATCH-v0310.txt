@@ -1,0 +1,1 @@
+v0310 over v0309. Records the keyboard and mouse desktop/exit comparisons, raw logs and screenshots. Updates README and handoff. Documentation and evidence only.
