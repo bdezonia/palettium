@@ -1298,3 +1298,7 @@ a group opened by mouse. See the [native results](docs/v0310-system-only-handbac
 ### v0311 — Windows 3.1 update notification contract
 
 The VGA keyboard hook and virtual mouse driver request an early per-VM display change check. See the [caller contract](docs/v0311-check-update-soon.md) and [handoff](handoff/HANDOFF-v0311.md).
+
+### v0312 — retail Check_Update_Soon comparison
+
+The supplied Windows 3.1 executable confirms both input hooks and the deferred display check. See the [retail evidence](docs/v0312-retail-update-soon.md).
