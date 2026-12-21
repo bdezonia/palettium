@@ -86,15 +86,22 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
     }
     return 1;
 }
+/* SR01 bit 5 blanks scanout. The odd/even text address decoder has
+ * the same plane and row selection in either display state. */
+static int text_clock(rg_u8 value)
+{
+    return value==0 || value==0x20u;
+}
 /* After KEY disable, admit only the layouts qualified for that
  * sequence. Each aperture block still needs the shared row checks. */
 static int owner_decoder(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r)
 {
     if(s->disable_seen==KEY_DISABLED_TEXT) {
         if(!r || !s->system_only || s->regs.bank || r->misc!=0x67u ||
-           r->seq[0]!=3 || r->seq[1] || r->seq[3]) return 0;
-        return (r->seq[2]==3 && r->seq[4]==2 && r->gc[5]==0x10 && r->gc[6]==0x0e) ||
-               (r->seq[2]==4 && r->seq[4]==7 && !r->gc[5] && r->gc[6]==4);
+           r->seq[0]!=3 || r->seq[3]) return 0;
+        return (text_clock(r->seq[1]) && r->seq[2]==3 && r->seq[4]==2 &&
+                r->gc[5]==0x10 && r->gc[6]==0x0e) ||
+               (!r->seq[1] && r->seq[2]==4 && r->seq[4]==7 && !r->gc[5] && r->gc[6]==4);
     }
     return !s->disable_seen || (r && r->misc==0xe3u && r->seq[0]==3 &&
            (r->seq[1]&~32u)==1 && r->seq[4]==6 && !(r->gc[5]&0x70u) &&
@@ -426,7 +433,7 @@ static unsigned long text_row_diagnostic(const void *cookie,const PAL_VgaRegiste
     observed[3]=r->seq[3]; observed[4]=r->misc; observed[5]=r->seq[0];
     observed[6]=r->gc[5]; observed[7]=r->gc[6];
     for(i=0;i<8u;++i) {
-        if(observed[i]!=expected[i]) {
+        if(observed[i]!=expected[i] && !(i==2u && text_clock(observed[i]))) {
             if(!mask) first=i;
             mask|=1u<<i;
         }

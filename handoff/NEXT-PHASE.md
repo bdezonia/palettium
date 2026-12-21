@@ -1,3 +1,9 @@
+# v0309 — test blanked B800 admission and mouse movement after exit
+
+Follow the [v0309 test](HANDOFF-v0309.md). Capture the pre-mouse status,
+then test mouse movement if the VDD reports clean handback. The owner
+runs the full suite locally.
+
 # v0308 — collect the precise B800 state
 
 Follow [the one-run procedure](HANDOFF-v0308.md). The owner runs full

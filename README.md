@@ -1282,3 +1282,10 @@ v0307 handles this sequence in the system-only AX backend. See the
 The v0307 DOS font test passed. The pre-mouse screenshot records a later
 B800 page refusal. See the [decoder](docs/v0308-b800-refusal.md) and
 [Windows test](handoff/HANDOFF-v0308.md).
+
+### v0309 — screen blanking during text handback
+
+The v0308 register snapshot identified SR01 bit 5 as the sole mismatch
+on a B800 text-page demand. v0309 handles that display state in the
+qualified system-only text decoder. See the [evidence](docs/v0309-blanked-text-handback.md)
+and the [native exit test](handoff/HANDOFF-v0309.md).

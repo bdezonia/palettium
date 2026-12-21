@@ -1,0 +1,1 @@
+v0309 source overlay for v0308. Accept the observed blanked text clock on the qualified AX B800 path. See handoff/HANDOFF-v0309.md.

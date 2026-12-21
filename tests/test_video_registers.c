@@ -4209,6 +4209,9 @@ static void coverage_profile_reset(void)
                 native_owner_write(&s,0x3ce,0x0005,1);
                 assert(pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)!=PAL_VGA_ADMIT_DIRECT);
                 native_owner_write(&s,0x3ce,0x0406,1);
+                native_owner_write(&s,0x3c4,0x2001,1);
+                assert(pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)!=PAL_VGA_ADMIT_DIRECT);
+                native_owner_write(&s,0x3c4,0x0001,1);
                 assert(!s.owner_map.exposed && pal_vdd_page_resolve_native(0xa0,100));
                 expect_out_closed=1;
                 native_owner_write(&s,0x3c4,0x0302,1);
@@ -4216,7 +4219,15 @@ static void coverage_profile_reset(void)
                 native_owner_write(&s,0x3c4,0x0204,1);
                 native_owner_write(&s,0x3ce,0x1005,1);
                 native_owner_write(&s,0x3ce,0x0e06,1);
-                assert(pal_vdd_page_resolve_native(0xb8,100));
+                /* v0308 first B800 fault: blanked, no prior mapping. */
+                native_owner_write(&s,0x3c4,0x2001,1);
+                assert(!s.owner_map.exposed && s.owner_map.regs->seq[1]==0x20);
+                assert(pal_vdd_page_resolve_native(0xb8,100) &&
+                       route_pte[0][24]==0xb8007UL && s.owner_map.exposed==(1UL<<24) &&
+                       !pal_vga_coverage_clean(&s.owner_map.coverage,0));
+                native_owner_write(&s,0x3c4,0x0001,1);
+                assert(s.owner_map.valid && s.owner_map.exposed==(1UL<<24));
+                native_owner_write(&s,0x3c4,0x2001,1);
                 if(trial>=16) {
                     unsigned long code,ports;
                     /* Each variant has the original E9/07 masked signature
@@ -6907,6 +6918,10 @@ int main(int argc,char **argv)
     /* Real native board factories bind one resident instance per
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--owner-profile-reset")) {
+        coverage_profile_reset();
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--system-entry-splash")) {
         system_platform_test(1,0,1,0); system_platform_test(4,1,1,0);
         return 0;
