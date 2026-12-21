@@ -88,7 +88,6 @@ typedef enum PAL_VgaOwnerConfig {
 typedef struct PAL_VgaResetProfile {
     const PAL_VgaOwnerWrite *writes;
     unsigned count;
-    int (*eligible)(const void *,const PAL_VgaRegisterState *,const PAL_VgaAccessState *);
     int (*verify)(void *,const PAL_VgaRegisterState *,const PAL_VgaOwnerReadIo *,int release);
 } PAL_VgaResetProfile;
 
@@ -138,7 +137,10 @@ typedef struct PAL_VgaOwnerMapOps {
     int (*sequence_read)(const PAL_VgaRegisterState *,unsigned,rg_u8);
     int (*finish_sequence)(void *,const PAL_VgaRegisterState *,
                            const PAL_VgaOwnerReadIo *,unsigned,rg_u8,unsigned read_seen);
-    const PAL_VgaResetProfile *reset;
+    /* Pure selection at assertion. The chosen immutable profile remains
+     * pinned as the caller programs new Misc and sequencer values. */
+    const PAL_VgaResetProfile *(*select_reset)(const void *,const PAL_VgaRegisterState *,
+                                               const PAL_VgaAccessState *);
     /* Optional board-specific read of the physical prior for a qualified
      * indexed repeat. Nonzero requires a fence even on an atomic OUTW. */
     int (*repeat_prior)(const void *,const PAL_VgaRegisterState *,
@@ -182,6 +184,7 @@ typedef struct PAL_VgaOwnerMap {
     PAL_VgaScratchCoverage coverage;
     unsigned long exposed;
     unsigned valid, ever_exposed, sequence_read_seen, reset_step;
+    const PAL_VgaResetProfile *active_reset;
     PAL_VgaOwnerConfig config;
     PAL_VgaOwnerLoss loss;
     /* First unsupported standard transition, even if no epoch loss

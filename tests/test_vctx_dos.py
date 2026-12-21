@@ -7,6 +7,8 @@ import tempfile
 exe = Path("tests/exes/vctx-dos-test").resolve()
 
 def run(args, fault, code, *expected):
+    command=next(iter(args), "")
+    reset=command in ("RETURN","RESET")
     with tempfile.TemporaryDirectory() as tmp:
         log = Path(tmp) / "PALVCTX.TXT"
         log.write_text("stale log")
@@ -15,14 +17,14 @@ def run(args, fault, code, *expected):
             env["PAL_ET_PAGES"]=str(int(args[-1])//256)
         if len(args)>1 and args[0]=="QUAL":
             env["PAL_ADDR_ET" if args[1]=="ET4K" else "PAL_ADDR_IBM"]="1"
-        if args[0:1]==["RESET"]: env["PAL_RESET_PROBE"]="1"
+        if reset: env["PAL_RESET_PROBE"]="1"
         if fault:
             env[fault] = "1"
         proc = subprocess.run([str(exe), *args], cwd=tmp, env=env,
-                              capture_output=True, text=True, timeout=60 if args[0:1]==["RESET"] else 30)
+                              capture_output=True, text=True, timeout=60 if reset else 30)
         report = log.read_text()
         assert proc.returncode == code, (proc.returncode, proc.stderr, report)
-        assert "stale log" not in report and ("BUILD v0304" if args[0:1]==["RESET"] else "BUILD v0221") in report
+        assert "stale log" not in report and ("BUILD v0306" if command=="RETURN" else "BUILD v0304" if reset else "BUILD v0221") in report
         assert f"Result exit code={code}" in report
         for fragment in expected:
             assert fragment in report, (fragment, report)
@@ -229,3 +231,12 @@ run(board,"PAL_RESET_CR3F",1,"before=01 after=01 zero-repeat=SKIPPED")
 run(["RESET","ET4K","512"],None,2,"confirmed 1MiB only")
 run(board,"PAL_WINDOWS",2,"Windows detected")
 print("PASS: RESET stock setup prefix, both bank witnesses, VRAM, latch, protected register, CR3F and preflight failures")
+
+return_case=["RETURN","ET4K","1024"]
+report=run(return_case,None,0,"RETURN graphics-to-text memory=PASS latches=PASS","Text restored=03 page 0")
+assert report.count("bank=00/00 Misc=E3/67 SR01-04=00030002")==2
+assert report.count("AC phase=PASS DAC continuation=11,22,33")==2
+assert report.count("zero-repeat=PASS")==2
+run(return_case,"PAL_RESET_VRAM_LOST",1,"RETURN graphics-to-text memory=FAIL latches=PASS")
+run(return_case,"PAL_RESET_LATCH_LOST",1,"RETURN graphics-to-text memory=PASS latches=FAIL")
+run(["RETURN","ET4K","512"],None,2,"confirmed 1MiB only")

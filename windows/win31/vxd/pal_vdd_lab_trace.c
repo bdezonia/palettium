@@ -25,17 +25,21 @@ static unsigned lcr,ier,dll,dlm,green,stage_byte,detail_byte;
 static unsigned last_page,last_code;
 static unsigned blocked_port,blocked_index,blocked_value,blocked_prior,loss_value;
 static unsigned long last_layout;
+/* The startup reset may finish long before another reset starts on
+ * exit. Keep the most recent assertion and its own completion state. */
 static unsigned reset_seen,reset_done,reset_misc,reset_clock,reset_phases,reset_attr,reset_config,reset_step;
 void pal_vdd_lab_reset_entry(unsigned misc,unsigned clock,unsigned phases,unsigned attr)
 {
-    if(dumped || reset_seen) return;
-    reset_seen=1; reset_misc=misc; reset_clock=clock;
-    reset_phases=phases; reset_attr=attr;
+    if(dumped) return;
+    reset_seen=1; reset_done=0; reset_step=0;
+    reset_misc=misc; reset_clock=clock; reset_phases=phases; reset_attr=attr;
 }
 void pal_vdd_lab_reset_state(unsigned config,unsigned step,int pending)
 {
     if(dumped || !reset_seen || reset_done) return;
-    reset_config=config; reset_step=step;
+    /* A refused assertion can still carry the previous map step count. */
+    reset_config=config;
+    if(pending || reset_step) reset_step=step;
     reset_done=!pending;
 }
 void pal_vdd_lab_page_failure(unsigned page,unsigned code,unsigned long layout)
@@ -138,7 +142,7 @@ static void dump_events(unsigned reason)
     unsigned i,slot;
     dumped=1;
     if(!uart_begin()) return;
-    character('V'); field(0x0305u,4); field(reason,2);
+    character('V'); field(0x0306u,4); field(reason,2);
     field(older,8); field(later,8); line_end();
     character('K'); field(stage_byte,2); field(detail_byte,2); field(green,2);
     field(red,2); line_end();
@@ -159,6 +163,21 @@ static void dump_events(unsigned reason)
     if(reset_seen) {
         character('Q'); field(reset_misc,2); field(reset_clock,2); field(reset_phases,2);
         field(reset_attr,2); field(reset_config,2); field(reset_step,2); line_end();
+    }
+    /* Put the nearest original owner I/O before the long listing.
+     * A host capture can end in its first 4 KiB. Keep the complete
+     * chronological ring below for captures that reach the trailer. */
+    if(loss) {
+        unsigned n=0;
+        slot=next;
+        for(i=0;i<count && n<16u;++i) {
+            const TraceEvent *e;
+            slot=(slot+BEFORE-1u)%BEFORE;
+            e=&events[slot];
+            if(e->kind=='W' || e->kind=='R' || e->kind=='I') {
+                character('N'); character(' '); event_line(e); ++n;
+            }
+        }
     }
     slot=(next+BEFORE-count)%BEFORE;
     for(i=0;i<count && !uart_dead;++i) {

@@ -48,7 +48,7 @@ static int finish_key(void *cookie,const PAL_VgaRegisterState *r,
         if(!read_seen || port!=0x3d8u || value!=0x29u || !check_setup_controls(s,r,io) ||
            !pal_vga_owner_check_indices(io,0x3c4u,r->seq_index,indices+2,seq_data,3) ||
            !pal_vga_owner_check_indices(io,0x3ceu,r->gc_index,indices,setup_gc,9)) return 0;
-        s->disable_seen=1; s->key_seen=s->setup_verified=s->attr_stage=0;
+        s->disable_seen=1; s->key_seen=s->text_verified=s->setup_verified=s->attr_stage=0;
         return 1;
     }
     s->key_seen=(rg_u8)(s->regs.valid && r && io && io->read &&
@@ -63,7 +63,7 @@ static int seed(void *cookie,const PAL_VgaContextImage *i)
 {
     ET4K_OwnerMapState *s=cookie;
     if(!s) return 0;
-    s->key_seen=s->setup_verified=s->cr31_seen=0;
+    s->key_seen=s->text_verified=s->setup_verified=s->cr31_seen=0;
     s->disable_pending=s->disable_seen=s->attr_stage=0;
     s->cr31=0;
     if(!et4k_context_seed_extra(i->binding,&s->regs,i->extra)) return 0;
@@ -155,7 +155,9 @@ static PAL_VgaOwnerMapEvent sample_cr31(ET4K_OwnerMapState *s,
 static int control_prior(const ET4K_OwnerMapState *s,const PAL_VgaRegisterState *r,
                          unsigned port,unsigned index,rg_u8 *prior)
 {
-    if(index==0x3fu && port==0x3d5u && (r->misc&1u) && s->setup_verified) {
+    if(index==0x3fu && port==0x3d5u && (r->misc&1u) &&
+       (s->setup_verified || (s->text_verified && r->misc==0x67 && !s->regs.bank &&
+        r->seq[0]==3 && !r->seq[1] && r->seq[2]==3 && !r->seq[3] && r->seq[4]==2))) {
         *prior=0;
         return 1;
     }
@@ -276,7 +278,7 @@ static const PAL_VgaOwnerWrite setup_writes[]={
     {0x3c2,0,0xe3}, {0x3d5,0x34,8}, {0x3d5,0x31,0},
     {0x3c5,6,0}, {0x3c5,7,0xfc}, {0x3c5,0,3}
 };
-static int reset_eligible(const void *cookie,const PAL_VgaRegisterState *r,
+static int reset_entry(const void *cookie,const PAL_VgaRegisterState *r,
                           const PAL_VgaAccessState *a)
 {
     const ET4K_OwnerMapState *s=cookie;
@@ -284,7 +286,6 @@ static int reset_eligible(const void *cookie,const PAL_VgaRegisterState *r,
     return s && s->key_seen && control_profile(&s->regs) && r->seq[0]==3 &&
            !(r->seq[1]&0x20u) && a && a->color_io && a->attr_data && !a->attr_index &&
            (a->known&phases)==phases &&
-           ((r->misc==0x67u && s->regs.bank==0) || (r->misc==0xe3u && s->regs.bank==0x11u)) &&
            s->regs.crtc32_37[2]==8 && !s->regs.seq6_7[0] && s->regs.seq6_7[1]==0xfcu &&
            !s->regs.attr16;
 }
@@ -314,15 +315,45 @@ static int verify_reset(void *cookie,const PAL_VgaRegisterState *r,
                         const PAL_VgaOwnerReadIo *io,int release)
 {
     ET4K_OwnerMapState *s=cookie;
-    s->attr_stage=s->setup_verified=s->key_seen=0;
+    s->attr_stage=s->text_verified=s->setup_verified=s->key_seen=0;
     if(!check_setup_controls(s,r,io)) return 0;
     s->cr31_seen=1; s->cr31=0;
     s->setup_verified=(rg_u8)release;
     return 1;
 }
-static const PAL_VgaResetProfile setup_reset={
-    setup_writes,sizeof(setup_writes)/sizeof(setup_writes[0]),reset_eligible,verify_reset
+static int verify_text_reset(void *cookie,const PAL_VgaRegisterState *r,
+                             const PAL_VgaOwnerReadIo *io,int release)
+{
+    ET4K_OwnerMapState *s=cookie;
+    static const rg_u8 memory_index=4,planar=6;
+    if(!verify_reset(s,r,io,release) || (!release &&
+       !pal_vga_owner_check_indices(io,0x3c4u,r->seq_index,&memory_index,&planar,1))) return 0;
+    s->setup_verified=0;
+    s->text_verified=(rg_u8)release;
+    return 1;
+}
+static const PAL_VgaOwnerWrite text_writes[]={
+    {0x3c5,0,1}, {0x3c5,1,0}, {0x3c5,2,3}, {0x3c5,3,0}, {0x3c5,4,2},
+    {0x3c2,0,0x67}, {0x3d5,0x34,8}, {0x3d5,0x31,0},
+    {0x3c5,6,0}, {0x3c5,7,0xfc}, {0x3c5,0,3}
 };
+static const PAL_VgaResetProfile *select_reset(const void *cookie,const PAL_VgaRegisterState *r,
+                                              const PAL_VgaAccessState *a)
+{
+    const ET4K_OwnerMapState *s=cookie;
+    static const PAL_VgaResetProfile graphics={
+        setup_writes,sizeof(setup_writes)/sizeof(setup_writes[0]),verify_reset
+    };
+    static const PAL_VgaResetProfile text={
+        text_writes,sizeof(text_writes)/sizeof(text_writes[0]),verify_text_reset
+    };
+    if(!reset_entry(s,r,a)) return 0;
+    if((r->misc==0x67u && !s->regs.bank) || (r->misc==0xe3u && s->regs.bank==0x11u))
+        return &graphics;
+    if(s->system_only && r->misc==0xe3u && !s->regs.bank && r->seq[1]==1u && r->seq[4]==6u)
+        return &text;
+    return 0;
+}
 
 static int byte(const void *cookie,const PAL_VgaRegisterState *r,rg_offset cap,
                   rg_offset physical,int writing,PAL_VgaMemAddress *address)
@@ -355,7 +386,7 @@ static int snapshot(const void *cookie,const PAL_VgaContextIo *b,
     return s && s->regs.valid && !s->disable_seen && et4k_snapshot_latches(b->io,b->capacity,1,
                                       s->regs.bank,scratch,latches);
 }
-static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,&setup_reset,repeat_prior};
+static const PAL_VgaOwnerMapOps ops={seed,rows,extension,0,extension_data,byte,snapshot,1,1,key_read,finish_key,select_reset,repeat_prior};
 int et4k_owner_map_bind(PAL_VgaOwnerMap *m,ET4K_OwnerMapState *s,
                          const ET4K_ContextIo *b)
 {

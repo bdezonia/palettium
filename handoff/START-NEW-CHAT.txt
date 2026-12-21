@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0305. If using the historical v0255 full snapshot,
+snapshot, including v0306. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0305.md and docs/v0305-display-address-notification.md
+HANDOFF-v0306.md and docs/v0306-desktop-and-text-return.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,8 +22,10 @@ Explicit lab branch fully links under GNU with unsupported ordinal
 terminal refusal, not dummy success. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0305. Native v0304 DOS qualification passed. The Windows
-run reached a validated protected-mode request with AL=0Ch. The v0305
-system platform implements DspDrvr_Addresses with full AX and DX checks.
-Test v0305 once in Enhanced mode and use that result to guide v0306.
-Desktop entry and a normal return to DOS still need native confirmation.
+Resume from v0306. Desktop entry is native-confirmed on v0305. After
+exit, DOS VER succeeded once and the VM rebooted. The trace records a
+blocked graphics-to-text sequencer reset, CR3F loss and A000 refusal.
+v0306 qualifies the text reset in the sole system VM. Run the native
+DOS RETURN probe, then on pass test Windows exit and DOS stability.
+The delayed reboot's cause remains open. Continue the hardware-independent
+VDD service work after stabilizing DOS handback.

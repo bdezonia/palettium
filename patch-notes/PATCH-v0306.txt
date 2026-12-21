@@ -1,0 +1,6 @@
+Palettium v0306 incremental source overlay for v0305.
+Preserves first desktop evidence and the ensuing return-to-DOS failure.
+Adds a system-only AX text reset profile, common sequence selection,
+DOS RETURN qualification and a short near-loss serial summary.
+Verify with sha256sum -c checksums/CHECKSUMS-v0306.sha256.
+Follow handoff/HANDOFF-v0306.md for native tests.

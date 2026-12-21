@@ -13,8 +13,6 @@ int pal_vga_owner_map_bind(PAL_VgaOwnerMap *m,const PAL_VgaContextIo *b,
 {
     if(!m || m->binding || !b || !b->io || !ops || !ops->seed || !ops->rows)
         return 0;
-    if(ops->reset && (!ops->reset->writes || !ops->reset->count ||
-       !ops->reset->eligible || !ops->reset->verify)) return 0;
     m->binding=b; m->ops=ops; m->board=state;
     pal_vga_owner_map_clear(m);
     return 1;
@@ -29,7 +27,7 @@ int pal_vga_owner_map_bind_live(PAL_VgaOwnerMap *m,const PAL_VgaLiveIo *live)
 void pal_vga_owner_map_clear(PAL_VgaOwnerMap *m)
 {
     if(!m) return;
-    m->sequence_read_seen=0; m->reset_step=0;
+    m->sequence_read_seen=0; m->reset_step=0; m->active_reset=0;
     m->valid=0; m->ever_exposed=0; m->exposed=0; m->regs=0;
     m->config=PAL_VGA_CONFIG_STABLE;
     memset(&m->loss,0,sizeof(m->loss));
@@ -188,20 +186,24 @@ static int data_out(const PAL_VgaRegisterState *r,const PAL_VgaAccessState *a,
  * extension configuration is not a recoverable reset. Merely
  * selecting a register has no memory/configuration effect. */
 static PAL_VgaOwnerConfig next_config(const PAL_VgaOwnerMap *m,
-                  const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w,int *extension)
+                  const PAL_VgaAccessState *a,const PAL_VgaOwnerWrite *w,int *extension,
+                  const PAL_VgaResetProfile **profile)
 {
     const PAL_VgaRegisterState *r=m->regs;
     unsigned port=w->port,index=w->index,value=w->value;
     unsigned active=(r->misc&1u)?0x3d4u:0x3b4u;
     PAL_VgaOwnerConfig state=m->config;
-    *extension=0;
+    *extension=0; *profile=0;
     if(state==PAL_VGA_CONFIG_BLOCKED || state==PAL_VGA_CONFIG_SEQUENCE ||
        state==PAL_VGA_CONFIG_PROFILE_RESET) return state;
     switch(port) {
     case 0x3c5u:
         if(index==0u) {
-            if(value==1u && state==PAL_VGA_CONFIG_STABLE && m->ops->reset &&
-               m->ops->reset->eligible(m->board,r,a)) return PAL_VGA_CONFIG_PROFILE_RESET;
+            if(value==1u && state==PAL_VGA_CONFIG_STABLE && m->ops->select_reset) {
+                *profile=m->ops->select_reset(m->board,r,a);
+                if(*profile) return (*profile)->writes && (*profile)->count && (*profile)->verify ?
+                    PAL_VGA_CONFIG_PROFILE_RESET:PAL_VGA_CONFIG_BLOCKED;
+            }
             if((value&3u)==3u)
                 return (r->seq[0]&3u)==3u || state==PAL_VGA_CONFIG_RESET ?
                        state:PAL_VGA_CONFIG_BLOCKED;
@@ -264,6 +266,7 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
     PAL_VgaOwnerConfig next;
     PAL_VgaOwnerAdmission result;
     rg_u8 *field=0,old;
+    const PAL_VgaResetProfile *profile;
     int ext,touches;
     if(!m || !m->valid || !m->regs) return 0;
     r=m->regs;
@@ -271,7 +274,7 @@ int pal_vga_owner_map_needs_fence(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
     /* Keep the pre-OUT fence for inactive data (including OUTW).
      * An unexpected decode could otherwise touch a live layout. */
     if(w.port==((r->misc&1u)?0x3b5u:0x3d5u)) return 1;
-    next=next_config(m,a,&w,&ext);
+    next=next_config(m,a,&w,&ext,&profile);
     if(next!=PAL_VGA_CONFIG_STABLE &&
        (m->config==PAL_VGA_CONFIG_STABLE || m->exposed)) return 1;
     if((next==PAL_VGA_CONFIG_RESET || next==PAL_VGA_CONFIG_PROFILE_RESET) &&
@@ -328,11 +331,12 @@ void pal_vga_owner_map_prepare_io(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
                                PAL_VgaScratchShadow *scratch)
 {
     PAL_VgaOwnerWrite w;
+    const PAL_VgaResetProfile *profile;
     int ext;
     if(!m || !m->valid || !m->regs) return;
     m->attr_repeat_pending=0;
     if(data_out(m->regs,a,port,width,value,&w)) {
-        PAL_VgaOwnerConfig next=next_config(m,a,&w,&ext);
+        PAL_VgaOwnerConfig next=next_config(m,a,&w,&ext,&profile);
         rg_u8 prior;
         if(next==PAL_VGA_CONFIG_STABLE && m->ops->repeat_prior &&
            m->ops->repeat_prior(m->board,m->regs,&w,&prior)) {
@@ -350,8 +354,9 @@ void pal_vga_owner_map_prepare_io(PAL_VgaOwnerMap *m,const PAL_VgaAccessState *a
         if(next==PAL_VGA_CONFIG_PROFILE_RESET && m->config==PAL_VGA_CONFIG_STABLE) {
             /* Set the gate before reversible selector access. */
             m->config=next;
+            m->active_reset=profile;
             m->reset_step=0;
-            if(m->exposed || !m->ops->reset->verify(m->board,m->regs,io,0))
+            if(m->exposed || !m->active_reset->verify(m->board,m->regs,io,0))
                 next=PAL_VGA_CONFIG_BLOCKED;
         }
         if(next==PAL_VGA_CONFIG_BLOCKED && m->config!=PAL_VGA_CONFIG_BLOCKED &&
@@ -567,7 +572,7 @@ static int refresh_standard(PAL_VgaOwnerMap *m,const PAL_VgaOwnerReadIo *io)
  * of a reset whose side effects were qualified for a specific sequence. */
 static int profile_event(PAL_VgaOwnerMap *m,unsigned port,int writing,rg_u8 value)
 {
-    const PAL_VgaOwnerWrite *expected=&m->ops->reset->writes[m->reset_step];
+    const PAL_VgaOwnerWrite *expected=&m->active_reset->writes[m->reset_step];
     unsigned index=0;
     if(writing && (port==0x3c4u || port==0x3d4u || port==0x3b4u || port==0x3ceu))
         return port+1u==expected->port && value==expected->index;
@@ -631,8 +636,8 @@ PAL_VgaOwnerObservation pal_vga_owner_map_observe(PAL_VgaOwnerMap *m,
     if(m->valid && m->config==PAL_VGA_CONFIG_PROFILE_RESET) {
         if(m->exposed || !profile_event(m,port,writing,value))
             lose(m,s,PAL_VGA_LOSS_SEQUENCE);
-        else if(m->reset_step==m->ops->reset->count) {
-            if(!profile_standard(m->regs,io) || !m->ops->reset->verify(m->board,m->regs,io,1))
+        else if(m->reset_step==m->active_reset->count) {
+            if(!profile_standard(m->regs,io) || !m->active_reset->verify(m->board,m->regs,io,1))
                 lose(m,s,PAL_VGA_LOSS_REFRESH);
             else m->config=PAL_VGA_CONFIG_STABLE;
         }

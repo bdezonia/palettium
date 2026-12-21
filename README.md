@@ -1260,3 +1260,11 @@ The system-only Win3.1 VDD now accepts the VGA display driver's address
 notification. Native v0304 passed DOS qualification and reached the PM
 interface during Windows startup. Follow the [v0305 desktop and exit
 test](handoff/HANDOFF-v0305.md).
+
+### v0306 — DOS handback after the first Enhanced-mode desktop
+
+v0305 launched Program Manager and returned far enough to run DOS VER. The
+VM subsequently rebooted. v0306 qualifies the observed text-mode reset in
+the system-only VDD and adds a DOS measurement for this direction of travel.
+See the [evidence](docs/v0306-desktop-and-text-return.md) and the
+[native procedure](handoff/HANDOFF-v0306.md).

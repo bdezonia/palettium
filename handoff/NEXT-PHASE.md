@@ -1,3 +1,10 @@
+# v0306 — qualify a stable return to DOS
+
+v0305 reached Program Manager and ran VER after exit, then the VM rebooted.
+Run the [DOS RETURN and Enhanced-mode handback procedure](HANDOFF-v0306.md).
+The [trace analysis](../docs/v0306-desktop-and-text-return.md) records the
+first blocked write, the loss at CR3F and the scope of the change.
+
 # v0305 — stock VGA display-driver PM call
 
 The v0304 DOS qualification passed and the Windows trace reached 65:0C.

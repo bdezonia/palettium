@@ -41,7 +41,7 @@ static void init_mode(unsigned m)
     if((m==0x13 && fault("PAL_BAD_LAYOUT")) ||
        (m==0x2e && fault("PAL_PACKBANK_BAD_LAYOUT"))) seq[4]=6;
     crtc[0x11]=0x8e; crtc[0x36]=fault("PAL_ET_LINEAR")?0x50:0x40; crtc[0x37]=0x0f; si=3; gi=4; ci=0; ai=0x20; phase=0;
-    misc=(m==3?0x67:0x63); mask=255; feature=0; di=0;
+    misc=(m==3?0x67:(reset_probe && m==0x12?0xe3:0x63)); mask=255; feature=0; di=0;
     crtc[0]=(unsigned char)(m==3?0x5f:m==0x13?0x4f:0x63);
     crtc[9]=(unsigned char)(m==3?0x4f:m==0x13?0x41:0x40);
     if(fault("PAL_SURVEY_DIFFERENT") && m==0x13) crtc[0x34]=8;

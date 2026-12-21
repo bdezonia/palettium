@@ -4103,13 +4103,18 @@ static void coverage_profile_reset(void)
     unsigned trial,i;
     unsigned long value=0,reads,writes;
     PAL_VgaScratchCoverage before;
-    for(trial=0;trial<11u;++trial) {
+    for(trial=0;trial<16u;++trial) {
+        int text=trial>=11u;
         coverage_setup(&s,4,1);
         m.measured_reset=m.owner_key_test=m.allow_owner_ext=1;
-        m.misc=s.owner_map.regs->misc=(rg_u8)(trial==1u?0xe3u:0x67u);
+        m.misc=s.owner_map.regs->misc=(rg_u8)(trial==1u || text?0xe3u:0x67u);
         m.bank=s.et_owner.regs.bank=(rg_u8)(trial==1u?0x11u:0);
         m.seq[0]=s.owner_map.regs->seq[0]=3;
-        m.seq[1]=s.owner_map.regs->seq[1]=0;
+        m.seq[1]=s.owner_map.regs->seq[1]=(rg_u8)(text?1:0);
+        if(text) {
+            s.et_owner.system_only=(rg_u8)(trial!=12u);
+            m.seq[4]=s.owner_map.regs->seq[4]=6;
+        }
         m.seq[6]=s.et_owner.regs.seq6_7[0]=0;
         m.seq[7]=s.et_owner.regs.seq6_7[1]=0xfc;
         m.crtc[0x34]=s.et_owner.regs.crtc32_37[2]=8;
@@ -4132,7 +4137,7 @@ static void coverage_profile_reset(void)
         native_owner_write(&s,0x3c5,1,0);
         assert(!s.owner_map.exposed && !expect_out_closed &&
                pal_vga_owner_map_preview(&s.owner_map,0xa0000UL,&s.context.scratch)==PAL_VGA_ADMIT_BLOCKED);
-        if(trial>=2 && trial<=4) {
+        if((trial>=2 && trial<=4) || trial==12) {
             assert(s.owner_map.config==PAL_VGA_CONFIG_BLOCKED && !s.et_owner.setup_verified &&
                    s.owner_map.blocked_write.value==1 && m.crtc_index==s.owner_map.regs->crtc_index);
             continue;
@@ -4144,15 +4149,15 @@ static void coverage_profile_reset(void)
             continue;
         }
         if(trial==6) m.force_clock=1;
-        native_owner_write(&s,0x3c4,0x0101,1);
-        if(trial==6) {
+        native_owner_write(&s,0x3c4,text && trial!=13?0x0001:0x0101,1);
+        if(trial==6 || trial==13) {
             assert(!s.owner_map.valid && !s.et_owner.setup_verified);
             continue;
         }
-        native_owner_write(&s,0x3c4,0x0f02,1);
+        native_owner_write(&s,0x3c4,text?0x0302:0x0f02,1);
         native_owner_write(&s,0x3c4,0x0003,1);
-        native_owner_write(&s,0x3c4,0x0604,1);
-        native_owner_write(&s,0x3c2,0xe3,0);
+        native_owner_write(&s,0x3c4,text?0x0204:0x0604,1);
+        native_owner_write(&s,0x3c2,text?0x67:0xe3,0);
         assert(pal_win31_vdd_context_port(&s.context,&s.map,100,PAL_WIN31_IO_BYTE_IN,0x3cc,&value));
         for(i=0;i<2u;++i) {
             native_owner_write(&s,0x3d4,i?0x31:0x34,0);
@@ -4162,13 +4167,32 @@ static void coverage_profile_reset(void)
         native_owner_write(&s,0x3c4,0x0006,1);
         native_owner_write(&s,0x3c4,0xfc07,1);
         if(trial==7) m.crtc[0x3f]=1;
-        if(trial==8) m.reset_map_change=1;
+        if(trial==8 || trial==15) m.reset_map_change=1;
         native_owner_write(&s,0x3c4,0x0300,1);
         assert(!s.owner_map.exposed && m.seq_index==0 && m.crtc_index==0x31 &&
                m.gc_index==s.owner_map.regs->gc_index);
-        if(trial==7 || trial==8) {
+        if(trial==7 || trial==8 || trial==15) {
             assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_REFRESH &&
                    !s.et_owner.setup_verified && !pal_vdd_page_resolve_native(0xa0,100));
+            continue;
+        }
+        if(text) {
+            assert(pal_vga_owner_map_ready(&s.owner_map) && s.owner_map.valid &&
+                   !s.et_owner.setup_verified && s.et_owner.text_verified &&
+                   !memcmp(before.dirty,s.owner_map.coverage.dirty,sizeof(before.dirty)));
+            if(trial==14) m.crtc[0x3f]=1;
+            native_owner_write(&s,0x3d4,0x003f,1);
+            assert(!s.owner_map.exposed && m.aperture_reads==reads && m.aperture_writes==writes);
+            if(trial==14) assert(!s.owner_map.valid && s.owner_map.loss.reason==PAL_VGA_LOSS_CONTRADICTION);
+            else {
+                assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map));
+                /* A later planar A000 demand still needs normal admission. */
+                native_owner_write(&s,0x3c4,0x2001,1);
+                native_owner_write(&s,0x3c4,0x0604,1);
+                native_owner_write(&s,0x3c4,0x0402,1);
+                native_owner_write(&s,0x3ce,0x0506,1);
+                assert(!s.owner_map.exposed && pal_vdd_page_resolve_native(0xa0,100));
+            }
             continue;
         }
         assert(s.owner_map.valid && pal_vga_owner_map_ready(&s.owner_map) && s.et_owner.setup_verified &&
@@ -4193,6 +4217,7 @@ static void coverage_profile_reset(void)
         }
     }
     switch_mock=0; route_mode=bus_model=0; fence_reset();
+    puts("PASS: system-only text return, sequence selection, release checks and late CR3F prior mismatch");
     puts("PASS: measured reset profile, ordered data, live inventory, selector recovery, CR3F zero and demand remap");
 }
 static void coverage_attr_repeats(void)
