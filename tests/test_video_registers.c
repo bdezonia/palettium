@@ -6101,7 +6101,7 @@ static PAL_VgaTextSeed life_seed;
 static ET4K_ExtRegisters life_guest_extra,life_seed_extra;
 static PAL_VgaTextBios life_bios;
 static rg_u8 life_memory[MAX_VRAM];
-static unsigned life_allocs,life_frees,life_bad_bios,life_no_seed;
+static unsigned life_allocs,life_frees,life_bad_bios,life_no_seed,life_free_failures;
 static unsigned long life_alloc(void *cookie,unsigned long n,rg_u8 **linear)
 {
     RuntimeFixture *t=cookie;
@@ -6114,6 +6114,10 @@ static unsigned long life_alloc(void *cookie,unsigned long n,rg_u8 **linear)
 static int life_release(void *cookie,unsigned long h)
 {
     assert(cookie==&runtime_fixture && h==0x2000UL);
+    if(life_free_failures) {
+        --life_free_failures;
+        return 0;
+    }
     ++life_frees; return 1;
 }
 static int life_scope(void *cookie,const PAL_VddControlFrame *f)
@@ -6708,7 +6712,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     memset(&life_guest_extra,0,sizeof(life_guest_extra)); memset(&life_seed_extra,0,sizeof(life_seed_extra));
     text_fixture(&b,pages,et); life_bios=b.bios;
     t->pages=pages; t->et=et; base.capacity=PAL_VGA_MEMORY_BYTES;
-    life_allocs=life_frees=life_bad_bios=0; life_no_seed=no_seed;
+    life_allocs=life_frees=life_bad_bios=life_free_failures=0; life_no_seed=no_seed;
     entry_reset(et); memset(&pal_vdd_control_context,0,sizeof(pal_vdd_control_context));
     memset(&pal_vdd_io_context,0,sizeof(pal_vdd_io_context));
     memset(&pal_vdd_switch_context,0,sizeof(pal_vdd_switch_context));
@@ -6837,15 +6841,34 @@ static void session_tests(unsigned pages,int et,int no_seed)
         }
         assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
         assert(!rg_video_map_guest(&r->map,ref));
+        /* Fail the free after a live DOS session, then fail its first
+         * retry. A later Create_VM must recover the only guest slot. */
+        if(i==1) life_free_failures=2;
         assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+        assert(!rg_video_vm_find(&r->registry,101) &&
+               !pal_win31_vdd_session_lookup(&r->session,ref));
+        if(i==1) {
+            assert(life_guest.storage.phase==PAL_VGA_VM_STORAGE_PENDING &&
+                   life_guest.pages.handle==0x2000UL && life_free_failures==1);
+            assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
+            assert(!life_free_failures && life_frees==1 && life_allocs==3 &&
+                   life_guest.pages.handle==0x2000UL && life_guest.pages.linear==life_memory &&
+                   life_guest.storage.phase==PAL_VGA_VM_STORAGE_PENDING &&
+                   !rg_video_vm_find(&r->registry,101) &&
+                   rg_video_map_physical(&r->map,r->system.entry.ref));
+            assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+            assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+        } else {
+            assert(life_frees==i+1 && life_guest.storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
+                   !life_guest.pages.handle && !life_guest.pages.lease);
+        }
         route_single=1;
-        assert(life_frees==i+1 && life_guest.storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
-               !rg_video_vm_find(&r->registry,101) && !pal_win31_vdd_session_lookup(&r->session,ref));
         old=ref;
     }
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts("PASS: detached DOS video pages survive failed free and retry, then the guest slot reopens");
     puts("PASS: dirty frame queued, shell refusal retried, matched completion and stale event discarded");
     puts("PASS: private text frame, clean comparison, cell and cursor changes, matched display completion");
     puts("PASS: windowed DOS update timer and fourth poll, coalescing, cancellation, stale delivery and recycled VM handle");

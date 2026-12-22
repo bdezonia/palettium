@@ -1334,3 +1334,7 @@ The [v0319 handoff](handoff/HANDOFF-v0319.md) records the native fourth-poll pas
 ## v0320 native VM timers for windowed updates
 
 The resident session adapter binds ordinary and early deadlines to the Windows VM timer. The [v0320 handoff](handoff/HANDOFF-v0320.md) gives the two-file installation and a DOS-window test of concurrent deadlines.
+
+## v0321 DOS guest video backing
+
+The [v0321 handoff](handoff/HANDOFF-v0321.md) covers recovery after Windows fails to release a guest video allocation.

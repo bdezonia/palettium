@@ -1,3 +1,7 @@
+# v0321 — DOS guest video backing
+
+The paired timer passed. Check [guest page release recovery](HANDOFF-v0321.md), then bind the board-specific private guest model to the resident session.
+
 # v0320 — qualify independent native VM timers
 
 Run the [two-timer DOS-window test](HANDOFF-v0320.md) in the stock-VGA clone. Then advance the native DOS guest lifecycle and private backing.

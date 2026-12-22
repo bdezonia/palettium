@@ -82,6 +82,23 @@ static void metadata_clear(PAL_VddGuestRecord *g)
     g->pif=g->hidden=g->track=0;
     g->presentation=PAL_VDD_PRESENTATION_UNKNOWN;
 }
+/* A failed free leaves the detached lease intact. Retry once per
+ * subsequent Create_VM, only while the record exclusively owns the handle. */
+static int retry_detached(PAL_VddSession *s,PAL_VddGuestRecord *g)
+{
+    unsigned i;
+    unsigned long h=g->pages.handle;
+    if(!h || h==s->runtime->system_pages.handle ||
+       g->pages.lease!=&g->storage.store || g->storage.store.cookie!=&g->pages ||
+       g->storage.allocator.cookie!=&g->pages || g->binding.guest ||
+       g->storage.guest.memory.slot) return 0;
+    for(i=0;i<s->config.count;++i) {
+        PAL_VddGuestRecord *other=&s->config.records[i];
+        if(other!=g && other->pages.handle==h) return 0;
+    }
+    return pal_vga_vm_storage_retry(&g->storage)==PAL_VGA_VM_STORAGE_OK;
+}
+
 static unsigned create(PAL_VddSession *s,unsigned long handle)
 {
     PAL_Win31VddRuntime *r=s->runtime;
@@ -90,11 +107,15 @@ static unsigned create(PAL_VddSession *s,unsigned long handle)
     unsigned i;
     if(s->closing || !handle || handle==r->native.system ||
        rg_video_vm_find(&r->registry,handle)) return PAL_VDD_CONTROL_FATAL;
-    /* Empty records only. Pending detached leases cannot be evicted. */
-    for(i=0;i<s->config.count;++i)
-        if(s->config.records[i].storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
-           !s->config.records[i].pages.handle) { g=&s->config.records[i]; break; }
-    if(!g || s->seed_unavailable || !s->config.seed->valid) return PAL_VDD_CONTROL_VETO;
+    if(s->seed_unavailable || !s->config.seed->valid) return PAL_VDD_CONTROL_VETO;
+    for(i=0;i<s->config.count;++i) {
+        PAL_VddGuestRecord *candidate=&s->config.records[i];
+        if(candidate->storage.phase==PAL_VGA_VM_STORAGE_PENDING &&
+           !retry_detached(s,candidate)) continue;
+        if(!g && candidate->storage.phase==PAL_VGA_VM_STORAGE_EMPTY &&
+           !candidate->pages.handle && !candidate->pages.lease) g=candidate;
+    }
+    if(!g) return PAL_VDD_CONTROL_VETO;
     metadata_clear(g);
     if(!pal_win31_page_allocator(&g->pages,&r->config.allocation,&alloc) ||
        pal_vga_vm_storage_create(&g->storage,&r->registry,r->system.binding,
