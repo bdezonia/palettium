@@ -1386,3 +1386,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0334 Consolidated Windows 3.1 BIOS diagnostic
 
 [Run PALDISP /ALL](handoff/HANDOFF-v0334.md) once to collect startup mappings, timer and display results, inactive VM metadata, four BIOS ranges and the cursor control in PALDISP.TXT.
+
+## v0335 Resident guest BIOS safeguards
+
+[Startup mapping, scheduler, roster and BIOS checks](handoff/HANDOFF-v0335.md) for guest-capable Windows 3.1 sessions. The selected lab platform remains system-only.

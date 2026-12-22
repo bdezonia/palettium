@@ -1,3 +1,7 @@
+# v0335 — Guest BIOS safeguards
+
+Read [v0335](HANDOFF-v0335.md) before implementing guest platform lifecycle handling. The v0334 report is complete.
+
 # v0334 — Consolidated diagnostics
 
 Use one [PALDISP /ALL run](HANDOFF-v0334.md) in place of the separate v0333 test.

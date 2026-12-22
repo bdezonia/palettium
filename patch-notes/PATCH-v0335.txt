@@ -1,0 +1,1 @@
+Apply over v0334. Resident BIOS guards and read-only adoption. No installation. See handoff/HANDOFF-v0335.md.

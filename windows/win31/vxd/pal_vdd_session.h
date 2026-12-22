@@ -97,6 +97,9 @@ typedef struct PAL_VddSessionConfig {
      * generation's registered bytes and excludes switches through return
      * from VM_Critical_Init. Never infer this from a PTE alone. */
     int (*instance_owned)(void *,RG_VideoVmRef);
+    /* Switched read-only validation. Requires vm_high and a serialized
+     * scope. Never authorizes repair or falls back to private stores. */
+    unsigned verify_instances;
 } PAL_VddSessionConfig;
 
 /* Writable, resident for the VDD lifetime. VMM owns both links once
@@ -113,6 +116,7 @@ typedef struct PAL_VddSession {
     PAL_VddSessionConfig config;
     PAL_BiosInstance bios_items[PAL_BIOS_ITEMS];
     unsigned registration_started,registered_items;
+    unsigned long startup_high,startup_mapping;
     unsigned closing,seed_unavailable;
     unsigned long last_update_ticket;
 } PAL_VddSession;

@@ -2,6 +2,7 @@
 #include "pal_vdd_lab_trace.h"
 #include "pal_vdd_selected.h"
 #include "pal_vdd_ingress.h"
+#include "pal_v86_native.h"
 
 /* Actual resident DDB instances, not probe or test globals. */
 PAL_Win31VddControlContext pal_vdd_control_context;
@@ -9,6 +10,28 @@ PAL_Win31VddIoContext pal_vdd_io_context;
 PAL_Win31VddSwitch pal_vdd_switch_context;
 static PAL_VddSelected selected;
 static volatile unsigned shutdown_failed;
+
+/* The selected platform supplies storage, scheduling exclusion and
+ * lifecycle policy. A future guest platform must use the actual VMM
+ * client and resolver. Until independent write ownership is qualified,
+ * native sessions may only adopt an exact BIOS match. Never silently
+ * substitute another provider or enable a guest on a system-only build. */
+static PAL_VddSessionConfig native_session;
+static int native_config(PAL_VddSelectedConfig *cfg)
+{
+    const PAL_VddSessionConfig *session;
+    if(!pal_vdd_platform_config(cfg)) return 0;
+    session=cfg->runtime.session;
+    if(!session) return cfg->runtime.system_only!=0;
+    if(cfg->runtime.system_only || cfg->runtime.client!=&pal_win31_v86_native_io ||
+       session->guest_bios || session->instance_owned ||
+       (session->vm_high && session->vm_high!=pal_win31_v86_vm_high)) return 0;
+    native_session=*session;
+    native_session.vm_high=pal_win31_v86_vm_high;
+    native_session.verify_instances=1;
+    cfg->runtime.session=&native_session;
+    return 1;
+}
 
 #ifdef PAL_VDD_LAB_COM2
 static void terminal_result(unsigned long message,unsigned rc)
@@ -44,7 +67,7 @@ unsigned PAL_LIFE_CALL pal_vdd_control_dispatch_native(const PAL_VddControlFrame
     }
     rc=pal_win31_vdd_selected_control(&selected,&pal_vdd_control_context,
         &pal_vdd_io_context,&pal_vdd_switch_context,&pal_vdd_page_route,
-        &pal_vdd_public_context,&pal_vdd_pm_context,pal_vdd_platform_config,f);
+        &pal_vdd_public_context,&pal_vdd_pm_context,native_config,f);
     if(!pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL)) {
         if(exit) PAL_TRACE_EXIT(PAL_EXIT_LEAVE);
         rc=PAL_VDD_CONTROL_FATAL;

@@ -65,6 +65,9 @@ typedef struct PAL_VddFenceReport {
  */
 PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *,
                                          PAL_VddFenceReport *);
+/* Validate current identity and exact circular roster only. This does
+ * not inspect or change the video aperture or grant access. */
+int pal_win31_vdd_roster_matches(const PAL_Win31VddFence *,unsigned long);
 /* Read-only fresh roster/PTE audit: all A0..BF pages denied,
  * including current low alias. Not a port/scheduler proof.
  * Report verified count and first failing page/VM. */

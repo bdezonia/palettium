@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_session.h"
 #include "pal_vdd_runtime.h"
+#include "pal_vdd_ingress.h"
 
 typedef char bios_record_size[sizeof(PAL_BiosInstance)==20?1:-1];
 
@@ -37,6 +38,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
     if(!s || s->runtime || s->registration_started || s->registered_items || !r || !c || !c->records || !c->count ||
        !c->seed || c->seed->pending || c->seed->valid ||
        !c->scope || !c->startup_bios || (!!c->guest_bios==!!c->vm_high) ||
+       (c->verify_instances && (c->instance_owned || !c->vm_high)) ||
        (c->instance_owned && !c->vm_high) || !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
     if((c->ordinary_ms && !c->updates) ||
@@ -58,12 +60,39 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
     s->runtime=r; s->config=*c;
     return 1;
 }
+static int switched(const PAL_VddSession *s)
+{
+    return s->config.verify_instances || s->config.instance_owned;
+}
+
+/* Remember the system's actual page zero at Sys_VM_Init. A failed
+ * observation disables guest creation without losing the desktop. */
+static void startup_page(PAL_VddSession *s,unsigned long vm)
+{
+    const PAL_Win31V86Io *io=s->runtime->config.client;
+    unsigned long base,a,b,again;
+    s->startup_high=s->startup_mapping=0;
+    if(s->registered_items!=PAL_BIOS_ITEMS || pal_vdd_sched_reentry() ||
+       pal_vdd_sched_current()!=vm || io->current()!=vm ||
+       pal_vdd_os_system()!=vm) return;
+    base=s->config.vm_high(vm);
+    if(base<0x100000UL || base>0xffefffffUL || (base&4095UL) ||
+       !pal_win31_v86_pte(io,base,&a) || (a&3UL)!=3UL ||
+       !pal_win31_v86_pte(io,0,&b) || ((a^b)&0xfffff007UL) ||
+       !pal_win31_v86_pte(io,base,&again) || ((again^a)&0xfffff007UL) ||
+       s->config.vm_high(vm)!=base || io->current()!=vm ||
+       pal_vdd_sched_current()!=vm || pal_vdd_sched_reentry()) return;
+    s->startup_high=base;
+    s->startup_mapping=a&0xfffff007UL;
+}
+
 int pal_win31_vdd_session_capture(PAL_VddSession *s)
 {
     PAL_VgaTextBios bios;
     PAL_Win31VddRuntime *r=s->runtime;
     RG_VideoVmRef ref=r->system.entry.ref;
     int status=s->config.startup_bios(s->config.cookie,ref,&bios);
+    if(switched(s) && status==PAL_VDD_FIRMWARE_TEXT) startup_page(s,ref.handle);
     if(status==PAL_VDD_FIRMWARE_UNAVAILABLE) {
         s->seed_unavailable=1;
         return 1;
@@ -133,6 +162,7 @@ static unsigned create(PAL_VddSession *s,unsigned long handle)
        rg_video_vm_find(&r->registry,handle)) return PAL_VDD_CONTROL_FATAL;
     if(s->config.vm_high && s->registered_items!=PAL_BIOS_ITEMS)
         return PAL_VDD_CONTROL_VETO;
+    if(switched(s) && !s->startup_high) return PAL_VDD_CONTROL_VETO;
     if(s->seed_unavailable || !s->config.seed->valid) return PAL_VDD_CONTROL_VETO;
     for(i=0;i<s->config.count;++i) {
         PAL_VddGuestRecord *candidate=&s->config.records[i];
@@ -180,6 +210,18 @@ static int private_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
     return 1;
 }
 
+static int critical_context(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    PAL_Win31VddRuntime *r=s->runtime;
+    return g->kind==PAL_VDD_INGRESS_CONTROL && !g->poisoned && g->frame &&
+           g->a==PAL_VM_CRITICAL_INIT && g->b==ref.handle &&
+           g->frame->eax==g->a && g->frame->ebx==g->b &&
+           r->control->busy && r->control->stage==PAL_VDD_START_SYSTEM &&
+           r->booted && !r->failed && !s->closing &&
+           !pal_vdd_sched_reentry() && pal_vdd_sched_current()==ref.handle;
+}
+
 /* Switched sessions never fall back to the private-page rule. A trusted
  * platform must certify initialized instance ownership under the same
  * serialized scope. The inactive entry is corroboration only. */
@@ -193,10 +235,12 @@ static int switched_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
     if(!target || !registry->system || target==registry->system ||
        target->state!=RG_VM_CREATING || s->registered_items!=PAL_BIOS_ITEMS ||
        !io || !io->current || io->current()!=ref.handle ||
-       !s->config.instance_owned(s->config.cookie,ref) ||
+       !critical_context(s,ref) ||
+       (!s->config.verify_instances && !s->config.instance_owned(s->config.cookie,ref)) ||
        high<0x100000UL || high>0xffefffffUL || (high&4095UL) ||
        s->config.vm_high(ref.handle)!=high ||
        !pal_win31_v86_pte(io,high,&pte) || (pte&7UL)!=7UL ||
+       ((s->startup_mapping^pte)&0xfffff000UL) ||
        !pal_win31_v86_pte(io,0,&low) || ((low^pte)&0xfffff007UL)) return 0;
     pte&=0xfffff007UL;
     if(*mapping && *mapping!=pte) return 0;
@@ -204,11 +248,12 @@ static int switched_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
         if(v==target) continue;
         base=s->config.vm_high(v->ref.handle);
         if(base<0x100000UL || base>0xffefffffUL || (base&4095UL) ||
+           ((v==registry->system)!=(base==s->startup_high)) ||
            base==high || !pal_win31_v86_pte(io,base,&other) || !other ||
            (other&7UL) || (other&0xe00UL)==0xa00UL ||
            ((other^pte)&0xfffff000UL)) return 0;
     }
-    if(io->current()!=ref.handle) return 0;
+    if(io->current()!=ref.handle || !critical_context(s,ref)) return 0;
     *mapping=pte;
     return 1;
 }
@@ -218,28 +263,31 @@ static int install_switched(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long hi
 {
     const PAL_Win31V86Io *io=s->runtime->config.client;
     unsigned long mapping=0;
-    unsigned pass,slice,i;
-    /* Never store adjacent, potentially shared bytes. Verify the complete
-     * result in a second pass before publishing the guest. */
-    for(pass=0;pass<2;++pass) {
-        for(slice=0;slice<2;++slice) {
-            unsigned start=slice?0x484u:0x449u;
-            unsigned size=slice?sizeof(bios->high):sizeof(bios->low);
-            const rg_u8 *src=slice?bios->high:bios->low;
-            rg_u8 *dst=slice?observed->high:observed->low;
-            for(i=0;i<size;++i) {
-                unsigned long a=high+start+i;
-                if(!switched_bda(s,ref,high,&mapping)) return 0;
-                if(!pass) {
-                    pal_vdd_instance_byte(a,src[i]);
-                    if(!switched_bda(s,ref,high,&mapping)) return 0;
-                }
-                dst[i]=io->read(a);
-                if(dst[i]!=src[i]) return 0;
-            }
+    unsigned slice,i;
+    /* A stable scope spans this transaction. Audit the live roster
+     * before dereferencing aliases and on completion. The common case
+     * needs only two short reads and no writes. */
+    if(!switched_bda(s,ref,high,&mapping)) return 0;
+    for(slice=0;slice<2;++slice) {
+        unsigned start=slice?0x484u:0x449u;
+        unsigned size=slice?sizeof(bios->high):sizeof(bios->low);
+        const rg_u8 *src=slice?bios->high:bios->low;
+        rg_u8 *dst=slice?observed->high:observed->low;
+        for(i=0;i<size;++i) dst[i]=io->read(high+start+i);
+        if(!switched_bda(s,ref,high,&mapping)) return 0;
+        for(i=0;i<size;++i) {
+            unsigned long a=high+start+i;
+            if(dst[i]==src[i]) continue;
+            if(s->config.verify_instances || !switched_bda(s,ref,high,&mapping)) return 0;
+            pal_vdd_instance_byte(a,src[i]);
+            if(!switched_bda(s,ref,high,&mapping) || io->read(a)!=src[i]) return 0;
         }
     }
+    if(!switched_bda(s,ref,high,&mapping)) return 0;
+    for(i=0;i<sizeof(bios->low);++i) observed->low[i]=io->read(high+0x449u+i);
+    for(i=0;i<sizeof(bios->high);++i) observed->high[i]=io->read(high+0x484u+i);
     return switched_bda(s,ref,high,&mapping) &&
+           pal_win31_vdd_roster_matches(&s->runtime->fence,ref.handle) &&
            pal_vga_text_seed_bios_matches(s->config.seed,observed);
 }
 
@@ -251,8 +299,10 @@ static int install_bda(PAL_VddSession *s,RG_VideoVmRef ref,
     unsigned slice,i,j;
     if(s->config.guest_bios)
         return s->config.guest_bios(s->config.cookie,ref,bios,observed);
+    if(switched(s) && (!critical_context(s,ref) ||
+       !pal_win31_vdd_roster_matches(&s->runtime->fence,ref.handle))) return 0;
     high=s->config.vm_high(ref.handle);
-    if(s->config.instance_owned)
+    if(switched(s))
         return install_switched(s,ref,high,bios,observed);
     if(!private_bda(s,ref,high,&mapping)) return 0;
     /* Preserve the bytes bordering 449h..466h and 484h..48Ah.
@@ -367,7 +417,10 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
                      PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     }
     switch(f->eax) {
-    case PAL_VM_CRITICAL_INIT: return critical(s,g);
+    case PAL_VM_CRITICAL_INIT:
+        if(switched(s) && pal_win31_vdd_ingress_current()->frame!=f)
+            return PAL_VDD_CONTROL_VETO;
+        return critical(s,g);
     case PAL_VM_INIT:
         if(!g->critical || g->initialized || v->state!=RG_VM_RUNNABLE) break;
         g->initialized=1;

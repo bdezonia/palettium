@@ -122,6 +122,11 @@ static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r
     if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
     return finish(r,roster(c,r));
 }
+int pal_win31_vdd_roster_matches(const PAL_Win31VddFence *c,unsigned long vm)
+{
+    PAL_VddFenceReport r;
+    return begin(c,&r)==PAL_VDD_FENCE_V86_CLOSED && r.current==vm;
+}
 static PAL_VddFenceResult all_ptes(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
 {
     const RG_VideoVm *p;

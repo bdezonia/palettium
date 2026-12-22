@@ -6136,7 +6136,13 @@ static int life_start_bios(void *cookie,RG_VideoVmRef ref,PAL_VgaTextBios *out)
 #define LIFE_HIGH 0x84000000UL
 static rg_u8 life_page[4096],life_expected[4096];
 static unsigned life_stores,switched_test,switched_active;
-enum { SW_OK=1,SW_WRONG,SW_UNOWNED,SW_TAG,SW_LOW,SW_CHANGE,SW_LOST,SW_CORRUPT };
+enum { SW_OK=1,SW_WRONG,SW_UNOWNED,SW_TAG,SW_LOW,SW_CHANGE,SW_LOST,SW_CORRUPT,
+       SW_MATCH,SW_MISMATCH,SW_ONE,SW_ROSTER,SW_REENTRY,SW_CONTEXT,SW_FRAME,
+       SW_BOOT,SW_LAST=SW_BOOT };
+static int instance_scope(void *cookie,unsigned long vm)
+{
+    return cookie==&runtime_fixture && fence_scope && vm==vap_current;
+}
 static int life_owned(void *cookie,RG_VideoVmRef ref)
 {
     assert(cookie==&runtime_fixture && ref.handle==101 &&
@@ -6160,8 +6166,13 @@ static unsigned long life_high(unsigned long vm)
 }
 static int life_pte(unsigned long a,unsigned long *pte)
 {
+    if(switched_test && !switched_active && !a && !runtime_fixture.selected.runtime.booted) {
+        *pte=switched_test==SW_BOOT?0x12007UL:0x10007UL;
+        return 1;
+    }
     if(switched_active && (a==NV_HIGH || a==LIFE_HIGH || !a)) {
-        unsigned long frame=(switched_test==SW_CHANGE && life_stores)?0x12000UL:0x10000UL;
+        unsigned long frame=(switched_test==SW_FRAME ||
+            (switched_test==SW_CHANGE && life_stores))?0x12000UL:0x10000UL;
         if(a==NV_HIGH) *pte=frame|(switched_test==SW_TAG?0xa00UL:0x20UL);
         else *pte=(!a && switched_test==SW_LOW)?0x11007UL:frame|7UL;
         return 1;
@@ -6650,10 +6661,15 @@ static int pm_reply(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmReply *rep
 static unsigned selected_entry(unsigned long msg,unsigned long vm)
 {
     PAL_VddControlFrame f;
+    unsigned rc;
+    int tracked=switched_active && switched_test!=SW_CONTEXT;
     memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm;
-    return pal_win31_vdd_selected_control(&runtime_fixture.selected,
+    if(tracked) assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,msg,vm,&f));
+    rc=pal_win31_vdd_selected_control(&runtime_fixture.selected,
         &pal_vdd_control_context,&pal_vdd_io_context,&pal_vdd_switch_context,
         &pal_vdd_page_route,&pal_vdd_public_context,&pal_vdd_pm_context,select_config,&f);
+    if(tracked) assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_CONTROL));
+    return rc;
 }
 static void pm_write(unsigned long a,unsigned long v)
 {
@@ -6787,7 +6803,12 @@ static void session_tests(unsigned pages,int et,int no_seed)
     life_guest.text=&text_pair;
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.vm_high=life_high;
-    if(switched_test) sc.instance_owned=life_owned;
+    if(switched_test) {
+        cfg.fence_scope=instance_scope;
+        if(switched_test==SW_MATCH || switched_test==SW_MISMATCH) sc.verify_instances=1;
+        else sc.instance_owned=life_owned;
+        nv_vm=100;
+    }
     sc.guest_prepare=guest_board.guest_prepare; sc.refresh=pal_win31_vdd_guest_refresh;
     sc.updates=&update_ops;
     cfg.session=&sc;
@@ -6824,6 +6845,14 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(selected_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
     assert(selected_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(selected_calls==1);
+    if(switched_test==SW_BOOT) {
+        route_single=0;
+        assert(!r->session.startup_high && life_seed.valid);
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
+        assert(life_allocs==1 && !life_guest.storage.phase);
+        route_mode=bus_model=0; fence_reset();
+        return;
+    }
     if(instance_fail) {
         unsigned before=life_allocs;
         assert(life_seed.valid);
@@ -6833,9 +6862,11 @@ static void session_tests(unsigned pages,int et,int no_seed)
         puts("PASS: partial BIOS registration blocks guests without retry");
         return;
     }
-    puts("PASS: four resident BIOS ranges registered once at Device_Init");
-    pm_tests(r);
-    puts("PASS: selected initial DDB binds all resident routes once before reservation; incomplete platform terminally vetoed");
+    if(!switched_test) {
+        puts("PASS: four resident BIOS ranges registered once at Device_Init");
+        pm_tests(r);
+        puts("PASS: selected initial DDB binds all resident routes once before reservation; incomplete platform terminally vetoed");
+    }
     if(no_seed) {
         assert(r->session.seed_unavailable && !life_seed.valid &&
                rg_video_map_physical(&r->map,r->system.entry.ref));
@@ -6862,21 +6893,37 @@ static void session_tests(unsigned pages,int et,int no_seed)
         if(switched_test) {
             unsigned long saved_vm=nv_vm;
             unsigned result;
+            unsigned long old_current=vap_current;
+            if(switched_test==SW_MATCH || switched_test==SW_ONE ||
+               switched_test==SW_MISMATCH) {
+                memcpy(life_page+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
+                memcpy(life_page+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
+                if(switched_test!=SW_MATCH) life_page[0x48a]^=1;
+            }
             switched_active=1;
+            vap_current=101;
             nv_vm=switched_test==SW_WRONG?100:101;
+            if(switched_test==SW_ROSTER) fence_list=2;
+            if(switched_test==SW_REENTRY) fence_reentry=1;
             result=selected_entry(PAL_VM_CRITICAL_INIT,101);
             switched_active=0;
+            vap_current=old_current;
             nv_vm=saved_vm;
-            if(switched_test==SW_OK) {
+            if(switched_test==SW_OK || switched_test==SW_MATCH || switched_test==SW_ONE) {
+                unsigned expected=0,k;
+                if(switched_test==SW_OK) {
+                    for(k=0;k<sizeof(life_seed.bios.low);++k) expected+=life_seed.bios.low[k]!=0xa5;
+                    for(k=0;k<sizeof(life_seed.bios.high);++k) expected+=life_seed.bios.high[k]!=0xa5;
+                } else if(switched_test==SW_ONE) expected=1;
                 assert(result==PAL_VDD_CONTROL_OK && life_guest.critical);
                 memset(life_expected,0xa5,sizeof(life_expected));
                 memcpy(life_expected+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
                 memcpy(life_expected+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
-                assert(life_stores==37 && !memcmp(life_page,life_expected,sizeof(life_page)));
+                assert(life_stores==expected && !memcmp(life_page,life_expected,sizeof(life_page)));
             } else {
                 assert(result==PAL_VDD_CONTROL_VETO && !life_guest.critical);
                 assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
-                assert(life_stores==(switched_test>=SW_CHANGE?1u:0u));
+                assert(life_stores==(switched_test>=SW_CHANGE && switched_test<=SW_CORRUPT?1u:0u));
             }
             route_mode=bus_model=0; fence_reset();
             return;
@@ -7450,10 +7497,12 @@ int main(int argc,char **argv)
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
     if(argc==2 && !strcmp(argv[1],"--bios-instance")) {
-        for(switched_test=SW_OK;switched_test<=SW_CORRUPT;++switched_test) {
+        for(switched_test=SW_OK;switched_test<=SW_LAST;++switched_test) {
             session_tests(1,0,0); session_tests(4,1,0);
         }
-        puts("PASS: switched BIOS writes, 37 bytes only, VGA and ET4000AX");
+        puts("PASS: switched BIOS writes confined to 37 bytes, VGA and ET4000AX");
+        puts("PASS: read-only match, mismatch veto and single-byte repair");
+        puts("PASS: startup alias, frame identity, control frame, roster and reentry guards");
         puts("PASS: wrong VM, missing ownership, descriptor, low mismatch, remap, VM loss and corrupt readback vetoed");
         return 0;
     }
