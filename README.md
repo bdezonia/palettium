@@ -1366,3 +1366,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0329 BIOS instance registration
 
 [Device_Init registration and focused build](handoff/HANDOFF-v0329.md) for guest-capable Windows 3.1 sessions.
+
+## v0330 Switched BIOS data
+
+[Guest initialization and host checks](handoff/HANDOFF-v0330.md) for the two BIOS video ranges.

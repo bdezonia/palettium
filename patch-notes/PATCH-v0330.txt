@@ -1,0 +1,1 @@
+Apply over v0329. Switched BIOS byte writes and focused host model. No installation. See handoff/HANDOFF-v0330.md.

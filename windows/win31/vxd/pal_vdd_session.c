@@ -37,7 +37,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
     if(!s || s->runtime || s->registration_started || s->registered_items || !r || !c || !c->records || !c->count ||
        !c->seed || c->seed->pending || c->seed->valid ||
        !c->scope || !c->startup_bios || (!!c->guest_bios==!!c->vm_high) ||
-       !c->guest_prepare || !c->refresh ||
+       (c->instance_owned && !c->vm_high) || !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
     if((c->ordinary_ms && !c->updates) ||
        (!c->ordinary_ms && c->updates==&pal_vdd_vm_updates)) return 0;
@@ -180,6 +180,69 @@ static int private_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
     return 1;
 }
 
+/* Switched sessions never fall back to the private-page rule. A trusted
+ * platform must certify initialized instance ownership under the same
+ * serialized scope. The inactive entry is corroboration only. */
+static int switched_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
+                        unsigned long *mapping)
+{
+    const RG_VideoVmRegistry *registry=&s->runtime->registry;
+    const PAL_Win31V86Io *io=s->runtime->config.client;
+    const RG_VideoVm *target=rg_video_vm_resolve(registry,ref),*v;
+    unsigned long pte,low,base,other;
+    if(!target || !registry->system || target==registry->system ||
+       target->state!=RG_VM_CREATING || s->registered_items!=PAL_BIOS_ITEMS ||
+       !io || !io->current || io->current()!=ref.handle ||
+       !s->config.instance_owned(s->config.cookie,ref) ||
+       high<0x100000UL || high>0xffefffffUL || (high&4095UL) ||
+       s->config.vm_high(ref.handle)!=high ||
+       !pal_win31_v86_pte(io,high,&pte) || (pte&7UL)!=7UL ||
+       !pal_win31_v86_pte(io,0,&low) || ((low^pte)&0xfffff007UL)) return 0;
+    pte&=0xfffff007UL;
+    if(*mapping && *mapping!=pte) return 0;
+    for(v=registry->head;v;v=v->next) {
+        if(v==target) continue;
+        base=s->config.vm_high(v->ref.handle);
+        if(base<0x100000UL || base>0xffefffffUL || (base&4095UL) ||
+           base==high || !pal_win31_v86_pte(io,base,&other) || !other ||
+           (other&7UL) || (other&0xe00UL)==0xa00UL ||
+           ((other^pte)&0xfffff000UL)) return 0;
+    }
+    if(io->current()!=ref.handle) return 0;
+    *mapping=pte;
+    return 1;
+}
+
+static int install_switched(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
+                            const PAL_VgaTextBios *bios,PAL_VgaTextBios *observed)
+{
+    const PAL_Win31V86Io *io=s->runtime->config.client;
+    unsigned long mapping=0;
+    unsigned pass,slice,i;
+    /* Never store adjacent, potentially shared bytes. Verify the complete
+     * result in a second pass before publishing the guest. */
+    for(pass=0;pass<2;++pass) {
+        for(slice=0;slice<2;++slice) {
+            unsigned start=slice?0x484u:0x449u;
+            unsigned size=slice?sizeof(bios->high):sizeof(bios->low);
+            const rg_u8 *src=slice?bios->high:bios->low;
+            rg_u8 *dst=slice?observed->high:observed->low;
+            for(i=0;i<size;++i) {
+                unsigned long a=high+start+i;
+                if(!switched_bda(s,ref,high,&mapping)) return 0;
+                if(!pass) {
+                    pal_vdd_instance_byte(a,src[i]);
+                    if(!switched_bda(s,ref,high,&mapping)) return 0;
+                }
+                dst[i]=io->read(a);
+                if(dst[i]!=src[i]) return 0;
+            }
+        }
+    }
+    return switched_bda(s,ref,high,&mapping) &&
+           pal_vga_text_seed_bios_matches(s->config.seed,observed);
+}
+
 static int install_bda(PAL_VddSession *s,RG_VideoVmRef ref,
                        const PAL_VgaTextBios *bios,PAL_VgaTextBios *observed)
 {
@@ -189,6 +252,8 @@ static int install_bda(PAL_VddSession *s,RG_VideoVmRef ref,
     if(s->config.guest_bios)
         return s->config.guest_bios(s->config.cookie,ref,bios,observed);
     high=s->config.vm_high(ref.handle);
+    if(s->config.instance_owned)
+        return install_switched(s,ref,high,bios,observed);
     if(!private_bda(s,ref,high,&mapping)) return 0;
     /* Preserve the bytes bordering 449h..466h and 484h..48Ah.
      * Any failure vetoes this unpublished VM, including a partial write. */

@@ -6,6 +6,7 @@ HDR = windows/win31/vxd/pal_vm_timer.h windows/win31/vxd/pal_update_poll.h windo
 .PHONY: test clean
 test: tests/exes/video-registers-test
 	./tests/exes/video-registers-test
+	./tests/exes/video-registers-test --bios-instance
 	./tests/exes/video-registers-test --system-entry-splash
 	./tests/exes/video-registers-test --system-entry-bda-fault
 	./tests/exes/video-registers-test --system-entry-seed-fault

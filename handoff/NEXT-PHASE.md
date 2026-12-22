@@ -1,3 +1,7 @@
+# v0330 — Switched BIOS writes
+
+Read [v0330](HANDOFF-v0330.md) before qualifying native instance ownership.
+
 # v0329 — BIOS instance registration
 
 Read [v0329](HANDOFF-v0329.md) before modeling guest access to switched instances.

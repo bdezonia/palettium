@@ -6135,7 +6135,24 @@ static int life_start_bios(void *cookie,RG_VideoVmRef ref,PAL_VgaTextBios *out)
  * Monitor the complete guest page, including both slice boundaries. */
 #define LIFE_HIGH 0x84000000UL
 static rg_u8 life_page[4096],life_expected[4096];
-static unsigned life_stores;
+static unsigned life_stores,switched_test,switched_active;
+enum { SW_OK=1,SW_WRONG,SW_UNOWNED,SW_TAG,SW_LOW,SW_CHANGE,SW_LOST,SW_CORRUPT };
+static int life_owned(void *cookie,RG_VideoVmRef ref)
+{
+    assert(cookie==&runtime_fixture && ref.handle==101 &&
+           ref.generation==life_guest.storage.entry.ref.generation);
+    return switched_active && switched_test!=SW_UNOWNED;
+}
+void PAL_LIFE_CALL pal_vdd_instance_byte(unsigned long a,unsigned value)
+{
+    assert(switched_active && nv_vm==101 && value<=255u);
+    a-=LIFE_HIGH;
+    assert((a>=0x449 && a<=0x466) || (a>=0x484 && a<=0x48a));
+    life_page[a]=(rg_u8)value;
+    ++life_stores;
+    if(switched_test==SW_LOST) nv_vm=100;
+    if(switched_test==SW_CORRUPT) life_page[a]^=1;
+}
 static unsigned long life_high(unsigned long vm)
 {
     assert(vm==100 || vm==101);
@@ -6143,6 +6160,12 @@ static unsigned long life_high(unsigned long vm)
 }
 static int life_pte(unsigned long a,unsigned long *pte)
 {
+    if(switched_active && (a==NV_HIGH || a==LIFE_HIGH || !a)) {
+        unsigned long frame=(switched_test==SW_CHANGE && life_stores)?0x12000UL:0x10000UL;
+        if(a==NV_HIGH) *pte=frame|(switched_test==SW_TAG?0xa00UL:0x20UL);
+        else *pte=(!a && switched_test==SW_LOW)?0x11007UL:frame|7UL;
+        return 1;
+    }
     if(a==NV_HIGH || a==LIFE_HIGH) {
         *pte=(a==NV_HIGH || life_bad_bios==1)?0x10007UL:0x11007UL;
         return 1;
@@ -6764,6 +6787,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     life_guest.text=&text_pair;
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.vm_high=life_high;
+    if(switched_test) sc.instance_owned=life_owned;
     sc.guest_prepare=guest_board.guest_prepare; sc.refresh=pal_win31_vdd_guest_refresh;
     sc.updates=&update_ops;
     cfg.session=&sc;
@@ -6835,6 +6859,28 @@ static void session_tests(unsigned pages,int et,int no_seed)
         assert(!pal_win31_vdd_session_lookup(&r->session,ref));
         memset(life_page,0xa5,sizeof(life_page));
         life_stores=0;
+        if(switched_test) {
+            unsigned long saved_vm=nv_vm;
+            unsigned result;
+            switched_active=1;
+            nv_vm=switched_test==SW_WRONG?100:101;
+            result=selected_entry(PAL_VM_CRITICAL_INIT,101);
+            switched_active=0;
+            nv_vm=saved_vm;
+            if(switched_test==SW_OK) {
+                assert(result==PAL_VDD_CONTROL_OK && life_guest.critical);
+                memset(life_expected,0xa5,sizeof(life_expected));
+                memcpy(life_expected+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
+                memcpy(life_expected+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
+                assert(life_stores==37 && !memcmp(life_page,life_expected,sizeof(life_page)));
+            } else {
+                assert(result==PAL_VDD_CONTROL_VETO && !life_guest.critical);
+                assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
+                assert(life_stores==(switched_test>=SW_CHANGE?1u:0u));
+            }
+            route_mode=bus_model=0; fence_reset();
+            return;
+        }
         life_bad_bios=i==0?(et?2u:1u):0u;
         if(life_bad_bios) {
             assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_VETO);
@@ -7403,6 +7449,14 @@ int main(int argc,char **argv)
     /* Real native board factories bind one resident instance per
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--bios-instance")) {
+        for(switched_test=SW_OK;switched_test<=SW_CORRUPT;++switched_test) {
+            session_tests(1,0,0); session_tests(4,1,0);
+        }
+        puts("PASS: switched BIOS writes, 37 bytes only, VGA and ET4000AX");
+        puts("PASS: wrong VM, missing ownership, descriptor, low mismatch, remap, VM loss and corrupt readback vetoed");
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--windowed-update")) {
         session_tests(1,0,0); session_tests(4,1,0);
         instance_fail=3; session_tests(1,0,0);

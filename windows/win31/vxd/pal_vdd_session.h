@@ -93,6 +93,10 @@ typedef struct PAL_VddSessionConfig {
     /* Alternative to guest_bios. Resolve each live VMCB high alias under
      * the serialized lifecycle scope. The session owns page checks and I/O. */
     unsigned long (*vm_high)(unsigned long vm);
+    /* Opt in only if the platform can certify VMM has loaded this
+     * generation's registered bytes and excludes switches through return
+     * from VM_Critical_Init. Never infer this from a PTE alone. */
+    int (*instance_owned)(void *,RG_VideoVmRef);
 } PAL_VddSessionConfig;
 
 /* Writable, resident for the VDD lifetime. VMM owns both links once
@@ -101,6 +105,7 @@ typedef struct PAL_BiosInstance {
     unsigned next,previous,linear,bytes,type;
 } PAL_BiosInstance;
 enum { PAL_BIOS_ITEMS=4 };
+void PAL_LIFE_CALL pal_vdd_instance_byte(unsigned long,unsigned);
 unsigned PAL_LIFE_CALL pal_vdd_add_instance(PAL_BiosInstance *);
 
 typedef struct PAL_VddSession {
