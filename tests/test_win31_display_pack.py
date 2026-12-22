@@ -21,9 +21,7 @@ def raw(refs=((22,35),(80,103),(141,174),(199,222)), corrupt=None):
         '9c60fc 0fb6451d 5053 e800000000 83c408 619df9c3 9c58fac3 ff7424049dc3 '
         '8b442404 8b4004 c3 9c60fc cd2006000100 894c241c 619dc3 '
         '9c60fc cd2001000100 895c241c 619dc3 '
-        '9c60fc 8b442428 c1e80c 8b4c242c 6a00 51 6a01 50 cd2061000100 83c410 8944241c 619dc3 '
-        '9c60fc 8b442428 c1e80c 6a00 6a01 50 cd2063000100 83c40c 8944241c 619dc3 '
-        '9c60fc 8b442428 c1e80c 6a00 6a01 50 cd2064000100 83c40c 8944241c 619dc3')
+        '9c60fc 8b442428 c1e80c 8b4c242c 6a00 51 6a01 50 cd2061000100 83c410 8944241c 619dc3')
     for off,target in ((41,100),(115,120),(180,140),(232,156)):
         struct.pack_into('<i',code,off,target-(192+off+4))
     if corrupt is not None: code[corrupt]^=1
@@ -40,7 +38,7 @@ class DisplayPack(unittest.TestCase):
         self.assertEqual(p.audit_packed(p.pack(image,p.DISPLAY),parts,p.DISPLAY),11)
 
     def test_bad_abi(self):
-        for i in (0x1c,0x3c,0x41,0x4b,0x56,0x5b,0x6b,0x71,137,148,168,178,195,206,229,242,246,255,264,280,298,314,340,371):
+        for i in (0x1c,0x3c,0x41,0x4b,0x56,0x5b,0x6b,0x71,137,148,168,178,195,206,229,242,246,255,264,280,298,314):
             with self.subTest(i=i),self.assertRaises(p.AuditError):
                 p.pack(raw(corrupt=i),p.DISPLAY)
         with self.assertRaises(p.AuditError):

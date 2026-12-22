@@ -57,17 +57,6 @@ static int same_frame(const PageSample *a,const PageSample *b)
            (a->pte&0xfffff000UL)==(b->pte&0xfffff000UL);
 }
 
-static void release_reference(PAL_PostProbe *p)
-{
-    if(!p->locked_base) return;
-    if(!pal_bda_unlock_page(p->locked_base)) {
-        p->reference=PAL_REF_UNLOCK_FAILED;
-        return;
-    }
-    p->locked_base=0;
-    p->system_pte=0;
-}
-
 static void capture_reference(PAL_PostProbe *p)
 {
     PageSample sys,low;
@@ -77,8 +66,7 @@ static void capture_reference(PAL_PostProbe *p)
     if(pal_bda_reentry() || pal_bda_current()!=p->system) return;
     base=high_alias(p->system);
     if(!base) { p->reference=PAL_REF_ALIAS; return; }
-    if(!pal_bda_lock_page(base)) { p->reference=PAL_REF_LOCK_FAILED; return; }
-    p->locked_base=base;
+    p->system_base=base;
     sample_page(&sys,p->system);
     sample_page(&low,0);
     verify_page(&sys,p->system);
@@ -86,22 +74,22 @@ static void capture_reference(PAL_PostProbe *p)
     if(pal_bda_current()!=p->system || sys.base!=base ||
        !same_frame(&sys,&low) || sys.pte!=low.pte) {
         p->reference=PAL_REF_SETUP_FAILED;
-        release_reference(p);
         return;
     }
     p->system_pte=sys.pte;
     p->reference=PAL_REF_OK;
 }
 
-/* A saved frame alone never qualifies a sample. Require the live
- * high mapping to agree with the locked system reference each time. */
+/* Compare bit patterns only. The VMM instance switch at F670h clears
+ * access bits, while the descriptor path at EFA3h encodes a software tag.
+ * Neither observation grants permission to access an absent page. */
 static unsigned sample_bda(PAL_PostProbe *p,unsigned long guest,unsigned *ref)
 {
     unsigned long system=p->system;
     PageSample sys,dos,low;
     unsigned long current;
     unsigned result;
-    *ref=PAL_REF_UNAVAILABLE;
+    *ref=0;
     if(pal_bda_reentry()) return PAL_REENTERED;
     current=pal_bda_current();
     sample_page(&sys,system);
@@ -110,13 +98,15 @@ static unsigned sample_bda(PAL_PostProbe *p,unsigned long guest,unsigned *ref)
     verify_page(&sys,system);
     verify_page(&dos,guest);
     verify_page(&low,0);
-    if(p->reference==PAL_REF_OK && p->locked_base) {
-        if(sys.base!=p->locked_base || sys.state==PAL_PAGE_CHANGED ||
-           (present(sys.state) && sys.pte!=p->system_pte))
-            p->reference=PAL_REF_CHANGED;
-        if(present(sys.state)) *ref=p->reference;
+    if(sys.state==PAL_PAGE_ABSENT) {
+        if(!(sys.pte&7UL)) *ref|=PAL_ACCESS_CLEAR;
+        if((sys.pte&0xe00UL)==0xa00UL) *ref|=PAL_DESCRIPTOR_TAG;
+        if(p->reference==PAL_REF_OK && sys.base==p->system_base &&
+           (sys.pte&0xfffff000UL)==(p->system_pte&0xfffff000UL))
+            *ref|=PAL_START_BITS;
+        if(present(dos.state) && (sys.pte&0xfffff000UL)==(dos.pte&0xfffff000UL))
+            *ref|=PAL_GUEST_BITS;
     }
-    if(p->reference!=PAL_REF_OK) *ref=p->reference;
     result=sys.state|(dos.state<<PAL_GUEST_SHIFT)|(low.state<<PAL_LOW_SHIFT);
     if(!current || current!=pal_bda_current()) result|=PAL_CONTEXT_CHANGED;
     else if(current==system) result|=PAL_CURRENT_SYSTEM;
@@ -164,8 +154,6 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
         return PAL_Q_INSTALL;
     }
     if(msg==PAL_VM_SYS_VM_INIT && vm==p->system) capture_reference(p);
-    if(msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_SYSTEM_EXIT)
-        release_reference(p);
     observe_guest(p,msg,vm);
     if(msg==PAL_VM_INIT_COMPLETE && p->system && !p->closed && !p->hooked)
         p->hooked=pal_poll_install()!=0;

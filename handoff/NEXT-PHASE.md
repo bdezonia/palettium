@@ -1,3 +1,7 @@
+# v0328 — BIOS instance data
+
+Read [the retail VMM and VGA findings](HANDOFF-v0328.md) and collect PAL328.TXT before choosing the guest BIOS access rule.
+
 # v0327 — verify a locked system page
 
 Collect the [v0327 report](HANDOFF-v0327.md) and check normal Windows shutdown before adopting the lock in a guest-capable driver.

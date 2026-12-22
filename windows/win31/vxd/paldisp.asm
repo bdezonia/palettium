@@ -152,42 +152,5 @@ _pal_bda_pte proc near
     popfd
     ret
 _pal_bda_pte endp
-; One high linear page, zero flags. The caller owns a successful lock.
-public _pal_bda_lock_page
-_pal_bda_lock_page proc near
-    pushfd
-    pushad
-    cld
-    mov eax,[esp+40]
-    shr eax,12
-    push 0
-    push 1
-    push eax
-    int 20h
-    dd 00010063h
-    add esp,12
-    mov [esp+28],eax
-    popad
-    popfd
-    ret
-_pal_bda_lock_page endp
-public _pal_bda_unlock_page
-_pal_bda_unlock_page proc near
-    pushfd
-    pushad
-    cld
-    mov eax,[esp+40]
-    shr eax,12
-    push 0
-    push 1
-    push eax
-    int 20h
-    dd 00010064h
-    add esp,12
-    mov [esp+28],eax
-    popad
-    popfd
-    ret
-_pal_bda_unlock_page endp
 _LTEXT ends
 end
