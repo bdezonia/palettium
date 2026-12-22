@@ -87,6 +87,19 @@ int int86(int n,union REGS *in,union REGS *out)
     if(in->x.ax==0xe7a9) {
         unsigned op=in->x.di;
         out->x.ax=0x4453; out->x.bx=in->x.si;
+        if(in->x.si==0x337) {
+            unsigned i=op-0xd701,gen=i/6+1;
+            out->x.si=1;
+            if(op==0xd700) {
+                out->x.cx=14; out->x.dx=0; out->x.di=3; return 0;
+            }
+            out->x.di=i;
+            out->x.cx=0x9000|(gen<<4)|(i==13?0:7+i%6);
+            out->x.dx=0xc200|(1u<<(gen-1));
+            if(i==6) out->x.cx|=0x100;
+            if(i==5 && getenv("PAL_DIFF")) out->x.dx=0x8100;
+            return 0;
+        }
         if(in->x.si==0x328) {
             out->x.si=0x1777; out->x.cx=out->x.dx=out->x.di=0x244c; return 0;
         }
@@ -136,6 +149,13 @@ int getch(void)
     report=(path/r'A:\PALDISP.TXT').read_text()
     assert 'B init 0484' in report and 'SKIP: no complete B critical' in report
     assert 'timerPair=0' in report and 'marked=0' in report and 'restored=0201' in report
+    for diff in (False,True):
+        env=os.environ.copy()
+        if diff: env['PAL_DIFF']='1'
+        run=subprocess.run([str(exe),'/LIFE'],cwd=path,env=env,capture_output=True)
+        report=(path/r'A:\PALDISP.TXT').read_text()
+        assert run.returncode==int(diff) and 'full=2 reuse=1' in report
+        assert ('target=out DIFF' in report)==diff
     for lost in (False,True):
         clients=[]
         try:

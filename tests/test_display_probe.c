@@ -9,6 +9,12 @@ static PAL_PostProbe probe;
 static unsigned shared_page,missing_system;
 static unsigned long current_vm=100;
 static unsigned expected_refs;
+static unsigned long member;
+unsigned long PAL_LIFE_CALL pal_life_next(unsigned long vm)
+{
+    assert(vm==100 || vm==member);
+    return vm==100 && member?member:100;
+}
 unsigned long PAL_LIFE_CALL pal_bda_current(void) { return current_vm; }
 unsigned long PAL_LIFE_CALL pal_bda_reentry(void) { return 0; }
 unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm)
@@ -132,16 +138,23 @@ int main(void)
     (void)pal_post_probe_control(&probe,PAL_VM_SYS_VM_INIT,100,0);
     assert(probe.reference==PAL_REF_OK);
     current_vm=104;
+    member=104;
     (void)pal_post_probe_control(&probe,PAL_VM_CREATE,104,0);
+    assert(probe.life_count==2 && probe.life_rows[1][0]==0x9017 &&
+           probe.life_rows[1][1]==0xc201);
     shared_page=1;
     (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,104,0);
     shared_page=0;
     (void)pal_post_probe_control(&probe,PAL_VM_INIT,104,0);
     check_bda(104,PAL_BDA_SHARED,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE);
     check_bda(108,0,0,0);
+    member=0;
     (void)pal_post_probe_control(&probe,PAL_VM_DESTROY,104,0);
+    assert(!probe.life_live && !(probe.life_rows[probe.life_count-1][1]&PAL_TRACE_MEMBER));
+    member=104;
     check_bda(104,0,0,0);
     (void)pal_post_probe_control(&probe,PAL_VM_CREATE,104,0);
+    assert(probe.life_live==2 && (probe.life_rows[probe.life_count-1][0]&PAL_TRACE_REUSE));
     check_bda(104,0,0,PAL_BDA_PRIVATE);
     (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,104,0);
     (void)pal_post_probe_control(&probe,PAL_VM_INIT,104,0);

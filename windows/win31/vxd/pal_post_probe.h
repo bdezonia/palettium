@@ -78,6 +78,25 @@ int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte);
 #define PAL_POST_REPLY 0x4453u
 #define PAL_POST_REFUSED 0xffu
 
+#define PAL_TRACE_VERSION 0x0337u
+#define PAL_TRACE_BEGIN 0xd700u
+#define PAL_TRACE_ROW 0xd701u
+#define PAL_TRACE_ROWS 64u
+#define PAL_TRACE_VMS 8u
+#define PAL_TRACE_REUSE 0x0100u
+#define PAL_TRACE_ORPHAN 0x0200u
+#define PAL_TRACE_OVERLAP 0x0400u
+#define PAL_TRACE_SYSTEM 0x0800u
+#define PAL_TRACE_TARGET 0x1000u
+#define PAL_TRACE_OTHER 0x1800u
+#define PAL_TRACE_NESTED 0x2000u
+#define PAL_TRACE_CHANGED 0x4000u
+#define PAL_TRACE_CLOSED 0x8000u
+#define PAL_TRACE_UNKNOWN 0x2000u
+#define PAL_TRACE_MEMBER 0x4000u
+#define PAL_TRACE_CURRENT 0x8000u
+unsigned long PAL_LIFE_CALL pal_life_next(unsigned long);
+
 typedef struct PAL_PostProbe {
     unsigned long system,sequence,closed;
     PAL_DisplayPost post;
@@ -93,6 +112,9 @@ typedef struct PAL_PostProbe {
     unsigned marker_invalid,marker_critical,marker_init;
     unsigned char critical_high[52],init_high[52];
     unsigned owner_critical,owner_init;
+    unsigned long life_handle[PAL_TRACE_VMS];
+    unsigned life_started,life_busy,life_drop,life_total,life_live,life_count;
+    unsigned short life_rows[PAL_TRACE_ROWS][2];
 } PAL_PostProbe;
 PAL_PostProbe * PAL_LIFE_CALL pal_post_probe_state(void);
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *,unsigned long,unsigned long,unsigned long);

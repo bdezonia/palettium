@@ -1394,3 +1394,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0336 Guest lifecycle
 
 [Guest admission and teardown checks](handoff/HANDOFF-v0336.md) validate the VM roster before guest allocation and during lifecycle notifications.
+
+## v0337 Windows 3.1 VM lifecycle observation
+
+[Collect two guest lifetimes](handoff/HANDOFF-v0337.md) with one PALDISP /LIFE report.

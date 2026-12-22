@@ -28,7 +28,7 @@ BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
-DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0334 BIOS suite',232,False)
+DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0337 VM lifetime observation',544,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -334,7 +334,8 @@ def display_bridges(code):
                      '9c60fc cd2001000100 895c241c 619dc3'))
     pte=one(literal('9c60fc 8b442428 c1e80c 8b4c242c 6a00 51 6a01 50 cd2061000100')+
             b'(?:'+literal('83c410')+b'|'+literal('81c410000000')+b')'+literal('8944241c 619dc3'))
-    spans=[m.span() for m in (queue,event,send,done,arm,cancel,expiry,install,poll,lock,
+    successor=one(literal('9c60fc 8b5c2428 cd203b000100 895c241c 619dc3'))
+    spans=[m.span() for m in (successor,queue,event,send,done,arm,cancel,expiry,install,poll,lock,
                               high,pte)]
     callbacks=((queue.start(1),event.start()),(send.start(1),done.start()),
                (arm.start(1),expiry.start()),(install.start(1),poll.start()))

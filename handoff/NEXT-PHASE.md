@@ -1,3 +1,7 @@
+# v0337 — Native VM enumeration
+
+Collect [PALDISP.TXT](HANDOFF-v0337.md) with /LIFE before changing the v0336 lifecycle policy.
+
 # v0336 — Guest roster transitions
 
 Read [v0336](HANDOFF-v0336.md) before qualifying native lifecycle boundaries.

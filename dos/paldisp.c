@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 #include "../windows/win31/vxd/pal_post_probe.h"
+#include "../windows/win31/vxd/pal_vm_events.h"
 
 typedef struct Reply {
     unsigned stage,detail;
@@ -272,6 +273,110 @@ static void owner_report(FILE *f,const char *name,unsigned sample)
             page_result(sample&15u),sample==0x74u?"expected pattern":"CHECK");
 }
 
+static int trace_request(unsigned op,union REGS *r)
+{
+    memset(r,0,sizeof(*r));
+    r->x.ax=PAL_POST_AX; r->x.bx=PAL_POST_BX; r->x.cx=PAL_POST_CX;
+    r->x.dx=PAL_POST_DX; r->x.si=PAL_TRACE_VERSION; r->x.di=op;
+    int86(0x2f,r,r);
+    return r->x.ax==PAL_POST_REPLY && r->x.bx==PAL_TRACE_VERSION && r->x.si==1;
+}
+
+static const char *trace_name(unsigned msg)
+{
+    switch(msg) {
+    case 0: return "DOS_report";
+    case PAL_VM_SYS_VM_INIT: return "Sys_VM_Init";
+    case PAL_VM_CREATE: return "Create_VM";
+    case PAL_VM_CRITICAL_INIT: return "VM_Critical_Init";
+    case PAL_VM_INIT: return "VM_Init";
+    case PAL_VM_TERMINATE: return "VM_Terminate";
+    case PAL_VM_NOT_EXECUTABLE: return "VM_Not_Executable";
+    case PAL_VM_DESTROY: return "Destroy_VM";
+    case PAL_VM_SUSPEND: return "VM_Suspend";
+    case PAL_VM_RESUME: return "VM_Resume";
+    default: return "Unknown";
+    }
+}
+
+static int trace_report(void)
+{
+    union REGS r;
+    unsigned n,i,total,drop,live=0,ended=0,reuse=0,checks=0,skips=0;
+    unsigned suspend=0,resume=0,seen[PAL_TRACE_VMS],complete=0,report=0;
+    int err;
+    const char *result;
+    FILE *f=fopen("A:\\PALDISP.TXT","w");
+    if(!f) { puts("Cannot create A:\\PALDISP.TXT"); return 2; }
+    fputs("PALDISP v0337 VM lifecycle\n",f);
+    if(!trace_request(PAL_TRACE_BEGIN,&r) || r.x.cx>PAL_TRACE_ROWS ||
+       r.x.di>PAL_TRACE_VMS) {
+        result="No v0337 trace. Check PALDISP.386 and Enhanced mode.";
+        puts(result); fprintf(f,"%s\n",result); fclose(f); return 2;
+    }
+    n=r.x.cx; drop=r.x.dx; total=r.x.di;
+    memset(seen,0,sizeof(seen));
+    fprintf(f,"Events=%u lifetimes=%u dropped=%u\n",n,total,drop);
+    fputs("Guest mask bit 0 = G1. Count includes system VM.\n",f);
+    for(i=0;i<n;++i) {
+        unsigned m,d,id,msg,bit,count,valid,exact,j,expected=1;
+        const char *current;
+        if(!trace_request(PAL_TRACE_ROW+i,&r) || r.x.di!=i) {
+            fprintf(f,"%02u missing reply\n",i); ++skips; continue;
+        }
+        m=r.x.cx; d=r.x.dx; id=(m>>4)&15u; msg=m&15u;
+        if(id>total) { ++skips; continue; }
+        bit=id?1u<<(id-1):0;
+        if(msg==PAL_VM_CREATE) live|=bit;
+        if(msg==PAL_VM_SUSPEND) ++suspend;
+        if(msg==PAL_VM_RESUME) ++resume;
+        if(msg==0) report=1;
+        if(m&PAL_TRACE_REUSE) ++reuse;
+        if(id) seen[id-1]|=1u<<msg;
+        current=(m&PAL_TRACE_OTHER)==PAL_TRACE_SYSTEM?"system":
+                (m&PAL_TRACE_OTHER)==PAL_TRACE_TARGET?"target":
+                (m&PAL_TRACE_OTHER)==PAL_TRACE_OTHER?"other":"unknown";
+        count=(d>>8)&31u;
+        for(j=live;j;j>>=1) expected+=j&1u;
+        valid=(m&PAL_TRACE_CLOSED) && !(m&(PAL_TRACE_NESTED|PAL_TRACE_CHANGED));
+        exact=valid && count==expected && (d&255u)==live &&
+              (d&PAL_TRACE_MEMBER) && (d&PAL_TRACE_CURRENT) &&
+              !(d&PAL_TRACE_UNKNOWN) && !(m&(PAL_TRACE_ORPHAN|PAL_TRACE_OVERLAP));
+        if(!valid) ++skips;
+        else if(!exact) ++checks;
+        fprintf(f,"%02u G%u %-17s current=%s count=%u mask=%02X expected=%02X target=%s %s [%04X %04X]",
+                i,id,trace_name(msg),current,count,d&255u,live,
+                !valid?"?":(d&PAL_TRACE_MEMBER)?"in":"out",
+                !valid?"UNSAMPLED":exact?"MATCH":"DIFF",m,d);
+        if(m&PAL_TRACE_REUSE) fputs(" HANDLE_REUSED",f);
+        if(m&PAL_TRACE_ORPHAN) fputs(" UNTRACKED",f);
+        if(m&PAL_TRACE_OVERLAP) fputs(" OVERLAP",f);
+        if(m&PAL_TRACE_NESTED) fputs(" REENTRY",f);
+        if(m&PAL_TRACE_CHANGED) fputs(" CURRENT_CHANGED",f);
+        if(d&PAL_TRACE_UNKNOWN) fputs(" FOREIGN_VM",f);
+        fputc('\n',f);
+        if(msg==PAL_VM_DESTROY && id) { live&=~bit; ++ended; }
+    }
+    for(i=0;i<total;++i) {
+        unsigned msg;
+        fprintf(f,"G%u",i+1);
+        if(seen[i]&(1u<<PAL_VM_DESTROY)) {
+            if((seen[i]&0x1f80u)==0x1f80u) ++complete;
+            for(msg=PAL_VM_CREATE;msg<=PAL_VM_DESTROY;++msg)
+                if(!(seen[i]&(1u<<msg))) fprintf(f," missing=%s",trace_name(msg));
+            fputs(" ended\n",f);
+        } else fputs(" still open or destroy missing\n",f);
+    }
+    fprintf(f,"Ended=%u full=%u reuse=%u suspend=%u resume=%u differences=%u unsampled=%u\n",
+            ended,complete,reuse,suspend,resume,checks,skips);
+    result=drop || skips || complete<2 || !report?"PARTIAL":checks?"DIFFERENCES":"COMPLETE";
+    fprintf(f,"%s\n",result);
+    err=ferror(f);
+    if(fclose(f) || err) { puts("Report write failed"); return 2; }
+    printf("%s - send A:\\PALDISP.TXT\n",result);
+    return drop || skips || complete<2 || !report || checks?1:0;
+}
+
 static int creation_report(void)
 {
     volatile unsigned short __far *cursor=MK_FP(0x40,0x5e);
@@ -457,13 +562,14 @@ int main(int argc,char **argv)
     FILE *f;
     int passed;
 #if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
+    if(argc==2 && (!strcmp(argv[1],"/LIFE") || !strcmp(argv[1],"/life"))) return trace_report();
     if(argc==2 && (!strcmp(argv[1],"/ALL") || !strcmp(argv[1],"/all") || !strcmp(argv[1],"/NEW") || !strcmp(argv[1],"/new"))) return creation_report();
     if(argc==2 && (!strcmp(argv[1],"/A") || !strcmp(argv[1],"/a"))) return switch_report(0);
     if(argc==2 && (!strcmp(argv[1],"/B") || !strcmp(argv[1],"/b"))) return switch_report(1);
 #endif
     if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
         return bda_report(argc==3?argv[2]:"PALDISP.TXT");
-    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A /B /ALL (choose one)"); return 2; }
+    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A /B /ALL /LIFE (choose one)"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }
     passed=timer_checks(f);

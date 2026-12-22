@@ -3,7 +3,7 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==232 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==544 ? 1 : -1];
 #endif
 
 /* Page-table metadata helpers. No native addresses leave the VxD. */
@@ -224,6 +224,70 @@ static void observe_guest(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
     }
 }
 
+/* Monotonic lifetime numbers, including when VMM recycles a handle.
+ * Never return a raw handle or walk from a departing VM. The only
+ * starting point for Get_Next_VM_Handle is the live system VM. */
+static unsigned life_id(const PAL_PostProbe *p,unsigned long vm)
+{
+    unsigned i=p->life_total;
+    while(i) {
+        --i;
+        if((p->life_live&(1u<<i)) && p->life_handle[i]==vm) return i+1;
+    }
+    return 0;
+}
+
+static void life_record(PAL_PostProbe *p,unsigned msg,unsigned long target)
+{
+    unsigned id,i,count=0,meta=msg,detail=0;
+    unsigned long vm,current;
+    if(!p->system || !target || p->closed || !p->life_started) return;
+    if(p->life_busy || p->life_count>=PAL_TRACE_ROWS) {
+        p->life_drop=1; return;
+    }
+    p->life_busy=1;
+    id=life_id(p,target);
+    if(msg==PAL_VM_CREATE) {
+        if(id) meta|=PAL_TRACE_OVERLAP;
+        if(p->life_total>=PAL_TRACE_VMS) {
+            p->life_drop=1; p->life_busy=0; return;
+        }
+        for(i=0;i<p->life_total;++i)
+            if(p->life_handle[i]==target) meta|=PAL_TRACE_REUSE;
+        p->life_handle[p->life_total++]=target;
+        id=p->life_total;
+        p->life_live|=1u<<(id-1u);
+    }
+    if(!id && target!=p->system) meta|=PAL_TRACE_ORPHAN;
+    meta|=id<<4;
+    if(pal_bda_reentry()) meta|=PAL_TRACE_NESTED;
+    else {
+        current=pal_bda_current();
+        if(current==p->system) meta|=PAL_TRACE_SYSTEM;
+        else if(current==target) meta|=PAL_TRACE_TARGET;
+        else if(current) meta|=PAL_TRACE_OTHER;
+        vm=p->system;
+        do {
+            unsigned who=life_id(p,vm);
+            if(vm==target) detail|=PAL_TRACE_MEMBER;
+            if(vm==current) detail|=PAL_TRACE_CURRENT;
+            if(who) detail|=1u<<(who-1);
+            else if(vm!=p->system) detail|=PAL_TRACE_UNKNOWN;
+            ++count;
+            vm=pal_life_next(vm);
+            if(vm==p->system) { meta|=PAL_TRACE_CLOSED; break; }
+        } while(vm && count<16u);
+        if(!current || current!=pal_bda_current() || pal_bda_reentry())
+            meta|=PAL_TRACE_CHANGED;
+        detail|=count<<8;
+    }
+    p->life_rows[p->life_count][0]=(unsigned short)meta;
+    p->life_rows[p->life_count][1]=(unsigned short)detail;
+    ++p->life_count;
+    if(msg==PAL_VM_DESTROY && id) p->life_live&=~(1u<<(id-1));
+    p->life_busy=0;
+}
+
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
                                          unsigned long vm,unsigned long system)
 {
@@ -232,7 +296,12 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
         p->system=system;
         return PAL_Q_INSTALL;
     }
-    if(msg==PAL_VM_SYS_VM_INIT && vm==p->system) capture_reference(p);
+    if(msg==PAL_VM_SYS_VM_INIT && vm==p->system) {
+        capture_reference(p);
+        p->life_started=1;
+        life_record(p,(unsigned)msg,vm);
+    } else if(vm!=p->system && msg>=PAL_VM_CREATE && msg<=PAL_VM_RESUME)
+        life_record(p,(unsigned)msg,vm);
     observe_guest(p,msg,vm);
     if(msg==PAL_VM_INIT_COMPLETE && p->system && !p->closed && !p->hooked)
         p->hooked=pal_poll_install()!=0;
@@ -355,6 +424,28 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
+    if(version==PAL_TRACE_VERSION && op>=PAL_TRACE_BEGIN &&
+       op<PAL_TRACE_ROW+PAL_TRACE_ROWS) {
+        unsigned i=op-PAL_TRACE_ROW;
+        low(&f->eax,PAL_POST_REPLY);
+        low(&f->ebx,version);
+        low(&f->esi,0);
+        if(!vm || vm==p->system || p->closed || !p->life_started || p->life_busy ||
+           pal_bda_reentry() || pal_bda_current()!=vm) return 1;
+        if(op==PAL_TRACE_BEGIN) {
+            life_record(p,0,vm);
+            low(&f->ecx,p->life_count);
+            low(&f->edx,p->life_drop);
+            low(&f->edi,p->life_total);
+        } else {
+            if(i>=p->life_count) return 1;
+            low(&f->ecx,p->life_rows[i][0]);
+            low(&f->edx,p->life_rows[i][1]);
+            low(&f->edi,i);
+        }
+        low(&f->esi,1);
+        return 1;
+    }
     if(version==PAL_CURSOR_VERSION && (op==PAL_GUEST_MAPS || op==PAL_OWNER_MAPS)) {
         low(&f->eax,PAL_POST_REPLY);
         low(&f->ebx,version);
