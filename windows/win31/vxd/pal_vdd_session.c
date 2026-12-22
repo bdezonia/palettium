@@ -299,8 +299,7 @@ static int install_bda(PAL_VddSession *s,RG_VideoVmRef ref,
     unsigned slice,i,j;
     if(s->config.guest_bios)
         return s->config.guest_bios(s->config.cookie,ref,bios,observed);
-    if(switched(s) && (!critical_context(s,ref) ||
-       !pal_win31_vdd_roster_matches(&s->runtime->fence,ref.handle))) return 0;
+    if(switched(s) && !critical_context(s,ref)) return 0;
     high=s->config.vm_high(ref.handle);
     if(switched(s))
         return install_switched(s,ref,high,bios,observed);
@@ -391,6 +390,25 @@ int pal_win31_vdd_session_refresh(PAL_VddSession *s)
     }
     return 1;
 }
+/* Native lifetime notifications arrive with the incoming handle already
+ * enumerated at Create_VM and the departing handle live through Destroy_VM.
+ * A veto may leave no attached record. Only its cleanup can have the same
+ * one-handle difference. Never permit unrelated unknown VMs. */
+static int lifecycle_roster(PAL_VddSession *s,const PAL_VddControlFrame *f)
+{
+    PAL_Win31VddRuntime *r=s->runtime;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(g->kind!=PAL_VDD_INGRESS_CONTROL || g->poisoned || g->frame!=f ||
+       g->a!=f->eax || g->b!=f->ebx || !f->ebx || f->ebx==r->native.system ||
+       !r->control->busy || r->control->stage!=PAL_VDD_START_SYSTEM ||
+       pal_vdd_sched_reentry()) return 0;
+    if(f->eax==PAL_VM_CREATE ||
+       ((f->eax==PAL_VM_NOT_EXECUTABLE || f->eax==PAL_VM_DESTROY) &&
+        !rg_video_vm_find(&r->registry,f->ebx)))
+        return pal_win31_vdd_roster_adding(&r->fence,f->ebx);
+    return pal_win31_vdd_roster_matches(&r->fence,pal_vdd_sched_current());
+}
+
 unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFrame *f,int *handled)
 {
     PAL_Win31VddRuntime *r=s->runtime;
@@ -407,6 +425,11 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     if(!r->booted || r->failed || !rg_video_map_ready(&r->map) ||
        !s->config.scope(s->config.cookie,f) || r->page->busy || r->switcher->busy ||
        !rg_video_producer_drained(&r->producer,&r->registry)) return PAL_VDD_CONTROL_FATAL;
+    if(switched(s) && !lifecycle_roster(s,f)) {
+        if(f->eax==PAL_VM_CREATE || f->eax==PAL_VM_CRITICAL_INIT ||
+           f->eax==PAL_VM_INIT) return PAL_VDD_CONTROL_VETO;
+        return PAL_VDD_CONTROL_FATAL;
+    }
     if(f->eax==PAL_VM_CREATE) return create(s,f->ebx);
     v=rg_video_vm_find(&r->registry,f->ebx);
     if(!v || !(g=pal_win31_vdd_session_find(s,v->ref))) {
@@ -417,10 +440,7 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
                      PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     }
     switch(f->eax) {
-    case PAL_VM_CRITICAL_INIT:
-        if(switched(s) && pal_win31_vdd_ingress_current()->frame!=f)
-            return PAL_VDD_CONTROL_VETO;
-        return critical(s,g);
+    case PAL_VM_CRITICAL_INIT: return critical(s,g);
     case PAL_VM_INIT:
         if(!g->critical || g->initialized || v->state!=RG_VM_RUNNABLE) break;
         g->initialized=1;

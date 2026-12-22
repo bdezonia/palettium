@@ -1,3 +1,7 @@
+# v0336 — Guest roster transitions
+
+Read [v0336](HANDOFF-v0336.md) before qualifying native lifecycle boundaries.
+
 # v0335 — Guest BIOS safeguards
 
 Read [v0335](HANDOFF-v0335.md) before implementing guest platform lifecycle handling. The v0334 report is complete.

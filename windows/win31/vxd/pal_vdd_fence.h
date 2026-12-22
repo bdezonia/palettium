@@ -67,6 +67,9 @@ PAL_VddFenceResult pal_win31_vdd_fence_v86(const PAL_Win31VddFence *,
                                          PAL_VddFenceReport *);
 /* Validate current identity and exact circular roster only. This does
  * not inspect or change the video aperture or grant access. */
+/* Read-only pre-attachment check. The native list must include the
+ * registry plus exactly one named VM. Never used for aperture grants. */
+int pal_win31_vdd_roster_adding(const PAL_Win31VddFence *,unsigned long);
 int pal_win31_vdd_roster_matches(const PAL_Win31VddFence *,unsigned long);
 /* Read-only fresh roster/PTE audit: all A0..BF pages denied,
  * including current low alias. Not a port/scheduler proof.

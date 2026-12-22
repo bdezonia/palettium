@@ -6662,7 +6662,7 @@ static unsigned selected_entry(unsigned long msg,unsigned long vm)
 {
     PAL_VddControlFrame f;
     unsigned rc;
-    int tracked=switched_active && switched_test!=SW_CONTEXT;
+    int tracked=switched_test && !(switched_active && switched_test==SW_CONTEXT);
     memset(&f,0,sizeof(f)); f.eax=msg; f.ebx=vm;
     if(tracked) assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_CONTROL,msg,vm,&f));
     rc=pal_win31_vdd_selected_control(&runtime_fixture.selected,
@@ -6850,6 +6850,9 @@ static void session_tests(unsigned pages,int et,int no_seed)
         assert(!r->session.startup_high && life_seed.valid);
         assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
         assert(life_allocs==1 && !life_guest.storage.phase);
+        assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+        assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+        assert(!r->failed && !life_frees);
         route_mode=bus_model=0; fence_reset();
         return;
     }
@@ -6880,6 +6883,17 @@ static void session_tests(unsigned pages,int et,int no_seed)
         return;
     }
     assert(life_seed.valid);
+    if(switched_test==SW_MATCH) {
+        /* A missing create target and a foreign replacement both fail
+         * before allocating any guest pages or changing aperture state. */
+        unsigned closes=fence_closes;
+        assert(route_single && life_allocs==1);
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
+        route_single=0; fence_list=2;
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
+        fence_list=0;
+        assert(!life_guest.storage.phase && life_allocs==1 && fence_closes==closes);
+    }
     physical=m.plane[0][0]; old.handle=old.generation=0;
     for(i=0;i<3u;++i) {
         route_single=0; route_pte[1][0]=0xa0007UL;
@@ -6924,6 +6938,31 @@ static void session_tests(unsigned pages,int et,int no_seed)
                 assert(result==PAL_VDD_CONTROL_VETO && !life_guest.critical);
                 assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
                 assert(life_stores==(switched_test>=SW_CHANGE && switched_test<=SW_CORRUPT?1u:0u));
+            }
+            if(switched_test==SW_MATCH || switched_test==SW_MISMATCH) {
+                if(switched_test==SW_MATCH) {
+                    vap_current=101;
+                    assert(selected_entry(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
+                    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
+                    vap_current=100;
+                    assert(selected_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
+                    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
+                    assert(selected_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK);
+                    assert(life_guest.terminating && life_guest.storage.phase);
+                }
+                assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+                assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+                assert(!pal_win31_vdd_session_lookup(&r->session,ref) &&
+                       !life_guest.storage.phase && !r->failed && life_frees==1);
+                route_single=1;
+                assert(pal_win31_vdd_roster_matches(&r->fence,100));
+                route_single=0;
+                assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK);
+                assert(life_guest.storage.entry.ref.generation>ref.generation &&
+                       !rg_video_vm_resolve(&r->registry,ref));
+                assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+                assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+                assert(life_frees==2 && !life_guest.storage.phase && !life_stores);
             }
             route_mode=bus_model=0; fence_reset();
             return;
@@ -7503,6 +7542,7 @@ int main(int argc,char **argv)
         puts("PASS: switched BIOS writes confined to 37 bytes, VGA and ET4000AX");
         puts("PASS: read-only match, mismatch veto and single-byte repair");
         puts("PASS: startup alias, frame identity, control frame, roster and reentry guards");
+        puts("PASS: guest roster admission, veto cleanup, suspend/resume, destroy and handle reuse");
         puts("PASS: wrong VM, missing ownership, descriptor, low mismatch, remap, VM loss and corrupt readback vetoed");
         return 0;
     }

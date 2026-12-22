@@ -1,0 +1,1 @@
+Apply over v0335. Guest roster transitions. No installation. See handoff/HANDOFF-v0336.md.

@@ -1390,3 +1390,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0335 Resident guest BIOS safeguards
 
 [Startup mapping, scheduler, roster and BIOS checks](handoff/HANDOFF-v0335.md) for guest-capable Windows 3.1 sessions. The selected lab platform remains system-only.
+
+## v0336 Guest lifecycle
+
+[Guest admission and teardown checks](handoff/HANDOFF-v0336.md) validate the VM roster before guest allocation and during lifecycle notifications.

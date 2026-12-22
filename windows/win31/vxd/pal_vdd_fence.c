@@ -59,19 +59,24 @@ static int registry_count(const RG_VideoVmRegistry *reg,unsigned long *n)
 /* VMM circular list order is not registry order. Under the required
  * stable scope, each successor is deterministic. Check exact length
  * and membership before touching any native handle/address. */
-static PAL_VddFenceResult roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
+static PAL_VddFenceResult walk_roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
+                                       unsigned long joining)
 {
     unsigned long vm=r->current,i;
     for(i=0;i<r->expected;++i) {
         r->vm=vm;
         if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
-        if(!valid(vm) || !rg_video_vm_find(c->registry,vm) ||
+        if(!valid(vm) || (vm!=joining && !rg_video_vm_find(c->registry,vm)) ||
            (i && vm==r->current)) return PAL_VDD_FENCE_ROSTER;
         vm=pal_vdd_sched_next(vm);
     }
     r->vm=vm;
     if(!scope_ok(c,r)) return PAL_VDD_FENCE_SCOPE;
     return vm==r->current?PAL_VDD_FENCE_V86_CLOSED:PAL_VDD_FENCE_ROSTER;
+}
+static PAL_VddFenceResult roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
+{
+    return walk_roster(c,r,0);
 }
 static PAL_VddFenceResult readback(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
                                    unsigned long vm)
@@ -96,7 +101,8 @@ static PAL_VddFenceResult readback(const PAL_Win31VddFence *c,PAL_VddFenceReport
     return PAL_VDD_FENCE_V86_CLOSED;
 }
 /* Same preflight for a mutating fence and a read-only audit. */
-static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
+static PAL_VddFenceResult begin_roster(const PAL_Win31VddFence *c,PAL_VddFenceReport *r,
+                                       unsigned long joining)
 {
     if(!r) return PAL_VDD_FENCE_INPUT;
     r->result=PAL_VDD_FENCE_INPUT; r->current=r->vm=0;
@@ -115,12 +121,26 @@ static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r
        pal_vdd_sched_reentry() || pal_vdd_sched_current()!=r->current)
         return finish(r,PAL_VDD_FENCE_SCOPE);
     if(!registry_count(c->registry,&r->expected) ||
-       !rg_video_vm_find(c->registry,r->current) ||
+       (r->current!=joining && !rg_video_vm_find(c->registry,r->current)) ||
        c->registry->system->ref.handle!=c->control->native->system ||
        pal_vdd_os_system()!=c->control->native->system)
         return finish(r,PAL_VDD_FENCE_ROSTER);
     if(!scope_ok(c,r)) return finish(r,PAL_VDD_FENCE_SCOPE);
-    return finish(r,roster(c,r));
+    if(joining) {
+        if(!valid(joining) || rg_video_vm_find(c->registry,joining) ||
+           r->expected==U32MAX) return finish(r,PAL_VDD_FENCE_ROSTER);
+        ++r->expected;
+    }
+    return finish(r,walk_roster(c,r,joining));
+}
+static PAL_VddFenceResult begin(const PAL_Win31VddFence *c,PAL_VddFenceReport *r)
+{
+    return begin_roster(c,r,0);
+}
+int pal_win31_vdd_roster_adding(const PAL_Win31VddFence *c,unsigned long joining)
+{
+    PAL_VddFenceReport r;
+    return joining && begin_roster(c,&r,joining)==PAL_VDD_FENCE_V86_CLOSED;
 }
 int pal_win31_vdd_roster_matches(const PAL_Win31VddFence *c,unsigned long vm)
 {
