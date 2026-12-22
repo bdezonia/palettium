@@ -1,3 +1,7 @@
+# v0323 — guest BIOS video data
+
+Run the [v0323 guest initialization check](HANDOFF-v0323.md), then verify page-zero mappings at native VM_Critical_Init.
+
 # v0322 — private VGA and ET4000AX guest bindings
 
 Check the [resident guest adapters](HANDOFF-v0322.md), then address guest BIOS video data at critical initialization.

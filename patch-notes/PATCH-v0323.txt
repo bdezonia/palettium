@@ -1,0 +1,1 @@
+Apply over v0322. Install and verify BIOS video data through the creating guest’s high alias. See handoff/HANDOFF-v0323.md.

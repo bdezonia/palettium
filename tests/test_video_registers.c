@@ -6131,13 +6131,28 @@ static int life_start_bios(void *cookie,RG_VideoVmRef ref,PAL_VgaTextBios *out)
     if(life_no_seed) return PAL_VDD_FIRMWARE_UNAVAILABLE;
     *out=life_bios; return PAL_VDD_FIRMWARE_TEXT;
 }
-static int life_guest_bios(void *cookie,RG_VideoVmRef ref,
-                      const PAL_VgaTextBios *expected,PAL_VgaTextBios *out)
+/* Guest 101 is being created while the system VM owns low memory.
+ * Monitor the complete guest page, including both slice boundaries. */
+#define LIFE_HIGH 0x84000000UL
+static rg_u8 life_page[4096],life_expected[4096];
+static unsigned life_stores;
+static unsigned long life_high(unsigned long vm)
 {
-    assert(cookie==&runtime_fixture && ref.handle==101);
-    *out=*expected;
-    if(life_bad_bios) out->low[0]=0;
-    return 1;
+    assert(vm==100 || vm==101);
+    return vm==100?NV_HIGH:LIFE_HIGH;
+}
+static int life_pte(unsigned long a,unsigned long *pte)
+{
+    if(a==NV_HIGH || a==LIFE_HIGH) {
+        *pte=(a==NV_HIGH || life_bad_bios==1)?0x10007UL:0x11007UL;
+        return 1;
+    }
+    return nv_pte(a,pte);
+}
+static rg_u8 life_read(unsigned long a)
+{
+    if(a>=LIFE_HIGH && a<LIFE_HIGH+4096UL) return life_page[a-LIFE_HIGH];
+    return nv_read(a);
 }
 static int life_current_scope(void *cookie,unsigned long vm)
 {
@@ -6627,7 +6642,20 @@ static void pm_write(unsigned long a,unsigned long v)
     if(!nv_bad_store) nv_store((unsigned)(a-NV_FRAME),v);
     run_hook(&nv_store_hook);
 }
-static const PAL_Win31V86Io pm_io={nv_current,nv_locate,nv_pte,nv_read,pm_write};
+static void life_write(unsigned long a,unsigned long value)
+{
+    unsigned i;
+    if(a<LIFE_HIGH || a>=LIFE_HIGH+4096UL) {
+        pm_write(a,value);
+        return;
+    }
+    a-=LIFE_HIGH;
+    assert(!(a&3UL) && ((a>=0x448 && a<=0x464) || a==0x484 || a==0x488));
+    ++life_stores;
+    for(i=0;i<4;++i) life_page[a+i]=(rg_u8)(value>>(8u*i));
+    if(life_bad_bios==2 && a==0x484) life_page[a]^=1u;
+}
+static const PAL_Win31V86Io pm_io={nv_current,nv_locate,life_pte,life_read,life_write};
 static void pm_frame(PAL_Win31VddRuntime *r)
 {
     RG_V86Frame f;
@@ -6720,7 +6748,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     sc.cookie=t; sc.seed_extra=et?&life_seed_extra:0; sc.seed_copy=guest_board.seed_copy;
     life_guest.text=&text_pair;
     life_guest.extra=et?&life_guest_extra:0;
-    sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.guest_bios=life_guest_bios;
+    sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.vm_high=life_high;
     sc.guest_prepare=guest_board.guest_prepare; sc.refresh=pal_win31_vdd_guest_refresh;
     sc.updates=&update_ops;
     cfg.session=&sc;
@@ -6774,12 +6802,19 @@ static void session_tests(unsigned pages,int et,int no_seed)
         assert(ref.handle==101 && ref.generation>old.generation &&
                life_guest.storage.entry.state==RG_VM_CREATING && !route_pte[1][0]);
         assert(!pal_win31_vdd_session_lookup(&r->session,ref));
-        life_bad_bios=i==0;
+        memset(life_page,0xa5,sizeof(life_page));
+        life_stores=0;
+        life_bad_bios=i==0?(et?2u:1u):0u;
         if(life_bad_bios) {
             assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_VETO);
             assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
+            assert(life_stores==(et?9u:0u) && !life_guest.critical);
         } else {
             assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_OK);
+            memset(life_expected,0xa5,sizeof(life_expected));
+            memcpy(life_expected+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
+            memcpy(life_expected+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
+            assert(life_stores==10 && !memcmp(life_page,life_expected,sizeof(life_page)));
             assert(life_guest.storage.guest.timing_serial==life_guest.storage.slot.snapshot_serial);
             assert(life_guest.storage.guest.board==(et?(const void *)&extended:0));
             assert(!guest_board.guest_prepare(t,&life_guest.storage));
@@ -6860,6 +6895,8 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts(et?"PASS: ET4000AX guest BIOS video data verified, corrupt readback vetoed":
+            "PASS: VGA guest BIOS video data verified, shared page vetoed");
     puts(et?"PASS: ET4000AX resident private guest binding and timing":
             "PASS: VGA resident private guest binding and timing");
     puts("PASS: detached DOS video pages survive failed free and retry, then the guest slot reopens");

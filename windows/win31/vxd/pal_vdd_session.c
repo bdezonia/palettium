@@ -12,7 +12,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
     unsigned i,j;
     if(!s || s->runtime || !r || !c || !c->records || !c->count ||
        !c->seed || c->seed->pending || c->seed->valid ||
-       !c->scope || !c->startup_bios || !c->guest_bios ||
+       !c->scope || !c->startup_bios || (!!c->guest_bios==!!c->vm_high) ||
        !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
     if((c->ordinary_ms && !c->updates) ||
@@ -126,6 +126,70 @@ static unsigned create(PAL_VddSession *s,unsigned long handle)
     if(!pal_win31_vdd_runtime_refence(r)) return PAL_VDD_CONTROL_FATAL;
     return PAL_VDD_CONTROL_OK;
 }
+/* VM_Critical_Init may run with a different current VM. Only the
+ * creating guest's high alias is a destination. The serialized roster
+ * must give it a writable page zero distinct from every other VM. */
+static int private_bda(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long high,
+                       unsigned long *mapping)
+{
+    const RG_VideoVmRegistry *registry=&s->runtime->registry;
+    const PAL_Win31V86Io *io=s->runtime->config.client;
+    const RG_VideoVm *target=rg_video_vm_resolve(registry,ref),*v;
+    unsigned long pte,other;
+    if(!target || target==registry->system || target->state!=RG_VM_CREATING ||
+       !registry->system || high<0x100000UL || high>0xffefffffUL ||
+       (high&4095UL) || s->config.vm_high(ref.handle)!=high ||
+       !pal_win31_v86_pte(io,high,&pte) || (pte&3UL)!=3UL) return 0;
+    for(v=registry->head;v;v=v->next) {
+        unsigned long base;
+        if(v==target) continue;
+        base=s->config.vm_high(v->ref.handle);
+        if(base<0x100000UL || base>0xffefffffUL || (base&4095UL) ||
+           base==high || !pal_win31_v86_pte(io,base,&other) || !(other&1UL) ||
+           (pte&0xfffff000UL)==(other&0xfffff000UL)) return 0;
+    }
+    pte&=0xfffff007UL;
+    if(*mapping && *mapping!=pte) return 0;
+    *mapping=pte;
+    return 1;
+}
+
+static int install_bda(PAL_VddSession *s,RG_VideoVmRef ref,
+                       const PAL_VgaTextBios *bios,PAL_VgaTextBios *observed)
+{
+    const PAL_Win31V86Io *io=s->runtime->config.client;
+    unsigned long high,mapping=0;
+    unsigned slice,i,j;
+    if(s->config.guest_bios)
+        return s->config.guest_bios(s->config.cookie,ref,bios,observed);
+    high=s->config.vm_high(ref.handle);
+    if(!private_bda(s,ref,high,&mapping)) return 0;
+    /* Preserve the bytes bordering 449h..466h and 484h..48Ah.
+     * Any failure vetoes this unpublished VM, including a partial write. */
+    for(slice=0;slice<2;++slice) {
+        unsigned start=slice?0x484u:0x449u;
+        unsigned size=slice?sizeof(bios->high):sizeof(bios->low);
+        const rg_u8 *src=slice?bios->high:bios->low;
+        for(i=start&~3u;i<start+size;i+=4) {
+            unsigned long value=0;
+            for(j=0;j<4;++j) {
+                unsigned at=i+j;
+                rg_u8 byte=(at>=start && at<start+size)?src[at-start]:io->read(high+at);
+                value|=(unsigned long)byte<<(8u*j);
+            }
+            if(!private_bda(s,ref,high,&mapping)) return 0;
+            io->write32(high+i,value);
+            if(!private_bda(s,ref,high,&mapping)) return 0;
+            for(j=0;j<4;++j)
+                if(io->read(high+i+j)!=(rg_u8)(value>>(8u*j))) return 0;
+        }
+    }
+    for(i=0;i<sizeof(observed->low);++i) observed->low[i]=io->read(high+0x449u+i);
+    for(i=0;i<sizeof(observed->high);++i) observed->high[i]=io->read(high+0x484u+i);
+    return private_bda(s,ref,high,&mapping) &&
+           pal_vga_text_seed_bios_matches(s->config.seed,observed);
+}
+
 static unsigned critical(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
     PAL_Win31VddRuntime *r=s->runtime;
@@ -134,7 +198,7 @@ static unsigned critical(PAL_VddSession *s,PAL_VddGuestRecord *g)
     PAL_VgaTextBios observed;
     const PAL_VgaTextBios *bios=pal_vga_text_seed_bios(s->config.seed);
     if(g->critical || v->entry.state!=RG_VM_CREATING || !bios) return PAL_VDD_CONTROL_FATAL;
-    if(!s->config.guest_bios(s->config.cookie,ref,bios,&observed) ||
+    if(!install_bda(s,ref,bios,&observed) ||
        pal_vga_vm_storage_seed_text(v,ref,s->config.seed,&observed,
              r->config.buffer,r->config.size)!=PAL_VGA_VM_STORAGE_OK ||
        pal_vga_vm_storage_publish(v,ref)!=PAL_VGA_VM_STORAGE_OK ||

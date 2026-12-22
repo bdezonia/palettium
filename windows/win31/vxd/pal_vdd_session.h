@@ -89,6 +89,9 @@ typedef struct PAL_VddSessionConfig {
     /* Nonzero selects session-managed ordinary VM-time checks at this
      * interval. Zero leaves ordinary polling with the platform provider. */
     unsigned ordinary_ms;
+    /* Alternative to guest_bios. Resolve each live VMCB high alias under
+     * the serialized lifecycle scope. The session owns page checks and I/O. */
+    unsigned long (*vm_high)(unsigned long vm);
 } PAL_VddSessionConfig;
 
 typedef struct PAL_VddSession {

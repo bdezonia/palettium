@@ -14,6 +14,13 @@ static unsigned long PAL_LIFE_CALL locate(unsigned long vm,unsigned long *high)
     *high=cb[1];
     return cb[2];
 }
+unsigned long pal_win31_v86_vm_high(unsigned long vm)
+{
+    const volatile unsigned long *cb;
+    if(!vm || vm>0xfffffff8UL || (vm&3UL) || pal_vdd_sched_reentry()) return 0;
+    cb=(const volatile unsigned long *)vm;
+    return cb[1];
+}
 static rg_u8 PAL_LIFE_CALL read_byte(unsigned long a)
 {
     return *(const volatile rg_u8 *)a;

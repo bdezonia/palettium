@@ -1342,3 +1342,7 @@ The [v0321 handoff](handoff/HANDOFF-v0321.md) covers recovery after Windows fail
 ## v0322 private guest bindings
 
 The [v0322 handoff](handoff/HANDOFF-v0322.md) covers resident VGA and ET4000AX guest preparation and timing refresh.
+
+## v0323 DOS guest BIOS video data
+
+The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and verified video data initialization before guest publication.
