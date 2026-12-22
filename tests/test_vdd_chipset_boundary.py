@@ -53,9 +53,10 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-base-link-") as tmp:
         "__stack_chk_fail", "__stack_chk_fail_local",
         "pal_vdd_control_context", "pal_vdd_io_context", "pal_vdd_switch_context",
     }
-    # Explicit native seam names are independently byte-audited by
-    # prior native tests. No arbitrary pal_* or rg_* allowance.
+    # The resident link graph separately includes the native assembly.
+    # Keep the C-only exception list exact.
     native = {
+        "pal_vdd_add_instance", "pal_vdd_instance_byte",  # palvinst.asm
         "pal_display_queue", "pal_display_send", "pal_timer_arm", "pal_timer_cancel",
         "pal_poll_install", "pal_poll_lock", "pal_poll_unlock",
         "pal_vdd_os_map_resident_a000", "pal_vdd_os_map_resident_b800", "pal_vdd_os_in8", "pal_vdd_os_out8",
