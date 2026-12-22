@@ -28,7 +28,13 @@ static unsigned cursor_word;
 unsigned pal_test_high(unsigned long address)
 {
     unsigned long offset=address-pal_bda_high(current_vm)-0x484UL;
-    assert(current_vm==108 && offset<7);
+    assert(current_vm==108);
+    if(offset>=7) {
+        unsigned long a=address-pal_bda_high(current_vm);
+        assert((a>=0x449 && a<=0x466) || (a>=0x4a8 && a<=0x4ab) ||
+               a==0x410 || a==0x411);
+        return 0;
+    }
     return (unsigned)offset+(cursor_word?0x80u:0u);
 }
 unsigned pal_test_cursor(unsigned long address)
@@ -169,6 +175,9 @@ int main(void)
     current_vm=104; cursor_word=PAL_CURSOR_MARK;
     assert(marker(PAL_HIGH_CRITICAL,0,0)==0x106);
     assert(marker(PAL_HIGH_INIT,0,0)==0x186);
+    assert(marker(PAL_HIGH_INIT+96,0,0)==0x100);
+    assert(marker(PAL_GUEST_MAPS,0,0)==0x177);
+    assert(marker(PAL_OWNER_MAPS,0,0)==0x177);
     assert(marker(PAL_CURSOR_END,0,0x102)==15);
     assert(!marker(PAL_HIGH_INIT,0,0));
     assert(!marker(PAL_CURSOR_END,0,0));

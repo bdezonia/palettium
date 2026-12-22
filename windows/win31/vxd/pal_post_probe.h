@@ -39,7 +39,16 @@ enum {
 #define PAL_CONTEXT_CHANGED 0x4000u
 #define PAL_REENTERED 0x8000u
 unsigned long PAL_LIFE_CALL pal_bda_current(void);
-#define PAL_CURSOR_VERSION 0x0333u
+#define PAL_CURSOR_VERSION 0x0334u
+#define PAL_PASSIVE_ARM 0xd15au
+#define PAL_GUEST_MAPS 0xd15bu
+#define PAL_OWNER_MAPS 0xd15cu
+#define PAL_BLOCKS 7u
+#define PAL_BYTES 43u
+/* First seven bytes are 484h..48Ah, then 449h..466h, 4A8h..4ABh,
+ * 410h..411h. Transfer seven bytes per call, pad last block with zero. */
+#define PAL_OFFSET(i) ((i)<7u?0x484u+(i):(i)<37u?0x449u+(i)-7u: \
+                       (i)<41u?0x4a8u+(i)-37u:0x410u+(i)-41u)
 #define PAL_HIGH_CRITICAL 0xd158u
 #define PAL_HIGH_INIT 0xd159u
 #define PAL_CURSOR_ARM 0xd156u
@@ -82,7 +91,8 @@ typedef struct PAL_PostProbe {
     unsigned reference,critical_ref,init_ref;
     unsigned long marker_owner,marker_guest;
     unsigned marker_invalid,marker_critical,marker_init;
-    unsigned char critical_high[8],init_high[8];
+    unsigned char critical_high[52],init_high[52];
+    unsigned owner_critical,owner_init;
 } PAL_PostProbe;
 PAL_PostProbe * PAL_LIFE_CALL pal_post_probe_state(void);
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *,unsigned long,unsigned long,unsigned long);

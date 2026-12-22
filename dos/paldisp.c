@@ -91,16 +91,11 @@ static const char *reference_status(unsigned code)
     }
 }
 
-static int bda_report(const char *path)
+static int page_checks(FILE *f)
 {
     union REGS r;
-    FILE *f;
     int passed=0;
     const char *result="NO V0328 PROBE REPLY";
-    f=fopen(path,"w");
-    if(!f) { puts("Cannot create report"); return 2; }
-    puts("PALDISP v0328 - DOS BIOS page isolation");
-    fputs("PALDISP v0328\n",f);
     memset(&r,0,sizeof(r));
     r.x.ax=PAL_POST_AX; r.x.bx=PAL_POST_BX; r.x.cx=PAL_POST_CX;
     r.x.dx=PAL_POST_DX; r.x.si=PAL_BDA_VERSION; r.x.di=PAL_BDA_QUERY;
@@ -117,8 +112,61 @@ static int bda_report(const char *path)
     }
     puts(result);
     fprintf(f,"%s\n",result);
-    if(fclose(f)!=0) { puts("Cannot finish report"); return 2; }
-    return r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION?0:1;
+    return r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION;
+}
+
+
+static int bda_report(const char *path)
+{
+    FILE *f=fopen(path,"w");
+    int ok;
+    if(!f) { puts("Cannot create report"); return 2; }
+    fputs("PALDISP v0334 /BDA\n",f);
+    ok=page_checks(f);
+    if(fclose(f)) return 2;
+    return ok?0:1;
+}
+
+static int timer_checks(FILE *f)
+{
+    union REGS r;
+    Reply reply;
+    unsigned long ticket;
+    int matched,passed=0;
+    time_t start,now;
+    const char *result;
+    puts("PALDISP v0320 - two concurrent DOS VM timers");
+    puts("Visible test line: 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    fflush(stdout);
+    memset(&reply,0,sizeof(reply));
+    matched=request(PAL_POST_PAIR,&reply);
+    ticket=reply.ticket;
+    start=time(NULL);
+    while(matched && ticket && reply.ticket==ticket &&
+          (reply.stage==PAL_POST_WAIT_TIMER || reply.stage==PAL_POST_QUEUED ||
+           reply.stage==PAL_POST_SENT)) {
+        now=time(NULL);
+        if(start==(time_t)-1 || now<start || difftime(now,start)>=10.0) break;
+        if(reply.stage!=PAL_POST_WAIT_TIMER) {
+            memset(&r,0,sizeof(r)); r.x.ax=0x1680; int86(0x2f,&r,&r);
+        }
+        matched=request(PAL_POST_STATUS,&reply);
+    }
+    if(!matched) result="NO V0320 PROBE REPLY";
+    else if(!ticket || reply.ticket!=ticket) result="REFUSED OR TICKET LOST";
+    else if(reply.stage==PAL_POST_DONE &&
+            (reply.detail&~4u)==(PAL_PAIR_SHORT|PAL_PAIR_LONG)) {
+        result="PASS: 5 MS BEFORE 40 MS AND DISPLAY EVENT ACKNOWLEDGED";
+        passed=1;
+    } else if(reply.stage==PAL_POST_WAIT_TIMER) result="TIMEOUT: DOS VM TIMER PENDING";
+    else if(reply.stage==PAL_POST_QUEUED) result="TIMEOUT: SYSTEM VM EVENT PENDING";
+    else if(reply.stage==PAL_POST_SENT) result="TIMEOUT: SHELL COMPLETION PENDING";
+    else result="FAIL: TIMER ORDER OR DISPLAY DELIVERY";
+    puts(result);
+    fprintf(f,"PALDISP v0320\nTicket=%lu Stage=%u ShortFirst=%u LongAfter=%u\n%s\n",
+            ticket,reply.stage,!!(reply.detail&PAL_PAIR_SHORT),
+            !!(reply.detail&PAL_PAIR_LONG),result);
+    return passed;
 }
 
 /* Two pre-existing windowed DOS VMs. Each opens the shared report only
@@ -166,70 +214,162 @@ static void report_high(FILE *f,const char *stage,const unsigned char *b)
             (unsigned)b[1]+((unsigned)b[2]<<8));
 }
 
+static unsigned word_at(const unsigned char *b)
+{
+    return (unsigned)b[0]|((unsigned)b[1]<<8);
+}
+
+static void local_snapshot(unsigned char *b)
+{
+    unsigned i;
+    for(i=0;i<PAL_BYTES;++i) {
+        volatile unsigned char __far *src=MK_FP(0x40,PAL_OFFSET(i)-0x400u);
+        b[i]=*src;
+    }
+}
+
+static int snapshot(unsigned op,unsigned char *b)
+{
+    unsigned i;
+    for(i=0;i<PAL_BLOCKS;++i)
+        if(!read_high(op+16u*i,b+7u*i)) return 0;
+    return 1;
+}
+
+static void describe(FILE *f,const char *name,const unsigned char *b)
+{
+    const unsigned char *l=b+7;
+    unsigned i;
+    int shape=l[0]==3 && word_at(l+1)==80 && word_at(l+3)==4096 &&
+              !word_at(l+5) && !l[25] && word_at(l+26)==0x3d4 &&
+              b[0]==24 && word_at(b+1)==16;
+    report_high(f,name,b);
+    fprintf(f,"  0449-0466");
+    for(i=0;i<30;++i) fprintf(f," %02X",(unsigned)l[i]);
+    fprintf(f,"\n  mode=%u columns=%u pageBytes=%u start=%04X page=%u CRT=%04X cursor7=%04X\n",
+            (unsigned)l[0],word_at(l+1),word_at(l+3),word_at(l+5),
+            (unsigned)l[25],word_at(l+26),word_at(l+21));
+    fprintf(f,"  equipment=%04X savePointer=%04X:%04X seedShape=%s\n",
+            word_at(b+41),word_at(b+39),word_at(b+37),shape?"MATCH":"DIFFERENT");
+}
+
+static void differences(FILE *f,const char *label,const unsigned char *a,
+                        const unsigned char *b)
+{
+    unsigned i,n=0;
+    fprintf(f,"%s",label);
+    for(i=0;i<PAL_BYTES;++i)
+        if(a[i]!=b[i]) {
+            fprintf(f," %04X=%02X->%02X",PAL_OFFSET(i),(unsigned)a[i],(unsigned)b[i]);
+            ++n;
+        }
+    fprintf(f," (%u changes)\n",n);
+}
+
+static void owner_report(FILE *f,const char *name,unsigned sample)
+{
+    fprintf(f,"A inactive at B %s [%02X] %s %s\n",name,sample,
+            page_result(sample&15u),sample==0x74u?"expected pattern":"CHECK");
+}
+
 static int creation_report(void)
 {
     volatile unsigned short __far *cursor=MK_FP(0x40,0x5e);
-    volatile unsigned char __far *page=MK_FP(0x40,0x62);
-    volatile unsigned char __far *mode=MK_FP(0x40,0x49);
-    union REGS r;
-    unsigned saved,seen,restored,flags,i;
-    volatile unsigned char __far *high=MK_FP(0x40,0x84);
-    unsigned char before[7],critical[7],init[7],after[7];
-    int have_critical,have_init;
-    int key;
-    const char *result;
-    FILE *f;
-    puts("PALDISP v0333 - new DOS window cursor");
+    unsigned char before[49],critical[49],init[49],after[49];
+    union REGS r,maps,owner;
+    unsigned saved,seen,restored,flags=0,mapbits=0,ownerbits=0;
+    int have_critical=0,have_init=0,armed=0,marked=0,key=0,enhanced;
+    int timer_ok,query_ok,complete;
+    FILE *f=fopen(TURN_PATH,"w");
+    if(!f) { puts("Cannot create " TURN_PATH); return 2; }
+    puts("PALDISP v0334 - consolidated BIOS checks");
+    fputs("PALDISP v0334\n",f);
     memset(&r,0,sizeof(r));
     r.x.ax=0x1600;
     int86(0x2f,&r,&r);
-    if((r.x.ax&0xffu)!=3 || *mode!=3 || *page!=0 || *cursor==PAL_CURSOR_MARK) {
-        puts("Need Enhanced mode, text page 0 and an unused marker."); return 2;
+    enhanced=(r.x.ax&0xffu)==3;
+    if(!enhanced) {
+        fputs("SKIP: requires Windows 3.1 Enhanced mode\n",f);
+        fclose(f); puts("Requires Windows 3.1 Enhanced mode."); return 2;
     }
-    for(i=0;i<7;++i) before[i]=high[i];
-    saved=*cursor;
-    *cursor=PAL_CURSOR_MARK;
-    if(cursor_call(PAL_CURSOR_ARM,&r)!=1) {
-        *cursor=saved;
-        puts("ARM refused. Check v0333 PALDISP.386 and use a fresh prompt.");
-        return 2;
-    }
-    puts("Open ONE new windowed DOS prompt. Leave it at the prompt.");
-    puts("Return here and press Enter. Esc cancels.");
-    fflush(stdout);
-    do { key=getch(); } while(key!=13 && key!=27);
-    have_critical=read_high(PAL_HIGH_CRITICAL,critical);
-    have_init=read_high(PAL_HIGH_INIT,init);
-    flags=cursor_call(PAL_CURSOR_END,&r);
-    for(i=0;i<7;++i) after[i]=high[i];
-    seen=*cursor;
-    *cursor=saved;
-    restored=*cursor;
-    if(key==27) { puts("Canceled."); return 1; }
-    if(seen!=PAL_CURSOR_MARK || restored!=saved || ((flags&8u) && r.x.di!=seen))
-        result="WARNING: original window cursor mismatch";
-    else if(flags!=15u || !have_critical || !have_init) result="INCOMPLETE: missing or unstable sample";
-    else if(r.x.cx==PAL_CURSOR_MARK || r.x.dx==PAL_CURSOR_MARK)
-        result="OBSERVED: marker present during startup";
-    else result="OBSERVED: marker absent at both startup stages";
-    f=fopen(TURN_PATH,"w");
-    if(!f) { puts("Cannot create " TURN_PATH); return 2; }
-    fprintf(f,"PALDISP v0333 flags=%04X\n",flags);
-    fprintf(f,"A saved=%04X armed=%04X DOS=%04X restored=%04X\n",
-            saved,PAL_CURSOR_MARK,seen,restored);
-    if(flags&2u) fprintf(f,"B VM_Critical_Init=%04X\n",r.x.cx);
-    if(flags&4u) fprintf(f,"B VM_Init=%04X\n",r.x.dx);
-    if(flags&8u) fprintf(f,"A VxD return=%04X\n",r.x.di);
-    report_high(f,"A before",before);
-    if(have_critical && (flags&2u)) report_high(f,"B critical",critical);
-    if(have_init && (flags&4u)) report_high(f,"B init",init);
-    report_high(f,"A after",after);
-    fprintf(f,"A high bytes %s\n",memcmp(before,after,7)?"changed":"unchanged");
-    fprintf(f,"%s\n",result);
+    query_ok=page_checks(f);
+    timer_ok=timer_checks(f);
     key=ferror(f);
     if(fclose(f) || key) { puts("Report write failed."); return 2; }
-    puts(result);
-    return result[0]=='O'?0:1;
+    local_snapshot(before);
+    saved=*cursor;
+    if(query_ok && before[7]==3 && !before[32] && saved!=PAL_CURSOR_MARK) {
+        *cursor=PAL_CURSOR_MARK;
+        armed=marked=cursor_call(PAL_CURSOR_ARM,&r)==1;
+        if(!marked) *cursor=saved;
+    }
+    if(!armed) armed=cursor_call(PAL_PASSIVE_ARM,&r)==1;
+    key=0;
+    if(armed) {
+        if(!marked) puts("Cursor test skipped. Continuing read-only.");
+        puts("Open ONE more windowed DOS prompt. Leave it open.");
+        puts("Return here and press Enter. Esc cancels.");
+        fflush(stdout);
+        do { key=getch(); } while(key!=13 && key!=27);
+        if(key==13) {
+            mapbits=cursor_call(PAL_GUEST_MAPS,&maps);
+            ownerbits=cursor_call(PAL_OWNER_MAPS,&owner);
+            have_critical=snapshot(PAL_HIGH_CRITICAL,critical);
+            have_init=snapshot(PAL_HIGH_INIT,init);
+        }
+        flags=cursor_call(PAL_CURSOR_END,&r);
+    }
+    seen=*cursor;
+    if(marked) *cursor=saved;
+    restored=*cursor;
+    local_snapshot(after);
+    f=fopen(TURN_PATH,"a");
+    if(!f) { puts("Cannot append to " TURN_PATH); return 2; }
+    fprintf(f,"A pageQuery=%d timerPair=%d armed=%d marked=%d flags=%04X\n",
+            query_ok,timer_ok,armed,marked,flags);
+    if(!armed) fputs("SKIP: startup tracking unavailable. Check v0334 driver and fresh window.\n",f);
+    if(key==27) fputs("CANCELED\n",f);
+    describe(f,"A before",before);
+    describe(f,"A after",after);
+    differences(f,"A before to after",before,after);
+    fprintf(f,"A saved=%04X seen=%04X restored=%04X\n",saved,seen,restored);
+    if(flags&8u) fprintf(f,"A VxD return=%04X\n",r.x.di);
+    if((mapbits&0x100u) && (flags&1u)) {
+        report_stage(f,"B VM_Critical_Init",maps.x.cx,(mapbits>>4)&15u);
+        report_stage(f,"B VM_Init",maps.x.dx,mapbits&15u);
+    } else fputs("B mapping samples unavailable\n",f);
+    if((ownerbits&0x100u) && (flags&1u)) {
+        owner_report(f,"critical",owner.x.cx);
+        owner_report(f,"init",owner.x.dx);
+    } else fputs("Inactive A samples unavailable\n",f);
+    have_critical=have_critical && (flags&2u);
+    have_init=have_init && (flags&4u);
+    if(have_critical) {
+        describe(f,"B critical",critical);
+        differences(f,"A before to B critical",before,critical);
+    } else fputs("SKIP: no complete B critical snapshot\n",f);
+    if(have_init) describe(f,"B init",init);
+    else fputs("SKIP: no complete B init snapshot\n",f);
+    if(have_critical && have_init) {
+        differences(f,"B critical to init",critical,init);
+        fprintf(f,"Second range %s across B startup. A return %s.\n",
+                memcmp(critical,init,7)?"changed":"stable",
+                memcmp(before,after,7)?"changed":"stable");
+    }
+    complete=have_critical && have_init && flags==15u && marked && timer_ok &&
+             query_ok && mapbits && ownerbits;
+    if(!marked) fputs("SKIP: marker unavailable\n",f);
+    else if(seen!=PAL_CURSOR_MARK || restored!=saved || ((flags&8u) && r.x.di!=seen)) {
+        fputs("WARNING: A marker or restore mismatch\n",f); complete=0;
+    } else if(have_critical && have_init) {
+        fprintf(f,"B VM_Critical_Init=%04X VM_Init=%04X\n",r.x.cx,r.x.dx);
+        fputs(r.x.cx==PAL_CURSOR_MARK || r.x.dx==PAL_CURSOR_MARK?
+              "OBSERVED: marker present during startup\n":"OBSERVED: marker absent at both startup stages\n",f);
+    }
+    key=ferror(f);
+    if(fclose(f) || key) { puts("Report write failed."); return 2; }
+    puts(complete?"COMPLETE: see " TURN_PATH:"PARTIAL: see " TURN_PATH);
+    return complete?0:1;
 }
 
 static int turn_ready(unsigned count)
@@ -314,54 +454,19 @@ static int switch_report(int second)
 
 int main(int argc,char **argv)
 {
-    union REGS r;
-    Reply reply;
-    unsigned long ticket;
-    int matched,passed=0;
-    time_t start,now;
     FILE *f;
-    const char *result;
+    int passed;
 #if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
-    if(argc==2 && (!strcmp(argv[1],"/NEW") || !strcmp(argv[1],"/new"))) return creation_report();
+    if(argc==2 && (!strcmp(argv[1],"/ALL") || !strcmp(argv[1],"/all") || !strcmp(argv[1],"/NEW") || !strcmp(argv[1],"/new"))) return creation_report();
     if(argc==2 && (!strcmp(argv[1],"/A") || !strcmp(argv[1],"/a"))) return switch_report(0);
     if(argc==2 && (!strcmp(argv[1],"/B") || !strcmp(argv[1],"/b"))) return switch_report(1);
 #endif
     if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
         return bda_report(argc==3?argv[2]:"PALDISP.TXT");
-    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A /B /NEW (choose one)"); return 2; }
+    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A /B /ALL (choose one)"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }
-    puts("PALDISP v0320 - two concurrent DOS VM timers");
-    puts("Visible test line: 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ");
-    fflush(stdout);
-    memset(&reply,0,sizeof(reply));
-    matched=request(PAL_POST_PAIR,&reply);
-    ticket=reply.ticket;
-    start=time(NULL);
-    while(matched && ticket && reply.ticket==ticket &&
-          (reply.stage==PAL_POST_WAIT_TIMER || reply.stage==PAL_POST_QUEUED ||
-           reply.stage==PAL_POST_SENT)) {
-        now=time(NULL);
-        if(start==(time_t)-1 || now<start || difftime(now,start)>=10.0) break;
-        if(reply.stage!=PAL_POST_WAIT_TIMER) {
-            memset(&r,0,sizeof(r)); r.x.ax=0x1680; int86(0x2f,&r,&r);
-        }
-        matched=request(PAL_POST_STATUS,&reply);
-    }
-    if(!matched) result="NO V0320 PROBE REPLY";
-    else if(!ticket || reply.ticket!=ticket) result="REFUSED OR TICKET LOST";
-    else if(reply.stage==PAL_POST_DONE &&
-            (reply.detail&~4u)==(PAL_PAIR_SHORT|PAL_PAIR_LONG)) {
-        result="PASS: 5 MS BEFORE 40 MS AND DISPLAY EVENT ACKNOWLEDGED";
-        passed=1;
-    } else if(reply.stage==PAL_POST_WAIT_TIMER) result="TIMEOUT: DOS VM TIMER PENDING";
-    else if(reply.stage==PAL_POST_QUEUED) result="TIMEOUT: SYSTEM VM EVENT PENDING";
-    else if(reply.stage==PAL_POST_SENT) result="TIMEOUT: SHELL COMPLETION PENDING";
-    else result="FAIL: TIMER ORDER OR DISPLAY DELIVERY";
-    puts(result);
-    fprintf(f,"PALDISP v0320\nTicket=%lu Stage=%u ShortFirst=%u LongAfter=%u\n%s\n",
-            ticket,reply.stage,!!(reply.detail&PAL_PAIR_SHORT),
-            !!(reply.detail&PAL_PAIR_LONG),result);
-    if(fclose(f)!=0) { puts("Cannot finish report"); return 2; }
+    passed=timer_checks(f);
+    if(fclose(f)) return 2;
     return passed?0:1;
 }

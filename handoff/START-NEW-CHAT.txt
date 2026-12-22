@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0333. If using the historical v0255 full snapshot,
+snapshot, including v0334. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0333.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0334.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,7 +22,7 @@ The lab branch handles full-screen update hints and explicitly refuses
 windowed requests pending deferred check and delivery. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0333. Keep the tested v0309 driver for native comparison.
+Resume from v0334. Keep the tested v0309 driver for native comparison.
 Both DDK callers and the stock handler now have retail binary corroboration.
 Windowed timer and keyboard-poll arbitration is host-tested with a provider.
 Private mode-03 page-zero display checks now use matched acknowledgments.
@@ -34,3 +34,5 @@ The owner runs the full suite locally. Use focused checks in development.
 The v0331 two-window cursor test passed. v0332 probes the next guest during startup. All PALDISP reports reuse PALDISP.TXT. Keep version numbers inside reports only.
 
 v0332 confirmed separate startup cursor values. v0333 adds read-only second-range observations.
+
+v0333 with pal333fix passed check-all. Its native run was deferred to v0334 /ALL. Bundle related diagnostics, continue independent checks after failures, and minimize installs and VM interactions.

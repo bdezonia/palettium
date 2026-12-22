@@ -1382,3 +1382,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0333 Second BIOS video range
 
 [Observe the seven bytes at 0484h across DOS startup](handoff/HANDOFF-v0333.md) with PALDISP /NEW.
+
+## v0334 Consolidated Windows 3.1 BIOS diagnostic
+
+[Run PALDISP /ALL](handoff/HANDOFF-v0334.md) once to collect startup mappings, timer and display results, inactive VM metadata, four BIOS ranges and the cursor control in PALDISP.TXT.

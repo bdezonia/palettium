@@ -1,3 +1,7 @@
+# v0334 — Consolidated diagnostics
+
+Use one [PALDISP /ALL run](HANDOFF-v0334.md) in place of the separate v0333 test.
+
 # v0333 — Second BIOS video range
 
 Collect [PALDISP.TXT](HANDOFF-v0333.md).

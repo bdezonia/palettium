@@ -28,7 +28,7 @@ BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
-DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0333 BIOS range observation',136,False)
+DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0334 BIOS suite',232,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 

@@ -3,7 +3,7 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==136 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==232 ? 1 : -1];
 #endif
 
 /* Page-table metadata helpers. No native addresses leave the VxD. */
@@ -153,16 +153,38 @@ static unsigned cursor_sample(PAL_PostProbe *p,unsigned long vm,unsigned char *h
     value=pal_test_cursor(base+0x45eUL);
 #endif
     if(high) {
-        for(i=0;i<7;++i) {
+        for(i=0;i<PAL_BYTES;++i) {
 #ifdef __WATCOMC__
-            high[i]=*(const volatile unsigned char *)(base+0x484UL+i);
+            high[i]=*(const volatile unsigned char *)(base+PAL_OFFSET(i));
 #else
-            high[i]=(unsigned char)pal_test_high(base+0x484UL+i);
+            high[i]=(unsigned char)pal_test_high(base+PAL_OFFSET(i));
 #endif
         }
     }
     if(sample_bda(p,vm,&ref)!=0x244cu || ref!=7u || high_alias(vm)!=base) return 0;
     return 0x10000u|value;
+}
+
+/* The inactive A alias is metadata only. Check the actual second
+ * inactive VM as well as the system VM, without dereferencing either. */
+static unsigned owner_mapping(PAL_PostProbe *p,unsigned long vm)
+{
+    PageSample a,b;
+    unsigned bits=0;
+    if(pal_bda_reentry() || pal_bda_current()!=vm) return 0;
+    sample_page(&a,p->marker_owner);
+    sample_page(&b,vm);
+    verify_page(&a,p->marker_owner);
+    verify_page(&b,vm);
+    if(pal_bda_current()!=vm || a.base==b.base || a.base==p->system_base)
+        return 0;
+    if(a.state==PAL_PAGE_ABSENT) {
+        if(!(a.pte&7UL)) bits|=PAL_ACCESS_CLEAR;
+        if((a.pte&0xe00UL)==0xa00UL) bits|=PAL_DESCRIPTOR_TAG;
+        if(!((a.pte^p->system_pte)&0xfffff000UL)) bits|=PAL_START_BITS;
+        if(present(b.state) && !((a.pte^b.pte)&0xfffff000UL)) bits|=PAL_GUEST_BITS;
+    }
+    return a.state|(bits<<4);
 }
 
 static void track_cursor(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
@@ -175,8 +197,14 @@ static void track_cursor(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
         if(p->marker_guest || vm==p->marker_owner) p->marker_invalid=1;
         else p->marker_guest=vm;
     } else if(vm==p->marker_guest && !p->marker_invalid) {
-        if(msg==PAL_VM_CRITICAL_INIT) p->marker_critical=cursor_sample(p,vm,p->critical_high);
-        if(msg==PAL_VM_INIT) p->marker_init=cursor_sample(p,vm,p->init_high);
+        if(msg==PAL_VM_CRITICAL_INIT) {
+            p->owner_critical=owner_mapping(p,vm);
+            p->marker_critical=cursor_sample(p,vm,p->critical_high);
+        }
+        if(msg==PAL_VM_INIT) {
+            p->owner_init=owner_mapping(p,vm);
+            p->marker_init=cursor_sample(p,vm,p->init_high);
+        }
     }
 }
 
@@ -327,11 +355,26 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
+    if(version==PAL_CURSOR_VERSION && (op==PAL_GUEST_MAPS || op==PAL_OWNER_MAPS)) {
+        low(&f->eax,PAL_POST_REPLY);
+        low(&f->ebx,version);
+        low(&f->esi,0);
+        if(vm && vm==p->marker_owner && p->marker_guest && !p->closed &&
+           p->marker_guest==p->bda_guest && !p->marker_invalid) {
+            low(&f->ecx,op==PAL_GUEST_MAPS?p->bda_critical:p->owner_critical);
+            low(&f->edx,op==PAL_GUEST_MAPS?p->bda_init:p->owner_init);
+            low(&f->esi,0x100u|(p->critical_ref<<4)|p->init_ref);
+        }
+        return 1;
+    }
     /* Seven bytes, little endian. SI high byte 01 marks a valid sample.
      * A zero-filled BIOS range is not a missing response. */
-    if(version==PAL_CURSOR_VERSION && (op==PAL_HIGH_CRITICAL || op==PAL_HIGH_INIT)) {
-        unsigned first=op==PAL_HIGH_CRITICAL;
-        const unsigned char *b=first?p->critical_high:p->init_high;
+    if(version==PAL_CURSOR_VERSION && op>=PAL_HIGH_CRITICAL &&
+       op<=PAL_HIGH_INIT+16u*(PAL_BLOCKS-1u) &&
+       ((op&15u)==8u || (op&15u)==9u)) {
+        unsigned first=!(op&1u);
+        unsigned offset=((op-PAL_HIGH_CRITICAL)>>4)*7u;
+        const unsigned char *b=(first?p->critical_high:p->init_high)+offset;
         low(&f->eax,PAL_POST_REPLY);
         low(&f->ebx,version);
         low(&f->esi,0);
@@ -344,11 +387,13 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
         }
         return 1;
     }
-    if(version==PAL_CURSOR_VERSION && (op==PAL_CURSOR_ARM || op==PAL_CURSOR_END)) {
+    if(version==PAL_CURSOR_VERSION && (op==PAL_CURSOR_ARM || op==PAL_PASSIVE_ARM || op==PAL_CURSOR_END)) {
         unsigned flags=0,after=0;
-        if(op==PAL_CURSOR_ARM) {
-            if(!p->marker_owner && vm==p->bda_guest &&
-               cursor_sample(p,vm,0)==(0x10000u|PAL_CURSOR_MARK)) {
+        if(op!=PAL_CURSOR_END) {
+            if(vm && !p->closed && !p->marker_owner && vm==p->bda_guest &&
+               pal_bda_current()==vm && !pal_bda_reentry() &&
+               (op==PAL_PASSIVE_ARM || cursor_sample(p,vm,0)==(0x10000u|PAL_CURSOR_MARK))) {
+                p->owner_critical=p->owner_init=0;
                 p->marker_owner=vm;
                 p->marker_guest=p->marker_invalid=0;
                 p->marker_critical=p->marker_init=0;
