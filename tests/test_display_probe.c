@@ -25,6 +25,12 @@ int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte)
     return 1;
 }
 static unsigned cursor_word;
+unsigned pal_test_high(unsigned long address)
+{
+    unsigned long offset=address-pal_bda_high(current_vm)-0x484UL;
+    assert(current_vm==108 && offset<7);
+    return (unsigned)offset+(cursor_word?0x80u:0u);
+}
 unsigned pal_test_cursor(unsigned long address)
 {
     assert(address==pal_bda_high(current_vm)+0x45eUL);
@@ -40,6 +46,11 @@ static unsigned marker(unsigned op,unsigned critical,unsigned init)
     assert(f.eax==PAL_POST_REPLY && f.ebx==PAL_CURSOR_VERSION);
     if(op==PAL_CURSOR_END && f.esi==15)
         assert(f.ecx==critical && f.edx==init && f.edi==PAL_CURSOR_MARK);
+    if((op==PAL_HIGH_CRITICAL || op==PAL_HIGH_INIT) && f.esi) {
+        unsigned mask=op==PAL_HIGH_INIT?0x8080u:0;
+        assert(f.ecx==(0x0100u|mask) && f.edx==(0x0302u|mask) &&
+               f.edi==(0x0504u|mask));
+    }
     return (unsigned)f.esi;
 }
 static void check_version(unsigned version,unsigned long vm,unsigned critical,unsigned init,unsigned now)
@@ -153,9 +164,13 @@ int main(void)
     (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,108,0);
     cursor_word=0x0102;
     (void)pal_post_probe_control(&probe,PAL_VM_INIT,108,0);
+    assert(!marker(PAL_HIGH_INIT,0,0));
     assert(!marker(PAL_CURSOR_END,0,0));
     current_vm=104; cursor_word=PAL_CURSOR_MARK;
+    assert(marker(PAL_HIGH_CRITICAL,0,0)==0x106);
+    assert(marker(PAL_HIGH_INIT,0,0)==0x186);
     assert(marker(PAL_CURSOR_END,0,0x102)==15);
+    assert(!marker(PAL_HIGH_INIT,0,0));
     assert(!marker(PAL_CURSOR_END,0,0));
     puts("PASS: cursor startup samples, owner and descriptor checks");
     shared_page=missing_system=0;

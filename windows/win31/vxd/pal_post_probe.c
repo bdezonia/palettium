@@ -3,7 +3,7 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==120 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==136 ? 1 : -1];
 #endif
 
 /* Page-table metadata helpers. No native addresses leave the VxD. */
@@ -131,9 +131,9 @@ static unsigned legacy_bda(unsigned sample)
 
 /* Only the current VM's validated high alias is read. The DOS program
  * owns the temporary marker. The VxD never writes BIOS memory. */
-static unsigned cursor_sample(PAL_PostProbe *p,unsigned long vm)
+static unsigned cursor_sample(PAL_PostProbe *p,unsigned long vm,unsigned char *high)
 {
-    unsigned ref=0,value;
+    unsigned ref=0,value,i;
     unsigned long base;
     if(!vm || vm==p->system || p->closed || p->reference!=PAL_REF_OK ||
        sample_bda(p,vm,&ref)!=0x244cu || ref!=7u) return 0;
@@ -152,6 +152,15 @@ static unsigned cursor_sample(PAL_PostProbe *p,unsigned long vm)
 #else
     value=pal_test_cursor(base+0x45eUL);
 #endif
+    if(high) {
+        for(i=0;i<7;++i) {
+#ifdef __WATCOMC__
+            high[i]=*(const volatile unsigned char *)(base+0x484UL+i);
+#else
+            high[i]=(unsigned char)pal_test_high(base+0x484UL+i);
+#endif
+        }
+    }
     if(sample_bda(p,vm,&ref)!=0x244cu || ref!=7u || high_alias(vm)!=base) return 0;
     return 0x10000u|value;
 }
@@ -166,8 +175,8 @@ static void track_cursor(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
         if(p->marker_guest || vm==p->marker_owner) p->marker_invalid=1;
         else p->marker_guest=vm;
     } else if(vm==p->marker_guest && !p->marker_invalid) {
-        if(msg==PAL_VM_CRITICAL_INIT) p->marker_critical=cursor_sample(p,vm);
-        if(msg==PAL_VM_INIT) p->marker_init=cursor_sample(p,vm);
+        if(msg==PAL_VM_CRITICAL_INIT) p->marker_critical=cursor_sample(p,vm,p->critical_high);
+        if(msg==PAL_VM_INIT) p->marker_init=cursor_sample(p,vm,p->init_high);
     }
 }
 
@@ -318,18 +327,35 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
+    /* Seven bytes, little endian. SI high byte 01 marks a valid sample.
+     * A zero-filled BIOS range is not a missing response. */
+    if(version==PAL_CURSOR_VERSION && (op==PAL_HIGH_CRITICAL || op==PAL_HIGH_INIT)) {
+        unsigned first=op==PAL_HIGH_CRITICAL;
+        const unsigned char *b=first?p->critical_high:p->init_high;
+        low(&f->eax,PAL_POST_REPLY);
+        low(&f->ebx,version);
+        low(&f->esi,0);
+        if(vm && vm==p->marker_owner && p->marker_guest && !p->closed &&
+           !p->marker_invalid && (first?p->marker_critical:p->marker_init)) {
+            low(&f->ecx,b[0]|(b[1]<<8));
+            low(&f->edx,b[2]|(b[3]<<8));
+            low(&f->edi,b[4]|(b[5]<<8));
+            low(&f->esi,0x100u|b[6]);
+        }
+        return 1;
+    }
     if(version==PAL_CURSOR_VERSION && (op==PAL_CURSOR_ARM || op==PAL_CURSOR_END)) {
         unsigned flags=0,after=0;
         if(op==PAL_CURSOR_ARM) {
             if(!p->marker_owner && vm==p->bda_guest &&
-               cursor_sample(p,vm)==(0x10000u|PAL_CURSOR_MARK)) {
+               cursor_sample(p,vm,0)==(0x10000u|PAL_CURSOR_MARK)) {
                 p->marker_owner=vm;
                 p->marker_guest=p->marker_invalid=0;
                 p->marker_critical=p->marker_init=0;
                 flags=1;
             }
         } else if(vm && vm==p->marker_owner) {
-            after=cursor_sample(p,vm);
+            after=cursor_sample(p,vm,0);
             if(p->marker_guest && !p->marker_invalid) {
                 flags=1u|(p->marker_critical?2u:0u)|(p->marker_init?4u:0u);
                 low(&f->ecx,p->marker_critical);

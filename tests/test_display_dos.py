@@ -72,6 +72,8 @@ static unsigned short cursor=0x0201;
 static unsigned char page=0,mode=3;
 void *model_bda(unsigned off)
 {
+    static unsigned char high[7]={24,16,0,1,2,3,4};
+    if(off==0x84) return high;
     if(off==0x5e) return &cursor;
     if(off==0x62) return &page;
     assert(off==0x49);
@@ -81,8 +83,12 @@ int int86(int n,union REGS *in,union REGS *out)
 {
     assert(n==0x2f);
     if(in->x.ax==0xe7a9) {
-        assert(cursor==0x0713 && in->x.si==0x0332);
-        out->x.ax=0x4453; out->x.bx=0x0332;
+        assert(cursor==0x0713 && in->x.si==0x0333);
+        out->x.ax=0x4453; out->x.bx=0x0333;
+        if(in->x.di==0xd158 || in->x.di==0xd159) {
+            out->x.cx=0x1018; out->x.dx=0x0100; out->x.di=0x0302;
+            out->x.si=0x104; return 0;
+        }
         out->x.si=in->x.di==0xd156?1:15;
         out->x.cx=0; out->x.dx=0x0102; out->x.di=cursor;
         return 0;
@@ -106,6 +112,7 @@ int getch(void)
     report=(path/r'A:\PALDISP.TXT').read_text()
     assert 'VM_Critical_Init=0000' in report and 'VM_Init=0102' in report
     assert 'restored=0201' in report and 'marker absent' in report
+    assert report.count('18 10 00 01 02 03 04 rows=25 height=16')==4
     for lost in (False,True):
         clients=[]
         try:

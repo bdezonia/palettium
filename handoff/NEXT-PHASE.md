@@ -1,3 +1,7 @@
+# v0333 — Second BIOS video range
+
+Collect [PALDISP.TXT](HANDOFF-v0333.md).
+
 # v0332 — Guest startup cursor
 
 Collect [PALDISP.TXT](HANDOFF-v0332.md).

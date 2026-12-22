@@ -1378,3 +1378,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0332 DOS cursor at guest startup
 
 [Observe a newly created DOS window](handoff/HANDOFF-v0332.md) with PALDISP /NEW. Reports reuse PALDISP.TXT.
+
+## v0333 Second BIOS video range
+
+[Observe the seven bytes at 0484h across DOS startup](handoff/HANDOFF-v0333.md) with PALDISP /NEW.

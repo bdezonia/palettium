@@ -145,53 +145,86 @@ static unsigned cursor_call(unsigned op,union REGS *reply)
            reply->x.si:0;
 }
 
+static int read_high(unsigned op,unsigned char *b)
+{
+    union REGS r;
+    unsigned status=cursor_call(op,&r);
+    if((status&0xff00u)!=0x100u) return 0;
+    b[0]=(unsigned char)r.x.cx; b[1]=(unsigned char)(r.x.cx>>8);
+    b[2]=(unsigned char)r.x.dx; b[3]=(unsigned char)(r.x.dx>>8);
+    b[4]=(unsigned char)r.x.di; b[5]=(unsigned char)(r.x.di>>8);
+    b[6]=(unsigned char)status;
+    return 1;
+}
+
+static void report_high(FILE *f,const char *stage,const unsigned char *b)
+{
+    unsigned i;
+    fprintf(f,"%s 0484-048A",stage);
+    for(i=0;i<7;++i) fprintf(f," %02X",(unsigned)b[i]);
+    fprintf(f," rows=%u height=%u\n",(unsigned)b[0]+1u,
+            (unsigned)b[1]+((unsigned)b[2]<<8));
+}
+
 static int creation_report(void)
 {
     volatile unsigned short __far *cursor=MK_FP(0x40,0x5e);
     volatile unsigned char __far *page=MK_FP(0x40,0x62);
     volatile unsigned char __far *mode=MK_FP(0x40,0x49);
     union REGS r;
-    unsigned saved,seen,restored,flags;
+    unsigned saved,seen,restored,flags,i;
+    volatile unsigned char __far *high=MK_FP(0x40,0x84);
+    unsigned char before[7],critical[7],init[7],after[7];
+    int have_critical,have_init;
     int key;
     const char *result;
     FILE *f;
-    puts("PALDISP v0332 - new DOS window cursor");
+    puts("PALDISP v0333 - new DOS window cursor");
     memset(&r,0,sizeof(r));
     r.x.ax=0x1600;
     int86(0x2f,&r,&r);
     if((r.x.ax&0xffu)!=3 || *mode!=3 || *page!=0 || *cursor==PAL_CURSOR_MARK) {
         puts("Need Enhanced mode, text page 0 and an unused marker."); return 2;
     }
+    for(i=0;i<7;++i) before[i]=high[i];
     saved=*cursor;
     *cursor=PAL_CURSOR_MARK;
     if(cursor_call(PAL_CURSOR_ARM,&r)!=1) {
         *cursor=saved;
-        puts("ARM refused. Check v0332 PALDISP.386 and use a fresh prompt.");
+        puts("ARM refused. Check v0333 PALDISP.386 and use a fresh prompt.");
         return 2;
     }
     puts("Open ONE new windowed DOS prompt. Leave it at the prompt.");
     puts("Return here and press Enter. Esc cancels.");
     fflush(stdout);
     do { key=getch(); } while(key!=13 && key!=27);
+    have_critical=read_high(PAL_HIGH_CRITICAL,critical);
+    have_init=read_high(PAL_HIGH_INIT,init);
     flags=cursor_call(PAL_CURSOR_END,&r);
+    for(i=0;i<7;++i) after[i]=high[i];
     seen=*cursor;
     *cursor=saved;
     restored=*cursor;
     if(key==27) { puts("Canceled."); return 1; }
     if(seen!=PAL_CURSOR_MARK || restored!=saved || ((flags&8u) && r.x.di!=seen))
         result="WARNING: original window cursor mismatch";
-    else if(flags!=15u) result="INCOMPLETE: missing or unstable sample";
+    else if(flags!=15u || !have_critical || !have_init) result="INCOMPLETE: missing or unstable sample";
     else if(r.x.cx==PAL_CURSOR_MARK || r.x.dx==PAL_CURSOR_MARK)
         result="OBSERVED: marker present during startup";
     else result="OBSERVED: marker absent at both startup stages";
     f=fopen(TURN_PATH,"w");
     if(!f) { puts("Cannot create " TURN_PATH); return 2; }
-    fprintf(f,"PALDISP v0332 flags=%04X\n",flags);
+    fprintf(f,"PALDISP v0333 flags=%04X\n",flags);
     fprintf(f,"A saved=%04X armed=%04X DOS=%04X restored=%04X\n",
             saved,PAL_CURSOR_MARK,seen,restored);
     if(flags&2u) fprintf(f,"B VM_Critical_Init=%04X\n",r.x.cx);
     if(flags&4u) fprintf(f,"B VM_Init=%04X\n",r.x.dx);
     if(flags&8u) fprintf(f,"A VxD return=%04X\n",r.x.di);
+    report_high(f,"A before",before);
+    if(have_critical && (flags&2u)) report_high(f,"B critical",critical);
+    if(have_init && (flags&4u)) report_high(f,"B init",init);
+    report_high(f,"A after",after);
+    fprintf(f,"A high bytes %s\n",memcmp(before,after,7)?"changed":"unchanged");
     fprintf(f,"%s\n",result);
     key=ferror(f);
     if(fclose(f) || key) { puts("Report write failed."); return 2; }
