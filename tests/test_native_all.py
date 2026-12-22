@@ -28,7 +28,8 @@ def inventory():
     outputs = [o for j in jobs for o in j.outputs]
     assert len(outputs) == len(set(outputs))
     assert {"tests/exes/PET4K31.DRV", "tests/exes/PS3T6431.DRV",
-            "build/vxd/PALBACK.386", "build/dos/PALBACK.EXE"} <= set(outputs)
+            "build/vxd/PALBACK.386", "build/dos/PALBACK.EXE",
+            "build/vxd/PALDISP.386", "build/dos/PALDISP.EXE"} <= set(outputs)
     for j in builds:
         assert j.command[0]=="sh" and "--donor" not in j.command
     compile_jobs = jobs[len(builds):]
@@ -62,9 +63,10 @@ def inventory():
     assert win16_sources == win16_linked | {Path(p).name for p in native.WIN16_STAGED}
     # All DOS diagnostic translation units appear in a native recipe.
     dos_linked = set()
-    for path in scripts:
-        if path.startswith("dos/"):
-            dos_linked.update(re.findall(r"\bdos/(\w+\.c)\b", (ROOT/path).read_text()))
+    for job in builds:
+        if any(output.startswith("build/dos/") for output in job.outputs):
+            for path in (job.command[1], *job.includes):
+                dos_linked.update(re.findall(r"\bdos/(\w+\.c)\b", (ROOT/path).read_text()))
     assert dos_linked == {p.name for p in (ROOT/"dos").glob("*.c")}
     assert "-mf" in native.FLAGS32 and "-ei" in native.FLAGS32
     assert "-ml" in native.FLAGS16 and "-bt=windows" in native.FLAGS16

@@ -91,6 +91,8 @@ def native_recipes():
         jobs.append(script(w+"vxd/build-"+name+".sh",
                            tuple(v+a for a in outputs),
                            includes=tuple(w+"vxd/build-"+a+".sh" for a in nested)))
+    jobs.append(script(w+"vxd/build-display-test.sh",
+                       (v+"PALDISP.386", d+"PALDISP.EXE")))
     return jobs
 
 

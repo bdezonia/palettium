@@ -1,0 +1,1 @@
+Apply after v0324. Registers both PALDISP outputs in native-all and checks DOS sources from every recipe producing a DOS binary. Run make test-all and continue with handoff/HANDOFF-v0324.md.

@@ -1,0 +1,3 @@
+411f3efb14f7fa73f1f05b28546730709f48bdc9312b48b76784487922a589a7  patch-notes/PATCH-v0325.txt
+a4a671ce9dafdc83fc22685f52a432f76aecc02b133bd22c3b3fdf3cec411119  tests/test_native_all.py
+777ffe6978a36c7b92b89bf5bc0de10f972b625bf2960fa2a93463f27f9b5360  tools/build_native_all.py
