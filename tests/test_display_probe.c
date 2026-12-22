@@ -6,6 +6,28 @@
 #include <string.h>
 
 static PAL_PostProbe probe;
+static unsigned shared_page;
+unsigned long PAL_LIFE_CALL pal_bda_reentry(void) { return 0; }
+unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm)
+{
+    assert(vm==100 || vm==104);
+    return vm==100?0x80000000UL:0x81000000UL;
+}
+int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte)
+{
+    *pte=shared_page || address==0x80000000UL?0x10007UL:0x11007UL;
+    return 1;
+}
+static void check_bda(unsigned long vm,unsigned critical,unsigned init,unsigned now)
+{
+    PAL_QueryFrame f;
+    memset(&f,0,sizeof(f));
+    f.eax=PAL_POST_AX; f.ebx=PAL_POST_BX; f.ecx=PAL_POST_CX; f.edx=PAL_POST_DX;
+    f.esi=PAL_BDA_VERSION; f.edi=PAL_BDA_QUERY;
+    assert(pal_post_probe_reply(&probe,vm,&f));
+    assert(f.eax==PAL_POST_REPLY && f.ebx==PAL_BDA_VERSION);
+    assert(f.ecx==critical && f.edx==init && f.edi==now);
+}
 static unsigned locks,hook_ok;
 int PAL_LIFE_CALL pal_poll_install(void) { return (int)hook_ok; }
 unsigned long PAL_LIFE_CALL pal_poll_lock(void) { return locks++; }
@@ -61,6 +83,20 @@ int main(void)
     assert(request(101,PAL_POST_START,&a)==PAL_POST_REFUSED);
     assert(pal_post_probe_control(&probe,PAL_VM_DEVICE_INIT,100,100)==PAL_Q_INSTALL);
     assert(request(100,PAL_POST_START,&a)==PAL_POST_REFUSED);
+    (void)pal_post_probe_control(&probe,PAL_VM_CREATE,104,0);
+    shared_page=1;
+    (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,104,0);
+    shared_page=0;
+    (void)pal_post_probe_control(&probe,PAL_VM_INIT,104,0);
+    check_bda(104,PAL_BDA_SHARED,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE);
+    check_bda(108,0,0,0);
+    (void)pal_post_probe_control(&probe,PAL_VM_DESTROY,104,0);
+    check_bda(104,0,0,0);
+    (void)pal_post_probe_control(&probe,PAL_VM_CREATE,104,0);
+    check_bda(104,0,0,PAL_BDA_PRIVATE);
+    (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,104,0);
+    (void)pal_post_probe_control(&probe,PAL_VM_INIT,104,0);
+    check_bda(104,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE);
     assert(request(101,PAL_POST_START,&a)==PAL_POST_QUEUED && a);
     assert(request(102,PAL_POST_STATUS,&other)==PAL_POST_REFUSED && !other);
     assert(request(101,PAL_POST_START,&other)==PAL_POST_REFUSED && !other);

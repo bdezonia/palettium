@@ -1,3 +1,7 @@
+# v0324 — Windows 3.1 BIOS page observation
+
+Collect [PAL324.TXT](HANDOFF-v0324.md) before choosing the guest BIOS installation boundary.
+
 # v0323 — guest BIOS video data
 
 Run the [v0323 guest initialization check](HANDOFF-v0323.md), then verify page-zero mappings at native VM_Critical_Init.

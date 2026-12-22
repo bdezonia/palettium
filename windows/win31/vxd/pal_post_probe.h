@@ -12,6 +12,16 @@
 #define PAL_POST_V317 0x0317u
 #define PAL_POST_V318 0x0318u
 #define PAL_POST_VERSION 0x0320u
+#define PAL_BDA_VERSION 0x0324u
+#define PAL_BDA_QUERY 0xd155u
+enum {
+    PAL_BDA_MISSING=0, PAL_BDA_PRIVATE, PAL_BDA_REENTRY, PAL_BDA_BAD_HIGH,
+    PAL_BDA_PTE_FAILED, PAL_BDA_ABSENT, PAL_BDA_READ_ONLY, PAL_BDA_SHARED,
+    PAL_BDA_CHANGED
+};
+unsigned long PAL_LIFE_CALL pal_bda_reentry(void);
+unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm);
+int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte);
 #define PAL_POST_PAIR 0xd154u
 #define PAL_PAIR_SHORT 8u
 #define PAL_PAIR_LONG 16u
@@ -30,6 +40,8 @@ typedef struct PAL_PostProbe {
     unsigned polls_left;
     unsigned long short_timer;
     unsigned pair,order;
+    unsigned long bda_guest;
+    unsigned bda_critical,bda_init;
 } PAL_PostProbe;
 PAL_PostProbe * PAL_LIFE_CALL pal_post_probe_state(void);
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *,unsigned long,unsigned long,unsigned long);

@@ -3,8 +3,59 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==68 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==80 ? 1 : -1];
 #endif
+
+/* Sample only page-table metadata. Never touch BIOS bytes or expose
+ * native addresses to the DOS client. Only one DOS window is tracked. */
+static unsigned long high_alias(unsigned long vm)
+{
+    unsigned long high;
+    if(!vm || (vm&3UL) || vm>0xfffffff8UL) return 0;
+    high=pal_bda_high(vm);
+    if(high<0x100000UL || high>0xffefffffUL || (high&4095UL)) return 0;
+    return high;
+}
+
+static unsigned sample_bda(unsigned long system,unsigned long guest)
+{
+    unsigned long sh,gh,sp,gp,first_system=0,first_guest=0;
+    unsigned pass;
+    if(pal_bda_reentry()) return PAL_BDA_REENTRY;
+    sh=high_alias(system);
+    gh=high_alias(guest);
+    if(!sh || !gh) return PAL_BDA_BAD_HIGH;
+    if(sh==gh) return PAL_BDA_SHARED;
+    for(pass=0;pass<2;++pass) {
+        sp=gp=0xffffffffUL;
+        if(!pal_bda_pte(sh,&sp) || !pal_bda_pte(gh,&gp) ||
+           sp==0xffffffffUL || gp==0xffffffffUL) return PAL_BDA_PTE_FAILED;
+        if(!(sp&1UL) || !(gp&1UL)) return PAL_BDA_ABSENT;
+        if(!(gp&2UL)) return PAL_BDA_READ_ONLY;
+        if((sp&0xfffff000UL)==(gp&0xfffff000UL)) return PAL_BDA_SHARED;
+        sp&=0xfffff007UL;
+        gp&=0xfffff007UL;
+        if(high_alias(system)!=sh || high_alias(guest)!=gh ||
+           (pass && (sp!=first_system || gp!=first_guest))) return PAL_BDA_CHANGED;
+        first_system=sp;
+        first_guest=gp;
+    }
+    return PAL_BDA_PRIVATE;
+}
+
+static void observe_guest(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
+{
+    if(!vm || !p->system || vm==p->system || p->closed) return;
+    if(msg==PAL_VM_CREATE) {
+        p->bda_guest=vm;
+        p->bda_critical=p->bda_init=PAL_BDA_MISSING;
+    } else if(vm==p->bda_guest) {
+        if(msg==PAL_VM_CRITICAL_INIT) p->bda_critical=sample_bda(p->system,vm);
+        else if(msg==PAL_VM_INIT) p->bda_init=sample_bda(p->system,vm);
+        else if(msg==PAL_VM_TERMINATE || msg==PAL_VM_NOT_EXECUTABLE ||
+                msg==PAL_VM_DESTROY) p->bda_guest=0;
+    }
+}
 
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
                                          unsigned long vm,unsigned long system)
@@ -14,6 +65,7 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
         p->system=system;
         return PAL_Q_INSTALL;
     }
+    observe_guest(p,msg,vm);
     if(msg==PAL_VM_INIT_COMPLETE && p->system && !p->closed && !p->hooked)
         p->hooked=pal_poll_install()!=0;
     if(msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_SYSTEM_EXIT ||
@@ -134,8 +186,17 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned version=(unsigned)(f->esi&0xffffUL);
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
-       (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX ||
-       (version!=PAL_POST_VERSION && version!=PAL_POST_V318 && version!=PAL_POST_V317 && version!=PAL_POST_LEGACY) ||
+       (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
+    if(version==PAL_BDA_VERSION && op==PAL_BDA_QUERY) {
+        int live=vm && vm==p->bda_guest && !p->closed;
+        low(&f->eax,PAL_POST_REPLY);
+        low(&f->ebx,version);
+        low(&f->ecx,live?p->bda_critical:PAL_BDA_MISSING);
+        low(&f->edx,live?p->bda_init:PAL_BDA_MISSING);
+        low(&f->edi,live?sample_bda(p->system,vm):PAL_BDA_MISSING);
+        return 1;
+    }
+    if((version!=PAL_POST_VERSION && version!=PAL_POST_V318 && version!=PAL_POST_V317 && version!=PAL_POST_LEGACY) ||
        (op!=PAL_POST_START && op!=PAL_POST_STATUS &&
         (op!=PAL_POST_TIMED || version==PAL_POST_LEGACY) &&
         (op!=PAL_POST_RACE || (version!=PAL_POST_V318 && version!=PAL_POST_VERSION)) &&

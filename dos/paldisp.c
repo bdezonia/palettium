@@ -24,6 +24,51 @@ static int request(unsigned op,Reply *reply)
     return 1;
 }
 
+static const char *page_result(unsigned status)
+{
+    switch(status) {
+    case PAL_BDA_MISSING: return "no matching guest event";
+    case PAL_BDA_PRIVATE: return "private and writable";
+    case PAL_BDA_REENTRY: return "VMM reentry";
+    case PAL_BDA_BAD_HIGH: return "invalid high alias";
+    case PAL_BDA_PTE_FAILED: return "page query failed";
+    case PAL_BDA_ABSENT: return "page absent";
+    case PAL_BDA_READ_ONLY: return "guest page read-only";
+    case PAL_BDA_SHARED: return "shared with system";
+    case PAL_BDA_CHANGED: return "mapping changed during sample";
+    default: return "unknown reply";
+    }
+}
+
+static int bda_report(const char *path)
+{
+    union REGS r;
+    FILE *f;
+    int passed=0;
+    const char *result="NO V0324 PROBE REPLY";
+    f=fopen(path,"w");
+    if(!f) { puts("Cannot create report"); return 2; }
+    puts("PALDISP v0324 - DOS BIOS page isolation");
+    fputs("PALDISP v0324\n",f);
+    memset(&r,0,sizeof(r));
+    r.x.ax=PAL_POST_AX; r.x.bx=PAL_POST_BX; r.x.cx=PAL_POST_CX;
+    r.x.dx=PAL_POST_DX; r.x.si=PAL_BDA_VERSION; r.x.di=PAL_BDA_QUERY;
+    int86(0x2f,&r,&r);
+    if(r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION) {
+        fprintf(f,"VM_Critical_Init=%u %s\nVM_Init=%u %s\nDOS=%u %s\n",
+                r.x.cx,page_result(r.x.cx),r.x.dx,page_result(r.x.dx),
+                r.x.di,page_result(r.x.di));
+        passed=r.x.cx==PAL_BDA_PRIVATE && r.x.dx==PAL_BDA_PRIVATE &&
+               r.x.di==PAL_BDA_PRIVATE;
+        result=passed?"PASS: PRIVATE WRITABLE BIOS PAGE AT ALL THREE STAGES":
+                      "INCOMPLETE: SEE BIOS PAGE REPORT";
+    }
+    puts(result);
+    fprintf(f,"%s\n",result);
+    if(fclose(f)!=0) { puts("Cannot finish report"); return 2; }
+    return passed?0:1;
+}
+
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -33,7 +78,9 @@ int main(int argc,char **argv)
     time_t start,now;
     FILE *f;
     const char *result;
-    if(argc>2) { puts("Usage: PALDISP [report-path]"); return 2; }
+    if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
+        return bda_report(argc==3?argv[2]:"PAL324.TXT");
+    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path]"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }
     puts("PALDISP v0320 - two concurrent DOS VM timers");

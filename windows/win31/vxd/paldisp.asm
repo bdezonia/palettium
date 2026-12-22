@@ -17,7 +17,7 @@ PAL_DDB label byte
     dd 07fffffffh
     dd offset flat:PAL_CONTROL
     dd 0,0,0,0,0,0,0
-PAL_STATE dd 17 dup(0) ; seventeen DWORDs, checked by C compile
+PAL_STATE dd 20 dup(0) ; twenty DWORDs, checked by C compile
 _LDATA ends
 
 _LTEXT segment dword public use32 'CODE'
@@ -101,5 +101,44 @@ _pal_post_probe_state proc near
     mov eax,offset flat:PAL_STATE
     ret
 _pal_post_probe_state endp
+; VM handles come only from the VMM control callback.
+public _pal_bda_high
+_pal_bda_high proc near
+    mov eax,[esp+4]
+    mov eax,[eax+4]
+    ret
+_pal_bda_high endp
+public _pal_bda_reentry
+_pal_bda_reentry proc near
+    pushfd
+    pushad
+    cld
+    int 20h
+    dd 00010006h
+    mov [esp+28],ecx
+    popad
+    popfd
+    ret
+_pal_bda_reentry endp
+public _pal_bda_pte
+_pal_bda_pte proc near
+    pushfd
+    pushad
+    cld
+    mov eax,[esp+40]
+    shr eax,12
+    mov ecx,[esp+44]
+    push 0
+    push ecx
+    push 1
+    push eax
+    int 20h
+    dd 00010061h
+    add esp,16
+    mov [esp+28],eax
+    popad
+    popfd
+    ret
+_pal_bda_pte endp
 _LTEXT ends
 end

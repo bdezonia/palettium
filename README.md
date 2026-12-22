@@ -1346,3 +1346,7 @@ The [v0322 handoff](handoff/HANDOFF-v0322.md) covers resident VGA and ET4000AX g
 ## v0323 DOS guest BIOS video data
 
 The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and verified video data initialization before guest publication.
+
+## v0324 DOS guest BIOS page observation
+
+[PALDISP /BDA](handoff/HANDOFF-v0324.md) checks guest and system page-zero mappings during initialization and at the DOS prompt.
