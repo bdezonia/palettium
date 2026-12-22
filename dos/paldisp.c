@@ -27,17 +27,52 @@ static int request(unsigned op,Reply *reply)
 static const char *page_result(unsigned status)
 {
     switch(status) {
-    case PAL_BDA_MISSING: return "no matching guest event";
-    case PAL_BDA_PRIVATE: return "private and writable";
-    case PAL_BDA_REENTRY: return "VMM reentry";
-    case PAL_BDA_BAD_HIGH: return "invalid high alias";
-    case PAL_BDA_PTE_FAILED: return "page query failed";
-    case PAL_BDA_ABSENT: return "page absent";
-    case PAL_BDA_READ_ONLY: return "guest page read-only";
-    case PAL_BDA_SHARED: return "shared with system";
-    case PAL_BDA_CHANGED: return "mapping changed during sample";
-    default: return "unknown reply";
+    case PAL_PAGE_RW: return "writable";
+    case PAL_PAGE_RO: return "read-only";
+    case PAL_PAGE_ZERO: return "zero PTE";
+    case PAL_PAGE_ABSENT: return "nonzero absent PTE";
+    case PAL_PAGE_FAILED: return "query failed";
+    case PAL_PAGE_INVALID: return "invalid alias";
+    case PAL_PAGE_CHANGED: return "changed";
+    default: return "unavailable";
     }
+}
+
+static int mapped(unsigned state)
+{
+    return state==PAL_PAGE_RW || state==PAL_PAGE_RO;
+}
+
+static const char *compare_pages(unsigned a,unsigned b,unsigned match)
+{
+    if(!mapped(a) || !mapped(b)) return "unknown";
+    return match?"same":"different";
+}
+
+static int report_stage(FILE *f,const char *name,unsigned sample)
+{
+    unsigned sys=sample&7u;
+    unsigned guest=(sample>>PAL_GUEST_SHIFT)&7u;
+    unsigned low=(sample>>PAL_LOW_SHIFT)&7u;
+    const char *current="other";
+    fprintf(f,"%s [%04X]\n",name,sample);
+    if(!sample || (sample&PAL_REENTERED)) {
+        fputs(sample?"  VMM reentry\n":"  No matching guest event\n",f);
+        return 0;
+    }
+    if(sample&PAL_CONTEXT_CHANGED) current="unstable";
+    else if(sample&PAL_CURRENT_SYSTEM) current="system";
+    else if(sample&PAL_CURRENT_GUEST) current="guest";
+    fprintf(f,"  Current=%s SystemHigh=%s GuestHigh=%s Low=%s\n",
+            current,page_result(sys),page_result(guest),page_result(low));
+    fprintf(f,"  System/Guest=%s Low/System=%s Low/Guest=%s\n",
+            compare_pages(sys,guest,sample&PAL_SAME_HIGH),
+            compare_pages(low,sys,sample&PAL_LOW_SYSTEM),
+            compare_pages(low,guest,sample&PAL_LOW_GUEST));
+    if(!mapped(sys) || guest!=PAL_PAGE_RW || !mapped(low) ||
+       (sample&(PAL_CONTEXT_CHANGED|PAL_SAME_HIGH))) return 0;
+    if(sample&PAL_CURRENT_GUEST) return (sample&PAL_LOW_GUEST) && low==guest;
+    return (sample&PAL_CURRENT_SYSTEM) && (sample&PAL_LOW_SYSTEM) && low==sys;
 }
 
 static int bda_report(const char *path)
@@ -45,23 +80,22 @@ static int bda_report(const char *path)
     union REGS r;
     FILE *f;
     int passed=0;
-    const char *result="NO V0324 PROBE REPLY";
+    const char *result="NO V0326 PROBE REPLY";
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 2; }
-    puts("PALDISP v0324 - DOS BIOS page isolation");
-    fputs("PALDISP v0324\n",f);
+    puts("PALDISP v0326 - DOS BIOS page isolation");
+    fputs("PALDISP v0326\n",f);
     memset(&r,0,sizeof(r));
     r.x.ax=PAL_POST_AX; r.x.bx=PAL_POST_BX; r.x.cx=PAL_POST_CX;
     r.x.dx=PAL_POST_DX; r.x.si=PAL_BDA_VERSION; r.x.di=PAL_BDA_QUERY;
     int86(0x2f,&r,&r);
     if(r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION) {
-        fprintf(f,"VM_Critical_Init=%u %s\nVM_Init=%u %s\nDOS=%u %s\n",
-                r.x.cx,page_result(r.x.cx),r.x.dx,page_result(r.x.dx),
-                r.x.di,page_result(r.x.di));
-        passed=r.x.cx==PAL_BDA_PRIVATE && r.x.dx==PAL_BDA_PRIVATE &&
-               r.x.di==PAL_BDA_PRIVATE;
-        result=passed?"PASS: PRIVATE WRITABLE BIOS PAGE AT ALL THREE STAGES":
-                      "INCOMPLETE: SEE BIOS PAGE REPORT";
+        passed=report_stage(f,"VM_Critical_Init",r.x.cx);
+        passed&=report_stage(f,"VM_Init",r.x.dx);
+        passed&=report_stage(f,"DOS",r.x.di);
+        if(!(r.x.di&PAL_CURRENT_GUEST)) passed=0;
+        result=passed?"PASS: DISTINCT BIOS PAGES AND MATCHING LOW ALIASES":
+                      "OBSERVED: SEE BIOS PAGE REPORT";
     }
     puts(result);
     fprintf(f,"%s\n",result);

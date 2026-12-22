@@ -1,3 +1,7 @@
+# v0326 — compare guest, system and low BIOS mappings
+
+The v0324 run returned code 5 at all stages. Collect [PAL326.TXT](HANDOFF-v0326.md) to isolate the absent mapping.
+
 # v0324 — Windows 3.1 BIOS page observation
 
 Collect [PAL324.TXT](HANDOFF-v0324.md) before choosing the guest BIOS installation boundary.

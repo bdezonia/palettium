@@ -120,6 +120,18 @@ _pal_bda_reentry proc near
     popfd
     ret
 _pal_bda_reentry endp
+public _pal_bda_current
+_pal_bda_current proc near
+    pushfd
+    pushad
+    cld
+    int 20h
+    dd 00010001h
+    mov [esp+28],ebx
+    popad
+    popfd
+    ret
+_pal_bda_current endp
 public _pal_bda_pte
 _pal_bda_pte proc near
     pushfd

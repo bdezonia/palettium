@@ -28,7 +28,7 @@ BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
 RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
-DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0324 DOS guest BIOS page observation',80,False)
+DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0326 DOS BIOS page comparison',80,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
 
@@ -330,7 +330,8 @@ def display_bridges(code):
                 literal('cd2041000100 0f93c0 0fb6c0 8944241c 619dc3'))
     poll=one(literal('9c60fc 0fb6451d 5053 e8')+dword+cleanup+literal('619df9c3'))
     lock=one(literal('9c58fac3 ff7424049dc3'))
-    high=one(literal('8b442404 8b4004 c3 9c60fc cd2006000100 894c241c 619dc3'))
+    high=one(literal('8b442404 8b4004 c3 9c60fc cd2006000100 894c241c 619dc3 '
+                     '9c60fc cd2001000100 895c241c 619dc3'))
     pte=one(literal('9c60fc 8b442428 c1e80c 8b4c242c 6a00 51 6a01 50 cd2061000100')+
             b'(?:'+literal('83c410')+b'|'+literal('81c410000000')+b')'+literal('8944241c 619dc3'))
     spans=[m.span() for m in (queue,event,send,done,arm,cancel,expiry,install,poll,lock,

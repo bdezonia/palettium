@@ -6,7 +6,8 @@
 #include <string.h>
 
 static PAL_PostProbe probe;
-static unsigned shared_page;
+static unsigned shared_page,missing_system;
+unsigned long PAL_LIFE_CALL pal_bda_current(void) { return 104; }
 unsigned long PAL_LIFE_CALL pal_bda_reentry(void) { return 0; }
 unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm)
 {
@@ -15,18 +16,23 @@ unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm)
 }
 int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte)
 {
-    *pte=shared_page || address==0x80000000UL?0x10007UL:0x11007UL;
+    if(missing_system && address==0x80000000UL) *pte=0;
+    else *pte=shared_page || address==0x80000000UL?0x10007UL:0x11007UL;
     return 1;
 }
-static void check_bda(unsigned long vm,unsigned critical,unsigned init,unsigned now)
+static void check_version(unsigned version,unsigned long vm,unsigned critical,unsigned init,unsigned now)
 {
     PAL_QueryFrame f;
     memset(&f,0,sizeof(f));
     f.eax=PAL_POST_AX; f.ebx=PAL_POST_BX; f.ecx=PAL_POST_CX; f.edx=PAL_POST_DX;
-    f.esi=PAL_BDA_VERSION; f.edi=PAL_BDA_QUERY;
+    f.esi=version; f.edi=PAL_BDA_QUERY;
     assert(pal_post_probe_reply(&probe,vm,&f));
-    assert(f.eax==PAL_POST_REPLY && f.ebx==PAL_BDA_VERSION);
+    assert(f.eax==PAL_POST_REPLY && f.ebx==version);
     assert(f.ecx==critical && f.edx==init && f.edi==now);
+}
+static void check_bda(unsigned long vm,unsigned critical,unsigned init,unsigned now)
+{
+    check_version(PAL_BDA_V324,vm,critical,init,now);
 }
 static unsigned locks,hook_ok;
 int PAL_LIFE_CALL pal_poll_install(void) { return (int)hook_ok; }
@@ -97,6 +103,13 @@ int main(void)
     (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,104,0);
     (void)pal_post_probe_control(&probe,PAL_VM_INIT,104,0);
     check_bda(104,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE);
+    /* Guest is current. Both high pages present, low matches guest.
+     * Missing system mapping must leave both guest observations intact. */
+    check_version(PAL_BDA_VERSION,104,0x2449,0x2449,0x2449);
+    missing_system=1;
+    check_version(PAL_BDA_VERSION,104,0x2449,0x2449,0x244b);
+    check_bda(104,PAL_BDA_PRIVATE,PAL_BDA_PRIVATE,PAL_BDA_ABSENT);
+    missing_system=0;
     assert(request(101,PAL_POST_START,&a)==PAL_POST_QUEUED && a);
     assert(request(102,PAL_POST_STATUS,&other)==PAL_POST_REFUSED && !other);
     assert(request(101,PAL_POST_START,&other)==PAL_POST_REFUSED && !other);

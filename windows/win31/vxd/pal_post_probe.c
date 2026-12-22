@@ -17,30 +17,80 @@ static unsigned long high_alias(unsigned long vm)
     return high;
 }
 
+typedef struct PageSample {
+    unsigned long base,pte;
+    unsigned state;
+} PageSample;
+
+static void sample_page(PageSample *page,unsigned long vm)
+{
+    /* A zero vm denotes the current low alias, never a VMCB. */
+    page->base=vm?high_alias(vm):0;
+    page->pte=0xffffffffUL;
+    if(vm && !page->base) page->state=PAL_PAGE_INVALID;
+    else if(!pal_bda_pte(page->base,&page->pte) || page->pte==0xffffffffUL)
+        page->state=PAL_PAGE_FAILED;
+    else if(!(page->pte&1UL))
+        page->state=page->pte?PAL_PAGE_ABSENT:PAL_PAGE_ZERO;
+    else {
+        page->state=(page->pte&2UL)?PAL_PAGE_RW:PAL_PAGE_RO;
+        page->pte&=0xfffff007UL;
+    }
+}
+
+static void verify_page(PageSample *first,unsigned long vm)
+{
+    PageSample next;
+    sample_page(&next,vm);
+    if(first->base!=next.base || first->state!=next.state || first->pte!=next.pte)
+        first->state=PAL_PAGE_CHANGED;
+}
+
+static int present(unsigned state)
+{
+    return state==PAL_PAGE_RW || state==PAL_PAGE_RO;
+}
+
+static int same_frame(const PageSample *a,const PageSample *b)
+{
+    return present(a->state) && present(b->state) &&
+           (a->pte&0xfffff000UL)==(b->pte&0xfffff000UL);
+}
+
 static unsigned sample_bda(unsigned long system,unsigned long guest)
 {
-    unsigned long sh,gh,sp,gp,first_system=0,first_guest=0;
-    unsigned pass;
-    if(pal_bda_reentry()) return PAL_BDA_REENTRY;
-    sh=high_alias(system);
-    gh=high_alias(guest);
-    if(!sh || !gh) return PAL_BDA_BAD_HIGH;
-    if(sh==gh) return PAL_BDA_SHARED;
-    for(pass=0;pass<2;++pass) {
-        sp=gp=0xffffffffUL;
-        if(!pal_bda_pte(sh,&sp) || !pal_bda_pte(gh,&gp) ||
-           sp==0xffffffffUL || gp==0xffffffffUL) return PAL_BDA_PTE_FAILED;
-        if(!(sp&1UL) || !(gp&1UL)) return PAL_BDA_ABSENT;
-        if(!(gp&2UL)) return PAL_BDA_READ_ONLY;
-        if((sp&0xfffff000UL)==(gp&0xfffff000UL)) return PAL_BDA_SHARED;
-        sp&=0xfffff007UL;
-        gp&=0xfffff007UL;
-        if(high_alias(system)!=sh || high_alias(guest)!=gh ||
-           (pass && (sp!=first_system || gp!=first_guest))) return PAL_BDA_CHANGED;
-        first_system=sp;
-        first_guest=gp;
-    }
-    return PAL_BDA_PRIVATE;
+    PageSample sys,dos,low;
+    unsigned long current;
+    unsigned result;
+    if(pal_bda_reentry()) return PAL_REENTERED;
+    current=pal_bda_current();
+    sample_page(&sys,system);
+    sample_page(&dos,guest);
+    sample_page(&low,0);
+    verify_page(&sys,system);
+    verify_page(&dos,guest);
+    verify_page(&low,0);
+    result=sys.state|(dos.state<<PAL_GUEST_SHIFT)|(low.state<<PAL_LOW_SHIFT);
+    if(!current || current!=pal_bda_current()) result|=PAL_CONTEXT_CHANGED;
+    else if(current==system) result|=PAL_CURRENT_SYSTEM;
+    else if(current==guest) result|=PAL_CURRENT_GUEST;
+    if(same_frame(&sys,&dos)) result|=PAL_SAME_HIGH;
+    if(same_frame(&sys,&low)) result|=PAL_LOW_SYSTEM;
+    if(same_frame(&dos,&low)) result|=PAL_LOW_GUEST;
+    return result;
+}
+
+static unsigned legacy_bda(unsigned sample)
+{
+    unsigned sys=sample&7u,guest=(sample>>PAL_GUEST_SHIFT)&7u;
+    if(!sample) return PAL_BDA_MISSING;
+    if(sample&PAL_REENTERED) return PAL_BDA_REENTRY;
+    if(sys==PAL_PAGE_INVALID || guest==PAL_PAGE_INVALID) return PAL_BDA_BAD_HIGH;
+    if(sys==PAL_PAGE_FAILED || guest==PAL_PAGE_FAILED) return PAL_BDA_PTE_FAILED;
+    if(sys==PAL_PAGE_CHANGED || guest==PAL_PAGE_CHANGED) return PAL_BDA_CHANGED;
+    if(!present(sys) || !present(guest)) return PAL_BDA_ABSENT;
+    if(guest==PAL_PAGE_RO) return PAL_BDA_READ_ONLY;
+    return (sample&PAL_SAME_HIGH)?PAL_BDA_SHARED:PAL_BDA_PRIVATE;
 }
 
 static void observe_guest(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
@@ -187,13 +237,21 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
-    if(version==PAL_BDA_VERSION && op==PAL_BDA_QUERY) {
+    if((version==PAL_BDA_VERSION || version==PAL_BDA_V324) && op==PAL_BDA_QUERY) {
         int live=vm && vm==p->bda_guest && !p->closed;
+        unsigned critical=live?p->bda_critical:0;
+        unsigned init=live?p->bda_init:0;
+        unsigned now=live?sample_bda(p->system,vm):0;
+        if(version==PAL_BDA_V324) {
+            critical=legacy_bda(critical);
+            init=legacy_bda(init);
+            now=legacy_bda(now);
+        }
         low(&f->eax,PAL_POST_REPLY);
         low(&f->ebx,version);
-        low(&f->ecx,live?p->bda_critical:PAL_BDA_MISSING);
-        low(&f->edx,live?p->bda_init:PAL_BDA_MISSING);
-        low(&f->edi,live?sample_bda(p->system,vm):PAL_BDA_MISSING);
+        low(&f->ecx,critical);
+        low(&f->edx,init);
+        low(&f->edi,now);
         return 1;
     }
     if((version!=PAL_POST_VERSION && version!=PAL_POST_V318 && version!=PAL_POST_V317 && version!=PAL_POST_LEGACY) ||

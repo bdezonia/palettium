@@ -12,7 +12,24 @@
 #define PAL_POST_V317 0x0317u
 #define PAL_POST_V318 0x0318u
 #define PAL_POST_VERSION 0x0320u
-#define PAL_BDA_VERSION 0x0324u
+#define PAL_BDA_V324 0x0324u
+#define PAL_BDA_VERSION 0x0326u
+/* One 16-bit result per stage. Three page states, current VM identity
+ * and frame equality flags. No physical or linear addresses in the reply. */
+enum {
+    PAL_PAGE_NONE, PAL_PAGE_RW, PAL_PAGE_RO, PAL_PAGE_ZERO,
+    PAL_PAGE_ABSENT, PAL_PAGE_FAILED, PAL_PAGE_INVALID, PAL_PAGE_CHANGED
+};
+#define PAL_GUEST_SHIFT 3u
+#define PAL_LOW_SHIFT 6u
+#define PAL_CURRENT_SYSTEM 0x0200u
+#define PAL_CURRENT_GUEST 0x0400u
+#define PAL_SAME_HIGH 0x0800u
+#define PAL_LOW_SYSTEM 0x1000u
+#define PAL_LOW_GUEST 0x2000u
+#define PAL_CONTEXT_CHANGED 0x4000u
+#define PAL_REENTERED 0x8000u
+unsigned long PAL_LIFE_CALL pal_bda_current(void);
 #define PAL_BDA_QUERY 0xd155u
 enum {
     PAL_BDA_MISSING=0, PAL_BDA_PRIVATE, PAL_BDA_REENTRY, PAL_BDA_BAD_HIGH,

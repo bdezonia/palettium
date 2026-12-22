@@ -1350,3 +1350,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0324 DOS guest BIOS page observation
 
 [PALDISP /BDA](handoff/HANDOFF-v0324.md) checks guest and system page-zero mappings during initialization and at the DOS prompt.
+
+## v0326 BIOS page comparison
+
+[PALDISP /BDA](handoff/HANDOFF-v0326.md) records system, guest and current low page-zero mappings independently.
