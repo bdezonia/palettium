@@ -55,4 +55,68 @@ int int86(int n,union REGS *in,union REGS *out)
         assert lines[-1].startswith(verdict) and len(lines)==3
         assert run.returncode==(0 if mode==0 else 1)
         assert not (path/'PALDISP.TXT').exists()
+    # Run both DOS roles with separate memory and the same report.
+    (path/'conio.h').write_text("int getch(void);\n")
+    with (path/'dos.h').open('a') as h:
+        h.write("""
+#define __far
+void *model_bda(unsigned);
+#define MK_FP(seg,off) model_bda(off)
+""")
+    (path/'switch.c').write_text("""
+#include <stdio.h>
+#include <stdlib.h>
+#include <assert.h>
+#include "dos.h"
+static unsigned short cursor=0x0201;
+static unsigned char page=0,mode=3;
+void *model_bda(unsigned off)
+{
+    if(off==0x5e) return &cursor;
+    if(off==0x62) return &page;
+    assert(off==0x49);
+    return &mode;
+}
+int int86(int n,union REGS *in,union REGS *out)
+{
+    assert(n==0x2f && in->x.ax==0x1600);
+    out->x.ax=0x0a03; return 0;
+}
+int getch(void)
+{
+    int key=getchar();
+    assert(key!=EOF);
+    if(getenv("PAL_LOST")) cursor=0;
+    return key;
+}
+""")
+    subprocess.run(shlex.split(os.environ.get('CC','cc'))+
+                   ['-std=c89','-pedantic','-Werror','-Wall','-DPAL_SWITCH_MODEL',
+                    '-I'+temp,str(root/'dos/paldisp.c'),str(path/'switch.c'),
+                    '-o',str(exe)],check=True)
+    for lost in (False,True):
+        clients=[]
+        try:
+            for role in ('/A','/B'):
+                env=os.environ.copy()
+                if role=='/B' and lost:
+                    env['PAL_LOST']='1'
+                child=subprocess.Popen([str(exe),role],cwd=path,env=env,
+                                       stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+                clients.append(child)
+                assert b'v0331' in child.stdout.readline()
+                child.stdout.readline()
+                assert b'Esc cancels' in child.stdout.readline()
+            for i,child in enumerate(clients):
+                output=child.communicate(b'\r',timeout=3)[0]
+                assert b'restored=0201' in output
+                assert child.returncode==int(lost and i==1)
+            report=(path/r'A:\PAL331.TXT').read_text()
+            assert ('PASS: A AND B' in report)==(not lost)
+        finally:
+            for child in clients:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+print('PASS: DOS cursor handshake, restore and changed marker refusal')
 print('PASS: DOS timer-order verdict, missing callback, wrong ticket and stale probe')

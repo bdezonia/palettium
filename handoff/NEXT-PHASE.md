@@ -1,3 +1,7 @@
+# v0331 — Two DOS windows
+
+Collect [PAL331.TXT](HANDOFF-v0331.md) before extending the native probe.
+
 # v0330 — Switched BIOS writes
 
 Read [v0330](HANDOFF-v0330.md) before qualifying native instance ownership.

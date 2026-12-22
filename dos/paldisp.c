@@ -121,6 +121,99 @@ static int bda_report(const char *path)
     return r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION?0:1;
 }
 
+/* Two pre-existing windowed DOS VMs. Each opens the shared report only
+ * between turns. Never retain a DOS file handle while waiting for input.
+ * Page 7 cursor is inside the 449h instance item. Page 0 stays active. */
+#if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
+#include <conio.h>
+#ifdef __WATCOMC__
+#include <i86.h>
+#endif
+#define TURN_PATH "A:\\PAL331.TXT"
+#define TURN_A "v0331 A armed"
+#define TURN_B "v0331 B armed"
+#define TURN_BACK "v0331 A restored"
+
+static int turn_ready(unsigned count)
+{
+    FILE *f=fopen(TURN_PATH,"r");
+    char line[80];
+    unsigned i;
+    int ok=1;
+    if(!f) return 0;
+    for(i=0;i<count;++i) {
+        const char *wanted=i==0?TURN_A:i==1?TURN_B:TURN_BACK;
+        if(!fgets(line,sizeof(line),f) || strncmp(line,wanted,strlen(wanted)) ||
+           line[strlen(wanted)]!=' ') { ok=0; break; }
+    }
+    if(fgetc(f)!=EOF || ferror(f)) ok=0;
+    fclose(f);
+    return ok;
+}
+
+static int turn_log(int first,const char *step,unsigned old,unsigned value)
+{
+    FILE *f=fopen(TURN_PATH,first?"w":"a");
+    int ok;
+    if(!f) return 0;
+    ok=fprintf(f,"%s old=%04X value=%04X\n",step,old,value)>0;
+    return fclose(f)==0 && ok;
+}
+
+static int switch_report(int second)
+{
+    union REGS r;
+    volatile unsigned short __far *cursor=MK_FP(0x40,0x5e);
+    volatile unsigned char __far *page=MK_FP(0x40,0x62);
+    volatile unsigned char __far *mode=MK_FP(0x40,0x49);
+    unsigned marker=second?0x0d29u:0x0713u;
+    unsigned old,seen,restored;
+    int ready,ok,key;
+    const char *result;
+    puts(second?"PALDISP v0331 - window B":"PALDISP v0331 - window A");
+    memset(&r,0,sizeof(r));
+    r.x.ax=0x1600;
+    int86(0x2f,&r,&r);
+    if((r.x.ax&0xffu)!=3 || *mode!=3 || *page!=0) {
+        puts("Use Windows 3.1 Enhanced, mode 3, page 0."); return 2;
+    }
+    if(second && !turn_ready(1)) {
+        puts("Start /A in the other window first."); return 2;
+    }
+    old=*cursor;
+    if(old==0x0713u || old==0x0d29u) {
+        puts("INCONCLUSIVE: cursor already matches a marker.");
+        if(second) turn_log(0,"B collision",old,old);
+        return 1;
+    }
+    *cursor=(unsigned short)marker;
+    if(*cursor!=marker || !turn_log(!second,second?TURN_B:TURN_A,old,marker)) {
+        *cursor=(unsigned short)old;
+        puts("Cannot arm marker or write " TURN_PATH); return 2;
+    }
+    puts(second?"Switch to A and press Enter there. Then return here and press Enter.":
+                "Run /B in the other open prompt. Then return here and press Enter.");
+    puts("Esc cancels and restores this cursor.");
+    fflush(stdout);
+    do { key=getch(); } while(key!=13 && key!=27);
+    seen=*cursor;
+    *cursor=(unsigned short)old;
+    restored=*cursor;
+    ready=key==13 && turn_ready(second?3u:2u);
+    ok=ready && *mode==3 && *page==0 && seen==marker && restored==old;
+    result=ok?(second?"PASS: A AND B CURSORS PRESERVED":TURN_BACK):
+              (!ready?"INCOMPLETE: canceled or wrong order":"FAIL: cursor or video state changed");
+    if(!turn_log(0,result,old,seen) ||
+       (second && !turn_log(0,"B readback after restore",old,restored))) {
+        puts("Cannot update " TURN_PATH); return 2;
+    }
+    printf("Saved=%04X marker=%04X seen=%04X restored=%04X\n",old,marker,seen,restored);
+    puts(result);
+    if(!second) puts("Return to B and press Enter there if it is waiting.");
+    return ok?0:1;
+}
+#endif
+
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -130,9 +223,13 @@ int main(int argc,char **argv)
     time_t start,now;
     FILE *f;
     const char *result;
+#if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
+    if(argc==2 && (!strcmp(argv[1],"/A") || !strcmp(argv[1],"/a"))) return switch_report(0);
+    if(argc==2 && (!strcmp(argv[1],"/B") || !strcmp(argv[1],"/b"))) return switch_report(1);
+#endif
     if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
         return bda_report(argc==3?argv[2]:"PAL328.TXT");
-    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path]"); return 2; }
+    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A or /B"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }
     puts("PALDISP v0320 - two concurrent DOS VM timers");

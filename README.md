@@ -1370,3 +1370,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0330 Switched BIOS data
 
 [Guest initialization and host checks](handoff/HANDOFF-v0330.md) for the two BIOS video ranges.
+
+## v0331 DOS cursor isolation
+
+[Two-window stock VGA observation](handoff/HANDOFF-v0331.md) using PALDISP /A and /B.
