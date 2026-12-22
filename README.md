@@ -1338,3 +1338,7 @@ The resident session adapter binds ordinary and early deadlines to the Windows V
 ## v0321 DOS guest video backing
 
 The [v0321 handoff](handoff/HANDOFF-v0321.md) covers recovery after Windows fails to release a guest video allocation.
+
+## v0322 private guest bindings
+
+The [v0322 handoff](handoff/HANDOFF-v0322.md) covers resident VGA and ET4000AX guest preparation and timing refresh.

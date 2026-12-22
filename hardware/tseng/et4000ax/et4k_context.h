@@ -16,6 +16,8 @@ typedef struct ET4K_ContextIo {
 } ET4K_ContextIo;
 int et4k_context_init(ET4K_ContextIo *,const PAL_VgaPlaneIo *,rg_offset capacity,
                        void *key_cookie,int (*ensure_key)(void *));
+/* Recover the typed adapter only from its own initialized base. */
+const ET4K_ContextIo *et4k_context_from_base(const PAL_VgaContextIo *);
 /* Pure private copy for the VM seed path. Same exact initialized
  * ET4000AX binding; source has qualified segmented extension state.
  * No KEY access, port I/O or timing programming. */

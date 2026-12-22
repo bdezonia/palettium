@@ -122,4 +122,6 @@ void pal_win31_vdd_update_cancel(PAL_VddSession *,PAL_VddGuestRecord *);
 void pal_win31_vdd_session_close_updates(PAL_VddSession *);
 /* Rebase after a physical->private transition; never while physical. */
 int pal_win31_vdd_session_refresh(PAL_VddSession *);
+/* Qualified baseline VGA timing, with elapsed time in character clocks. */
+int pal_win31_vdd_guest_refresh(void *,PAL_VgaVmStorage *);
 #endif

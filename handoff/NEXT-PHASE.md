@@ -1,3 +1,7 @@
+# v0322 — private VGA and ET4000AX guest bindings
+
+Check the [resident guest adapters](HANDOFF-v0322.md), then address guest BIOS video data at critical initialization.
+
 # v0321 — DOS guest video backing
 
 The paired timer passed. Check [guest page release recovery](HANDOFF-v0321.md), then bind the board-specific private guest model to the resident session.

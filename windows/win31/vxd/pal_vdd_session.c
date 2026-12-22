@@ -159,6 +159,19 @@ static int stop(PAL_VddSession *s,PAL_VddGuestRecord *g,int suspend)
                     rg_video_map_stop(&r->map,ref))==RG_MAP_OK &&
            pal_win31_vdd_session_refresh(s);
 }
+int pal_win31_vdd_guest_refresh(void *cookie,PAL_VgaVmStorage *v)
+{
+    PAL_VgaTimingProfile timing;
+    (void)cookie;
+    if(!v || v->phase!=PAL_VGA_VM_STORAGE_ATTACHED ||
+       v->guest.memory.slot!=&v->slot || v->guest.memory.image!=&v->image ||
+       v->guest.binding!=v->binding || v->image.store!=&v->store ||
+       !rg_video_can_virtual(&v->slot)) return 0;
+    /* Phase zero is the synthetic raster origin for each new snapshot. */
+    return pal_vga_timing_vga_profile(&v->image.regs,&timing) &&
+           pal_vga_guest_vm_rebase(&v->guest,&timing,0,1,1)==PAL_VGA_GUEST_OK;
+}
+
 int pal_win31_vdd_session_refresh(PAL_VddSession *s)
 {
     unsigned i;

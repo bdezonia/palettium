@@ -12,6 +12,9 @@ typedef struct PAL_VddSystemBoard {
     PAL_VgaResourcePorts ports;
     void *cookie,*extra;
     const PAL_VgaContextIo *(*bind)(void *,const PAL_VgaPlaneIo *,PAL_VgaOwnerMap *);
+    /* Guest-capable sessions supply independent seed and per-VM storage. */
+    PAL_VgaSeedExtra seed_copy;
+    int (*guest_prepare)(void *,PAL_VgaVmStorage *);
 } PAL_VddSystemBoard;
 int pal_vdd_system_board_vga(PAL_VddSystemBoard *);
 int pal_vdd_system_board_et4k(PAL_VddSystemBoard *);

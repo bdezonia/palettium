@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_system.h"
 #include "et4k_context.h"
+#include "et4k_guest_vm.h"
 #include "et4k_owner_map.h"
 #include "et4k_resource_ports.h"
 
@@ -37,9 +38,20 @@ static const PAL_VgaContextIo *bind(void *cookie,const PAL_VgaPlaneIo *io,
     b->owner.system_only=1;
     return &b->binding.base;
 }
+static int prepare(void *cookie,PAL_VgaVmStorage *v)
+{
+    const ET4K_ContextIo *binding;
+    if(!v || v->guest.memory.slot || !v->extra || v->image.extra!=v->extra) return 0;
+    binding=et4k_context_from_base(v->binding);
+    if(!binding || !et4k_guest_vm_bind(&v->guest,&v->slot,&v->image,binding)) return 0;
+    if(pal_win31_vdd_guest_refresh(cookie,v)) return 1;
+    pal_vga_guest_vm_unbind(&v->guest);
+    return 0;
+}
 int pal_vdd_system_board_et4k(PAL_VddSystemBoard *board)
 {
     if(!board || board->bind || !pal_et4k_resource_ports(&board->ports)) return 0;
+    board->seed_copy=et4k_context_seed_text_extra; board->guest_prepare=prepare;
     board->bind=bind; board->cookie=&board_state; board->extra=&board_state.original;
     return 1;
 }

@@ -6139,20 +6139,6 @@ static int life_guest_bios(void *cookie,RG_VideoVmRef ref,
     if(life_bad_bios) out->low[0]=0;
     return 1;
 }
-static int life_refresh(void *cookie,PAL_VgaVmStorage *v)
-{
-    PAL_VgaTimingProfile t;
-    assert(cookie==&runtime_fixture);
-    return pal_vga_timing_vga_profile(&v->image.regs,&t) &&
-        pal_vga_guest_vm_rebase(&v->guest,&t,0,1,1)==PAL_VGA_GUEST_OK;
-}
-static int life_prepare(void *cookie,PAL_VgaVmStorage *v)
-{
-    RuntimeFixture *t=cookie;
-    return (t->et?et4k_guest_vm_bind(&v->guest,&v->slot,&v->image,&extended):
-             pal_vga_guest_vm_bind_ibm(&v->guest,&v->slot,&v->image,&base)) &&
-           life_refresh(cookie,v);
-}
 static int life_current_scope(void *cookie,unsigned long vm)
 {
     return cookie==&runtime_fixture && vm==vap_current && fence_scope;
@@ -6698,6 +6684,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     PAL_Win31VddRuntime *r=&t->selected.runtime;
     PAL_Win31VddRuntimeConfig cfg;
     PAL_VddSessionConfig sc;
+    PAL_VddSystemBoard guest_board;
     PAL_VddPublicConfig pc;
     BootModel b;
     RG_VideoVmRef old,ref;
@@ -6728,11 +6715,13 @@ static void session_tests(unsigned pages,int et,int no_seed)
     cfg.io_scope=life_current_scope; cfg.lookup=runtime_lookup;
     cfg.client=&pm_io; cfg.retire_scope=runtime_retire_scope; cfg.lifecycle=runtime_lifecycle;
     memset(&sc,0,sizeof(sc)); sc.records=&life_guest; sc.count=1; sc.seed=&life_seed;
-    sc.cookie=t; sc.seed_extra=et?&life_seed_extra:0; sc.seed_copy=et?et4k_context_seed_text_extra:0;
+    memset(&guest_board,0,sizeof(guest_board));
+    assert(et?pal_vdd_system_board_et4k(&guest_board):pal_vdd_system_board_vga(&guest_board));
+    sc.cookie=t; sc.seed_extra=et?&life_seed_extra:0; sc.seed_copy=guest_board.seed_copy;
     life_guest.text=&text_pair;
     life_guest.extra=et?&life_guest_extra:0;
     sc.scope=life_scope; sc.startup_bios=life_start_bios; sc.guest_bios=life_guest_bios;
-    sc.guest_prepare=life_prepare; sc.refresh=life_refresh;
+    sc.guest_prepare=guest_board.guest_prepare; sc.refresh=pal_win31_vdd_guest_refresh;
     sc.updates=&update_ops;
     cfg.session=&sc;
     memset(&pc,0,sizeof(pc)); memset(&pal_vdd_public_context,0,sizeof(pal_vdd_public_context));
@@ -6791,6 +6780,9 @@ static void session_tests(unsigned pages,int et,int no_seed)
             assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
         } else {
             assert(selected_entry(PAL_VM_CRITICAL_INIT,101)==PAL_VDD_CONTROL_OK);
+            assert(life_guest.storage.guest.timing_serial==life_guest.storage.slot.snapshot_serial);
+            assert(life_guest.storage.guest.board==(et?(const void *)&extended:0));
+            assert(!guest_board.guest_prepare(t,&life_guest.storage));
             assert(selected_entry(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
             assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
             assert(rg_video_map_guest(&r->map,ref) && rg_video_map_physical(&r->map,r->system.entry.ref));
@@ -6868,6 +6860,8 @@ static void session_tests(unsigned pages,int et,int no_seed)
     assert(life_allocs==4 && rg_video_map_physical(&r->map,r->system.entry.ref) &&
            r->system.image.valid && m.plane[0][0]==physical && !t->lifecycle_calls);
     route_mode=bus_model=0; fence_reset();
+    puts(et?"PASS: ET4000AX resident private guest binding and timing":
+            "PASS: VGA resident private guest binding and timing");
     puts("PASS: detached DOS video pages survive failed free and retry, then the guest slot reopens");
     puts("PASS: dirty frame queued, shell refusal retried, matched completion and stale event discarded");
     puts("PASS: private text frame, clean comparison, cell and cursor changes, matched display completion");

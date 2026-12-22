@@ -1,0 +1,1 @@
+Apply over v0321. The board factories supply private guest preparation and seed copying. See handoff/HANDOFF-v0322.md for the focused host check.
