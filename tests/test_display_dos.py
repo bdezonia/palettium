@@ -79,7 +79,15 @@ void *model_bda(unsigned off)
 }
 int int86(int n,union REGS *in,union REGS *out)
 {
-    assert(n==0x2f && in->x.ax==0x1600);
+    assert(n==0x2f);
+    if(in->x.ax==0xe7a9) {
+        assert(cursor==0x0713 && in->x.si==0x0332);
+        out->x.ax=0x4453; out->x.bx=0x0332;
+        out->x.si=in->x.di==0xd156?1:15;
+        out->x.cx=0; out->x.dx=0x0102; out->x.di=cursor;
+        return 0;
+    }
+    assert(in->x.ax==0x1600);
     out->x.ax=0x0a03; return 0;
 }
 int getch(void)
@@ -94,6 +102,10 @@ int getch(void)
                    ['-std=c89','-pedantic','-Werror','-Wall','-DPAL_SWITCH_MODEL',
                     '-I'+temp,str(root/'dos/paldisp.c'),str(path/'switch.c'),
                     '-o',str(exe)],check=True)
+    subprocess.run([str(exe),'/NEW'],cwd=path,input=b'\r',check=True,capture_output=True)
+    report=(path/r'A:\PALDISP.TXT').read_text()
+    assert 'VM_Critical_Init=0000' in report and 'VM_Init=0102' in report
+    assert 'restored=0201' in report and 'marker absent' in report
     for lost in (False,True):
         clients=[]
         try:
@@ -111,7 +123,7 @@ int getch(void)
                 output=child.communicate(b'\r',timeout=3)[0]
                 assert b'restored=0201' in output
                 assert child.returncode==int(lost and i==1)
-            report=(path/r'A:\PAL331.TXT').read_text()
+            report=(path/r'A:\PALDISP.TXT').read_text()
             assert ('PASS: A AND B' in report)==(not lost)
         finally:
             for child in clients:

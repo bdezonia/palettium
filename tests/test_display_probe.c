@@ -13,8 +13,8 @@ unsigned long PAL_LIFE_CALL pal_bda_current(void) { return current_vm; }
 unsigned long PAL_LIFE_CALL pal_bda_reentry(void) { return 0; }
 unsigned long PAL_LIFE_CALL pal_bda_high(unsigned long vm)
 {
-    assert(vm==100 || vm==104);
-    return vm==100?0x80000000UL:0x81000000UL;
+    assert(vm==100 || vm==104 || vm==108);
+    return vm==100?0x80000000UL:vm==104?0x81000000UL:0x82000000UL;
 }
 int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte)
 {
@@ -23,6 +23,24 @@ int PAL_LIFE_CALL pal_bda_pte(unsigned long address,unsigned long *pte)
         *pte=missing_system==1?0:missing_system==2?0x10060UL:0x10a00UL;
     else *pte=shared_page || address==0x80000000UL?0x10007UL:0x11007UL;
     return 1;
+}
+static unsigned cursor_word;
+unsigned pal_test_cursor(unsigned long address)
+{
+    assert(address==pal_bda_high(current_vm)+0x45eUL);
+    return cursor_word;
+}
+static unsigned marker(unsigned op,unsigned critical,unsigned init)
+{
+    PAL_QueryFrame f;
+    memset(&f,0,sizeof(f));
+    f.eax=PAL_POST_AX; f.ebx=PAL_POST_BX; f.ecx=PAL_POST_CX; f.edx=PAL_POST_DX;
+    f.esi=PAL_CURSOR_VERSION; f.edi=op;
+    assert(pal_post_probe_reply(&probe,current_vm,&f));
+    assert(f.eax==PAL_POST_REPLY && f.ebx==PAL_CURSOR_VERSION);
+    if(op==PAL_CURSOR_END && f.esi==15)
+        assert(f.ecx==critical && f.edx==init && f.edi==PAL_CURSOR_MARK);
+    return (unsigned)f.esi;
 }
 static void check_version(unsigned version,unsigned long vm,unsigned critical,unsigned init,unsigned now)
 {
@@ -126,6 +144,20 @@ int main(void)
     missing_system=3;
     expected_refs=0x100f;
     check_version(PAL_BDA_VERSION,104,0x2449,0x2449,0x244c);
+    cursor_word=PAL_CURSOR_MARK;
+    assert(!marker(PAL_CURSOR_ARM,0,0)); /* tagged descriptor */
+    missing_system=2;
+    assert(marker(PAL_CURSOR_ARM,0,0)==1);
+    (void)pal_post_probe_control(&probe,PAL_VM_CREATE,108,0);
+    current_vm=108; cursor_word=0;
+    (void)pal_post_probe_control(&probe,PAL_VM_CRITICAL_INIT,108,0);
+    cursor_word=0x0102;
+    (void)pal_post_probe_control(&probe,PAL_VM_INIT,108,0);
+    assert(!marker(PAL_CURSOR_END,0,0));
+    current_vm=104; cursor_word=PAL_CURSOR_MARK;
+    assert(marker(PAL_CURSOR_END,0,0x102)==15);
+    assert(!marker(PAL_CURSOR_END,0,0));
+    puts("PASS: cursor startup samples, owner and descriptor checks");
     shared_page=missing_system=0;
     assert(request(101,PAL_POST_START,&a)==PAL_POST_QUEUED && a);
     assert(request(102,PAL_POST_STATUS,&other)==PAL_POST_REFUSED && !other);

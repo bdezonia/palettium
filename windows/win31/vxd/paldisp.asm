@@ -17,7 +17,7 @@ PAL_DDB label byte
     dd 07fffffffh
     dd offset flat:PAL_CONTROL
     dd 0,0,0,0,0,0,0
-PAL_STATE dd 25 dup(0) ; twenty-five DWORDs, checked by C compile
+PAL_STATE dd 30 dup(0) ; thirty DWORDs, checked by C compile
 _LDATA ends
 
 _LTEXT segment dword public use32 'CODE'

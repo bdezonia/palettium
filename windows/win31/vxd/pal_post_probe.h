@@ -39,6 +39,13 @@ enum {
 #define PAL_CONTEXT_CHANGED 0x4000u
 #define PAL_REENTERED 0x8000u
 unsigned long PAL_LIFE_CALL pal_bda_current(void);
+#define PAL_CURSOR_VERSION 0x0332u
+#define PAL_CURSOR_ARM 0xd156u
+#define PAL_CURSOR_END 0xd157u
+#define PAL_CURSOR_MARK 0x0713u
+#ifndef __WATCOMC__
+unsigned pal_test_cursor(unsigned long);
+#endif
 #define PAL_BDA_QUERY 0xd155u
 enum {
     PAL_BDA_MISSING=0, PAL_BDA_PRIVATE, PAL_BDA_REENTRY, PAL_BDA_BAD_HIGH,
@@ -70,6 +77,8 @@ typedef struct PAL_PostProbe {
     unsigned bda_critical,bda_init;
     unsigned long system_base,system_pte;
     unsigned reference,critical_ref,init_ref;
+    unsigned long marker_owner,marker_guest;
+    unsigned marker_invalid,marker_critical,marker_init;
 } PAL_PostProbe;
 PAL_PostProbe * PAL_LIFE_CALL pal_post_probe_state(void);
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *,unsigned long,unsigned long,unsigned long);

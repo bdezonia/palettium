@@ -3,11 +3,10 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==100 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==120 ? 1 : -1];
 #endif
 
-/* Sample only page-table metadata. Never touch BIOS bytes or expose
- * native addresses to the DOS client. Only one DOS window is tracked. */
+/* Page-table metadata helpers. No native addresses leave the VxD. */
 static unsigned long high_alias(unsigned long vm)
 {
     unsigned long high;
@@ -130,9 +129,52 @@ static unsigned legacy_bda(unsigned sample)
     return (sample&PAL_SAME_HIGH)?PAL_BDA_SHARED:PAL_BDA_PRIVATE;
 }
 
+/* Only the current VM's validated high alias is read. The DOS program
+ * owns the temporary marker. The VxD never writes BIOS memory. */
+static unsigned cursor_sample(PAL_PostProbe *p,unsigned long vm)
+{
+    unsigned ref=0,value;
+    unsigned long base;
+    if(!vm || vm==p->system || p->closed || p->reference!=PAL_REF_OK ||
+       sample_bda(p,vm,&ref)!=0x244cu || ref!=7u) return 0;
+    base=high_alias(vm);
+    if(!base || base==p->system_base || pal_bda_current()!=vm) return 0;
+    {
+        PageSample view;
+        sample_page(&view,vm);
+        if(view.base!=base || view.state!=PAL_PAGE_RW ||
+           (view.pte&7UL)!=7UL ||
+           ((view.pte^p->system_pte)&0xfffff000UL) ||
+           pal_bda_current()!=vm) return 0;
+    }
+#ifdef __WATCOMC__
+    value=*(const volatile unsigned short *)(base+0x45eUL);
+#else
+    value=pal_test_cursor(base+0x45eUL);
+#endif
+    if(sample_bda(p,vm,&ref)!=0x244cu || ref!=7u || high_alias(vm)!=base) return 0;
+    return 0x10000u|value;
+}
+
+static void track_cursor(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
+{
+    if(!p->marker_owner) return;
+    if(msg==PAL_VM_TERMINATE || msg==PAL_VM_NOT_EXECUTABLE || msg==PAL_VM_DESTROY) {
+        if(vm==p->marker_owner) p->marker_owner=0;
+        if(vm==p->marker_guest) p->marker_invalid=1;
+    } else if(msg==PAL_VM_CREATE) {
+        if(p->marker_guest || vm==p->marker_owner) p->marker_invalid=1;
+        else p->marker_guest=vm;
+    } else if(vm==p->marker_guest && !p->marker_invalid) {
+        if(msg==PAL_VM_CRITICAL_INIT) p->marker_critical=cursor_sample(p,vm);
+        if(msg==PAL_VM_INIT) p->marker_init=cursor_sample(p,vm);
+    }
+}
+
 static void observe_guest(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
 {
     if(!vm || !p->system || vm==p->system || p->closed) return;
+    track_cursor(p,msg,vm);
     if(msg==PAL_VM_CREATE) {
         p->bda_guest=vm;
         p->bda_critical=p->bda_init=PAL_BDA_MISSING;
@@ -276,6 +318,32 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
+    if(version==PAL_CURSOR_VERSION && (op==PAL_CURSOR_ARM || op==PAL_CURSOR_END)) {
+        unsigned flags=0,after=0;
+        if(op==PAL_CURSOR_ARM) {
+            if(!p->marker_owner && vm==p->bda_guest &&
+               cursor_sample(p,vm)==(0x10000u|PAL_CURSOR_MARK)) {
+                p->marker_owner=vm;
+                p->marker_guest=p->marker_invalid=0;
+                p->marker_critical=p->marker_init=0;
+                flags=1;
+            }
+        } else if(vm && vm==p->marker_owner) {
+            after=cursor_sample(p,vm);
+            if(p->marker_guest && !p->marker_invalid) {
+                flags=1u|(p->marker_critical?2u:0u)|(p->marker_init?4u:0u);
+                low(&f->ecx,p->marker_critical);
+                low(&f->edx,p->marker_init);
+            }
+            if(after) flags|=8u;
+            p->marker_owner=0;
+        }
+        low(&f->eax,PAL_POST_REPLY);
+        low(&f->ebx,version);
+        low(&f->esi,flags);
+        low(&f->edi,after);
+        return 1;
+    }
     if((version==PAL_BDA_VERSION || version==PAL_BDA_V326 || version==PAL_BDA_V324) && op==PAL_BDA_QUERY) {
         int live=vm && vm==p->bda_guest && !p->closed;
         unsigned critical=live?p->bda_critical:0;

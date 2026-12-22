@@ -1,3 +1,7 @@
+# v0332 — Guest startup cursor
+
+Collect [PALDISP.TXT](HANDOFF-v0332.md).
+
 # v0331 — Two DOS windows
 
 Collect [PAL331.TXT](HANDOFF-v0331.md) before extending the native probe.

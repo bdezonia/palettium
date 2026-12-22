@@ -129,10 +129,75 @@ static int bda_report(const char *path)
 #ifdef __WATCOMC__
 #include <i86.h>
 #endif
-#define TURN_PATH "A:\\PAL331.TXT"
+#define TURN_PATH "A:\\PALDISP.TXT"
 #define TURN_A "v0331 A armed"
 #define TURN_B "v0331 B armed"
 #define TURN_BACK "v0331 A restored"
+
+static unsigned cursor_call(unsigned op,union REGS *reply)
+{
+    union REGS in;
+    memset(&in,0,sizeof(in));
+    in.x.ax=PAL_POST_AX; in.x.bx=PAL_POST_BX; in.x.cx=PAL_POST_CX;
+    in.x.dx=PAL_POST_DX; in.x.si=PAL_CURSOR_VERSION; in.x.di=op;
+    int86(0x2f,&in,reply);
+    return reply->x.ax==PAL_POST_REPLY && reply->x.bx==PAL_CURSOR_VERSION?
+           reply->x.si:0;
+}
+
+static int creation_report(void)
+{
+    volatile unsigned short __far *cursor=MK_FP(0x40,0x5e);
+    volatile unsigned char __far *page=MK_FP(0x40,0x62);
+    volatile unsigned char __far *mode=MK_FP(0x40,0x49);
+    union REGS r;
+    unsigned saved,seen,restored,flags;
+    int key;
+    const char *result;
+    FILE *f;
+    puts("PALDISP v0332 - new DOS window cursor");
+    memset(&r,0,sizeof(r));
+    r.x.ax=0x1600;
+    int86(0x2f,&r,&r);
+    if((r.x.ax&0xffu)!=3 || *mode!=3 || *page!=0 || *cursor==PAL_CURSOR_MARK) {
+        puts("Need Enhanced mode, text page 0 and an unused marker."); return 2;
+    }
+    saved=*cursor;
+    *cursor=PAL_CURSOR_MARK;
+    if(cursor_call(PAL_CURSOR_ARM,&r)!=1) {
+        *cursor=saved;
+        puts("ARM refused. Check v0332 PALDISP.386 and use a fresh prompt.");
+        return 2;
+    }
+    puts("Open ONE new windowed DOS prompt. Leave it at the prompt.");
+    puts("Return here and press Enter. Esc cancels.");
+    fflush(stdout);
+    do { key=getch(); } while(key!=13 && key!=27);
+    flags=cursor_call(PAL_CURSOR_END,&r);
+    seen=*cursor;
+    *cursor=saved;
+    restored=*cursor;
+    if(key==27) { puts("Canceled."); return 1; }
+    if(seen!=PAL_CURSOR_MARK || restored!=saved || ((flags&8u) && r.x.di!=seen))
+        result="WARNING: original window cursor mismatch";
+    else if(flags!=15u) result="INCOMPLETE: missing or unstable sample";
+    else if(r.x.cx==PAL_CURSOR_MARK || r.x.dx==PAL_CURSOR_MARK)
+        result="OBSERVED: marker present during startup";
+    else result="OBSERVED: marker absent at both startup stages";
+    f=fopen(TURN_PATH,"w");
+    if(!f) { puts("Cannot create " TURN_PATH); return 2; }
+    fprintf(f,"PALDISP v0332 flags=%04X\n",flags);
+    fprintf(f,"A saved=%04X armed=%04X DOS=%04X restored=%04X\n",
+            saved,PAL_CURSOR_MARK,seen,restored);
+    if(flags&2u) fprintf(f,"B VM_Critical_Init=%04X\n",r.x.cx);
+    if(flags&4u) fprintf(f,"B VM_Init=%04X\n",r.x.dx);
+    if(flags&8u) fprintf(f,"A VxD return=%04X\n",r.x.di);
+    fprintf(f,"%s\n",result);
+    key=ferror(f);
+    if(fclose(f) || key) { puts("Report write failed."); return 2; }
+    puts(result);
+    return result[0]=='O'?0:1;
+}
 
 static int turn_ready(unsigned count)
 {
@@ -224,12 +289,13 @@ int main(int argc,char **argv)
     FILE *f;
     const char *result;
 #if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
+    if(argc==2 && (!strcmp(argv[1],"/NEW") || !strcmp(argv[1],"/new"))) return creation_report();
     if(argc==2 && (!strcmp(argv[1],"/A") || !strcmp(argv[1],"/a"))) return switch_report(0);
     if(argc==2 && (!strcmp(argv[1],"/B") || !strcmp(argv[1],"/b"))) return switch_report(1);
 #endif
     if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
-        return bda_report(argc==3?argv[2]:"PAL328.TXT");
-    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A or /B"); return 2; }
+        return bda_report(argc==3?argv[2]:"PALDISP.TXT");
+    if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path] or PALDISP /A /B /NEW (choose one)"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }
     puts("PALDISP v0320 - two concurrent DOS VM timers");

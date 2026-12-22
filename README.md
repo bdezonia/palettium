@@ -1374,3 +1374,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0331 DOS cursor isolation
 
 [Two-window stock VGA observation](handoff/HANDOFF-v0331.md) using PALDISP /A and /B.
+
+## v0332 DOS cursor at guest startup
+
+[Observe a newly created DOS window](handoff/HANDOFF-v0332.md) with PALDISP /NEW. Reports reuse PALDISP.TXT.
