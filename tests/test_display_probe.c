@@ -12,16 +12,17 @@ unsigned long PAL_LIFE_CALL pal_poll_lock(void) { return locks++; }
 void PAL_LIFE_CALL pal_poll_unlock(unsigned long saved) { assert(locks && --locks==saved); }
 static unsigned sends,arms,cancels,arm_fail,early;
 static unsigned long timer_ticket;
-unsigned long PAL_LIFE_CALL pal_timer_arm(unsigned long vm,unsigned long ticket)
+unsigned long PAL_LIFE_CALL pal_timer_arm(unsigned long vm,unsigned long ticket,unsigned ms)
 {
+    assert(locks && (ms==5 || (probe.pair && ms==40)));
     assert(vm==101 && ticket);
     ++arms; timer_ticket=ticket;
     if(early) pal_timer_expired(ticket,vm);
-    return arm_fail?0:23;
+    return (arm_fail==1 || (arm_fail==2 && ms==5))?0:(ms==5?23:24);
 }
 void PAL_LIFE_CALL pal_timer_cancel(unsigned long timer)
 {
-    assert(timer==23 && !probe.timer && (!probe.post.ticket || probe.poll_won));
+    assert((timer==23 || timer==24) && locks);
     ++cancels;
 }
 static unsigned long scheduled;
@@ -115,6 +116,29 @@ int main(void)
     assert(request(101,PAL_POST_RACE,&b)==PAL_POST_WAIT_TIMER);
     pal_poll_observe(101,1); pal_timer_expired(b,101); pal_poll_observe(101,1);
     assert(probe.fired && !probe.poll_won && probe.polls_left==3 && cancels==2);
+    (void)pal_post_probe_control(&probe,PAL_VM_SUSPEND,101,0);
+    assert(request(101,PAL_POST_PAIR,&a)==PAL_POST_WAIT_TIMER);
+    assert(probe.short_timer==23 && probe.timer==24 && timer_ticket==a+1);
+    pal_timer_expired(a+1,102); pal_timer_expired(a-1,101);
+    assert(!probe.order && probe.short_timer==23 && probe.timer==24);
+    pal_timer_expired(a+1,101); pal_timer_expired(a+1,101);
+    assert(probe.order==PAL_PAIR_SHORT && !probe.short_timer && probe.timer==24);
+    pal_timer_expired(a,101);
+    assert(probe.order==(PAL_PAIR_LONG|PAL_PAIR_SHORT) && scheduled==a);
+    pal_display_event_native(100,a); pal_display_done_native(a,1);
+    assert(request(101,PAL_POST_STATUS,&other)==PAL_POST_DONE && other==a);
+    assert(request(101,PAL_POST_PAIR,&b)==PAL_POST_WAIT_TIMER && b>a+1);
+    pal_timer_expired(b,101); pal_timer_expired(b+1,101);
+    assert(probe.post.stage==PAL_POST_FAILED && !probe.timer && !probe.short_timer);
+    arm_fail=2;
+    assert(request(101,PAL_POST_PAIR,&a)==PAL_POST_FAILED && !probe.timer);
+    arm_fail=0;
+    assert(request(101,PAL_POST_PAIR,&b)==PAL_POST_WAIT_TIMER);
+    (void)pal_post_probe_control(&probe,PAL_VM_SUSPEND,101,0);
+    pal_timer_expired(b,101); pal_timer_expired(b+1,101);
+    assert(!probe.timer && !probe.short_timer && probe.post.stage==PAL_POST_IDLE);
+    probe.sequence=0xfffffffeUL;
+    assert(request(101,PAL_POST_PAIR,&a)==PAL_POST_REFUSED && !a);
     assert(!locks);
     (void)pal_post_probe_control(&probe,PAL_VM_SYSTEM_EXIT,100,0);
     assert(request(101,PAL_POST_START,&other)==PAL_POST_REFUSED);

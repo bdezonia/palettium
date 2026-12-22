@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
+#include "pal_vm_timer.h"
 #include "pal_vdd_lab_trace.h"
 #include "pal_vdd_runtime.h"
 
@@ -186,7 +187,8 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
         return !r->failed && device_init(r)?PAL_VDD_CONTROL_OK:fail(r,PAL_VDD_CONTROL_VETO);
     case PAL_VM_INIT_COMPLETE:
         return !r->failed && r->prepared && !r->booted &&
-               r->bus.phase==PAL_VDD_BUS_IDLE && r->registry.system==&r->system.entry?
+               r->bus.phase==PAL_VDD_BUS_IDLE && r->registry.system==&r->system.entry &&
+               (r->session.config.updates!=&pal_vdd_vm_updates || pal_poll_install())?
                PAL_VDD_CONTROL_OK:fail(r,PAL_VDD_CONTROL_VETO);
     case PAL_VM_SYS_VM_INIT:
         if(r->failed || !system_init(r)) return fail(r,PAL_VDD_CONTROL_FATAL);

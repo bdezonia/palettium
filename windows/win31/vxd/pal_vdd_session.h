@@ -31,7 +31,7 @@ typedef struct PAL_VddGuestRecord {
     unsigned critical,initialized,terminating;
     unsigned pif,hidden,track;
     PAL_VddPresentation presentation;
-    unsigned long update_ticket,update_timer;
+    unsigned long update_ticket,update_timer,checking_ticket;
     unsigned polls_left;
     PAL_VddTextPair *text; /* disjoint provider-owned resident workspace per guest */
     unsigned acknowledged; /* 0 = none, otherwise frame index + 1 */
@@ -56,6 +56,8 @@ typedef struct PAL_VddUpdateOps {
     int (*check)(void *,RG_VideoVmRef,int boosted,const PAL_VddTextFrame *,
                  unsigned long ticket);
 } PAL_VddUpdateOps;
+
+extern const PAL_VddUpdateOps pal_vdd_vm_updates;
 
 /* Platform callbacks perform actual BIOS/board/OS work, not generic
  * ownership. All are resident and synchronous. Scope certifies real

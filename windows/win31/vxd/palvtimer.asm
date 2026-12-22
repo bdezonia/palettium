@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: Apache-2.0
-; Five milliseconds of the specified VM's execution time. EDX is an
+; Caller's interval in milliseconds of the specified VM's execution time. EDX is an
 ; opaque ticket. The callback does not retain or touch a client frame.
 .386p
 .model flat
@@ -16,7 +16,7 @@ _pal_timer_arm proc near
     cld
     mov ebx,[esp+40]
     mov edx,[esp+44]
-    mov eax,5
+    mov eax,[esp+48]
     mov esi,offset flat:PAL_TIMER_EVENT
     int 20h
     dd 0001003dh

@@ -10,6 +10,8 @@ typedef struct PAL_DisplayPost {
 
 /* Serialized Win3.1 transport. Each owner supplies a session-unique nonzero
  * ticket and retires the record before guest handle reuse or shutdown. */
+int pal_display_post_prepare(PAL_DisplayPost *,unsigned long system,unsigned long guest,
+                             unsigned long ticket,int boosted);
 int pal_display_post_start(PAL_DisplayPost *,unsigned long system,unsigned long guest,
                            unsigned long ticket,int boosted);
 void pal_display_post_event(PAL_DisplayPost *,unsigned long current,unsigned long ticket);

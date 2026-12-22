@@ -23,6 +23,7 @@
 #include "pal_vdd_context.h"
 #include "pal_vdd_runtime.h"
 #include "pal_vdd_public.h"
+#include "pal_vm_timer.h"
 #include "pal_vdd_selected.h"
 #include "pal_vdd_system.h"
 #include "et4k_owner_map.h"
@@ -6447,6 +6448,79 @@ static void ordinary_update_tests(PAL_VddControlFrame f)
     puts("PASS: ordinary window polling finds a text write without input and resumes after early checks");
 }
 
+/* These five functions replace only the VMM assembly endpoints. Use
+ * the resident timer and BIOS callbacks, board state and shell transport. */
+static unsigned vm_irq_depth,vm_canceled;
+int PAL_LIFE_CALL pal_poll_install(void) { return 1; }
+unsigned long PAL_LIFE_CALL pal_poll_lock(void) { return vm_irq_depth++; }
+void PAL_LIFE_CALL pal_poll_unlock(unsigned long flags)
+{
+    assert(vm_irq_depth && --vm_irq_depth==flags);
+}
+unsigned long PAL_LIFE_CALL pal_timer_arm(unsigned long vm,unsigned long ticket,unsigned ms)
+{
+    assert(vm_irq_depth && vm==101 && ticket && (ms==5 || ms==40));
+    return ms==5?23:24;
+}
+void PAL_LIFE_CALL pal_timer_cancel(unsigned long timer)
+{
+    assert(vm_irq_depth && (timer==23 || timer==24));
+    ++vm_canceled;
+}
+static int (*native_backing_read)(void *,rg_offset,rg_u8 *,unsigned);
+static int nested_input_read(void *cookie,rg_offset offset,rg_u8 *out,unsigned count)
+{
+    life_guest.storage.store.read=native_backing_read;
+    assert(life_guest.checking_ticket && !vm_irq_depth);
+    pal_poll_observe(101,1);
+    assert(!life_guest.update_timer);
+    return native_backing_read(cookie,offset,out,count);
+}
+static void native_update_tests(PAL_VddControlFrame f)
+{
+    PAL_VddSession *s=&runtime_fixture.selected.runtime.session;
+    unsigned long ordinary,early;
+    unsigned i;
+    s->config.ordinary_ms=40;
+    s->config.updates=&pal_vdd_vm_updates;
+    vm_canceled=0;
+    f.eax=1;
+    vap_current=101;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    ordinary=life_guest.update_ticket;
+    assert(life_guest.update_timer==24 && ordinary);
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f));
+    early=life_guest.update_ticket;
+    assert(early!=ordinary && life_guest.update_timer==23 && vm_canceled==1);
+    pal_timer_expired(ordinary,101); pal_timer_expired(early,102);
+    for(i=0;i<4;++i) pal_poll_observe(102,1);
+    assert(life_guest.update_ticket==early && life_guest.polls_left==4);
+    native_backing_read=life_guest.storage.store.read;
+    life_guest.storage.store.read=nested_input_read;
+    for(i=0;i<4;++i) pal_poll_observe(101,1);
+    assert(vm_canceled==2 && queued_post==early && !life_guest.update_ticket);
+    vap_current=100;
+    pal_display_event_native(100,early); pal_display_done_native(early,1);
+    ordinary=life_guest.update_ticket;
+    assert(life_guest.update_timer==24 && ordinary!=early && life_guest.acknowledged);
+    vap_current=101;
+    pal_timer_expired(early,101);
+    assert(life_guest.update_ticket==ordinary);
+    pal_timer_expired(ordinary,101);
+    assert(life_guest.update_timer==24 && life_guest.update_ticket!=ordinary && queued_post==early);
+    assert(pal_vga_guest_vm_write(&life_guest.storage.guest,0xb8002UL,'U')==PAL_VGA_GUEST_OK);
+    ordinary=life_guest.update_ticket;
+    pal_timer_expired(ordinary,101);
+    assert(!life_guest.update_timer && queued_post==ordinary && life_guest.display_ticket==ordinary);
+    f.eax=0;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    vap_current=100;
+    pal_display_event_native(100,ordinary);
+    assert(!life_guest.display_ticket && !life_guest.update_timer && !vm_irq_depth);
+    s->config.ordinary_ms=0; s->config.updates=&update_ops;
+    puts("PASS: resident timer and BIOS callbacks replace, acknowledge and rearm private guest checks");
+}
+
 static void public_tests(void)
 {
     PAL_VddControlFrame f,before;
@@ -6514,6 +6588,7 @@ static void public_tests(void)
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_PIF_STATE,&f) && !memcmp(&f,&before,sizeof(f)));
     public_deny=0;
     ordinary_update_tests(before);
+    native_update_tests(before);
 }
 static PAL_VddSelectedConfig chosen;
 static unsigned selected_calls,pm_calls,pm_mode;

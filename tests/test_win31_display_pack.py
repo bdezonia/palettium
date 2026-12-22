@@ -8,18 +8,18 @@ from test_vxd_probe import query_fixture, LE
 import pack_win31_observe as p
 
 
-def raw(refs=((22,35),(80,103),(142,175),(200,223)), corrupt=None):
+def raw(refs=((22,35),(80,103),(141,174),(199,222)), corrupt=None):
     code=bytearray.fromhex(
         '9c60fc 8b5c2428 8b54242c b810000000 b90b000000 be00000000 cd2014000100 619dc3 '
         '9c60fc 5253 e800000000 83c408 619dc3 '
         '9c60fc 8b5c2428 cd2005000100 7218 8b54242c 8b442430 b91a040000 be00000000 '
         'cd2002001700 0f93c0 0fb6c0 8944241c 619dc3 '
         '9c60fc 0f93c0 0fb6c0 5052 e800000000 83c408 619dc3 '
-        '9c60fc 8b5c2428 8b54242c b805000000 be00000000 cd203d000100 8974241c 619dc3 '
+        '9c60fc 8b5c2428 8b54242c 8b442430 be00000000 cd203d000100 8974241c 619dc3 '
         '9c60fc 8b742428 cd203e000100 619dc3 9c60fc 5352 e800000000 83c408 619dc3 '
         '9c60fc b816000000 be00000000 cd2041000100 0f93c0 0fb6c0 8944241c 619dc3 '
         '9c60fc 0fb6451d 5053 e800000000 83c408 619df9c3 9c58fac3 ff7424049dc3')
-    for off,target in ((41,100),(115,120),(181,140),(233,156)):
+    for off,target in ((41,100),(115,120),(180,140),(232,156)):
         struct.pack_into('<i',code,off,target-(192+off+4))
     if corrupt is not None: code[corrupt]^=1
     end=CONTROL+struct.unpack_from('<I',query_fixture(),LE+0xc4)[0]
@@ -39,7 +39,7 @@ class DisplayPack(unittest.TestCase):
             with self.subTest(i=i),self.assertRaises(p.AuditError):
                 p.pack(raw(corrupt=i),p.DISPLAY)
         with self.assertRaises(p.AuditError):
-            p.pack(raw(refs=((22,103),(80,35),(142,175),(200,223))),p.DISPLAY)
+            p.pack(raw(refs=((22,103),(80,35),(141,174),(199,222))),p.DISPLAY)
 
 
 if __name__=='__main__': unittest.main()

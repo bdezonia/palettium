@@ -1,3 +1,7 @@
+# v0320 — qualify independent native VM timers
+
+Run the [two-timer DOS-window test](HANDOFF-v0320.md) in the stock-VGA clone. Then advance the native DOS guest lifecycle and private backing.
+
 # v0319 — native ordinary timer binding
 
 The shared session handles ordinary and early deadlines. The next step is to bind native timers for both intervals to a guest-capable configuration. See the [v0319 handoff](HANDOFF-v0319.md).

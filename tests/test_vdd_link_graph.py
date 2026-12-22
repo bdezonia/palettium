@@ -23,7 +23,7 @@ sources=[x for x in sources if not x.startswith("tests/")]
 sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c","pal_vdd_platform_native.c","pal_vdd_lab_trace.c"))
 assert len(sources)==len(set(sources))
 asmfiles=[vxd+x for x in ("palvddentry.asm","palvressvc.asm","palvfence.asm",
-                           "palvswitch.asm","palvpost.asm","palvbus.asm","palvpublic.asm","palmemsvc.asm")]
+                           "palvswitch.asm","palvpost.asm","palvtimer.asm","palvbus.asm","palvpublic.asm","palmemsvc.asm")]
 import sys
 sys.path.insert(0,str(root/"tools"))
 from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, ET_BOARD, VGA_BOARD
@@ -71,7 +71,7 @@ def translate(file):
         elif re.fullmatch(r"\w+:",line): out.append(line)
         elif m:=re.fullmatch(r"db '([^']+)'",line): out.append('.ascii "'+m[1]+'"')
         else:
-            assert re.fullmatch(r"(dd|dw|db|pushfd|pushad|cld|mov|movzx|push|pop|call|add|test|jz|jnz|jb|jc|ja|cmp|je|jmp|popad|popfd|clc|ret|stc|jne|lea|xor|int|shr|setc|setnc|in|out|rep)( .+)?",line),line
+            assert re.fullmatch(r"(dd|dw|db|pushfd|pushad|cli|cld|mov|movzx|push|pop|call|add|test|jz|jnz|jb|jc|ja|cmp|je|jmp|popad|popfd|clc|ret|stc|jne|lea|xor|int|shr|setc|setnc|in|out|rep)( .+)?",line),line
             line=re.sub(r"\b([0-9][0-9a-fA-F]*)h\b",r"0x\1",line)
             line=re.sub(r"^dd offset flat:",".long ",line)
             line=re.sub(r"^dd ",".long ",line); line=re.sub(r"^dw ",".short ",line); line=re.sub(r"^db ",".byte ",line)

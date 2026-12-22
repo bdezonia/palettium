@@ -1330,3 +1330,7 @@ The v0317 DOS window displayed the timer and completion PASS. The [v0318 handoff
 ## v0319 ordinary windowed display checks
 
 The [v0319 handoff](handoff/HANDOFF-v0319.md) records the native fourth-poll pass and the shared session test for DOS screen changes without input.
+
+## v0320 native VM timers for windowed updates
+
+The resident session adapter binds ordinary and early deadlines to the Windows VM timer. The [v0320 handoff](handoff/HANDOFF-v0320.md) gives the two-file installation and a DOS-window test of concurrent deadlines.

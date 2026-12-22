@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-base-link-") as tmp:
     # Explicit native seam names are independently byte-audited by
     # prior native tests. No arbitrary pal_* or rg_* allowance.
     native = {
+        "pal_display_queue", "pal_display_send", "pal_timer_arm", "pal_timer_cancel",
+        "pal_poll_install", "pal_poll_lock", "pal_poll_unlock",
         "pal_vdd_os_map_resident_a000", "pal_vdd_os_map_resident_b800", "pal_vdd_os_in8", "pal_vdd_os_out8",
         "pal_vdd_os_out16", "pal_vdd_os_read8s", "pal_vdd_os_write8s",
         "pal_vdd_os_close_v86", "pal_vdd_os_trap_local", "pal_vdd_os_v86_ptes",

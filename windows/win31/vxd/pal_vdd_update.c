@@ -2,6 +2,18 @@
 #include "pal_vdd_runtime.h"
 #include <string.h>
 #include "pal_update_poll.h"
+#include "pal_vm_timer.h"
+
+/* Other providers supply their own serialized entry scope. Protect only
+ * the native deadline transaction, never the frame read or shell call. */
+static unsigned long deadline_lock(PAL_VddSession *s)
+{
+    return s->config.updates==&pal_vdd_vm_updates?pal_poll_lock():0;
+}
+static void deadline_unlock(PAL_VddSession *s,unsigned long flags)
+{
+    if(s->config.updates==&pal_vdd_vm_updates) pal_poll_unlock(flags);
+}
 
 static int eligible(const PAL_VddSession *s,const PAL_VddGuestRecord *g)
 {
@@ -44,26 +56,36 @@ static int arm_check(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned ms,int ear
 
 int pal_win31_vdd_update_ordinary(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
-    if(!s->config.ordinary_ms || !eligible(s,g) ||
-       g->update_ticket || g->display_ticket) return 1;
-    return arm_check(s,g,s->config.ordinary_ms,0);
+    int ok=1;
+    unsigned long flags=deadline_lock(s);
+    if(s->config.ordinary_ms && eligible(s,g) && !g->update_ticket &&
+       !g->checking_ticket && !g->display_ticket)
+        ok=arm_check(s,g,s->config.ordinary_ms,0);
+    deadline_unlock(s,flags);
+    return ok;
 }
 
 int pal_win31_vdd_update_hint(PAL_VddSession *s,RG_VideoVmRef ref)
 {
+    unsigned long flags=deadline_lock(s);
     PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
-    if(!eligible(s,g)) return 0;
-    if(g->polls_left || (s->config.ordinary_ms && g->display_ticket)) return 1;
-    return arm_check(s,g,5,1);
+    int ok=eligible(s,g);
+    if(ok && !g->checking_ticket && !g->polls_left && !(s->config.ordinary_ms && g->display_ticket))
+        ok=arm_check(s,g,5,1);
+    deadline_unlock(s,flags);
+    return ok;
 }
 
 /* Lifecycle invalidation also retires any unacknowledged display frame. */
 void pal_win31_vdd_update_cancel(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
+    unsigned long flags=deadline_lock(s);
     cancel_timer(s,g);
+    g->checking_ticket=0;
     g->display_ticket=0;
     g->post.stage=PAL_POST_IDLE;
     g->acknowledged=0;
+    deadline_unlock(s,flags);
 }
 
 static unsigned target(const PAL_VddGuestRecord *g)
@@ -90,6 +112,7 @@ static int check_frame(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long tic
     if(!g->text) return 0;
     frame=&g->text->frame[target(g)];
     if(!pal_win31_vdd_capture_text(s,g,frame)) return 0;
+    if(g->checking_ticket!=ticket) return 0;
     if(g->acknowledged &&
        !memcmp(frame,&g->text->frame[g->acknowledged-1],sizeof(*frame)))
         return s->config.updates->check(s->config.cookie,ref,boosted,0,0);
@@ -107,6 +130,13 @@ static int check_frame(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long tic
 static int run_check(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long ticket,int boosted)
 {
     int ok=check_frame(s,g,ticket,boosted);
+    unsigned long flags=deadline_lock(s);
+    if(g->checking_ticket!=ticket) {
+        deadline_unlock(s,flags);
+        return 0;
+    }
+    g->checking_ticket=0;
+    deadline_unlock(s,flags);
     /* Failed reads and refused submissions retain the acknowledged image.
      * A live delivery owns its frozen frame and resumes on completion. */
     return pal_win31_vdd_update_ordinary(s,g) && ok;
@@ -114,28 +144,37 @@ static int run_check(PAL_VddSession *s,PAL_VddGuestRecord *g,unsigned long ticke
 
 int pal_win31_vdd_update_timeout(PAL_VddSession *s,RG_VideoVmRef ref,unsigned long ticket)
 {
+    unsigned long flags=deadline_lock(s);
     PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
-    if(!g || !ticket || ticket!=g->update_ticket) return 1;
-    /* The VMM already consumed this timer. A later poll or stale delivery
-     * must not consume a new check even if the timer handle is recycled. */
-    retire(g);
-    if(!eligible(s,g)) return 1;
-    return run_check(s,g,ticket,0);
+    int check=0;
+    if(g && ticket && ticket==g->update_ticket) {
+        retire(g);
+        check=eligible(s,g);
+        if(check) g->checking_ticket=ticket;
+    }
+    deadline_unlock(s,flags);
+    return !check || run_check(s,g,ticket,0);
 }
 
 int pal_win31_vdd_update_poll(PAL_VddSession *s,RG_VideoVmRef ref,unsigned ah)
 {
     PAL_VddGuestRecord *g;
-    unsigned long ticket;
+    unsigned long ticket=0,flags;
+    int retry=0;
     if(ah!=1 && ah!=0x11) return 1;
+    flags=deadline_lock(s);
     g=pal_win31_vdd_session_find(s,ref);
-    if(!eligible(s,g) || pal_vdd_sched_current()!=ref.handle) return 1;
-    /* Retry an unavailable ordinary timer on the next eligible input. */
-    if(!g->update_ticket) return pal_win31_vdd_update_ordinary(s,g);
-    if(!pal_update_poll_due(&g->polls_left,ah)) return 1;
-    ticket=g->update_ticket;
-    cancel_timer(s,g);
-    return run_check(s,g,ticket,1);
+    if(eligible(s,g) && pal_vdd_sched_current()==ref.handle) {
+        if(!g->update_ticket) retry=1;
+        else if(pal_update_poll_due(&g->polls_left,ah)) {
+            ticket=g->update_ticket;
+            g->checking_ticket=ticket;
+            cancel_timer(s,g);
+        }
+    }
+    deadline_unlock(s,flags);
+    if(retry) return pal_win31_vdd_update_ordinary(s,g);
+    return !ticket || run_check(s,g,ticket,1);
 }
 
 void pal_win31_vdd_session_close_updates(PAL_VddSession *s)

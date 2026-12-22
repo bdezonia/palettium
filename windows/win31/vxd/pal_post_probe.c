@@ -3,7 +3,7 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==56 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==68 ? 1 : -1];
 #endif
 
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
@@ -21,13 +21,15 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
     if(p->closed || (vm==p->post.guest && (msg==PAL_VM_TERMINATE ||
        msg==PAL_VM_NOT_EXECUTABLE || msg==PAL_VM_DESTROY || msg==PAL_VM_SUSPEND))) {
         unsigned long flags=pal_poll_lock();
-        unsigned long timer=p->timer;
+        unsigned long timer=p->timer,short_timer=p->short_timer;
+        p->short_timer=p->pair=p->order=0;
         p->timer=0;
         p->fired=p->poll_mode=p->poll_won=p->polls_left=0;
         p->post.stage=PAL_POST_IDLE;
         p->post.ticket=0;
         p->post.guest=0;
         if(timer) pal_timer_cancel(timer);
+        if(short_timer) pal_timer_cancel(short_timer);
         pal_poll_unlock(flags);
     }
     return PAL_Q_OK;
@@ -42,22 +44,61 @@ static void start_timer(PAL_PostProbe *p,unsigned long vm,unsigned long ticket)
     p->post.guest=vm;
     p->post.ticket=ticket;
     p->post.stage=PAL_POST_WAIT_TIMER;
-    timer=pal_timer_arm(vm,ticket);
+    timer=pal_timer_arm(vm,ticket,5);
     if(p->post.stage==PAL_POST_WAIT_TIMER && p->post.ticket==ticket) {
         p->timer=timer;
         if(!timer) p->post.stage=PAL_POST_FAILED;
     }
     pal_poll_unlock(flags);
 }
+/* Reserve adjacent tickets under the caller's lock. Arm the longer
+ * interval first so observing the short callback first tests the ABI. */
+static void start_pair(PAL_PostProbe *p,unsigned long vm,unsigned long ticket)
+{
+    p->post.guest=vm;
+    p->post.ticket=ticket;
+    p->post.stage=PAL_POST_WAIT_TIMER;
+    p->timer=pal_timer_arm(vm,ticket,40);
+    if(p->timer) p->short_timer=pal_timer_arm(vm,ticket+1,5);
+    if(!p->short_timer) {
+        unsigned long timer=p->timer;
+        p->post.stage=PAL_POST_FAILED;
+        p->timer=0;
+        if(timer) pal_timer_cancel(timer);
+    }
+}
+
 void PAL_LIFE_CALL pal_timer_expired(unsigned long ticket,unsigned long vm)
 {
     PAL_PostProbe *p=pal_post_probe_state();
-    if(!ticket || p->closed || p->post.ticket!=ticket ||
-       p->post.stage!=PAL_POST_WAIT_TIMER) return;
-    p->timer=0;
-    if(vm!=p->post.guest) { p->post.stage=PAL_POST_FAILED; return; }
-    p->fired=1;
-    (void)pal_display_post_start(&p->post,p->system,vm,ticket,0);
+    unsigned long flags=pal_poll_lock(),post_ticket=0;
+    if(ticket && !p->closed && p->post.stage==PAL_POST_WAIT_TIMER) {
+        if(p->pair && vm==p->post.guest) {
+            if(ticket==p->post.ticket+1 && p->short_timer) {
+                p->short_timer=0;
+                if(!p->order) p->order=PAL_PAIR_SHORT;
+            } else if(ticket==p->post.ticket && p->timer) {
+                p->timer=0;
+                if(p->order==PAL_PAIR_SHORT) {
+                    p->order|=PAL_PAIR_LONG;
+                    post_ticket=ticket;
+                } else {
+                    unsigned long other=p->short_timer;
+                    p->short_timer=0;
+                    p->post.stage=PAL_POST_FAILED;
+                    if(other) pal_timer_cancel(other);
+                }
+            }
+        } else if(!p->pair && p->post.ticket==ticket) {
+            p->timer=0;
+            if(vm==p->post.guest) { p->fired=1; post_ticket=ticket; }
+            else p->post.stage=PAL_POST_FAILED;
+        }
+        if(post_ticket && !pal_display_post_prepare(&p->post,p->system,vm,post_ticket,0))
+            post_ticket=0;
+    }
+    pal_poll_unlock(flags);
+    if(post_ticket) pal_display_queue(p->system,post_ticket);
 }
 
 void PAL_LIFE_CALL pal_poll_observe(unsigned long vm,unsigned ah)
@@ -76,11 +117,11 @@ void PAL_LIFE_CALL pal_poll_observe(unsigned long vm,unsigned ah)
     timer=p->timer;
     ticket=p->post.ticket;
     p->timer=0;
-    p->post.stage=PAL_POST_IDLE;
     p->poll_won=1;
     pal_timer_cancel(timer);
+    if(!pal_display_post_prepare(&p->post,p->system,vm,ticket,1)) ticket=0;
     pal_poll_unlock(flags);
-    (void)pal_display_post_start(&p->post,p->system,vm,ticket,1);
+    if(ticket) pal_display_queue(p->system,ticket);
 }
 static void low(unsigned long *reg,unsigned long value)
 {
@@ -94,21 +135,31 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX ||
-       (version!=PAL_POST_VERSION && version!=PAL_POST_V317 && version!=PAL_POST_LEGACY) ||
+       (version!=PAL_POST_VERSION && version!=PAL_POST_V318 && version!=PAL_POST_V317 && version!=PAL_POST_LEGACY) ||
        (op!=PAL_POST_START && op!=PAL_POST_STATUS &&
         (op!=PAL_POST_TIMED || version==PAL_POST_LEGACY) &&
-        (op!=PAL_POST_RACE || version!=PAL_POST_VERSION)))
+        (op!=PAL_POST_RACE || (version!=PAL_POST_V318 && version!=PAL_POST_VERSION)) &&
+        (op!=PAL_POST_PAIR || version!=PAL_POST_VERSION)))
         return 0;
     if(!p->closed && p->system && vm && vm!=p->system) {
         if(op!=PAL_POST_STATUS) {
-            if((op!=PAL_POST_RACE || p->hooked) && p->sequence!=0xffffffffUL && p->post.stage!=PAL_POST_WAIT_TIMER &&
+            if((op!=PAL_POST_RACE || p->hooked) && p->sequence<=(op==PAL_POST_PAIR?0xfffffffdUL:0xfffffffeUL) &&
+               p->post.stage!=PAL_POST_WAIT_TIMER &&
                p->post.stage!=PAL_POST_QUEUED && p->post.stage!=PAL_POST_SENT) {
                 ticket=++p->sequence;
+                p->pair=op==PAL_POST_PAIR;
+                p->order=0;
                 p->fired=0;
                 p->poll_mode=op==PAL_POST_RACE;
                 p->poll_won=0;
                 p->polls_left=p->poll_mode?PAL_UPDATE_POLLS:0;
-                if(op==PAL_POST_TIMED || op==PAL_POST_RACE) start_timer(p,vm,ticket);
+                if(p->pair) {
+                    unsigned long flags=pal_poll_lock();
+                    ++p->sequence;
+                    start_pair(p,vm,ticket);
+                    pal_poll_unlock(flags);
+                }
+                else if(op==PAL_POST_TIMED || op==PAL_POST_RACE) start_timer(p,vm,ticket);
                 else if(!pal_display_post_start(&p->post,p->system,vm,ticket,0)) ticket=0;
             }
         } else if(vm==p->post.guest) ticket=p->post.ticket;
@@ -116,10 +167,11 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     }
     low(&f->eax,PAL_POST_REPLY); low(&f->ebx,version);
     if(version==PAL_POST_V317) low(&f->edi,ticket?p->fired:0);
-    if(version==PAL_POST_VERSION) {
+    if(version==PAL_POST_V318 || version==PAL_POST_VERSION) {
         unsigned detail=p->hooked?4u:0u;
         if(ticket && p->poll_mode)
             detail|=((PAL_UPDATE_POLLS-p->polls_left)<<8)|(p->poll_won?2u:0u);
+        if(ticket && p->pair) detail|=p->order;
         if(ticket && p->fired) detail|=1u;
         low(&f->edi,detail);
     }

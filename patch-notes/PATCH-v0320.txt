@@ -1,0 +1,1 @@
+Apply over v0319. Adds the resident Windows VM timer provider for ordinary and early display checks and the two-timer PALDISP diagnostic. See handoff/HANDOFF-v0320.md for the exact build, installation and DOS-window test.

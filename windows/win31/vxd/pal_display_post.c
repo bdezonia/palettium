@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_display_post.h"
 
-int pal_display_post_start(PAL_DisplayPost *p,unsigned long system,unsigned long guest,
+int pal_display_post_prepare(PAL_DisplayPost *p,unsigned long system,unsigned long guest,
                            unsigned long ticket,int boosted)
 {
     if(!p || !system || !guest || system==guest || !ticket ||
@@ -11,6 +11,13 @@ int pal_display_post_start(PAL_DisplayPost *p,unsigned long system,unsigned long
     p->ticket=ticket;
     p->boost=boosted?0x200000UL:0UL;
     p->stage=PAL_POST_QUEUED;
+    return 1;
+}
+
+int pal_display_post_start(PAL_DisplayPost *p,unsigned long system,unsigned long guest,
+                           unsigned long ticket,int boosted)
+{
+    if(!pal_display_post_prepare(p,system,guest,ticket,boosted)) return 0;
     pal_display_queue(system,ticket);
     return 1;
 }
