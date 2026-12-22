@@ -1398,3 +1398,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0337 Windows 3.1 VM lifecycle observation
 
 [Collect two guest lifetimes](handoff/HANDOFF-v0337.md) with one PALDISP /LIFE report.
+
+## v0338 Windows 3.1 early resume
+
+[Handle VM_Resume before critical initialization](handoff/HANDOFF-v0338.md) and replay the native lifetime sequence on both modeled boards.

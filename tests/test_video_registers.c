@@ -6759,6 +6759,78 @@ unsigned PAL_LIFE_CALL pal_vdd_add_instance(PAL_BiosInstance *item)
     return 0xffffffffu;
 }
 
+/* v0337 rows 01..10 and 11..20 have the same order. Rows 21..26
+ * repeat the opening six events. DOS_report is a probe query, not a
+ * control notification. Finish the third guest after checking that
+ * point so the fixture also verifies release of every allocation. */
+static void replay_337(PAL_Win31VddRuntime *r,int et)
+{
+    static const unsigned events[]={
+        PAL_VM_CREATE,PAL_VM_RESUME,PAL_VM_CRITICAL_INIT,PAL_VM_INIT,
+        PAL_VM_SUSPEND,PAL_VM_RESUME,PAL_VM_TERMINATE,PAL_VM_SUSPEND,
+        PAL_VM_NOT_EXECUTABLE,PAL_VM_DESTROY
+    };
+    RG_VideoVmRef prior,ref;
+    unsigned run,i;
+    prior.handle=prior.generation=0;
+    ref=prior;
+    life_stores=0;
+    for(run=0;run<3;++run) {
+        route_single=0;
+        route_pte[1][0]=0xa0007UL;
+        memset(life_page,0xa5,sizeof(life_page));
+        memcpy(life_page+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
+        memcpy(life_page+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
+        for(i=0;i<sizeof(events)/sizeof(events[0]);++i) {
+            unsigned msg=events[i];
+            unsigned target=msg==PAL_VM_CRITICAL_INIT || msg==PAL_VM_INIT ||
+                            msg==PAL_VM_TERMINATE;
+            vap_current=nv_vm=target?101UL:100UL;
+            switched_active=target;
+            assert(selected_entry(msg,101)==PAL_VDD_CONTROL_OK);
+            switched_active=0;
+            assert(!r->failed && !life_stores &&
+                   rg_video_map_physical(&r->map,r->system.entry.ref));
+            if(msg==PAL_VM_CREATE) {
+                ref=life_guest.storage.entry.ref;
+                assert(ref.handle==101 && ref.generation>prior.generation);
+                assert(!route_pte[1][0] && life_allocs==run+2);
+            }
+            if(prior.handle) assert(!rg_video_vm_resolve(&r->registry,prior));
+            if(i<2) {
+                assert(life_guest.storage.entry.state==RG_VM_CREATING &&
+                       !life_guest.critical && !life_guest.initialized &&
+                       !life_guest.terminating && !life_guest.binding.guest &&
+                       !life_guest.storage.image.valid && !life_guest.update_timer &&
+                       !life_guest.update_ticket && !life_guest.display_ticket &&
+                       !pal_win31_vdd_session_lookup(&r->session,ref) &&
+                       !rg_video_map_guest(&r->map,ref));
+            } else if(msg==PAL_VM_DESTROY) {
+                assert(!rg_video_vm_resolve(&r->registry,ref) &&
+                       !life_guest.storage.phase && life_frees==run+1);
+            } else if(msg==PAL_VM_NOT_EXECUTABLE) {
+                assert(life_guest.storage.entry.state==RG_VM_STOPPED &&
+                       !rg_video_map_guest(&r->map,ref));
+            } else {
+                assert(life_guest.critical && life_guest.initialized==(i>=3) &&
+                       life_guest.terminating==(i>=6));
+                if(msg==PAL_VM_SUSPEND) {
+                    assert(life_guest.storage.entry.state==RG_VM_SUSPENDED &&
+                           !rg_video_map_guest(&r->map,ref) && !life_guest.update_timer);
+                } else {
+                    assert(life_guest.storage.entry.state==RG_VM_RUNNABLE &&
+                           pal_win31_vdd_session_lookup(&r->session,ref));
+                }
+            }
+        }
+        prior=ref;
+        route_single=1;
+        assert(pal_win31_vdd_roster_matches(&r->fence,100));
+    }
+    puts(et?"PASS: v0337 ET4000AX lifecycle, early resume and two handle reuses":
+            "PASS: v0337 VGA lifecycle, early resume and two handle reuses");
+}
+
 static void session_tests(unsigned pages,int et,int no_seed)
 {
     RuntimeFixture *t=&runtime_fixture;
@@ -6893,6 +6965,9 @@ static void session_tests(unsigned pages,int et,int no_seed)
         assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
         fence_list=0;
         assert(!life_guest.storage.phase && life_allocs==1 && fence_closes==closes);
+        replay_337(r,et);
+        route_mode=bus_model=0; fence_reset();
+        return;
     }
     physical=m.plane[0][0]; old.handle=old.generation=0;
     for(i=0;i<3u;++i) {
@@ -6908,11 +6983,13 @@ static void session_tests(unsigned pages,int et,int no_seed)
             unsigned long saved_vm=nv_vm;
             unsigned result;
             unsigned long old_current=vap_current;
-            if(switched_test==SW_MATCH || switched_test==SW_ONE ||
+            if(switched_test==SW_ONE ||
                switched_test==SW_MISMATCH) {
                 memcpy(life_page+0x449,life_seed.bios.low,sizeof(life_seed.bios.low));
                 memcpy(life_page+0x484,life_seed.bios.high,sizeof(life_seed.bios.high));
-                if(switched_test!=SW_MATCH) life_page[0x48a]^=1;
+                life_page[0x48a]^=1;
+                if(switched_test==SW_MISMATCH)
+                    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
             }
             switched_active=1;
             vap_current=101;
@@ -6923,7 +7000,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
             switched_active=0;
             vap_current=old_current;
             nv_vm=saved_vm;
-            if(switched_test==SW_OK || switched_test==SW_MATCH || switched_test==SW_ONE) {
+            if(switched_test==SW_OK || switched_test==SW_ONE) {
                 unsigned expected=0,k;
                 if(switched_test==SW_OK) {
                     for(k=0;k<sizeof(life_seed.bios.low);++k) expected+=life_seed.bios.low[k]!=0xa5;
@@ -6939,17 +7016,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
                 assert(!life_guest.storage.slot.saved && !life_guest.storage.image.valid);
                 assert(life_stores==(switched_test>=SW_CHANGE && switched_test<=SW_CORRUPT?1u:0u));
             }
-            if(switched_test==SW_MATCH || switched_test==SW_MISMATCH) {
-                if(switched_test==SW_MATCH) {
-                    vap_current=101;
-                    assert(selected_entry(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
-                    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
-                    vap_current=100;
-                    assert(selected_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
-                    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
-                    assert(selected_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK);
-                    assert(life_guest.terminating && life_guest.storage.phase);
-                }
+            if(switched_test==SW_MISMATCH) {
                 assert(selected_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
                 assert(selected_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
                 assert(!pal_win31_vdd_session_lookup(&r->session,ref) &&

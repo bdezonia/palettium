@@ -456,8 +456,16 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     case PAL_VM_SUSPEND:
         return stop(s,g,1)?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     case PAL_VM_RESUME:
-        if(!g->critical) break;
-        /* Native v0232 observed an initial resume without suspend. */
+        /* v0337: the system VM resumes a newly attached DOS VM before
+         * VM_Critical_Init. Acknowledge scheduling only. Leave the VM
+         * creating until critical() has published a qualified image. */
+        if(!g->critical) {
+            if(v->state==RG_VM_CREATING && !g->initialized && !g->terminating &&
+               !g->binding.guest && !g->storage.image.valid && !s->closing)
+                return PAL_VDD_CONTROL_OK;
+            break;
+        }
+        /* An already runnable VM may also receive a resume. */
         if(v->state==RG_VM_SUSPENDED &&
            rg_video_vm_resume(&r->registry,v->ref)!=RG_VIDEO_OK)
             return PAL_VDD_CONTROL_VETO;

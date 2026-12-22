@@ -1,0 +1,1 @@
+Apply over v0337. Early VM_Resume handling and host lifecycle replay. No installation.

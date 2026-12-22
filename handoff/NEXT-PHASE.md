@@ -1,3 +1,7 @@
+# v0338 — Early VM resume
+
+The v0337 observation is complete. Read [v0338](HANDOFF-v0338.md) before composing the guest platform.
+
 # v0337 — Native VM enumeration
 
 Collect [PALDISP.TXT](HANDOFF-v0337.md) with /LIFE before changing the v0336 lifecycle policy.

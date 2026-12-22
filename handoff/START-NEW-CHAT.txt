@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0337. If using the historical v0255 full snapshot,
+snapshot, including v0338. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0337.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0338.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,7 +22,7 @@ The lab branch handles full-screen update hints and explicitly refuses
 windowed requests pending deferred check and delivery. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0337. Keep the tested v0309 driver for native comparison.
+Resume from v0338. Keep the tested v0309 driver for native comparison.
 Both DDK callers and the stock handler now have retail binary corroboration.
 Windowed timer and keyboard-poll arbitration is host-tested with a provider.
 Private mode-03 page-zero display checks now use matched acknowledgments.
@@ -41,4 +41,4 @@ v0334 passed on stock VGA. v0335 enforces read-only BIOS matching for future nat
 
 v0336 adds lifecycle roster checks. The selected native platform is still system-only.
 
-v0337 observes two lifetimes on stock VGA. Use /LIFE and return PALDISP.TXT.
+v0337 returned 28 matching observations. v0338 acknowledges early resume and replays the trace.
