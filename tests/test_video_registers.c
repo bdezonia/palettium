@@ -6194,14 +6194,15 @@ static unsigned update_arms,update_cancels,update_checks,update_boosts;
 static int update_arm_ok,update_check_ok;
 static unsigned long update_arm(void *cookie,RG_VideoVmRef ref,unsigned long ticket,unsigned ms)
 {
-    assert(cookie==&runtime_fixture && ref.handle==101 && ticket && ms==5);
+    assert(cookie==&runtime_fixture && ref.handle==101 && ticket && (ms==5 || ms==40));
     assert(ref.generation==life_guest.storage.entry.ref.generation);
     ++update_arms;
-    return update_arm_ok?23UL:0UL;
+    if(!update_arm_ok) return 0;
+    return ms==5?23UL:24UL;
 }
 static void update_cancel(void *cookie,unsigned long timer)
 {
-    assert(cookie==&runtime_fixture && timer==23 && !life_guest.update_ticket);
+    assert(cookie==&runtime_fixture && (timer==23 || timer==24) && !life_guest.update_ticket);
     ++update_cancels;
 }
 static PAL_VddTextPair text_pair;
@@ -6363,6 +6364,89 @@ static void windowed_update_tests(PAL_VddControlFrame *f)
     assert(!memcmp(f,&before,sizeof(before)));
 }
 
+static unsigned selected_entry(unsigned long msg,unsigned long vm);
+
+/* Exercise the public mode transition, real text store and real session
+ * delivery callbacks. Forty ms is an arbitrary test cadence. */
+static void ordinary_update_tests(PAL_VddControlFrame f)
+{
+    PAL_VddSession *s=&runtime_fixture.selected.runtime.session;
+    PAL_VddGuestRecord *g=&life_guest;
+    RG_VideoVmRef ref=g->storage.entry.ref;
+    unsigned old_cancels=update_cancels,old_frames=update_frames,i;
+    unsigned long normal,early;
+    int (*reader)(void *,rg_offset,rg_u8 *,unsigned)=g->storage.store.read;
+
+    s->config.ordinary_ms=40;
+    f.eax=1;
+    vap_current=101;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    normal=g->update_ticket;
+    assert(normal && g->update_timer==24 && !g->polls_left);
+    for(i=0;i<4;++i) assert(pal_win31_vdd_update_poll(s,ref,1));
+    assert(g->update_ticket==normal);
+    update_arm_ok=0;
+    assert(!pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f));
+    assert(g->update_ticket==normal && g->update_timer==24);
+    update_arm_ok=1;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f));
+    early=g->update_ticket;
+    assert(early!=normal && g->update_timer==23 && update_cancels==old_cancels+1);
+    assert(pal_win31_vdd_update_timeout(s,ref,normal) && g->update_ticket==early);
+    use_shell=1; send_ok=1;
+    for(i=0;i<4;++i) assert(pal_win31_vdd_update_poll(s,ref,0x11));
+    assert(queued_post==early && g->display_ticket==early && !g->update_timer);
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_CHECK_UPDATE_SOON,&f) && !g->update_timer);
+    vap_current=100;
+    pal_display_event_native(100,early); pal_display_done_native(early,1);
+    assert(g->acknowledged && g->update_timer==24);
+    vap_current=101;
+    /* An unchanged ordinary check schedules another without queuing a frame. */
+    normal=g->update_ticket;
+    assert(pal_win31_vdd_update_timeout(s,ref,normal));
+    assert(normal!=g->update_ticket && g->update_timer==24 && update_frames==old_frames+1);
+    /* Write and observe it without another hint. */
+    assert(pal_vga_guest_vm_write(&g->storage.guest,0xb8002UL,'Q')==PAL_VGA_GUEST_OK);
+    normal=g->update_ticket;
+    assert(pal_win31_vdd_update_timeout(s,ref,normal));
+    assert(g->display_ticket==normal && !g->update_timer && delivered_frame.cells[2]=='Q');
+    vap_current=100;
+    pal_display_event_native(100,normal); pal_display_done_native(normal,0);
+    assert(g->update_timer==24);
+    vap_current=101;
+    normal=g->update_ticket;
+    assert(pal_win31_vdd_update_timeout(s,ref,normal) && g->display_ticket==normal);
+    vap_current=100;
+    pal_display_event_native(100,normal); pal_display_done_native(normal,1);
+    assert(g->update_timer==24 && update_frames==old_frames+3);
+    vap_current=101;
+    g->storage.store.read=fail_font_read;
+    assert(!pal_win31_vdd_update_timeout(s,ref,g->update_ticket) && g->update_timer==24);
+    g->storage.store.read=reader;
+    update_arm_ok=0;
+    assert(!pal_win31_vdd_update_timeout(s,ref,g->update_ticket) && !g->update_timer);
+    update_arm_ok=1;
+    assert(pal_win31_vdd_update_poll(s,ref,1) && g->update_timer==24);
+    normal=g->update_ticket;
+    vap_current=100;
+    assert(selected_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
+    assert(!g->update_timer && !g->acknowledged);
+    assert(pal_win31_vdd_update_timeout(s,ref,normal) && !g->update_timer);
+    assert(selected_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
+    assert(g->update_timer==24 && g->update_ticket!=normal);
+    normal=g->update_ticket;
+    vap_current=101;
+    f.eax=0;
+    assert(pal_vdd_public_dispatch_native(PAL_VDD_SET_VM_TYPE,&f));
+    assert(!g->update_timer && !g->acknowledged && pal_win31_vdd_update_timeout(s,ref,normal));
+    assert(!g->update_timer && update_cancels==old_cancels+4);
+    s->config.ordinary_ms=0;
+    use_shell=0;
+    update_cancels=old_cancels;
+    vap_current=100;
+    puts("PASS: ordinary window polling finds a text write without input and resumes after early checks");
+}
+
 static void public_tests(void)
 {
     PAL_VddControlFrame f,before;
@@ -6429,6 +6513,7 @@ static void public_tests(void)
     f=before;
     assert(!pal_vdd_public_dispatch_native(PAL_VDD_PIF_STATE,&f) && !memcmp(&f,&before,sizeof(f)));
     public_deny=0;
+    ordinary_update_tests(before);
 }
 static PAL_VddSelectedConfig chosen;
 static unsigned selected_calls,pm_calls,pm_mode;

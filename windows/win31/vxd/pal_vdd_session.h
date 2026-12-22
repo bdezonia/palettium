@@ -41,12 +41,14 @@ typedef struct PAL_VddGuestRecord {
 
 /* Optional resident window-update provider. All timer, poll, public and
  * lifecycle entries must be serialized, including publication of the timer
- * handle. Arm supersedes ordinary polling and returns a cancellable handle
+ * handle. With ordinary_ms set, arm returns a new independently cancellable
+ * handle and leaves any live timer alone. Without it the provider supersedes
+ * its own ordinary polling. Arm returns a cancellable handle
  * (zero = failed, ordinary polling still intact). Deliver the captured ref and ticket on expiry.
  * Cancel consumes the timer. Check receives NULL/0 for a clean check,
  * or a frame and ticket for delivery. Copy any needed bytes before returning.
  * Complete accepted deliveries separately with the exact ref and ticket.
- * Maintain ordinary polling after clean, failed or completed updates,
+ * With ordinary_ms zero, maintain ordinary polling after clean, failed or completed updates,
  * including a failed capture. Serialize callbacks without re-entry. */
 typedef struct PAL_VddUpdateOps {
     unsigned long (*arm)(void *,RG_VideoVmRef,unsigned long ticket,unsigned ms);
@@ -82,6 +84,9 @@ typedef struct PAL_VddSessionConfig {
     int (*guest_prepare)(void *,PAL_VgaVmStorage *);
     int (*refresh)(void *,PAL_VgaVmStorage *);
     const PAL_VddUpdateOps *updates;
+    /* Nonzero selects session-managed ordinary VM-time checks at this
+     * interval. Zero leaves ordinary polling with the platform provider. */
+    unsigned ordinary_ms;
 } PAL_VddSessionConfig;
 
 typedef struct PAL_VddSession {
@@ -103,6 +108,7 @@ PAL_VddGuestRecord *pal_win31_vdd_session_find(PAL_VddSession *,RG_VideoVmRef);
 const PAL_Win31GuestBinding *pal_win31_vdd_session_lookup(PAL_VddSession *,RG_VideoVmRef);
 /* Platform input adapters pass the exact guest lifetime. Benign stale
  * expiry/irrelevant poll returns 1; 0 indicates a failed check or arm. */
+int pal_win31_vdd_update_ordinary(PAL_VddSession *,PAL_VddGuestRecord *);
 int pal_win31_vdd_update_hint(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_update_timeout(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket);
 int pal_win31_vdd_update_poll(PAL_VddSession *,RG_VideoVmRef,unsigned ah);

@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0318. If using the historical v0255 full snapshot,
+snapshot, including v0319. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0318.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0319.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,10 +22,11 @@ The lab branch handles full-screen update hints and explicitly refuses
 windowed requests pending deferred check and delivery. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0318. Keep the tested v0309 driver for native comparison.
+Resume from v0319. Keep the tested v0309 driver for native comparison.
 Both DDK callers and the stock handler now have retail binary corroboration.
 Windowed timer and keyboard-poll arbitration is host-tested with a provider.
 Private mode-03 page-zero display checks now use matched acknowledgments.
 The shell event and matched completion have a native DOS-window diagnostic.
-v0316 passed with ticket 1 and stage 3. The v0317 screenshot confirms native VM timer expiry and shell completion. Review C:\PAL318.TXT for the fourth-poll shortcut next.
+v0316 passed with ticket 1 and stage 3. The v0317 screenshot confirms native VM timer expiry and shell completion. v0318 passed natively on the first attempt, four polls and no timer firing.
+The v0319 session now manages ordinary polling when enabled. Next bind native timers for both intervals.
 The owner runs the full suite locally. Use focused checks in development.

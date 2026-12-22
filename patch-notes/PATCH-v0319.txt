@@ -1,0 +1,1 @@
+Apply over v0318. The Win3.1 guest session can maintain ordinary VM-time display checks and accelerate them after input. See handoff/HANDOFF-v0319.md for native evidence and the focused host check. No VM installation for this revision.

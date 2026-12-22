@@ -15,6 +15,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
        !c->scope || !c->startup_bios || !c->guest_bios ||
        !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
+    if(c->ordinary_ms && !c->updates) return 0;
     if(c->updates && (!c->updates->arm || !c->updates->cancel || !c->updates->check))
         return 0;
     for(i=0;i<c->count;++i) {
@@ -179,7 +180,10 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     case PAL_VM_CRITICAL_INIT: return critical(s,g);
     case PAL_VM_INIT:
         if(!g->critical || g->initialized || v->state!=RG_VM_RUNNABLE) break;
-        g->initialized=1; return PAL_VDD_CONTROL_OK;
+        g->initialized=1;
+        if(pal_win31_vdd_update_ordinary(s,g)) return PAL_VDD_CONTROL_OK;
+        g->initialized=0;
+        return PAL_VDD_CONTROL_VETO;
     case PAL_VM_TERMINATE:
         /* Real mode cleanup can still execute after this notification. */
         if(!g->critical || v->state==RG_VM_STOPPED) break;
@@ -194,7 +198,8 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
         if(v->state==RG_VM_SUSPENDED &&
            rg_video_vm_resume(&r->registry,v->ref)!=RG_VIDEO_OK)
             return PAL_VDD_CONTROL_VETO;
-        if(v->state==RG_VM_RUNNABLE && pal_win31_vdd_session_refresh(s))
+        if(v->state==RG_VM_RUNNABLE && pal_win31_vdd_session_refresh(s) &&
+           pal_win31_vdd_update_ordinary(s,g))
             return PAL_VDD_CONTROL_OK;
         break;
     case PAL_VM_NOT_EXECUTABLE:

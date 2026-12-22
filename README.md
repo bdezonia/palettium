@@ -1326,3 +1326,7 @@ The v0316 DOS-window event received a matched shell acknowledgment. The [v0317 t
 ## v0318 DOS keyboard-status poll test
 
 The v0317 DOS window displayed the timer and completion PASS. The [v0318 handoff](handoff/HANDOFF-v0318.md) gives the focused fourth-poll test and an explicit DOS report path.
+
+## v0319 ordinary windowed display checks
+
+The [v0319 handoff](handoff/HANDOFF-v0319.md) records the native fourth-poll pass and the shared session test for DOS screen changes without input.

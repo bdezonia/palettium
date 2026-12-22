@@ -1,3 +1,7 @@
+# v0319 — native ordinary timer binding
+
+The shared session handles ordinary and early deadlines. The next step is to bind native timers for both intervals to a guest-capable configuration. See the [v0319 handoff](HANDOFF-v0319.md).
+
 # v0318 — qualify the fourth status poll
 
 Run the [v0318 DOS-window test](HANDOFF-v0318.md) using the existing stock-VGA clone. The v0317 timed delivery passed on screen.
