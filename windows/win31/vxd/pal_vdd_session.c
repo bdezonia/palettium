@@ -2,6 +2,30 @@
 #include "pal_vdd_session.h"
 #include "pal_vdd_runtime.h"
 
+typedef char bios_record_size[sizeof(PAL_BiosInstance)==20?1:-1];
+
+/* Device_Init, serialized by the runtime. The vm_high session owns
+ * these registrations. An external guest_bios provider owns its own.
+ * A partial list stays linked. Never resubmit it or enable guests. */
+void pal_win31_vdd_session_register_bios(PAL_VddSession *s)
+{
+    static const unsigned ranges[PAL_BIOS_ITEMS][2]={
+        {0x449,30},{0x484,7},{0x4a8,4},{0x410,2}
+    };
+    unsigned i;
+    if(!s->runtime || !s->config.vm_high || s->registration_started) return;
+    s->registration_started=1;
+    for(i=0;i<PAL_BIOS_ITEMS;++i) {
+        PAL_BiosInstance *item=&s->bios_items[i];
+        item->next=item->previous=0;
+        item->linear=ranges[i][0];
+        item->bytes=ranges[i][1];
+        item->type=0x200;
+        if(!pal_vdd_add_instance(item)) return;
+        ++s->registered_items;
+    }
+}
+
 static int same(RG_VideoVmRef a,RG_VideoVmRef b)
 {
     return a.handle==b.handle && a.generation==b.generation;
@@ -10,7 +34,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
                               const PAL_VddSessionConfig *c)
 {
     unsigned i,j;
-    if(!s || s->runtime || !r || !c || !c->records || !c->count ||
+    if(!s || s->runtime || s->registration_started || s->registered_items || !r || !c || !c->records || !c->count ||
        !c->seed || c->seed->pending || c->seed->valid ||
        !c->scope || !c->startup_bios || (!!c->guest_bios==!!c->vm_high) ||
        !c->guest_prepare || !c->refresh ||
@@ -107,6 +131,8 @@ static unsigned create(PAL_VddSession *s,unsigned long handle)
     unsigned i;
     if(s->closing || !handle || handle==r->native.system ||
        rg_video_vm_find(&r->registry,handle)) return PAL_VDD_CONTROL_FATAL;
+    if(s->config.vm_high && s->registered_items!=PAL_BIOS_ITEMS)
+        return PAL_VDD_CONTROL_VETO;
     if(s->seed_unavailable || !s->config.seed->valid) return PAL_VDD_CONTROL_VETO;
     for(i=0;i<s->config.count;++i) {
         PAL_VddGuestRecord *candidate=&s->config.records[i];

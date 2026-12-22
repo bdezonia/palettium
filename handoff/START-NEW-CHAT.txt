@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0328. If using the historical v0255 full snapshot,
+snapshot, including v0329. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0328.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0329.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 
@@ -22,11 +22,11 @@ The lab branch handles full-screen update hints and explicitly refuses
 windowed requests pending deferred check and delivery. No installable independent VDD
 or matched grabber yet.
 
-Resume from v0328. Keep the tested v0309 driver for native comparison.
+Resume from v0329. Keep the tested v0309 driver for native comparison.
 Both DDK callers and the stock handler now have retail binary corroboration.
 Windowed timer and keyboard-poll arbitration is host-tested with a provider.
 Private mode-03 page-zero display checks now use matched acknowledgments.
 The shell event and matched completion have a native DOS-window diagnostic.
 v0316 passed with ticket 1 and stage 3. The v0317 screenshot confirms native VM timer expiry and shell completion. v0318 passed natively on the first attempt, four polls and no timer firing.
-The v0319 session polling tests passed. v0320 adds the resident native timer adapter. The paired timer test passed in the stock-VGA clone. v0321 adds detached guest backing recovery. v0322 moves private guest binding and timing refresh into resident code. v0322 passed. v0323 adds guest BIOS video data installation and readback. v0324 adds PALDISP /BDA for native page observation. v0324 reported code 5 at all stages. v0325 fixes the native build inventory. v0326 adds separate system, guest and low mapping results. v0326 produced 244C at every stage. v0327 locks and verifies one system page in PALDISP. v0327 returned 1666 and exited normally. v0328 removes the diagnostic lock and investigates VMM instance switching. The maintainer runs builds and tests locally.
+The v0319 session polling tests passed. v0320 adds the resident native timer adapter. The paired timer test passed in the stock-VGA clone. v0321 adds detached guest backing recovery. v0322 moves private guest binding and timing refresh into resident code. v0322 passed. v0323 adds guest BIOS video data installation and readback. v0324 adds PALDISP /BDA for native page observation. v0324 reported code 5 at all stages. v0325 fixes the native build inventory. v0326 adds separate system, guest and low mapping results. v0326 produced 244C at every stage. v0327 locks and verifies one system page in PALDISP. v0327 returned 1666 and exited normally. v0328 removes the diagnostic lock and investigates VMM instance switching. v0328 confirmed 1777 and 244C. v0329 registers BIOS instances for vm_high sessions. The maintainer runs builds and tests locally.
 The owner runs the full suite locally. Use focused checks in development.

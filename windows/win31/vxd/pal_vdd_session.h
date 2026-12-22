@@ -2,6 +2,7 @@
 #define PAL_WIN31_VDD_SESSION_H
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_entry.h"
+#include "pallife.h"
 #include "pal_vmm_alloc.h"
 #include "vga_text_seed.h"
 #include "pal_display_post.h"
@@ -94,9 +95,19 @@ typedef struct PAL_VddSessionConfig {
     unsigned long (*vm_high)(unsigned long vm);
 } PAL_VddSessionConfig;
 
+/* Writable, resident for the VDD lifetime. VMM owns both links once
+ * accepted, even if a subsequent registration fails. */
+typedef struct PAL_BiosInstance {
+    unsigned next,previous,linear,bytes,type;
+} PAL_BiosInstance;
+enum { PAL_BIOS_ITEMS=4 };
+unsigned PAL_LIFE_CALL pal_vdd_add_instance(PAL_BiosInstance *);
+
 typedef struct PAL_VddSession {
     struct PAL_Win31VddRuntime *runtime;
     PAL_VddSessionConfig config;
+    PAL_BiosInstance bios_items[PAL_BIOS_ITEMS];
+    unsigned registration_started,registered_items;
     unsigned closing,seed_unavailable;
     unsigned long last_update_ticket;
 } PAL_VddSession;
@@ -106,6 +117,7 @@ typedef struct PAL_VddSession {
  * through handled=0 for the remaining real platform router. */
 int pal_win31_vdd_session_bind(PAL_VddSession *,struct PAL_Win31VddRuntime *,
                                const PAL_VddSessionConfig *);
+void pal_win31_vdd_session_register_bios(PAL_VddSession *);
 int pal_win31_vdd_session_capture(PAL_VddSession *);
 int pal_win31_vdd_session_accept(PAL_VddSession *,RG_VideoMapResult);
 unsigned pal_win31_vdd_session_control(PAL_VddSession *,const PAL_VddControlFrame *,int *);

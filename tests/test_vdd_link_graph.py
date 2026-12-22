@@ -23,7 +23,7 @@ sources=[x for x in sources if not x.startswith("tests/")]
 sources.extend(vxd+x for x in ("pal_v86_native.c","pal_vdd_native_pages.c","pal_vdd_crt.c","pal_vdd_selected_native.c","pal_vdd_platform_native.c","pal_vdd_lab_trace.c"))
 assert len(sources)==len(set(sources))
 asmfiles=[vxd+x for x in ("palvddentry.asm","palvressvc.asm","palvfence.asm",
-                           "palvswitch.asm","palvpost.asm","palvtimer.asm","palvbus.asm","palvpublic.asm","palmemsvc.asm")]
+                           "palvswitch.asm","palvpost.asm","palvtimer.asm","palvbus.asm","palvpublic.asm","palvinst.asm","palmemsvc.asm")]
 import sys
 sys.path.insert(0,str(root/"tools"))
 from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, ET_BOARD, VGA_BOARD

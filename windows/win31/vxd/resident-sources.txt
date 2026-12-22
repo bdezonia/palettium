@@ -71,4 +71,5 @@ windows/win31/vxd/palvpost.asm
 windows/win31/vxd/palvtimer.asm
 windows/win31/vxd/palvbus.asm
 windows/win31/vxd/palvpublic.asm
+windows/win31/vxd/palvinst.asm
 windows/win31/vxd/palmemsvc.asm

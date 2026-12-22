@@ -1,3 +1,7 @@
+# v0329 — BIOS instance registration
+
+Read [v0329](HANDOFF-v0329.md) before modeling guest access to switched instances.
+
 # v0328 — BIOS instance data
 
 Read [the retail VMM and VGA findings](HANDOFF-v0328.md) and collect PAL328.TXT before choosing the guest BIOS access rule.

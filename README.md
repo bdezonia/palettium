@@ -1362,3 +1362,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0328 BIOS instance switching
 
 [Retail VMM and VDDVGA findings](handoff/HANDOFF-v0328.md) and the corresponding PALDISP /BDA observation.
+
+## v0329 BIOS instance registration
+
+[Device_Init registration and focused build](handoff/HANDOFF-v0329.md) for guest-capable Windows 3.1 sessions.

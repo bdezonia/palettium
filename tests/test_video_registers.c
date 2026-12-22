@@ -6706,6 +6706,20 @@ static void pm_tests(PAL_Win31VddRuntime *r)
     pm_mode=0;
     puts("PASS: PM callback actual current frame, exact GPR/CF-only reply, V86/foreign frame refusal, pre/post-publication PTE and mutation faults terminal");
 }
+static unsigned instance_calls,instance_fail;
+unsigned PAL_LIFE_CALL pal_vdd_add_instance(PAL_BiosInstance *item)
+{
+    static const unsigned addr[]={0x449,0x484,0x4a8,0x410};
+    static const unsigned size[]={30,7,4,2};
+    unsigned i=instance_calls++;
+    assert(i<4 && item==&runtime_fixture.selected.runtime.session.bios_items[i]);
+    assert(!item->next && !item->previous && item->type==0x200);
+    assert(item->linear==addr[i] && item->bytes==size[i]);
+    if(instance_calls==instance_fail) return 0;
+    item->next=0xffffffffu; /* VMM may mutate the list immediately */
+    return 0xffffffffu;
+}
+
 static void session_tests(unsigned pages,int et,int no_seed)
 {
     RuntimeFixture *t=&runtime_fixture;
@@ -6725,6 +6739,7 @@ static void session_tests(unsigned pages,int et,int no_seed)
     memset(&base,0,sizeof(base));
     memset(&life_guest,0,sizeof(life_guest)); memset(&life_seed,0,sizeof(life_seed));
     memset(&life_guest_extra,0,sizeof(life_guest_extra)); memset(&life_seed_extra,0,sizeof(life_seed_extra));
+    instance_calls=0;
     text_fixture(&b,pages,et); life_bios=b.bios;
     t->pages=pages; t->et=et; base.capacity=PAL_VGA_MEMORY_BYTES;
     life_allocs=life_frees=life_bad_bios=life_free_failures=0; life_no_seed=no_seed;
@@ -6775,10 +6790,26 @@ static void session_tests(unsigned pages,int et,int no_seed)
     selected_calls=0;
     assert(selected_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
            selected_calls==1 && t->selected.bound);
+    assert(!instance_calls);
     assert(selected_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK);
+    assert(instance_calls==(instance_fail?instance_fail:4u));
+    assert(r->session.registered_items==(instance_fail?instance_fail-1:4u));
+    pal_win31_vdd_session_register_bios(&r->session);
+    assert(instance_calls==(instance_fail?instance_fail:4u));
+    assert(r->session.bios_items[0].next==0xffffffffu);
     assert(selected_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
     assert(selected_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK);
     assert(selected_calls==1);
+    if(instance_fail) {
+        unsigned before=life_allocs;
+        assert(life_seed.valid);
+        route_single=0;
+        assert(selected_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_VETO);
+        assert(life_allocs==before && !life_guest.storage.phase);
+        puts("PASS: partial BIOS registration blocks guests without retry");
+        return;
+    }
+    puts("PASS: four resident BIOS ranges registered once at Device_Init");
     pm_tests(r);
     puts("PASS: selected initial DDB binds all resident routes once before reservation; incomplete platform terminally vetoed");
     if(no_seed) {
@@ -7374,6 +7405,7 @@ int main(int argc,char **argv)
      * rather than adding a reset backdoor to production bindings. */
     if(argc==2 && !strcmp(argv[1],"--windowed-update")) {
         session_tests(1,0,0); session_tests(4,1,0);
+        instance_fail=3; session_tests(1,0,0);
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"--owner-profile-reset")) {

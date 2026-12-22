@@ -125,6 +125,7 @@ static int device_init(PAL_Win31VddRuntime *r)
     PAL_TRACE(0x39u,0);
     if(!pal_win31_vdd_context_bind(&r->context,&r->bus,&r->fence,b,
                   r->config.buffer,r->config.size,&r->owner_map)) return 0;
+    if(r->session.runtime) pal_win31_vdd_session_register_bios(&r->session);
     r->prepared=1;
     return 1;
 }
