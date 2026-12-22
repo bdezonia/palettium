@@ -1354,3 +1354,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0326 BIOS page comparison
 
 [PALDISP /BDA](handoff/HANDOFF-v0326.md) records system, guest and current low page-zero mappings independently.
+
+## v0327 locked system BIOS page
+
+[PALDISP /BDA](handoff/HANDOFF-v0327.md) compares a locked system page reference with live guest and system mappings.

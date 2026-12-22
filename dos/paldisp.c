@@ -75,26 +75,48 @@ static int report_stage(FILE *f,const char *name,unsigned sample)
     return (sample&PAL_CURRENT_SYSTEM) && (sample&PAL_LOW_SYSTEM) && low==sys;
 }
 
+static const char *reference_status(unsigned code)
+{
+    switch(code) {
+    case PAL_REF_NONE: return "no sample";
+    case PAL_REF_OK: return "verified";
+    case PAL_REF_CONTEXT: return "system VM not current or reentry";
+    case PAL_REF_ALIAS: return "invalid system alias";
+    case PAL_REF_LOCK_FAILED: return "lock failed";
+    case PAL_REF_SETUP_FAILED: return "initial system/low mismatch or unavailable";
+    case PAL_REF_UNAVAILABLE: return "live mapping unavailable";
+    case PAL_REF_CHANGED: return "system mapping changed";
+    case PAL_REF_UNLOCK_FAILED: return "unlock failed";
+    default: return "unknown";
+    }
+}
+
 static int bda_report(const char *path)
 {
     union REGS r;
     FILE *f;
     int passed=0;
-    const char *result="NO V0326 PROBE REPLY";
+    const char *result="NO V0327 PROBE REPLY";
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 2; }
-    puts("PALDISP v0326 - DOS BIOS page isolation");
-    fputs("PALDISP v0326\n",f);
+    puts("PALDISP v0327 - DOS BIOS page isolation");
+    fputs("PALDISP v0327\n",f);
     memset(&r,0,sizeof(r));
     r.x.ax=PAL_POST_AX; r.x.bx=PAL_POST_BX; r.x.cx=PAL_POST_CX;
     r.x.dx=PAL_POST_DX; r.x.si=PAL_BDA_VERSION; r.x.di=PAL_BDA_QUERY;
     int86(0x2f,&r,&r);
     if(r.x.ax==PAL_POST_REPLY && r.x.bx==PAL_BDA_VERSION) {
-        passed=report_stage(f,"VM_Critical_Init",r.x.cx);
+        unsigned refs=r.x.si;
+        fprintf(f,"System reference [%04X] %s\n",refs,reference_status(refs>>12));
+        fprintf(f,"  Critical=%s Init=%s DOS=%s\n",
+                reference_status((refs>>8)&15u),reference_status((refs>>4)&15u),
+                reference_status(refs&15u));
+        passed=refs==0x1111u;
+        passed&=report_stage(f,"VM_Critical_Init",r.x.cx);
         passed&=report_stage(f,"VM_Init",r.x.dx);
         passed&=report_stage(f,"DOS",r.x.di);
         if(!(r.x.di&PAL_CURRENT_GUEST)) passed=0;
-        result=passed?"PASS: DISTINCT BIOS PAGES AND MATCHING LOW ALIASES":
+        result=passed?"PASS: LOCKED SYSTEM PAGE AND DISTINCT GUEST BIOS PAGE":
                       "OBSERVED: SEE BIOS PAGE REPORT";
     }
     puts(result);
@@ -113,7 +135,7 @@ int main(int argc,char **argv)
     FILE *f;
     const char *result;
     if((argc==2 || argc==3) && (!strcmp(argv[1],"/BDA") || !strcmp(argv[1],"/bda")))
-        return bda_report(argc==3?argv[2]:"PAL324.TXT");
+        return bda_report(argc==3?argv[2]:"PAL327.TXT");
     if(argc>2) { puts("Usage: PALDISP [/BDA] [report-path]"); return 2; }
     f=fopen(argc==2?argv[1]:"PALDISP.TXT","w");
     if(!f) { puts("Cannot create report"); return 2; }

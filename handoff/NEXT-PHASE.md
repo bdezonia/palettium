@@ -1,3 +1,7 @@
+# v0327 — verify a locked system page
+
+Collect the [v0327 report](HANDOFF-v0327.md) and check normal Windows shutdown before adopting the lock in a guest-capable driver.
+
 # v0326 — compare guest, system and low BIOS mappings
 
 The v0324 run returned code 5 at all stages. Collect [PAL326.TXT](HANDOFF-v0326.md) to isolate the absent mapping.

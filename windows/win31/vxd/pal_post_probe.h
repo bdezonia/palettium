@@ -13,7 +13,15 @@
 #define PAL_POST_V318 0x0318u
 #define PAL_POST_VERSION 0x0320u
 #define PAL_BDA_V324 0x0324u
-#define PAL_BDA_VERSION 0x0326u
+#define PAL_BDA_V326 0x0326u
+#define PAL_BDA_VERSION 0x0327u
+enum {
+    PAL_REF_NONE, PAL_REF_OK, PAL_REF_CONTEXT, PAL_REF_ALIAS,
+    PAL_REF_LOCK_FAILED, PAL_REF_SETUP_FAILED, PAL_REF_UNAVAILABLE,
+    PAL_REF_CHANGED, PAL_REF_UNLOCK_FAILED
+};
+int PAL_LIFE_CALL pal_bda_lock_page(unsigned long base);
+int PAL_LIFE_CALL pal_bda_unlock_page(unsigned long base);
 /* One 16-bit result per stage. Three page states, current VM identity
  * and frame equality flags. No physical or linear addresses in the reply. */
 enum {
@@ -59,6 +67,8 @@ typedef struct PAL_PostProbe {
     unsigned pair,order;
     unsigned long bda_guest;
     unsigned bda_critical,bda_init;
+    unsigned long locked_base,system_pte;
+    unsigned reference,critical_ref,init_ref;
 } PAL_PostProbe;
 PAL_PostProbe * PAL_LIFE_CALL pal_post_probe_state(void);
 int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *,unsigned long,unsigned long,unsigned long);

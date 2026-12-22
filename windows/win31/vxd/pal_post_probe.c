@@ -3,7 +3,7 @@
 #include "pal_vm_events.h"
 #include "pal_update_poll.h"
 #if defined(__WATCOMC__) && defined(__386__)
-typedef char ProbeSize[sizeof(PAL_PostProbe)==80 ? 1 : -1];
+typedef char ProbeSize[sizeof(PAL_PostProbe)==100 ? 1 : -1];
 #endif
 
 /* Sample only page-table metadata. Never touch BIOS bytes or expose
@@ -57,11 +57,51 @@ static int same_frame(const PageSample *a,const PageSample *b)
            (a->pte&0xfffff000UL)==(b->pte&0xfffff000UL);
 }
 
-static unsigned sample_bda(unsigned long system,unsigned long guest)
+static void release_reference(PAL_PostProbe *p)
 {
+    if(!p->locked_base) return;
+    if(!pal_bda_unlock_page(p->locked_base)) {
+        p->reference=PAL_REF_UNLOCK_FAILED;
+        return;
+    }
+    p->locked_base=0;
+    p->system_pte=0;
+}
+
+static void capture_reference(PAL_PostProbe *p)
+{
+    PageSample sys,low;
+    unsigned long base;
+    if(p->reference || p->closed || !p->system) return;
+    p->reference=PAL_REF_CONTEXT;
+    if(pal_bda_reentry() || pal_bda_current()!=p->system) return;
+    base=high_alias(p->system);
+    if(!base) { p->reference=PAL_REF_ALIAS; return; }
+    if(!pal_bda_lock_page(base)) { p->reference=PAL_REF_LOCK_FAILED; return; }
+    p->locked_base=base;
+    sample_page(&sys,p->system);
+    sample_page(&low,0);
+    verify_page(&sys,p->system);
+    verify_page(&low,0);
+    if(pal_bda_current()!=p->system || sys.base!=base ||
+       !same_frame(&sys,&low) || sys.pte!=low.pte) {
+        p->reference=PAL_REF_SETUP_FAILED;
+        release_reference(p);
+        return;
+    }
+    p->system_pte=sys.pte;
+    p->reference=PAL_REF_OK;
+}
+
+/* A saved frame alone never qualifies a sample. Require the live
+ * high mapping to agree with the locked system reference each time. */
+static unsigned sample_bda(PAL_PostProbe *p,unsigned long guest,unsigned *ref)
+{
+    unsigned long system=p->system;
     PageSample sys,dos,low;
     unsigned long current;
     unsigned result;
+    *ref=PAL_REF_UNAVAILABLE;
     if(pal_bda_reentry()) return PAL_REENTERED;
     current=pal_bda_current();
     sample_page(&sys,system);
@@ -70,6 +110,13 @@ static unsigned sample_bda(unsigned long system,unsigned long guest)
     verify_page(&sys,system);
     verify_page(&dos,guest);
     verify_page(&low,0);
+    if(p->reference==PAL_REF_OK && p->locked_base) {
+        if(sys.base!=p->locked_base || sys.state==PAL_PAGE_CHANGED ||
+           (present(sys.state) && sys.pte!=p->system_pte))
+            p->reference=PAL_REF_CHANGED;
+        if(present(sys.state)) *ref=p->reference;
+    }
+    if(p->reference!=PAL_REF_OK) *ref=p->reference;
     result=sys.state|(dos.state<<PAL_GUEST_SHIFT)|(low.state<<PAL_LOW_SHIFT);
     if(!current || current!=pal_bda_current()) result|=PAL_CONTEXT_CHANGED;
     else if(current==system) result|=PAL_CURRENT_SYSTEM;
@@ -99,9 +146,10 @@ static void observe_guest(PAL_PostProbe *p,unsigned long msg,unsigned long vm)
     if(msg==PAL_VM_CREATE) {
         p->bda_guest=vm;
         p->bda_critical=p->bda_init=PAL_BDA_MISSING;
+        p->critical_ref=p->init_ref=PAL_REF_NONE;
     } else if(vm==p->bda_guest) {
-        if(msg==PAL_VM_CRITICAL_INIT) p->bda_critical=sample_bda(p->system,vm);
-        else if(msg==PAL_VM_INIT) p->bda_init=sample_bda(p->system,vm);
+        if(msg==PAL_VM_CRITICAL_INIT) p->bda_critical=sample_bda(p,vm,&p->critical_ref);
+        else if(msg==PAL_VM_INIT) p->bda_init=sample_bda(p,vm,&p->init_ref);
         else if(msg==PAL_VM_TERMINATE || msg==PAL_VM_NOT_EXECUTABLE ||
                 msg==PAL_VM_DESTROY) p->bda_guest=0;
     }
@@ -115,6 +163,9 @@ int PAL_LIFE_CALL pal_post_probe_control(PAL_PostProbe *p,unsigned long msg,
         p->system=system;
         return PAL_Q_INSTALL;
     }
+    if(msg==PAL_VM_SYS_VM_INIT && vm==p->system) capture_reference(p);
+    if(msg==PAL_VM_SYS_VM_TERMINATE || msg==PAL_VM_SYSTEM_EXIT)
+        release_reference(p);
     observe_guest(p,msg,vm);
     if(msg==PAL_VM_INIT_COMPLETE && p->system && !p->closed && !p->hooked)
         p->hooked=pal_poll_install()!=0;
@@ -237,11 +288,15 @@ int PAL_LIFE_CALL pal_post_probe_reply(PAL_PostProbe *p,unsigned long vm,PAL_Que
     unsigned long ticket=0;
     if((f->eax&0xffffUL)!=PAL_POST_AX || (f->ebx&0xffffUL)!=PAL_POST_BX ||
        (f->ecx&0xffffUL)!=PAL_POST_CX || (f->edx&0xffffUL)!=PAL_POST_DX) return 0;
-    if((version==PAL_BDA_VERSION || version==PAL_BDA_V324) && op==PAL_BDA_QUERY) {
+    if((version==PAL_BDA_VERSION || version==PAL_BDA_V326 || version==PAL_BDA_V324) && op==PAL_BDA_QUERY) {
         int live=vm && vm==p->bda_guest && !p->closed;
         unsigned critical=live?p->bda_critical:0;
         unsigned init=live?p->bda_init:0;
-        unsigned now=live?sample_bda(p->system,vm):0;
+        unsigned now_ref=PAL_REF_NONE;
+        unsigned now=live?sample_bda(p,vm,&now_ref):0;
+        if(version==PAL_BDA_VERSION)
+            low(&f->esi,live?(p->reference<<12)|(p->critical_ref<<8)|
+                            (p->init_ref<<4)|now_ref:0);
         if(version==PAL_BDA_V324) {
             critical=legacy_bda(critical);
             init=legacy_bda(init);
