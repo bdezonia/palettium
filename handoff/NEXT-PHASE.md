@@ -1,3 +1,7 @@
+# v0318 — qualify the fourth status poll
+
+Run the [v0318 DOS-window test](HANDOFF-v0318.md) using the existing stock-VGA clone. The v0317 timed delivery passed on screen.
+
 # v0317 — qualify native VM-time expiry
 
 The v0316 shell completion passed in the Windows 3.1 DOS window. Use the [v0317 handoff](HANDOFF-v0317.md) for the timer-to-shell test.

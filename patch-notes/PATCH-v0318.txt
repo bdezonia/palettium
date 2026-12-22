@@ -1,0 +1,1 @@
+Apply over v0317. Build both PALDISP files with sh windows/win31/vxd/build-display-test.sh and replace both copies in the stock-VGA clone. Run C:\PALDISP.EXE C:\PAL318.TXT inside the DOS window. See handoff/HANDOFF-v0318.md.

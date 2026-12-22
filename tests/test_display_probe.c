@@ -6,6 +6,10 @@
 #include <string.h>
 
 static PAL_PostProbe probe;
+static unsigned locks,hook_ok;
+int PAL_LIFE_CALL pal_poll_install(void) { return (int)hook_ok; }
+unsigned long PAL_LIFE_CALL pal_poll_lock(void) { return locks++; }
+void PAL_LIFE_CALL pal_poll_unlock(unsigned long saved) { assert(locks && --locks==saved); }
 static unsigned sends,arms,cancels,arm_fail,early;
 static unsigned long timer_ticket;
 unsigned long PAL_LIFE_CALL pal_timer_arm(unsigned long vm,unsigned long ticket)
@@ -17,7 +21,7 @@ unsigned long PAL_LIFE_CALL pal_timer_arm(unsigned long vm,unsigned long ticket)
 }
 void PAL_LIFE_CALL pal_timer_cancel(unsigned long timer)
 {
-    assert(timer==23 && !probe.timer && !probe.post.ticket);
+    assert(timer==23 && !probe.timer && (!probe.post.ticket || probe.poll_won));
     ++cancels;
 }
 static unsigned long scheduled;
@@ -31,7 +35,7 @@ void PAL_LIFE_CALL pal_display_queue(unsigned long vm,unsigned long ticket)
 }
 int PAL_LIFE_CALL pal_display_send(unsigned long vm,unsigned long ticket,unsigned long boost)
 {
-    assert(vm==101 && ticket==scheduled && !boost);
+    assert(vm==101 && ticket==scheduled && boost==(probe.poll_won?0x200000UL:0));
     ++sends;
     if(immediate) pal_display_done_native(ticket,1);
     return 1;
@@ -94,6 +98,24 @@ int main(void)
     early=immediate=1;
     assert(request(101,PAL_POST_TIMED,&a)==PAL_POST_DONE && probe.fired && !probe.timer);
     assert(sends==4 && cancels==1);
+    early=immediate=0;
+    assert(request(101,PAL_POST_RACE,&a)==PAL_POST_REFUSED);
+    hook_ok=1;
+    assert(pal_post_probe_control(&probe,PAL_VM_INIT_COMPLETE,100,0)==PAL_Q_OK);
+    assert(request(101,PAL_POST_RACE,&a)==PAL_POST_WAIT_TIMER && probe.polls_left==4);
+    pal_poll_observe(102,1); pal_poll_observe(101,0x10);
+    assert(probe.polls_left==4);
+    pal_poll_observe(101,0x11); pal_poll_observe(101,1); pal_poll_observe(101,1);
+    assert(probe.polls_left==1 && probe.timer==23 && !probe.poll_won);
+    pal_poll_observe(101,0x11);
+    assert(!probe.polls_left && !probe.timer && probe.poll_won && !probe.fired && cancels==2);
+    pal_timer_expired(a,101); pal_poll_observe(101,1);
+    pal_display_event_native(100,a); pal_display_done_native(a,1);
+    assert(request(101,PAL_POST_STATUS,&other)==PAL_POST_DONE && a==other && sends==5);
+    assert(request(101,PAL_POST_RACE,&b)==PAL_POST_WAIT_TIMER);
+    pal_poll_observe(101,1); pal_timer_expired(b,101); pal_poll_observe(101,1);
+    assert(probe.fired && !probe.poll_won && probe.polls_left==3 && cancels==2);
+    assert(!locks);
     (void)pal_post_probe_control(&probe,PAL_VM_SYSTEM_EXIT,100,0);
     assert(request(101,PAL_POST_START,&other)==PAL_POST_REFUSED);
     puts("PASS: DOS display request/reply, matched completion, stale VM and synchronous delivery");

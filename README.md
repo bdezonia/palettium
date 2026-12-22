@@ -1322,3 +1322,7 @@ The shared display-event transport can be tested in a real DOS window with PALDI
 ## v0317 native DOS VM timeout
 
 The v0316 DOS-window event received a matched shell acknowledgment. The [v0317 test](handoff/HANDOFF-v0317.md) places a five-millisecond VM execution timer before that delivery and reports both observations.
+
+## v0318 DOS keyboard-status poll test
+
+The v0317 DOS window displayed the timer and completion PASS. The [v0318 handoff](handoff/HANDOFF-v0318.md) gives the focused fourth-poll test and an explicit DOS report path.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "pal_vdd_runtime.h"
 #include <string.h>
+#include "pal_update_poll.h"
 
 static int eligible(const PAL_VddSession *s,const PAL_VddGuestRecord *g)
 {
@@ -20,7 +21,7 @@ int pal_win31_vdd_update_hint(PAL_VddSession *s,RG_VideoVmRef ref)
     timer=s->config.updates->arm(s->config.cookie,ref,ticket,5);
     if(!timer) return 0;
     g->update_timer=timer;
-    g->polls_left=4;
+    g->polls_left=PAL_UPDATE_POLLS;
     g->update_ticket=ticket;
     return 1;
 }
@@ -102,7 +103,7 @@ int pal_win31_vdd_update_poll(PAL_VddSession *s,RG_VideoVmRef ref,unsigned ah)
     g=pal_win31_vdd_session_find(s,ref);
     if(!eligible(s,g) || !g->update_ticket) return 1;
     if(pal_vdd_sched_current()!=ref.handle) return 1;
-    if(--g->polls_left) return 1;
+    if(!pal_update_poll_due(&g->polls_left,ah)) return 1;
     ticket=g->update_ticket;
     cancel_timer(s,g);
     return check_frame(s,g,ticket,1);
