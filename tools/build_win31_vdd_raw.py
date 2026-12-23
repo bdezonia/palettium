@@ -16,6 +16,7 @@ from build_native_all import FLAGS32
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "windows/win31/vxd/resident-sources.txt"
+GUEST_CLOCK = "windows/win31/vxd/palclock.asm"
 LAB_UPDATE = "windows/win31/vxd/palvupdstop.asm"
 ET_BOARD = "windows/win31/vxd/boards/pal_vdd_board_et4k.c"
 VGA_BOARD = "windows/win31/vxd/boards/pal_vdd_board_vga.c"
@@ -45,7 +46,9 @@ def plan(board, update, trace=False, com2=False, private=False):
         raise ValueError("COM2 capture requires ISABugger lab trace")
     if trace and update != LAB_UPDATE:
         raise ValueError("ISABugger trace requires explicit lab provider")
-    sources = resident_sources(board) + [update]
+    if update == GUEST_CLOCK:
+        raise ValueError("guest clock is not an update provider")
+    sources = resident_sources(board) + [update] + ([GUEST_CLOCK] if private else [])
     inc = ["-i=include", "-i=windows/win31/vxd", "-i=hardware/vga_planar"]
     if board == "et4k":
         inc.append("-i=hardware/tseng/et4000ax")
@@ -91,6 +94,8 @@ def main():
         for path in resident_sources(args.board):
             print(path)
         if args.private_guest_lab:
+            print(LAB_UPDATE)
+            print(GUEST_CLOCK)
             print("Selected one private guest, raw only")
             return
         print("Selected concrete system-only platform")
@@ -107,7 +112,7 @@ def main():
     update=LAB_UPDATE if args.system_only_lab or args.private_guest_lab else args.update_service
     p=Path(update)
     if (p.is_absolute() or ".." in p.parts or p.suffix!=".asm" or
-            not (ROOT/p).is_file() or update in resident_sources(args.board) or
+            not (ROOT/p).is_file() or update in resident_sources(args.board) or update==GUEST_CLOCK or
             (not args.system_only_lab and not args.private_guest_lab and update==LAB_UPDATE)):
         parser.error("invalid or duplicate provider source: "+update)
     if not os.environ.get("WATCOM") or any(not shutil.which(t) for t in ("wcc386","wasm","wlink")):

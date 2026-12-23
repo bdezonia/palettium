@@ -8,6 +8,7 @@
  * selects VGA or ET4000AX 1 MiB, a restricted lab profile. */
 #ifdef PAL_PRIVATE_GUEST_LAB
 static PAL_VddPrivatePlatform platform;
+extern unsigned long PAL_LIFE_CALL pal_guest_system_ms(void);
 #else
 static PAL_VddSystemPlatform platform;
 #endif
@@ -28,6 +29,7 @@ int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
     (void)cfg; return 0;
 #endif
 #ifdef PAL_PRIVATE_GUEST_LAB
+    platform.system_ms=pal_guest_system_ms;
     return pal_win31_vdd_private_config(&platform,pal_win31_vdd_selected_runtime(),
         &board,&pal_win31_vdd_native_pages,&pal_win31_v86_native_io,
         pal_vdd_lab_grab_address(),pal_win31_v86_vm_high,cfg);

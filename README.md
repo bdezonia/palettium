@@ -1414,3 +1414,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0341 Private guest Get_ModTime
 
 [Check the last video write time with a simulated system clock](handoff/HANDOFF-v0341.md). Native clock integration is pending.
+
+## v0342 Private guest system clock
+
+[Build the raw private guest with the resident VMM clock](handoff/HANDOFF-v0342.md). The system-only build excludes this wrapper.

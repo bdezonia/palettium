@@ -1,3 +1,7 @@
+# v0342 Private guest system clock
+
+Read [v0342](HANDOFF-v0342.md) and [v0340](HANDOFF-v0340.md) before continuing V86 fault qualification.
+
 # v0341 Private guest modification time
 
 Read [v0341](HANDOFF-v0341.md) for the outstanding clock and execution-context checks.
