@@ -44,6 +44,10 @@ typedef struct PAL_VddPrivatePlatform {
     PAL_VddGuestRecord guest;
     PAL_VgaTextSeed seed;
     PAL_VddTextPair frames;
+    /* Resident, non-yielding 32-bit system timer. No VM execution ticks. */
+    unsigned long (*system_ms)(void);
+    RG_VideoVmRef modified_ref;
+    unsigned long modified_ms;
     /* Pure, resident proof of a synchronous guest instruction fault,
      * with no debug or interrupt shadow to reproduce. Null in raw images.
      * Rechecked through publication, including after IP changes. */

@@ -1,3 +1,7 @@
+# v0341 Private guest modification time
+
+Read [v0341](HANDOFF-v0341.md) for the outstanding clock and execution-context checks.
+
 # v0340 Guarded private text access
 
 Read [v0340](HANDOFF-v0340.md) before qualifying native fault provenance.

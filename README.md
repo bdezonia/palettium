@@ -1410,3 +1410,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0340 Guarded private text access
 
 [Exercise B800 byte reads and writes with a simulated VMM](handoff/HANDOFF-v0340.md). Native guest retirement remains disabled.
+
+## v0341 Private guest Get_ModTime
+
+[Check the last video write time with a simulated system clock](handoff/HANDOFF-v0341.md). Native clock integration is pending.

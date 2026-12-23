@@ -1,8 +1,8 @@
 Continue Palettium development from the latest complete source tree or
-snapshot, including v0340. If using the historical v0255 full snapshot,
+snapshot, including v0341. If using the historical v0255 full snapshot,
 first apply each later incremental overlay in order; do not reapply
 overlays already included in a newer snapshot. Read NEXT-PHASE.md,
-HANDOFF-v0340.md and docs/v0312-retail-update-soon.md
+HANDOFF-v0341.md and docs/v0312-retail-update-soon.md
 FIRST. An older full-package checksum applies only to that original snapshot; use the
 per-version overlay checksums for subsequent changes.
 

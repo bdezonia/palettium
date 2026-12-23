@@ -125,18 +125,24 @@ PAL_VgaGuestResult pal_vga_guest_vm_in(PAL_VgaGuestVm *vm,unsigned port,unsigned
     if(rc==PAL_VGA_GUEST_OK) *out=value;
     return rc;
 }
+static PAL_VgaGuestResult written(PAL_VgaGuestVm *vm,PAL_VgaGuestResult rc)
+{
+    if(rc==PAL_VGA_GUEST_OK && vm->written) vm->written(vm->written_cookie);
+    return rc;
+}
 PAL_VgaGuestResult pal_vga_guest_vm_out(PAL_VgaGuestVm *vm,unsigned port,unsigned width,
                                        unsigned long value)
 {
     PAL_VgaGuestResult rc=check(vm);
     if(rc!=PAL_VGA_GUEST_OK) return rc;
     if(width==1u && value<=255UL)
-        return vm->ops?vm->ops->write(&vm->memory,vm->board,&vm->ports,port,(rg_u8)value):
+        rc=vm->ops?vm->ops->write(&vm->memory,vm->board,&vm->ports,port,(rg_u8)value):
                        pal_vga_guest_port_write(&vm->memory,&vm->ports,port,(rg_u8)value);
-    if(width==2u && value<=65535UL)
-        return vm->ops?vm->ops->indexed(&vm->memory,vm->board,&vm->ports,port,value):
+    else if(width==2u && value<=65535UL)
+        rc=vm->ops?vm->ops->indexed(&vm->memory,vm->board,&vm->ports,port,value):
                        pal_vga_guest_port_write_indexed(&vm->memory,&vm->ports,port,value);
-    return PAL_VGA_GUEST_UNSUPPORTED;
+    else return PAL_VGA_GUEST_UNSUPPORTED;
+    return written(vm,rc);
 }
 PAL_VgaGuestResult pal_vga_guest_vm_read(PAL_VgaGuestVm *vm,rg_offset addr,rg_u8 *out)
 {
@@ -146,5 +152,6 @@ PAL_VgaGuestResult pal_vga_guest_vm_read(PAL_VgaGuestVm *vm,rg_offset addr,rg_u8
 PAL_VgaGuestResult pal_vga_guest_vm_write(PAL_VgaGuestVm *vm,rg_offset addr,rg_u8 value)
 {
     PAL_VgaGuestResult rc=check(vm);
-    return rc==PAL_VGA_GUEST_OK?pal_vga_guest_memory_write(&vm->memory,addr,value):rc;
+    if(rc!=PAL_VGA_GUEST_OK) return rc;
+    return written(vm,pal_vga_guest_memory_write(&vm->memory,addr,value));
 }

@@ -454,6 +454,40 @@ static const PAL_Win31GuestBinding *private_lookup(void *cookie,RG_VideoVmRef re
     return pal_win31_vdd_session_lookup(&p->runtime->session,ref);
 }
 
+/* The private guest cannot bypass its emulated ports and store. Record
+ * accepted writes at the event, independent of display polling or delivery.
+ * The desktop has direct hardware access and cannot use this clock. */
+static void private_written(void *cookie)
+{
+    PAL_VddPrivatePlatform *lab=cookie;
+    lab->modified_ms=lab->system_ms();
+    lab->modified_ref=lab->guest.storage.entry.ref;
+}
+static int private_prepare(void *cookie,PAL_VgaVmStorage *v)
+{
+    PAL_VddPrivatePlatform *lab=cookie;
+    if(v!=&lab->guest.storage || !lab->desktop.board.guest_prepare(cookie,v)) return 0;
+    if(lab->system_ms) {
+        v->guest.written_cookie=lab;
+        v->guest.written=private_written;
+        private_written(lab); /* initial private text image */
+    }
+    return 1;
+}
+static int private_mod_time(void *cookie,RG_VideoVmRef ref,unsigned long *out)
+{
+    PAL_VddPrivatePlatform *lab=cookie;
+    PAL_Win31VddRuntime *r=lab->desktop.runtime;
+    PAL_VddGuestRecord *g=&lab->guest;
+    if(!lab->system_ms || ref.handle!=lab->modified_ref.handle ||
+       ref.generation!=lab->modified_ref.generation ||
+       private_lookup(cookie,ref)!=&g->binding || g->terminating ||
+       g->storage.guest.written!=private_written || g->storage.guest.written_cookie!=lab ||
+       !rg_video_map_guest(&r->map,ref)) return 0;
+    *out=lab->modified_ms;
+    return 1;
+}
+
 static int private_retire(void *cookie,RG_VideoVmRef ref)
 {
     /* desktop is the first member of the private platform. */
@@ -496,10 +530,11 @@ int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime
     s->seed_copy=b->seed_copy; s->seed_extra=b->seed_extra;
     lab->guest.extra=b->guest_extra; lab->guest.text=&lab->frames;
     s->vm_high=vm_high; s->verify_instances=1;
-    s->guest_prepare=b->guest_prepare; s->refresh=pal_win31_vdd_guest_refresh;
+    s->guest_prepare=private_prepare; s->refresh=pal_win31_vdd_guest_refresh;
     s->updates=&pal_vdd_vm_updates; s->ordinary_ms=40;
     out->public_services.scope=private_public;
     out->public_services.vm_policy=private_policy;
+    if(lab->system_ms) out->public_services.mod_time=private_mod_time;
     out->runtime.system_only=0; out->runtime.private_lab=1;
     out->runtime.session=s; out->runtime.fence_scope=private_scope;
     out->runtime.routes=private_routes; out->runtime.io_scope=private_io;

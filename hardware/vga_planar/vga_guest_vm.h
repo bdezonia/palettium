@@ -33,6 +33,10 @@ struct PAL_VgaGuestVm {
     unsigned long timing_serial;
     unsigned numerator,denominator;
     rg_offset fraction;
+    /* Optional synchronous observer of accepted video writes. No reentry.
+     * Binding resets both fields. Reads and timing changes do not notify. */
+    void (*written)(void *);
+    void *written_cookie;
 };
 
 /* Bind only to the actual image belonging to slot.storage. Caller must
