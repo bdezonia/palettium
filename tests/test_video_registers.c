@@ -7139,13 +7139,29 @@ static void session_tests(unsigned pages,int et,int no_seed)
 
 /* Actual system-only platform configuration and both real selected
  * board factories. Only machine/VMM services are mocked. */
+static PAL_VddPrivatePlatform private_platform;
+static int private_case;
 static PAL_VddSystemPlatform sys_platform;
+static unsigned long private_alloc(void *cookie,unsigned long count,rg_u8 **ptr)
+{
+    RuntimeFixture *t=cookie;
+    if(!t->allocs) return runtime_alloc(cookie,count,ptr);
+    assert(count*4096UL==t->pages*PAL_VGA_MEMORY_BYTES);
+    ++life_allocs; *ptr=life_memory;
+    memset(*ptr,0,count*4096UL);
+    return 0x2000UL;
+}
+static int private_free(void *cookie,unsigned long h)
+{
+    return h==0x2000UL?life_release(cookie,h):runtime_free(cookie,h);
+}
 static PAL_VddSystemBoard sys_board;
 static PAL_Win31PageServices sys_pages;
 static rg_u8 sys_bda[4096],sys_bda_expected[4096];
 static unsigned sys_bda_bad,sys_bda_stores;
 static int sys_pte(unsigned long a,unsigned long *v)
 {
+    if(private_case && switched_active) return life_pte(a,v);
     if(a<4096UL || (a>=NV_HIGH && a<NV_HIGH+4096UL)) {
         *v=(a>=NV_HIGH && sys_bda_bad==1?0x11000UL:0x10000UL)|7UL;
         return 1;
@@ -7154,6 +7170,7 @@ static int sys_pte(unsigned long a,unsigned long *v)
 }
 static rg_u8 sys_read(unsigned long a)
 {
+    if(private_case && switched_active) return life_read(a);
     if(a<4096UL) return sys_bda[a];
     if(a>=NV_HIGH && a<NV_HIGH+4096UL) {
         a-=NV_HIGH;
@@ -7176,6 +7193,9 @@ static void sys_write(unsigned long a,unsigned long v)
 static const PAL_Win31V86Io sys_io={nv_current,nv_locate,sys_pte,sys_read,sys_write};
 static int sys_provider(PAL_VddSelectedConfig *cfg)
 {
+    if(private_case)
+        return pal_win31_vdd_private_config(&private_platform,&runtime_fixture.selected.runtime,
+                                             &sys_board,&sys_pages,&sys_io,0x654321UL,life_high,cfg);
     return pal_win31_vdd_system_config(&sys_platform,&runtime_fixture.selected.runtime,
                                        &sys_board,&sys_pages,&sys_io,0x654321UL,cfg);
 }
@@ -7325,6 +7345,64 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
     reads=m.aperture_reads; writes=m.aperture_writes;
     /* Configuration must originate from real critical-init ingress. */
     assert(!sys_provider(&chosen) && !sys_platform.runtime);
+    if(private_case) {
+        PAL_VddGuestRecord *g=&private_platform.guest;
+        memset(&private_platform,0,sizeof(private_platform));
+        sys_pages.allocate=private_alloc; sys_pages.release=private_free;
+        life_allocs=life_frees=life_free_failures=life_stores=0;
+        instance_calls=instance_fail=0;
+        assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK);
+        assert(r->config.private_lab && r->session.runtime==r && !r->config.system_only);
+        assert(sys_entry(PAL_VM_DEVICE_INIT,100)==PAL_VDD_CONTROL_OK && instance_calls==4);
+        assert(sys_entry(PAL_VM_INIT_COMPLETE,100)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry(PAL_VM_SYS_VM_INIT,100)==PAL_VDD_CONTROL_OK && r->booted);
+        assert(r->session.startup_high==NV_HIGH && private_platform.seed.valid);
+        for(i=0;i<2;++i) {
+            route_single=0;
+            assert(sys_entry(PAL_VM_CREATE,101)==PAL_VDD_CONTROL_OK);
+            assert(sys_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK && !g->critical);
+            memset(life_page,0xa5,sizeof(life_page));
+            memcpy(life_page+0x449,private_platform.seed.bios.low,30);
+            memcpy(life_page+0x484,private_platform.seed.bios.high,7);
+            if(!i) life_page[0x48a]^=1;
+            switched_active=1; nv_vm=vap_current=101;
+            assert(sys_entry(PAL_VM_CRITICAL_INIT,101)==(i?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_VETO));
+            assert(!life_stores && g->critical==i);
+            if(i) {
+                assert(sys_entry(PAL_VM_INIT,101)==PAL_VDD_CONTROL_OK);
+                public_frame_call(PAL_VDD_SET_VM_TYPE,101,0,0);
+                public_frame_call(PAL_VDD_SET_VM_TYPE,101,1,1);
+                assert(g->update_timer==24);
+                public_frame_call(PAL_VDD_CHECK_UPDATE_SOON,101,0,1);
+                assert(g->update_timer==23 && g->polls_left==4);
+                acc=0;
+                assert(pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_IN,0x3cc));
+                assert(rg_video_map_guest(&r->map,g->storage.entry.ref));
+                switched_active=0; nv_vm=vap_current=100;
+                assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
+                assert(sys_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
+                switched_active=1; nv_vm=vap_current=101;
+                assert(sys_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK);
+                assert(!g->update_timer && !g->update_ticket);
+                switched_active=0; nv_vm=vap_current=100;
+                assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
+            }
+            switched_active=0; nv_vm=vap_current=100;
+            assert(sys_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+            assert(sys_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
+            route_single=1;
+            assert(life_frees==i+1 && !g->storage.phase &&
+                   rg_video_map_physical(&r->map,r->system.entry.ref));
+        }
+        assert(sys_entry(PAL_VM_SYS_VM_TERMINATE,100)==PAL_VDD_CONTROL_OK);
+        assert(sys_entry(PAL_VM_SYSTEM_EXIT,0)==PAL_VDD_CONTROL_OK);
+        assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
+        assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
+        route_mode=bus_model=0; fence_reset();
+        puts(et?"PASS: ET4000AX private guest platform, veto, reuse, I/O, lifecycle and exit":
+                "PASS: VGA private guest platform, veto, reuse, I/O, lifecycle and exit");
+        return;
+    }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
            r->config.system_only && !r->session.runtime && entry_assigned && !entry_pages);
     memset(&f,0,sizeof(f)); f.eax=0xaabb0000UL;
@@ -7602,6 +7680,11 @@ int main(int argc,char **argv)
     /* Real native board factories bind one resident instance per
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--private-platform")) {
+        private_case=1;
+        system_platform_test(1,0,0,0); system_platform_test(4,1,0,0);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--bios-instance")) {
         for(switched_test=SW_OK;switched_test<=SW_LAST;++switched_test) {
             session_tests(1,0,0); session_tests(4,1,0);

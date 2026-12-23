@@ -30,6 +30,10 @@ from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, ET_BOARD, VG
 assert set(resident_sources("et4k"))==set(sources+asmfiles)-{VGA_BOARD}
 assert set(resident_sources("vga"))=={x for x in sources+asmfiles if not x.startswith("hardware/tseng/") and x!=ET_BOARD}
 for board in ("vga","et4k"):
+    guest,graw,grsp,glink=plan(board,LAB_UPDATE,private=True)
+    assert graw=="build/vdd-guest/"+board+"/PALGRAW.386"
+    assert "PALVRAW" not in glink and grsp.endswith("/PALGRAW.LNK")
+    assert all("-dPAL_PRIVATE_GUEST_LAB" in cmd for cmd,_ in guest if cmd[0]=="wcc386")
     commands,raw,rsp,link=plan(board,LAB_UPDATE)
     assert len(commands)==len(resident_sources(board))+1
     assert all("/vdd-raw/"+board+"/" in obj for _,obj in commands)

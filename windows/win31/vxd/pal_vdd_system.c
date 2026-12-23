@@ -235,7 +235,7 @@ static int display_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmRep
      * to the sole system VM and preserves its own latch scratch. Since
      * no other VM can claim a page, the caller's save-bits flag never
      * needs invalidation. Do not retain or translate its far pointer. */
-    if(!r->config.system_only || r->session.runtime || p->terminating ||
+    if((!r->config.system_only && !r->config.private_lab) || p->terminating ||
        p->rejected || !same_ref(p,r->system.entry.ref) ||
        (req->gpr[PAL_PM_EAX]&0xffffUL)!=0x000cUL) return 0;
     if(req->gpr[PAL_PM_EDX]&0xffffUL) {
@@ -359,5 +359,135 @@ int pal_win31_vdd_system_config(PAL_VddSystemPlatform *p,PAL_Win31VddRuntime *r,
     out->public_services.grab=grab;
     /* No fictitious capture, message/mod-time/raw access providers. */
     out->pm.cookie=p; out->pm.scope=pm_scope; out->pm.request=display_request;
+    return 1;
+}
+
+/* One private DOS text guest. The system retains physical ownership
+ * and the immutable entry snapshot. This is a raw link target only. */
+static int private_control(void *cookie,const PAL_VddControlFrame *f)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    unsigned long current=pal_vdd_sched_current();
+    return f && g->frame==f && control(f->eax) && !p->exited &&
+           !p->terminating && f->ebx && f->ebx!=p->runtime->native.system &&
+           current && current==p->runtime->config.client->current() &&
+           !pal_vdd_sched_reentry() &&
+           pal_vdd_os_system()==p->runtime->native.system;
+}
+
+static int private_scope(void *cookie,unsigned long vm)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(g->kind==PAL_VDD_INGRESS_CONTROL && g->a>=PAL_VM_CREATE && g->a<=PAL_VM_RESUME)
+        return vm==pal_vdd_sched_current() && private_control(p,g->frame);
+    if(g->kind==PAL_VDD_INGRESS_PUBLIC && !g->poisoned && g->frame &&
+       g->frame->ebx==g->b && !p->exited && !p->terminating)
+        return vm && vm==pal_vdd_sched_current() && !pal_vdd_sched_reentry();
+    if(g->kind==PAL_VDD_INGRESS_PAGE || g->kind==PAL_VDD_INGRESS_IO) {
+        return vm && vm==g->a && !g->poisoned && !p->exited &&
+               !pal_vdd_sched_reentry() && vm==pal_vdd_sched_current() &&
+               pal_vdd_os_system()==p->runtime->native.system &&
+               rg_video_vm_find(&p->runtime->registry,vm)!=0;
+    }
+    return scope(p,vm);
+}
+
+static int private_routes(void *cookie,const RG_VideoVmRef *ref)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    if(!r->booted) return routes(cookie,ref);
+    return ref && ref->handle==r->native.system && ref->generation==1UL &&
+           p->entry_bios_valid && private_scope(p,pal_vdd_sched_current()) &&
+           rg_video_vm_physical(&r->registry,*ref)==&r->system.slot;
+}
+
+static int private_io(void *cookie,unsigned long vm)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    return pal_win31_vdd_ingress_current()->kind==PAL_VDD_INGRESS_IO &&
+           private_scope(p,vm) && pal_win31_vdd_roster_matches(&p->runtime->fence,vm);
+}
+
+static int private_public(void *cookie,PAL_Win31VddService service,
+                          const PAL_VddControlFrame *f)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(!r->booted || service==PAL_VDD_GET_VERSION || service==PAL_VDD_GET_GRAB_RTN)
+        return public_scope(cookie,service,f);
+    return f && g->frame==f && g->kind==PAL_VDD_INGRESS_PUBLIC &&
+           g->a==(unsigned long)service && f->ebx &&
+           pal_win31_vdd_roster_matches(&r->fence,pal_vdd_sched_current());
+}
+static int private_policy(void *cookie,RG_VideoVmRef ref,PAL_Win31VddService op,
+                          unsigned long value)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    PAL_VddGuestRecord *g;
+    if(ref.handle==r->native.system)
+        return ref.generation==1 && op==PAL_VDD_SET_VM_TYPE && !value;
+    g=pal_win31_vdd_session_find(&r->session,ref);
+    return g && !g->terminating &&
+           (op==PAL_VDD_PIF_STATE || (op==PAL_VDD_SET_VM_TYPE && value));
+}
+
+static int private_seed(void *cookie,RG_VideoVmRef ref,PAL_VgaTextBios *bios)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    if(!control(PAL_VM_SYS_VM_INIT) || !same_ref(p,ref) || !p->entry_bios_valid)
+        return PAL_VDD_FIRMWARE_FAILED;
+    if(p->entry_bios.low[0]!=3) return PAL_VDD_FIRMWARE_UNAVAILABLE;
+    *bios=p->entry_bios;
+    return PAL_VDD_FIRMWARE_TEXT;
+}
+
+/* The runtime resolves non-system guests via session_lookup. The
+ * physical system owner never has a private guest binding. */
+static const PAL_Win31GuestBinding *private_lookup(void *cookie,RG_VideoVmRef ref)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    return pal_win31_vdd_session_lookup(&p->runtime->session,ref);
+}
+
+static int private_retire(void *cookie,RG_VideoVmRef ref)
+{
+    /* No native debugger/interrupt-shadow proof yet. */
+    (void)cookie; (void)ref;
+    return 0;
+}
+
+int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime *r,
+    const PAL_VddSystemBoard *b,const PAL_Win31PageServices *pages,
+    const PAL_Win31V86Io *client,unsigned long grab_address,
+    unsigned long (*vm_high)(unsigned long),PAL_VddSelectedConfig *out)
+{
+    PAL_VddSessionConfig *s;
+    PAL_VddSystemPlatform *p;
+    if(!lab || !b || !b->guest_prepare || !vm_high ||
+       (!!b->extra!=!!b->seed_copy) || (!!b->extra!=!!b->seed_extra) ||
+       (!!b->extra!=!!b->guest_extra) ||
+       (b->extra && (b->extra==b->seed_extra || b->extra==b->guest_extra ||
+                    b->seed_extra==b->guest_extra))) return 0;
+    p=&lab->desktop;
+    if(!pal_win31_vdd_system_config(p,r,b,pages,client,grab_address,out)) return 0;
+    s=&lab->session;
+    s->cookie=p; s->scope=private_control; s->startup_bios=private_seed;
+    s->records=&lab->guest; s->count=1; s->seed=&lab->seed;
+    s->seed_copy=b->seed_copy; s->seed_extra=b->seed_extra;
+    lab->guest.extra=b->guest_extra; lab->guest.text=&lab->frames;
+    s->vm_high=vm_high; s->verify_instances=1;
+    s->guest_prepare=b->guest_prepare; s->refresh=pal_win31_vdd_guest_refresh;
+    s->updates=&pal_vdd_vm_updates; s->ordinary_ms=40;
+    out->public_services.scope=private_public;
+    out->public_services.vm_policy=private_policy;
+    out->runtime.system_only=0; out->runtime.private_lab=1;
+    out->runtime.session=s; out->runtime.fence_scope=private_scope;
+    out->runtime.routes=private_routes; out->runtime.io_scope=private_io;
+    out->runtime.lookup=private_lookup; out->runtime.retire_scope=private_retire;
     return 1;
 }

@@ -40,6 +40,8 @@ typedef struct PAL_Win31VddRuntimeConfig {
      * lifetime, no private byte retirement, no other owner. Never used
      * as authority to change a native page or port alone. */
     unsigned system_only;
+    /* Raw one-guest lab. Keep the desktop as the sole physical owner. */
+    unsigned private_lab;
 } PAL_Win31VddRuntimeConfig;
 
 typedef struct PAL_Win31VddRuntime {

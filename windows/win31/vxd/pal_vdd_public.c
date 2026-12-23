@@ -21,11 +21,12 @@ int pal_win31_vdd_public_bind(PAL_VddPublicContext *p,PAL_Win31VddRuntime *r,
     unsigned i;
     if(!p || p->runtime || p->busy || !r || !c || (!r->session.runtime && !r->config.system_only) ||
        !c->version || c->version>0xffffu || !c->scope ||
-       (!r->config.system_only && (!c->vm_policy ||
-       !c->mod_time || !c->grab || !c->message || !c->query_access))) return 0;
+       (!r->config.system_only && (!c->vm_policy || !c->grab ||
+       (!r->config.private_lab && (!c->mod_time || !c->message || !c->query_access)))))
+        return 0;
     for(i=0;i<8u;++i) if(c->identity[i]<' ' || c->identity[i]>'~') return 0;
     p->runtime=r; p->config=*c;
-    p->system_presentation=r->config.system_only?PAL_VDD_FULLSCREEN:PAL_VDD_PRESENTATION_UNKNOWN;
+    p->system_presentation=(r->config.system_only || r->config.private_lab)?PAL_VDD_FULLSCREEN:PAL_VDD_PRESENTATION_UNKNOWN;
     return 1;
 }
 static int runtime_live(const PAL_Win31VddRuntime *r)

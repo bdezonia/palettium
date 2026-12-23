@@ -1,0 +1,1 @@
+Apply over v0338. One private guest raw build. No VM installation. See handoff/HANDOFF-v0339.md.

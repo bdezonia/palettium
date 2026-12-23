@@ -1,3 +1,7 @@
+# v0339 — Private guest platform
+
+Read [v0339](HANDOFF-v0339.md) before implementing private page retirement.
+
 # v0338 — Early VM resume
 
 The v0337 observation is complete. Read [v0338](HANDOFF-v0338.md) before composing the guest platform.

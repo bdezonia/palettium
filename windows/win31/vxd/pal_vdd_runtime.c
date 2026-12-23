@@ -200,7 +200,7 @@ static unsigned route(void *cookie,const PAL_VddControlFrame *f)
          * A same-owner focus notification is already satisfied; do
          * not queue a save/restore event that could overwrite the
          * immutable entry image. Other device focus is not ours. */
-        if(r->config.system_only) {
+        if(r->config.system_only || r->config.private_lab) {
             if(f->edx && f->edx!=PAL_VDD_DEVICE_ID) return PAL_VDD_CONTROL_OK;
             return f->ebx==r->native.system &&
                    rg_video_map_physical(&r->map,r->system.entry.ref) &&
@@ -244,6 +244,8 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *r,
        !cfg->client->current || !cfg->client->locate || !cfg->client->pte ||
        !cfg->client->read || !cfg->client->write32 ||
        !cfg->lifecycle) return 0;
+    if(cfg->private_lab && (cfg->system_only || !cfg->session ||
+       !cfg->session->verify_instances || cfg->session->count!=1)) return 0;
     if(cfg->session) {
         unsigned i;
         if(cfg->session->seed_extra && cfg->session->seed_extra==cfg->system_extra)
@@ -279,7 +281,7 @@ int pal_win31_vdd_runtime_refence(PAL_Win31VddRuntime *r)
 int pal_win31_vdd_runtime_restore_entry(PAL_Win31VddRuntime *r)
 {
     RG_VideoVmRef ref;
-    if(!r || !r->config.system_only || !r->booted || r->failed ||
+    if(!r || (!r->config.system_only && !r->config.private_lab) || !r->booted || r->failed ||
        r->entry_restored || !r->control->busy ||
        r->control->stage!=PAL_VDD_START_SYSTEM ||
        r->registry.head!=&r->system.entry || r->registry.system!=&r->system.entry ||

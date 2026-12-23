@@ -8,7 +8,7 @@
 typedef struct Board {
     ET4K_ContextIo binding;
     ET4K_OwnerMapState owner;
-    ET4K_ExtRegisters original;
+    ET4K_ExtRegisters original,seed,guest;
 } Board;
 static Board board_state;
 
@@ -51,6 +51,7 @@ static int prepare(void *cookie,PAL_VgaVmStorage *v)
 int pal_vdd_system_board_et4k(PAL_VddSystemBoard *board)
 {
     if(!board || board->bind || !pal_et4k_resource_ports(&board->ports)) return 0;
+    board->seed_extra=&board_state.seed; board->guest_extra=&board_state.guest;
     board->seed_copy=et4k_context_seed_text_extra; board->guest_prepare=prepare;
     board->bind=bind; board->cookie=&board_state; board->extra=&board_state.original;
     return 1;

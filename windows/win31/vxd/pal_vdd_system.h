@@ -13,6 +13,7 @@ typedef struct PAL_VddSystemBoard {
     void *cookie,*extra;
     const PAL_VgaContextIo *(*bind)(void *,const PAL_VgaPlaneIo *,PAL_VgaOwnerMap *);
     /* Guest-capable sessions supply independent seed and per-VM storage. */
+    void *seed_extra,*guest_extra;
     PAL_VgaSeedExtra seed_copy;
     int (*guest_prepare)(void *,PAL_VgaVmStorage *);
 } PAL_VddSystemBoard;
@@ -36,4 +37,16 @@ typedef struct PAL_VddSystemPlatform {
 int pal_win31_vdd_system_config(PAL_VddSystemPlatform *,PAL_Win31VddRuntime *,
     const PAL_VddSystemBoard *,const PAL_Win31PageServices *,
     const PAL_Win31V86Io *,unsigned long unavailable_grab,PAL_VddSelectedConfig *);
+/* Zero-initialized, resident for the entire DDB lifetime. */
+typedef struct PAL_VddPrivatePlatform {
+    PAL_VddSystemPlatform desktop;
+    PAL_VddSessionConfig session;
+    PAL_VddGuestRecord guest;
+    PAL_VgaTextSeed seed;
+    PAL_VddTextPair frames;
+} PAL_VddPrivatePlatform;
+int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *,PAL_Win31VddRuntime *,
+    const PAL_VddSystemBoard *,const PAL_Win31PageServices *,
+    const PAL_Win31V86Io *,unsigned long,unsigned long (*)(unsigned long),
+    PAL_VddSelectedConfig *);
 #endif

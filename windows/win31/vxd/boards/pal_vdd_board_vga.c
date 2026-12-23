@@ -21,6 +21,7 @@ static int prepare(void *cookie,PAL_VgaVmStorage *v)
 int pal_vdd_system_board_vga(PAL_VddSystemBoard *board)
 {
     if(!board || board->bind || !pal_vga_resource_ports_base(&board->ports)) return 0;
+    board->seed_extra=board->guest_extra=0;
     board->seed_copy=0; board->guest_prepare=prepare;
     board->bind=bind; board->cookie=&binding; board->extra=0;
     return 1;

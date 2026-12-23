@@ -1402,3 +1402,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0338 Windows 3.1 early resume
 
 [Handle VM_Resume before critical initialization](handoff/HANDOFF-v0338.md) and replay the native lifetime sequence on both modeled boards.
+
+## v0339 Private DOS guest lab
+
+[Build the separate one-guest raw image](handoff/HANDOFF-v0339.md) and run its host integration check. The image cannot yet run DOS applications.
