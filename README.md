@@ -181,253 +181,177 @@ See [driver naming and installation](docs/v0150-driver-names.md).
 
 Win16 build maintenance: [v0123 diagnostic code segmentation](docs/v0123-code-segments.md) addresses the v0122 64 KiB `_TEXT` linker overflow while retaining the compact model.
 
-### v0139 — staged planar Win16 DDB provider
-
-The 1-bit × 4-plane memory DDB storage candidate now maps small and
+**v0139 (staged planar Win16 DDB provider):** The 1-bit × 4-plane memory DDB storage candidate now maps small and
 huge selector layouts to the shared packed INDEX4 renderer. See
 [layout rules and tests](docs/v0139-planar-ddb.md). Native Win3.1
 advertisement and activation remain unchanged; live GDI layout and
 physical-color encoding still require verification. No native retest
 for this host-only step.
 
-### v0140 — Windows VGA reference probe
-
-[PALVGA.EXE](docs/v0140-vga-reference-probe.md) is a standalone Win16
+**v0140 (Windows VGA reference probe):** [PALVGA.EXE](docs/v0140-vga-reference-probe.md) is a standalone Win16
 GDI diagnostic for Microsoft's 640x480x16 VGA.DRV. Captures public
 bitmap format, color mapping, raw small bitmap bytes and large bitmap
 boundary/crop readback in C:\PALVGA.TXT. Native driver behavior unchanged;
 no private DDI inspection or planar activation.
 
-### v0141 — native VGA reference reconciliation
-
-The v0140 reference probe passed on Microsoft VGA.DRV in Enhanced mode.
+**v0141 (native VGA reference reconciliation):** The v0140 reference probe passed on Microsoft VGA.DRV in Enhanced mode.
 [Reference layout and color contract](docs/v0141-vga-reference-colors.md):
 all five public DDB dumps decode with row-interleaved planes (corrects
 the v0139 staged small layout) and one fixed color table. Palettium's
 candidate driver-defined nibble PCOLOR is staged and tested; not live.
 Next native work: explicit mode-12 fixed palette/attribute mapping.
 
-### v0142 — explicit planar reference palette
-
-[Palette programming and DOS probe](docs/v0142-planar-palette.md):
+**v0142 (explicit planar reference palette):** [Palette programming and DOS probe](docs/v0142-planar-palette.md):
 shared fixed16 color profile and generic VGA attribute/DAC mapping.
 New PALPLAN PALETTE option checks identity mapping and displays a
 compact reference swatch chart; original exhaustive probe remains.
 Native Windows unchanged; DOS palette validation pending.
 
-### v0143 — planar hardware lifecycle
-
-Native v0142 DOS palette and screenshot passed. The
+**v0143 (planar hardware lifecycle):** Native v0142 DOS palette and screenshot passed. The
 [mode-12 RG_Hardware backend](docs/v0143-planar-hardware.md)
 composes the planar byte bridge and fixed palette into a transactional,
 host-tested hardware binding. No live Win16 link yet. Current
 development handoff: [v0143](handoff/HANDOFF-v0143.md).
 
-### v0144 — staged Win16 planar screen host
-
-[Planar screen admission](docs/v0144-planar-screen.md) connects the generic
+**v0144 (staged Win16 planar screen host):** [Planar screen admission](docs/v0144-planar-screen.md) connects the generic
 mode-12 backend to a private 4bpp PDEVICE and fixed16 color model,
 transactional publication, Pixel/ScanLR and exact token guards. Host-only;
 the live INDEX8 validator explicitly remains unchanged. No native mode
 advertisement. Next: shared screen/DDB/mono blits and physical objects.
 
-### v0145 — staged screen/DDB/mono target routing
-
-[Target resolver](docs/v0145-planar-targets.md) connects mode-12 screen,
+**v0145 (staged screen/DDB/mono target routing):** [Target resolver](docs/v0145-planar-targets.md) connects mode-12 screen,
 4-plane small/huge memory DDBs and mono DDBs via the shared Pixel,
 ScanLR and raw/mask/solid ROP3 paths. Correct overlap normalization and
 checked selector layout; no new native activation. Next: physical
 objects, DRAWMODE and tile realization.
 
-### v0146 — staged planar objects and geometry
-
-[Physical object and Output routing](docs/v0146-planar-objects.md) adds fixed16
+**v0146 (staged planar objects and geometry):** [Physical object and Output routing](docs/v0146-planar-objects.md) adds fixed16
 pens/brushes, RGB-preserving mono dithering, cached planar/mono tile capture,
 DRAWMODE resolution and patterned blits, rectangles, scanlines and polylines.
 Host-only; native INDEX8 unchanged except marker.
 
-### v0147 — DDI consolidation
-
-[Architecture consolidation](docs/v0147-ddi-consolidation.md): one generic
+**v0147 (DDI consolidation):** [Architecture consolidation](docs/v0147-ddi-consolidation.md): one generic
 DDI target adapter tested with both INDEX4 and INDEX8, one object pipeline
 with explicit color policies; native and staged share dither and tile
 resolution. Native link/map and Enhanced smoke test required.
 
-### v0148 — native shared object realization
-
-[Native realization](docs/v0148-native-object-realization.md) shares the
+**v0148 (native shared object realization):** [Native realization](docs/v0148-native-object-realization.md) shares the
 policy-based pen/brush realization and RGB tagging with both staged
 profiles. No new mode or color-depth advertisement; native link/map
 and Enhanced smoke pending.
 
-### v0149 — scalable Win16 code segments
-
-[Native code-model migration](docs/v0149-win16-scalable-code.md): large
+**v0149 (scalable Win16 code segments):** [Native code-model migration](docs/v0149-win16-scalable-code.md): large
 code, unchanged far data, automatic per-module packing, mandatory map
 and NE code reserve, no hand-written compact-model far gateways.
 Native validation pending; shared renderer unchanged.
 
-### v0150 — canonical driver and log filenames
-
-[8.3 naming convention](docs/v0150-driver-names.md), current combined
+**v0150 (canonical driver and log filenames):** [8.3 naming convention](docs/v0150-driver-names.md), current combined
 ET4000AX Windows 3.1 target PET4K31.DRV, and common PALLOG.TXT.
 Existing internal DISPLAY identity and driver behavior unchanged.
 
-### v0151 — shared live DDI target binding
-
-[Common target binder](docs/v0151-target-binding.md) for screen and
+**v0151 (shared live DDI target binding):** [Common target binder](docs/v0151-target-binding.md) for screen and
 memory DDBs, retaining native optimized packed byte/block callbacks.
 v0150 native log/map validated; v0151 native smoke pending. No new
 native mode or capabilities.
 
-### v0152 — Watcom compatibility correction
-
-Replace a structure-valued conditional expression in the common target
+**v0152 (Watcom compatibility correction):** Replace a structure-valued conditional expression in the common target
 binder with ordinary assignments. Native v0151 compilation stopped;
 [v0152 handoff](handoff/HANDOFF-v0152.md) retains the same architecture.
 
-### v0153 — Watcom keyword correction
-
-Rename the binder callback table members small/huge to small_ops/huge_ops.
+**v0153 (Watcom keyword correction):** Rename the binder callback table members small/huge to small_ops/huge_ops.
 Native v0152 still reported E1016 on fast->huge. See the
 [v0153 handoff](handoff/HANDOFF-v0153.md). No rendering changes.
 
-### v0154 — shared memory alias normalization
-
-[Common alias policy](docs/v0154-ddi-aliases.md) for native and staged
+**v0154 (shared memory alias normalization):** [Common alias policy](docs/v0154-ddi-aliases.md) for native and staged
 BitBlt after target binding. Native v0153 smoke confirmed; v0154 needs
 native Watcom build/map and Enhanced smoke.
 
-### v0155 — common resolved BitBlt dispatch
-
-[Shared operation selection](docs/v0155-resolved-bitblt.md) for solid,
+**v0155 (common resolved BitBlt dispatch):** [Shared operation selection](docs/v0155-resolved-bitblt.md) for solid,
 tile, binary and ternary transfers. Existing native fast paths retained.
 v0154 native log validated; v0155 native smoke pending.
 
-### v0156–v0159 — batched Win16 DDI unification
-
-[One shared DDI pipeline](docs/v0159-ddi-unification.md): Output
+**v0156–v0159 (batched Win16 DDI unification):** [One shared DDI pipeline](docs/v0159-ddi-unification.md): Output
 geometry; object resolution and color policy; tile capture and DIB
 color interpretation. No new native mode advertisement. One cumulative
 native build/test requested rather than individual iterations.
 
-### v0160–v0162 — native planar mode experiment
-
-[One live screen host](docs/v0162-native-planar.md) for INDEX8 and
+**v0160–v0162 (native planar mode experiment):** [One live screen host](docs/v0162-native-planar.md) for INDEX8 and
 INDEX4; mode-12 platform callbacks reuse the same BIOS and aperture
 services. Experimental16 is explicit and mutually exclusive with
 Experimental800, retaining all existing Enhanced authorization gates.
 Native Watcom/VM validation pending. No duplicate rendering implementation.
 
-### v0163–v0165 — planar bitmap negotiation and storage speed
-
-[Batch](docs/v0165-planar-bitmap-performance.md) retains RC_BITMAP64
+**v0163–v0165 (planar bitmap negotiation and storage speed):** [Batch](docs/v0165-planar-bitmap-performance.md) retains RC_BITMAP64
 for INDEX4, adds native-shaped huge DDB regression and logs, and
 accelerates plane-major fills and block transfers with a common
 packed/byte-aligned row ROP kernel. Native v0165 large color DDBs passed.
 
-### v0166–v0167 — fixed-color DIB and shifted packed blits
-
-[Batch](docs/v0167-fixed-dib-shifted-blit.md) addresses remaining native
+**v0166–v0167 (fixed-color DIB and shifted packed blits):** [Batch](docs/v0167-fixed-dib-shifted-blit.md) addresses remaining native
 monochrome resource bitmaps, with fixed-color DIB table conversion and
 shared shifted block copies. Native v0167 Paintbrush and warning dialog colors passed; existing icons remain monochrome.
 
-### v0168–v0170 — masked storage and planar cursor speed
-
-[Batch](docs/v0170-planar-pixel-cursor-speed.md) adds one optional
+**v0168–v0170 (masked storage and planar cursor speed):** [Batch](docs/v0170-planar-pixel-cursor-speed.md) adds one optional
 masked logical-byte provider, VGA all-plane solid updates and shared
 grouped cursor rows. Native performance retest pending.
 
-### v0171–v0173 — plane-row ROPs, cursor and brush spans
-
-[Batch](docs/v0173-plane-row-rop.md) keeps GDI common, adds optional
+**v0171–v0173 (plane-row ROPs, cursor and brush spans):** [Batch](docs/v0173-plane-row-rop.md) keeps GDI common, adds optional
 native bit-plane storage access, uses it for shifted and mixed ROPs,
 cursor composition and brush scanlines. Native v0170 functionality
 passed, wide strokes and drag still lag. Native v0173 retest pending.
 
-### v0174–v0176 — S3 Trio64 DOS bring-up
-
-[Batch](docs/v0176-s3trio-dos.md) adds original 86C764 identity,
+**v0174–v0176 (S3 Trio64 DOS bring-up):** [Batch](docs/v0176-s3trio-dos.md) adds original 86C764 identity,
 reported VRAM, checked native OEM mode and banked aperture backend,
 S3TEST INFO/DRAW. No changes to the ET4000AX Windows driver and no
 S3 acceleration or Windows activation until DOS evidence.
 
-### v0177–v0179 — S3 native 2D engine
-
-[Batch](docs/v0179-s3-engine.md) adds synchronous engine initialization,
+**v0177–v0179 (S3 native 2D engine):** [Batch](docs/v0179-s3-engine.md) adds synchronous engine initialization,
 solid rectangle fill and overlapping screen-to-screen BitBlt for all
 16 binary ROPs. Existing software handles other cases. Host test-all
 passed; S3TEST ACCEL checks actual engine results against RAM oracle.
 
-### v0180–v0182 — first S3 Windows display-driver target
-
-[Batch](docs/v0182-s3-win31.md) shares Win16 selector/BIOS services,
+**v0180–v0182 (first S3 Windows display-driver target):** [Batch](docs/v0182-s3-win31.md) shares Win16 selector/BIOS services,
 adds gated S3 session and PS3T6431.DRV build. Same renderer and
 PDEVICE publication, no engine in first Windows binary. Native
 v0179 ACCEL passed; Standard-mode Windows startup test pending.
 
-### v0183–v0185 — S3 Windows engine integration
-
-[Batch](docs/v0185-s3-win31-engine.md) adds native word-port I/O,
+**v0183–v0185 (S3 Windows engine integration):** [Batch](docs/v0185-s3-win31-engine.md) adds native word-port I/O,
 opt-in engine, reversible GDI startup comparison and fault/workload
 logging. Shared renderer unmodified. Host suite passes; Windows
 engine validation pending.
 
-### v0186–v0188 — first S3 Enhanced startup experiment
-
-[Batch](docs/v0188-s3-enhanced.md) records v0185 native engine evidence,
+**v0186–v0188 (first S3 Enhanced startup experiment):** [Batch](docs/v0188-s3-enhanced.md) records v0185 native engine evidence,
 centralizes S3 route policy, and adds a gated software-only Enhanced
 startup probe with a live VDD API selector check. No hook or VM switching.
 
-### v0189 — S3 Enhanced post-Enable diagnostics
-
-[Batch](docs/v0189-s3-enhanced-isolation.md) records actual OEM
+**v0189 (S3 Enhanced post-Enable diagnostics):** [Batch](docs/v0189-s3-enhanced-isolation.md) records actual OEM
 configuration and native logs; shares existing profile trace and
 cursor options without changing rendering or video ownership.
 
-### v0190 — S3 OEM interface evidence and legacy-bank prerequisite
+**v0190 (S3 OEM interface evidence and legacy-bank prerequisite):** [Details](docs/v0190-s3-oem-contract.md). One banked backend, two register schemes; reversible five-bank probe in experimental Enhanced mode. Standard/DOS unchanged. OEM private VDD state registration and callback not yet implemented.
 
-[Details](docs/v0190-s3-oem-contract.md). One banked backend, two register schemes; reversible five-bank probe in experimental Enhanced mode. Standard/DOS unchanged. OEM private VDD state registration and callback not yet implemented.
-
-### v0191 — integrated S3 Enhanced VDD lifecycle
-
-[Details and next native test](docs/v0191-s3-vdd-bridge.md).
+**v0191 (integrated S3 Enhanced VDD lifecycle):** [Details and next native test](docs/v0191-s3-vdd-bridge.md).
 Resident private VDD ABI, shared notification hook, legacy bank checks,
 non-clearing mode/palette reentry and coordinated failure/shutdown.
 DOS/Standard retain existing banking and acceleration. Host tests and
 sanitizers pass; native Enhanced desktop and shutdown validated. DOS
 VM switching and the mode-restore callback remain unvalidated.
 
-### v0192 — S3 Enhanced restore capture and video ownership
-
-[Details](docs/v0192-s3-restore-capture.md). Correct private mode
+**v0192 (S3 Enhanced restore capture and video ownership):** [Details](docs/v0192-s3-restore-capture.md). Correct private mode
 callback bank state and recapture, guard temporary VDD hardware
 borrowing, capture live register diagnostics outside IRQ context.
 Native DOS return pending before Enhanced hardware acceleration.
 
-### v0193 — S3 Enhanced screen backing
+**v0193 (S3 Enhanced screen backing):** [Details](docs/v0193-s3-screen-backing.md). Preserve the entire visible packed surface across DOS ownership; keep the same software renderer and palette, with no foreground framebuffer copying. Native test failed: no capture or replay and the private mode callback was suppressed. Superseded by v0194.
 
-[Details](docs/v0193-s3-screen-backing.md). Preserve the entire visible packed surface across DOS ownership; keep the same software renderer and palette, with no foreground framebuffer copying. Native test failed: no capture or replay and the private mode callback was suppressed. Superseded by v0194.
+**v0194 (S3 Enhanced authoritative screen shadow):** [Details](docs/v0194-s3-shadow.md). Preserve one authoritative packed framebuffer during the software Enhanced session, independent of video ownership timing, with safe task-side replay. Native startup crashed before a log; superseded by v0195.
 
-### v0194 — S3 Enhanced authoritative screen shadow
+**v0195 (S3 shadow startup ordering):** [Details](docs/v0195-s3-startup-order.md). Separate allocation and seed, observe the native-proven VDD registration and capture sequence before accessing the framebuffer. Native software startup and five DOS returns passed.
 
-[Details](docs/v0194-s3-shadow.md). Preserve one authoritative packed framebuffer during the software Enhanced session, independent of video ownership timing, with safe task-side replay. Native startup crashed before a log; superseded by v0195.
+**v0196 (Enhanced S3 engine trial):** [Details](docs/v0196-s3-enh-engine.md). Opt-in hardware fill and screen BitBlt with authoritative RAM shadow, physical startup oracle and engine rearm across DOS switches. Native Enhanced engine startup/drawing passed; DOS return corrupted.
 
-### v0195 — S3 shadow startup ordering
+**v0197 (accelerated mode capture):** [Details](docs/v0197-s3-engine-capture.md). Capture engine gate/pitch before VDD 0D and verify mapping after engine rearm and replay. Native v0197 still corrupt; superseded by v0198.
 
-[Details](docs/v0195-s3-startup-order.md). Separate allocation and seed, observe the native-proven VDD registration and capture sequence before accessing the framebuffer. Native software startup and five DOS returns passed.
-
-### v0196 — Enhanced S3 engine trial
-
-[Details](docs/v0196-s3-enh-engine.md). Opt-in hardware fill and screen BitBlt with authoritative RAM shadow, physical startup oracle and engine rearm across DOS switches. Native Enhanced engine startup/drawing passed; DOS return corrupted.
-
-### v0197 — accelerated mode capture
-
-[Details](docs/v0197-s3-engine-capture.md). Capture engine gate/pitch before VDD 0D and verify mapping after engine rearm and replay. Native v0197 still corrupt; superseded by v0198.
-
-### v0198 — S3 callback-local rearm
-
-[Details](docs/v0198-s3-callback-engine.md). Prepare engine before private VDD capture, publish after verified replay and use callback-local software fallback on invalid mapping. Native switching still failed; deferred.
+**v0198 (S3 callback-local rearm):** [Details](docs/v0198-s3-callback-engine.md). Prepare engine before private VDD capture, publish after verified replay and use callback-local software fallback on invalid mapping. Native switching still failed; deferred.
 
 **v0199 (host-only resource audit):** [Win31 resource contract](docs/v0199-resource-contract.md). The metadata-only VGA reference inventory and structural audit begin the independent resource subsystem; native donor binding and VDD behavior remain unchanged.
 
@@ -487,9 +411,7 @@ Native DOS return pending before Enhanced hardware acceleration.
 
 **v0228 (observable native VM lifecycle):** [PALLIFE.386](docs/v0228-native-lifecycle-probe.md) is a separate one-shot diagnostic for system and guest VM startup, with a public SHELL message on successful sequence. v0227 native builds/loader accepted; actual callback evidence pending. No display or video hook changes.
 
-### v0229 — explicit native lifecycle query
-
-The v0228 native build passed its static audit, but no message box was
+**v0229 (explicit native lifecycle query):** The v0228 native build passed its static audit, but no message box was
 observed. An independent optional PALQUERY.386 and DOS PALVMM.EXE now
 provide an on-demand PALVMM.TXT report rather than a queued popup.
 The probe observes lifecycle/control messages using a narrowly gated
@@ -498,54 +420,42 @@ See [native query probe](docs/v0229-native-query-probe.md) and
 [handoff](handoff/HANDOFF-v0229.md). Keep current display/VDD/grabber
 unchanged while qualifying the native boundary.
 
-### v0230 — independent Device_Init startup marker
-
-Native PALQUERY returned no response despite a statically correct
+**v0230 (independent Device_Init startup marker):** Native PALQUERY returned no response despite a statically correct
 linked binary. PALMARK.386 is a separate, intentionally startup-stopping
 diagnostic which tests native Device_Init and a direct system-handle
 service without SHELL delivery or interrupt hooks. **Never keep
 PALMARK installed for normal Windows use.** See
 [procedure and evidence](docs/v0230-native-startup-marker.md).
 
-### v0231 — controlled Win3.1 VxD packaging comparison
-
-v0230 PALMARK was silent despite a verified installed binary and
+**v0231 (controlled Win3.1 VxD packaging comparison):** v0230 PALMARK was silent despite a verified installed binary and
 correct SYSTEM.INI. Compare reference VxD structural metadata only,
 and generate PALCOMP.386 from our exact original PALMARK code with
 a one-object, sector-aligned Win3.x LE layout. This intentional
 startup-stop experiment is not a display driver. See
 [format comparison and native procedure](docs/v0231-win31-compatibility-pack.md).
 
-### v0232 — native loader boundary validated; C89 query packaging
-
-The v0231 PALCOMP diagnostic produced the expected system VM match
+**v0232 (native loader boundary validated; C89 query packaging):** The v0231 PALCOMP diagnostic produced the expected system VM match
 marker and orderly return to DOS, establishing native VMM control
 dispatch and system VM identity. Reuse its proven LE format with the
 original C89 lifecycle query code and verified state relocations
 (PALQ32.386). See
 [native query packaging](docs/v0232-native-query-pack.md).
 
-### v0233 — native lifecycle qualified; observe shared VM registry
-
-Corrected PALQ32 native report is PASS, including system VM identity,
+**v0233 (native lifecycle qualified; observe shared VM registry):** Corrected PALQ32 native report is PASS, including system VM identity,
 DOS VM initialization, resident C89 state and V86 query. The host-only
 Win3.1 observation adapter now exercises the real generation-based
 VM registry across multiple guest lifetimes without publishing video
 images, installing traps or granting any video access. See
 [native evidence and next boundary](docs/v0233-native-lifecycle-registry.md).
 
-### v0234 — native registry observer and multi-page LE
-
-A separate opt-in PALOBS.386/PALOBS.EXE experiment connects the
+**v0234 (native registry observer and multi-page LE):** A separate opt-in PALOBS.386/PALOBS.EXE experiment connects the
 real C89 registry to the native-proven Win3.1 VMM wrapper and
 reports multiple guests, generations and teardown without video
 grants. A bounded multi-page compatibility packer preserves the
 proven LE layout. Actual Watcom build and native run pending.
 See [native test and architecture](docs/v0234-native-registry-observer.md).
 
-### v0235 — native multi-VM registry confirmed; scheduling notes
-
-Native PALOBS v0234 reports proved two concurrently registered
+**v0235 (native multi-VM registry confirmed; scheduling notes):** Native PALOBS v0234 reports proved two concurrently registered
 DOS VMs, distinct generations, normal teardown and unchanged
 surviving identity, with no missed or hardware events. Three
 strict diagnostic refusals remain unexplained. v0235 separates
@@ -553,9 +463,7 @@ known-identity scheduling notices from registry readiness and adds
 bounded exact event notes. See
 [native evidence and focused follow-up](docs/v0235-native-scheduling-observation.md).
 
-### v0236 — private VM backing storage
-
-Native v0235 lifecycle observation passed with two initialized guests,
+**v0236 (private VM backing storage):** Native v0235 lifecycle observation passed with two initialized guests,
 one clean teardown, unchanged survivor and zero missed/refused/hardware
 events. New shared C89 lease/storage layer attaches real independent
 VGA images invalid until qualified publication. A flat Win386 page
@@ -564,9 +472,7 @@ retryable retirement; the native page-service bridge is the next step.
 No changes to PALOBS, display drivers, configuration or video ownership.
 See [storage architecture and next boundary](docs/v0236-vm-backing-storage.md).
 
-### v0237 — isolated native VMM page-allocation probe
-
-PALMEM.386 and PALMEM.EXE exercise real Win3.1 page-service calls
+**v0237 (isolated native VMM page-allocation probe):** PALMEM.386 and PALMEM.EXE exercise real Win3.1 page-service calls
 through the v0236 provider without hardware access or guest mappings.
 Two fixed private blocks (256KiB and 1MiB) are independently sized,
 zero-checked, filled, verified and retired in one initialization
@@ -574,9 +480,7 @@ diagnostic. Host regression and structural tests only until actual
 Watcom/native verification. Keep ordinary video driver and VDD.
 See [build, test and rollback](docs/v0237-native-page-probe.md).
 
-### v0238 — per-VM backing lifetime integration
-
-Native PALMEM v0237 passed: both blocks fully verified and released.
+**v0238 (per-VM backing lifetime integration):** Native PALMEM v0237 passed: both blocks fully verified and released.
 The new Win386 backing controller connects real invalid VGA image
 storage to native VM create/stop/destroy with exact generation,
 separate scheduling hints and retryable release. PALBACK opt-in
@@ -585,9 +489,7 @@ tags; it links no snapshot publication or hardware replay. Caller
 chooses metadata pool size, shared architecture has no fixed limit.
 See [next native test and architecture](docs/v0238-native-vm-backing.md).
 
-### v0239 — qualified initial private video images
-
-Native v0238 PALBACK passed with three independently backed VMs,
+**v0239 (qualified initial private video images):** Native v0238 PALBACK passed with three independently backed VMs,
 one clean guest retirement and unchanged survivor, zero faults or
 hardware attempts. New C89 seed operations construct a complete
 private VGA/ET4000AX image from a caller-qualified immutable template
@@ -598,9 +500,7 @@ no native configuration change or test requested. The source of
 the first authoritative system/guest image is the next boundary.
 See [initial image seeding](docs/v0239-initial-image-seeding.md).
 
-### v0240 — master native build and regression entry points
-
-The root Makefile delegates to the existing host recipes. `native-all`
+**v0240 (master native build and regression entry points):** The root Makefile delegates to the existing host recipes. `native-all`
 uses the real maintained native build scripts, including both complete
 original-resource drivers, and independent Watcom 16-bit/32-bit
 compilation of shared code and staged adapters, including v0239
@@ -609,9 +509,7 @@ initial image construction. `check-all` runs host then native;
 native compile/link failures from `build/native-check/NATIVE.LOG`.
 See [build workflow](docs/v0240-native-master-build.md).
 
-### v0241 — native master compilation baseline
-
-The user's real v0240 Watcom master build passed 133/134 jobs,
+**v0241 (native master compilation baseline):** The user's real v0240 Watcom master build passed 133/134 jobs,
 including both donor-free drivers and all 99 shared/staged 16/32-bit
 compile checks. The sole failure was the original Win16 PALPROBE.DLL
 source's trailing Markdown fence, now removed and guarded by a host
@@ -620,9 +518,7 @@ capacity comparison with an equivalent object-size round-trip check.
 No native runtime or Windows configuration change. Actual post-fix
 native result pending. See [native baseline](docs/v0241-native-baseline.md).
 
-### v0242 — consolidate the original Win16 probe build
-
-Real v0241 native master run again passed 133/134; prior source
+**v0242 (consolidate the original Win16 probe build):** Real v0241 native master run again passed 133/134; prior source
 syntax error and W124 warning are resolved. Sole remaining issue
 was original Win16 PALPROBE.DLL startup/runtime linkage. Use the
 same WCL DLL recipe as other native-passing ABI probes; source
@@ -630,9 +526,7 @@ export plus wdump check and stale-output cleanup. Both entry
 points delegate to one recipe. No runtime change. See
 [probe DLL repair](docs/v0242-probe-dll-build.md).
 
-### v0243 — first authoritative system video image
-
-User confirmed v0242's isolated DLL build repair working. Add
+**v0243 (first authoritative system video image):** User confirmed v0242's isolated DLL build repair working. Add
 an explicitly authorized first-system bootstrap transaction to
 the shared C89 owner/registry/mapping layers. Initial VGA/ET4K
 capture reads real supported registers, committed palette and
@@ -643,9 +537,7 @@ Platform must independently establish exclusive authority before
 entry; host-model code, no Windows VDD replacement or configuration
 change yet. See [system bootstrap](docs/v0243-system-bootstrap.md).
 
-### v0244 — independent fresh DOS text VM seed
-
-Build a small immutable firmware-compatible startup text seed only
+**v0244 (independent fresh DOS text VM seed):** Build a small immutable firmware-compatible startup text seed only
 during the authorized first-system capture, activate only after
 the initial restore/arm succeeds. Retains approved active glyph
 rows, mode/palette/extension state and measured video BIOS fields,
@@ -657,9 +549,7 @@ map and restore layers. Host model only; real VDD authority,
 firmware initialization and complete text display qualification
 remain next steps. See [initial DOS text seed](docs/v0244-initial-dos-text.md).
 
-### v0245 — isolated native VMM port trap milestone
-
-Establish the actual Win3.1 I/O service boundary with a new opt-in
+**v0245 (isolated native VMM port trap milestone):** Establish the actual Win3.1 I/O service boundary with a new opt-in
 non-video PALPORT diagnostic. It uses Device_Init install/global
 enable and per-VM local enable on one explicitly isolated E9h
 test port; DOS byte-read challenges and independent generation/
@@ -669,9 +559,7 @@ Watcom and VMM results pending. No VGA I/O, memory mappings,
 hardware writes or OEM VDD changes. Only run in a confirmed
 disposable 86Box test VM. See [native trap boundary](docs/v0245-native-port-boundary.md).
 
-### v0246 — isolated native V86 page map milestone
-
-v0245 native PALPORT test passed all three reports with separate
+**v0246 (isolated native V86 page map milestone):** v0245 native PALPORT test passed all three reports with separate
 guest generations and read counts. PALMAP now reserves one aligned
 non-video V86 address with VMM at init, maps separate fixed backing
 per guest, checks copied PTEs and actual DOS reads, and verifies a
@@ -679,9 +567,7 @@ NUL remap before release. No actual hardware/UMA/VGA mapping or
 OEM VDD change. Host-tested candidate; real Watcom and VMM execution
 pending. See [native V86 map boundary](docs/v0246-native-map-boundary.md).
 
-### v0247 — replacement VDD resource registration boundary
-
-v0246 real V86 page map and NUL revoke/free succeeded independently
+**v0247 (replacement VDD resource registration boundary):** v0246 real V86 page map and NUL revoke/free succeeded independently
 across two guests. New shared VGA/ET4K candidate resource inventories,
 Win31 startup reservation and registration gate, and the 14 VDD
 service ordinals establish the concrete replacement resource boundary.
@@ -689,9 +575,7 @@ No hardware grant or runtime VDD emitted; native identity/decode
 proof, actual native bindings and full service/producer/map contracts
 remain. See [VDD resource boundary](docs/v0247-vdd-resources.md).
 
-### v0248 — compile-only Win386 native resource shims
-
-Bind the startup resource gate to seven fixed VMM service wrappers.
+**v0248 (compile-only Win386 native resource shims):** Bind the startup resource gate to seven fixed VMM service wrappers.
 Check the reported Win3.1 VMM ABI and real system VM handle at both
 init phases, require actual VDD identity/decode attestation, use fixed
 resident callback relocations, retain exact partial counts and never
@@ -700,9 +584,7 @@ The native master now includes both new staged translation units;
 the host audit independently checks the shim instruction bytes.
 See [native resource bindings](docs/v0248-native-resource-bindings.md).
 
-### v0249 — VDD descriptor, control and callback completion boundary
-
-Stage the original 56-byte Win386 DDB and 14 ordered service relocations.
+**v0249 (VDD descriptor, control and callback completion boundary):** Stage the original 56-byte Win386 DDB and 14 ordered service relocations.
 Native control entry now dispatches copied registers into the C89
 startup gate; actual platform lifecycle, board/ownership proofs, service
 implementations, PM/V86 interfaces and page resolver remain required.
@@ -712,9 +594,7 @@ serialized current-VM proof. Unfinished callbacks cannot return as
 success; documented fatal exit reserved for bring-up. No LE or
 installable driver. See [entry architecture](docs/v0249-vdd-entry.md).
 
-### v0250 — producer admission, VMM roster and V86 aperture fence
-
-Reusable C89 whole-operation system producer leases and nonblocking
+**v0250 (producer admission, VMM roster and V86 aperture fence):** Reusable C89 whole-operation system producer leases and nonblocking
 drain; seven compile-only native VMM shims and a roster-qualified
 V86 closure/readback path. Requires a real external serialization
 proof, never infers ownership from current-VM or critical state.
@@ -723,9 +603,7 @@ producer protocol remain unresolved. No scheduler mutation or
 raw access grant. No installable VDD or Windows configuration
 change. See [fence architecture](docs/v0250-vdd-fence.md).
 
-### v0251 — protected-mode cooperating producer protocol
-
-Original register-only, versioned C89 client/server with HELLO,
+**v0251 (protected-mode cooperating producer protocol):** Original register-only, versioned C89 client/server with HELLO,
 ENTER/LEAVE and exact whole-operation leases. Native Win16 far
 transport and Win386 private PM subdispatcher staged, not the
 public VDD API. Loss/malformed replies quarantine; no implicit
@@ -734,9 +612,7 @@ scheduler scope and PM routing still require qualification.
 Existing DRV unchanged. See [PM producer protocol and integration
 audit](docs/v0251-pm-producer.md).
 
-### v0252 — deferred display ownership transition
-
-Reusable C89 queued voluntary selection with producer drain,
+**v0252 (deferred display ownership transition):** Reusable C89 queued voluntary selection with producer drain,
 exact VM generation, latest-focus coalescing and full existing
 map transaction. Private PM LEAVE now schedules a fixed Win386
 global event; callback verifies scope, switches modeled routes,
@@ -746,9 +622,7 @@ VM suspension or timeout takeover. PM alias and actual exclusive
 scope/router remain unresolved. Existing production driver
 unchanged. See [deferred transition architecture](docs/v0252-vdd-transition.md).
 
-### v0253 — private protected-mode aperture
-
-Candidate private system-VM 64 KiB LDT selector on the existing
+**v0253 (private protected-mode aperture):** Candidate private system-VM 64 KiB LDT selector on the existing
 V86 high alias, without modifying KERNEL's shared selector.
 Nonpresent allocation, verified physical PTE prerequisites for
 open, drained-producer descriptor-first revoke plus v0250 fence.
@@ -756,9 +630,7 @@ Native scope, effective PM permissions, system V86 exclusion and
 other PM aliases/ports still unresolved; no new raw page mapping,
 client delivery or production VDD. See [aperture architecture](docs/v0253-vdd-aperture.md).
 
-### v0254 — bounded physical aperture grant
-
-Fixed Win386 physical A000 mapping into the actual system VM,
+**v0254 (bounded physical aperture grant):** Fixed Win386 physical A000 mapping into the actual system VM,
 requiring fresh all-VM PTE closure, hardware/mode and persistent
 route authority, exact physical readback before and after private
 descriptor activation. Explicit terminal containment of partial
@@ -766,9 +638,7 @@ grant/revoke; no automatic recovery. Effective PM permissions,
 nested and alternate routes still unproved; no production driver
 or installation changes. See [physical grant architecture](docs/v0254-vdd-physical-grant.md).
 
-### v0255 — rendering-operation intervals
-
-Staged Win16/Win386 PM client/server v2 now admits one private
+**v0255 (rendering-operation intervals):** Staged Win16/Win386 PM client/server v2 now admits one private
 aperture/producer interval. ENTER verifies the mapping before
 returning selector and token; exact completed LEAVE drains and
 revokes before deferred focus selection. Logical system selection
@@ -776,9 +646,7 @@ keeps admission drained. Native scope/permissions, port/fault
 routes and real DDI integration still require qualification.
 See [render interval architecture](docs/v0255-vdd-render-interval.md).
 
-### v0256 — actual Win16 descriptor observation
-
-Staged PM transport checks LAR, LSL, VERR, VERW and actual
+**v0256 (actual Win16 descriptor observation):** Staged PM transport checks LAR, LSL, VERR, VERW and actual
 application CPL before exposing an ENTER selector. Failure is an
 uncertain transport quarantine, not an implicit release. New
 PALPSEL.EXE calibrates these checks in Win16 with application-owned
@@ -786,73 +654,53 @@ RAM (no VGA access or replacement VDD). Native high-alias,
 physical port/fault and execution/lifecycle authority remain
 unqualified; see [native route assessment](docs/v0256-pm-selector.md).
 
-### v0257 — standard Win386 VDD ownership route
-
-The documented resident VGA physical mapping and owner-only demand page
+**v0257 (standard Win386 VDD ownership route):** The documented resident VGA physical mapping and owner-only demand page
 route replace the proposed production private-client-selector approach.
 See [architecture and remaining integration](docs/v0257-native-vdd-route.md).
 No change to the installed driver; selected-VDD integration is staged.
 
-### v0258 — retire private selector experiment, resident capture/restore
-
-The active route is the documented VDD ownership design. See
+**v0258 (retire private selector experiment, resident capture/restore):** The active route is the documented VDD ownership design. See
 [the resident context adapter and prune instructions](docs/v0258-resident-context.md).
 After applying the overlay, run `python3 tools/prune_v0258.py` before commit.
 
-### v0259 — physical owner port route
-
-Native scalar owner I/O reaches the resident backend and shared AC/DAC
+**v0259 (physical owner port route):** Native scalar owner I/O reaches the resident backend and shared AC/DAC
 tracker. See [route, limitations and scratch policy](docs/v0259-owner-ports.md).
 Direct owner memory access requires a real scratch policy before native switching.
 
-### v0260 — optional latch readback
-
-Conditional direct CR22/GC04 capture removes the need for proven
+**v0260 (optional latch readback):** Conditional direct CR22/GC04 capture removes the need for proven
 scratch bytes on qualified controllers. All hardware defaults off;
 see [scope and native LATCHREG test](docs/v0260-latch-read.md).
 
-### v0261 — dynamic scratch provenance
-
-ET4000AX v0260 native latch-register test rejected CR22 (0/16).
+**v0261 (dynamic scratch provenance):** ET4000AX v0260 native latch-register test rejected CR22 (0/16).
 Monotone page/bank reachability tracks untouched canonical rows for
 safe scratch selection from verified prior backing. See
 [scope and next steps](docs/v0261-scratch-coverage.md).
 
-### v0262 — chipset-neutral Windows owner context
-
-Separate the common VGA scratch-coverage policy and the actual ET4000
+**v0262 (chipset-neutral Windows owner context):** Separate the common VGA scratch-coverage policy and the actual ET4000
 bank decoder from the OS-specific context adapter. Both qualified
 board models use the same Windows code, with a base-only build/link
 regression guard. See [the boundary and qualification limits](docs/v0262-owner-map-boundary.md).
 
-### v0263 — sparse packed-bank qualification diagnostic
-
-Real DOS `PALVCTX PACKBANK ET4K 1024` samples all 16 packed banks
+**v0263 (sparse packed-bank qualification diagnostic):** Real DOS `PALVCTX PACKBANK ET4K 1024` samples all 16 packed banks
 against independent sequential plane reads, with separate bank
 selectors and untouched guard rows. Bounded to 15,360 graphics byte
 accesses; no change to production routing. See
 [diagnostic and requested one native run](docs/v0263-packed-bank-test.md).
 
-### v0264 — native-qualified packed physical owner reachability
-
-Real 86Box ET4000AX 1MiB PACKBANK passed in all 16 banks. The
+**v0264 (native-qualified packed physical owner reachability):** Real 86Box ET4000AX 1MiB PACKBANK passed in all 16 banks. The
 board-local qualified byte-location and coverage decoder now handles
 packed nonzero banks without changes to the Windows VDD code or
 speculation about packed latch routing. See
 [qualification and next architecture steps](docs/v0264-packed-owner-map.md).
 
-### v0265 — shared ordinary layout transition policy
-
-Revoke direct aperture pages before ordinary layout/pipeline writes
+**v0265 (shared ordinary layout transition policy):** Revoke direct aperture pages before ordinary layout/pipeline writes
 that would make their qualified row decoding unknown, preserving old
 scratch provenance for remapping during the same owner epoch. Uses
 the shared board decoder and actual VMM-shaped fence with no chipset
 rules in Windows. See [transition scope and remaining gates](docs/v0265-ordinary-layout-transition.md).
 Includes host stack-protector link-check portability fix.
 
-### v0266 — closed-aperture configuration requalification
-
-Separate configuration readiness from historical scratch coverage.
+**v0266 (closed-aperture configuration requalification):** Separate configuration readiness from historical scratch coverage.
 Fence before configuration entry and checked synchronous-reset
 release; refresh standard mapping registers without touching
 VRAM/latches or AC/DAC phases. Block direct page grants and capture
@@ -860,17 +708,13 @@ during unqualified configuration, including extended-board reset
 without an established proof. See
 [configuration scope, tests and next steps](docs/v0266-configuration-recheck.md).
 
-### v0267 — prospective scratch admission
-
-Common candidate row coverage preserves the last clean scratch group
+**v0267 (prospective scratch admission):** Common candidate row coverage preserves the last clean scratch group
 before granting direct pages or changing active mapping; observed
 post-OUT reach is rechecked before guest continuation. Direct,
 requires-mediation, unproven and blocked decisions are distinct.
 See [admission, limits and next mediation boundary](docs/v0267-prospective-scratch-admission.md).
 
-### v0268 — bounded V86 byte instruction completion
-
-OS-neutral normalized V86 decoder handles scalar byte MOVs with
+**v0268 (bounded V86 byte instruction completion):** OS-neutral normalized V86 decoder handles scalar byte MOVs with
 16-bit addressing and optional segment override. Win31 private-page
 adapter executes the exact decoded memory event on shared virtual
 VGA state and advances normalized IP/register only on success.
@@ -878,9 +722,7 @@ Native client-frame acquisition/publication and physical-owner
 mediation require further qualification; the native page hook is
 still direct-only. See [scope and next native probe](docs/v0268-v86-byte-completion.md).
 
-### v0269 — isolated native V86 retirement probe
-
-PALRET.386 / PALRET.EXE stage an opt-in, non-video one-page
+**v0269 (isolated native V86 retirement probe):** PALRET.386 / PALRET.EXE stage an opt-in, non-video one-page
 V86 test of the actual Win3.1 callback/client frame, exact two
 byte MOVs, stable code alias and normalized-to-native retirement.
 It is separate from the display/VDD code and requires a disposable
@@ -889,25 +731,19 @@ VM with a verified unused upper-memory page. See
 Native qualification is pending; host mocks and fixture audits
 do not prove the actual Win3.1 ABI.
 
-### v0270 — native retirement initialization phase
-
-v0269 responded natively but refused before any instruction fault.
+**v0270 (native retirement initialization phase):** v0269 responded natively but refused before any instruction fault.
 v0270 performs PALRET's reservation checks at Device_Init, with no
 early system/current-VM assumption; reports distinct reservation
 details and actual claim/PTE observations without weakening the
 page safeguards. See [native result and corrected probe](docs/v0270-retirement-init-phase.md).
 
-### v0271 — early global reservation, late VM verification
-
-The actual v0270 test found the fixed isolated D0 page already claimed
+**v0271 (early global reservation, late VM verification):** The actual v0270 test found the fixed isolated D0 page already claimed
 at Device_Init, despite the confirmed configuration. Reserve only a
 globally unclaimed D0 during Sys_Critical_Init, require verified
 ownership in the later system and exact guest contexts, and leave the
 system mapping untouched. See [phase split and native evidence](docs/v0271-retirement-early-claim.md).
 
-### v0272 — native backing and client-frame proof
-
-The cold-boot v0271 report verifies the early reservation and hook,
+**v0272 (native backing and client-frame proof):** The cold-boot v0271 report verifies the early reservation and hook,
 but backing admission refused. Win3.1's native allocation and client
 frame verification now avoid an undocumented supervisor-only PTE
 assumption, retain exact provenance and present/writable/alias
@@ -915,9 +751,7 @@ proofs, and report individual allocation and client/ARM predicates.
 D0 remains an isolated test, not a production dependency.
 See [native evidence and proof changes](docs/v0272-retirement-backing-proof.md).
 
-### v0273 — shared native client transaction
-
-The matching v0272 PALRET native test passed both actual faults and
+**v0273 (shared native client transaction):** The matching v0272 PALRET native test passed both actual faults and
 client register/IP retirements. The reusable Win3.1 client transaction
 and staged private-page adapter now share its checked frame,
 alias/closure and once-only event/publication logic, independent of
@@ -925,9 +759,7 @@ chipset and temporary D0 probe. Physical-owner mediation and real
 native VDD routing remain pending.
 See [native PASS and shared transaction](docs/v0273-native-client-transaction.md).
 
-### v0274 — live sequential owner byte and exact scratch witness
-
-A staged fenced resident byte operation now forwards actual
+**v0274 (live sequential owner byte and exact scratch witness):** A staged fenced resident byte operation now forwards actual
 sequential VGA reads and writes, including independent extension
 read/write banks, without reading stale backing or exposing a
 new guest page. A latch-dependent write to the exact scratch
@@ -938,9 +770,7 @@ remains DIRECT-only; packed/odd-even live mediation and actual
 native owner-event wiring are pending.
 See [live owner mediation](docs/v0274-live-owner-byte.md).
 
-### v0275 — guarded native owner MOV transaction
-
-The staged native owner instruction entry joins the live sequential
+**v0275 (guarded native owner MOV transaction):** The staged native owner instruction entry joins the live sequential
 aperture operation to the same native Win3.1 client-frame and code
 witness used for private byte completion. Pure MEDIATE admission,
 rechecks after VMM closure and scratch repair, verified intermediate
@@ -949,9 +779,7 @@ blind retry after a consumed physical event. Host-tested on both
 VGA-family models; real production page hook is still DIRECT-only.
 See [guarded native retirement](docs/v0275-live-native-retirement.md).
 
-### v0276 — qualified routed live physical owner bytes
-
-The staged live-byte transaction now reuses qualified aligned
+**v0276 (qualified routed live physical owner bytes):** The staged live-byte transaction now reuses qualified aligned
 and packed chain4 and bank-zero B800 odd/even board routes, with
 separate direction-specific ET4K packed bank selectors and a
 same-device optional resident B800 scalar transport. Actual reads
@@ -961,9 +789,7 @@ preread. A000 bulk transfers are unchanged. Host-tested with native
 frame/guard/retirement and reverse owner replay; real VDD router
 remains DIRECT-only. See [routed live bytes](docs/v0276-routed-live-byte.md).
 
-### v0277 — integrated VDD startup and page-hook composition
-
-Shared resident startup now connects the global resource claim, late system
+**v0277 (integrated VDD startup and page-hook composition):** Shared resident startup now connects the global resource claim, late system
 identity and port/hook installation, actual system image capture/replay, mapping
 audit, native I/O, page routing and deferred switcher. The C page hook can
 dispatch direct mapping, guarded physical owner bytes and private V86 bytes
@@ -972,9 +798,7 @@ The actual selected native platform binding, public services, PM/V86 lifecycle
 and LE link remain incomplete; this is not an installable independent VDD yet.
 See [selected runtime integration](docs/v0277-selected-runtime.md).
 
-### v0278 — VM lifecycle, ring-0 service ABI and resident link graph
-
-The selected runtime can now integrate qualified firmware text seed,
+**v0278 (VM lifecycle, ring-0 service ABI and resident link graph):** The selected runtime can now integrate qualified firmware text seed,
 per-VM allocation and BIOS/image initialization, private guest binding,
 suspend/resume, stop/destruction and exact queued-focus cancellation.
 Explicit missing text provenance permits system-only bootstrap, not invented
@@ -986,9 +810,7 @@ Native selected-platform authority, actual PM/remaining service and grabber
 providers, shutdown and LE link still remain. See
 [VM lifecycle and service integration](docs/v0278-session-services.md).
 
-### v0279 — selected native entry and PM transport
-
-The selected resident DDB now owns and binds its contexts before native
+**v0279 (selected native entry and PM transport):** The selected resident DDB now owns and binds its contexts before native
 resource reservation, rather than leaving the three entry globals
 unresolved. The PM API has checked client-frame transport (not a matched
 API implementation); the V86 API is not advertised. The actual GNU
@@ -999,9 +821,7 @@ Watcom link recipe. It requires both real implementations and emits
 only a noninstallable raw LE. See
 [selected native entry and PM transport](docs/v0279-selected-entry-pm.md).
 
-### v0280 — concrete selected system-only VDD lab
-
-Actual native VGA and 1 MiB ET4000AX board bindings, selected callback
+**v0280 (concrete selected system-only VDD lab):** Actual native VGA and 1 MiB ET4000AX board bindings, selected callback
 provenance/current system roster checks, PG_SYS and VMCB client services,
 native owner routes, explicit guest veto and original firmware VRAM/video
 BDA shutdown restore. The restricted system-only candidate is a clean
@@ -1014,35 +834,27 @@ Do not install the raw image. Actual Watcom/LE qualification and supported
 service behavior remain pending. See
 [concrete selected native system lab](docs/v0280-native-system-lab.md).
 
-### v0281 — resident Watcom memory ABI
-
-Native v0280 raw build exposed mismatched memory symbol decoration.
+**v0281 (resident Watcom memory ABI):** Native v0280 raw build exposed mismatched memory symbol decoration.
 The resident C memory definitions now follow the callers' string.h
 declarations and explicitly use Watcom's 32-bit register calling
 convention. The VDD remains freestanding with no linked C runtime.
 The raw build command and installation restriction are unchanged.
 See [v0281 handoff](handoff/HANDOFF-v0281.md).
 
-### v0282 — actual Watcom raw VDD and packed laboratory candidate
-
-User's ET4000AX native raw link succeeds. The replacement-specific
+**v0282 (actual Watcom raw VDD and packed laboratory candidate):** User's ET4000AX native raw link succeeds. The replacement-specific
 packer audits the actual MAP, materializes zero BSS, preserves the
 original VDD DDB/service table, and rebases 176 relocations into one
 22-page permanent LE object (77 targets above FFFFh). The result
 is PALVLAB.386 for a restricted disposable system-only boot, not a
 functional replacement yet. See [native packing and boot test](docs/v0282-native-vdd-pack.md).
 
-### v0283 — opt-in first-boot trace in the replacement VDD
-
-Actual stock-VGA baseline plus v0282 PALVLAB boots to splash, then
+**v0283 (opt-in first-boot trace in the replacement VDD):** Actual stock-VGA baseline plus v0282 PALVLAB boots to splash, then
 exits before a fresh boot log. Explicit ISABugger-only debug build
 preserves the actual VDD startup stage and first failure outside
 guest video/memory; ordinary builds retain no trace I/O. Distinct
 PALVDBG.386 candidate. See [trace and next test](docs/v0283-native-boot-trace.md).
 
-### v0284 — early system cursor metadata
-
-Actual v0283 native trace 63:03 identifies a terminal ring-0
+**v0284 (early system cursor metadata):** Actual v0283 native trace 63:03 identifies a terminal ring-0
 Hide_Cursor refusal at most recent Device_Init. Shared service
 admission now permits the documented cursor-presentation metadata
 of the exact creating system lifetime after registration and before
@@ -1051,9 +863,7 @@ Further trace distinguishes ingress, admission/scope and execution
 refusals. VGA and ET4000AX selected-host regression; native boot
 still pending. See [v0284 startup services](docs/v0284-startup-cursor-services.md).
 
-### v0285 — native entry state independent of text seed
-
-Actual v0284 native trace 47:12 at Sys_VM_Init shows WIN.COM's
+**v0285 (native entry state independent of text seed):** Actual v0284 native trace 47:12 at Sys_VM_Init shows WIN.COM's
 graphics logo precedes the protected-mode snapshot. Capture
 mode-independent entry BDA and actual hardware, not assumed
 DOS text state; strict guest text seed remains separate.
@@ -1062,9 +872,7 @@ ET4000AX selected platform tested from text and graphics;
 native boot and correct DOS handback still pending.
 See [v0285 entry state](docs/v0285-native-entry-video-state.md).
 
-### v0286 — resident system-only grab registration
-
-Actual v0285 trace 68:02 identifies the next public service
+**v0286 (resident system-only grab registration):** Actual v0285 trace 68:02 identifies the next public service
 refusal, VDD_Get_GrabRtn. Correct the device-wide no-input
 lookup with a permanent callback for the system-only lab:
 unsupported grab attempts do not produce images or events.
@@ -1073,9 +881,7 @@ lifetime and live-runtime checks. Packer audits the callback
 and address relocation, and 69:nn distinguishes runtime-gate
 refusal. See [v0286 grab registration](docs/v0286-system-only-grab-registration.md).
 
-### v0287 — protected-mode application notifications
-
-Actual fresh v0286 trace 15:15 identifies Begin_PM_App
+**v0287 (protected-mode application notifications):** Actual fresh v0286 trace 15:15 identifies Begin_PM_App
 control refusal, past the prior grab-registration boundary.
 Recognize both PM app lifetime notifications (15h/16h),
 without treating applications as new video VM owners.
@@ -1084,9 +890,7 @@ informational no-effect notice. Both selected boards retain
 all previous video ownership, capture and access gates.
 See [v0287 PM app notices](docs/v0287-pm-app-notifications.md).
 
-### v0288 — actual native display initialization page failure
-
-Actual v0287 fresh stock VGA boot log reaches USER display
+**v0288 (actual native display initialization page failure):** Actual v0287 fresh stock VGA boot log reaches USER display
 initialization, with 60:A0 trace at the hooked VGA page
 callback. Retain exact page-route failure and already-read
 PTE witness; trace 70..7D partitions ingress, scheduler/
@@ -1095,9 +899,7 @@ No new access policy or extra VMM/hardware reads. Both
 selected board regressions cover failure encoding and
 unchanged quarantine. See [v0288 page evidence](docs/v0288-native-page-failure-evidence.md).
 
-### v0289 — distinguish inactive physical VGA apertures
-
-Actual v0288 display startup trace 75:00 proves owner layout
+**v0289 (distinguish inactive physical VGA apertures):** Actual v0288 display startup trace 75:00 proves owner layout
 admission refused before direct physical mapping. A qualified
 inactive VGA subwindow now has an explicit empty VRAM footprint
 while remaining tracked as an exposed page for future mode
@@ -1107,9 +909,7 @@ tests pass. If still unproven, trace exact page and standard
 register shadow. No installed filename or SYSTEM.INI changes.
 See [v0289 aperture admission](docs/v0289-inactive-vga-apertures.md).
 
-### v0290 — owner-map seed is part of fenced restore
-
-Repeated verified v0289 native 75:00 with no valid shadow
+**v0290 (owner-map seed is part of fenced restore):** Repeated verified v0289 native 75:00 with no valid shadow
 diagnostic. A selected map seed must succeed before the restore
 transaction publishes a physical owner; positive route
 publication and page projection validate epoch evidence separately
@@ -1118,9 +918,7 @@ Both selected board injection regressions and native/packer tests
 pass. Installed naming and repaired SYSTEM.INI unchanged.
 See [v0290 owner-map publication](docs/v0290-owner-map-publication.md).
 
-### v0291 — passive VGA reads and first owner loss evidence
-
-Actual v0290 trace 7E:A0 green 05 confirms post-seed invalidation
+**v0291 (passive VGA reads and first owner loss evidence):** Actual v0290 trace 7E:A0 green 05 confirms post-seed invalidation
 rather than missing initialization. Qualify passive CRTC reads
 on explicitly selected adapters with approved current readback;
 unknown and contradictory operations retain existing refusals.
@@ -1130,9 +928,7 @@ pass. Unexpected native reboot remains unqualified; use backed-up
 VM and cold restart after failed startup. See
 [v0291 observation and handback](docs/v0291-owner-observation-and-handback.md).
 
-### v0292 — inactive CRTC writes
-
-The v0291 trace identified an inactive 03B4h selector write during
+**v0292 (inactive CRTC writes):** The v0291 trace identified an inactive 03B4h selector write during
 display initialization and a shutdown failure. Both selected VGA
 models now check Misc and the active selector after inactive writes.
 Data writes retain the pre-OUT fence. Desktop startup and normal
@@ -1140,67 +936,51 @@ DOS return still require native verification. See
 [inactive CRTC writes](docs/v0292-inactive-crtc-writes.md) and
 [the test procedure](handoff/HANDOFF-v0292.md).
 
-### v0293 — physical owner KEY sequence
-
-The v0292 trace identified the ET4000AX KEY enable prefix. The
+**v0293 (physical owner KEY sequence):** The v0292 trace identified the ET4000AX KEY enable prefix. The
 shared owner map now blocks access during a board-defined sequence.
 Only the ET4000AX backend qualifies the active continuation and
 checks Misc and bank. The traced lab build distinguishes shutdown
 failure stages. See [v0293 diagnostics](docs/v0293-owner-key-sequence.md)
 and [native procedure](handoff/HANDOFF-v0293.md).
 
-### v0294 — Misc read during KEY enable
-
-The ET4000AX backend permits one matching Misc read between the
+**v0294 (Misc read during KEY enable):** The ET4000AX backend permits one matching Misc read between the
 two physical KEY writes. Access stays fenced through completion.
 Traced shutdown now identifies outer control failures separately.
 See [diagnostic codes](docs/v0294-owner-key-misc.md) and
 [native test procedure](handoff/HANDOFF-v0294.md).
 
-### v0295 — checked extension register reads
-
-The ET4000AX physical owner now checks CR32–CR37 and SR06–SR07
+**v0295 (checked extension register reads):** The ET4000AX physical owner now checks CR32–CR37 and SR06–SR07
 reads against the restored inventory, current selector and Misc.
 Contradictions still invalidate the owner map. Native desktop and
 DOS return remain pending. See [implementation notes](docs/v0295-owner-inventory-reads.md)
 and [native test procedure](handoff/HANDOFF-v0295.md).
 
-### v0296 — repeated compatibility control write
-
-The ET4000AX owner checks supported same-value CR34 writes after
+**v0296 (repeated compatibility control write):** The ET4000AX owner checks supported same-value CR34 writes after
 closing exposed pages. Refused CR34 requests can now report both
 the requested and saved bytes. Native desktop and DOS return remain
 pending. See [implementation notes](docs/v0296-owner-control-write.md)
 and [native test procedure](handoff/HANDOFF-v0296.md).
 
-### v0297 — observe CR31 within the current physical owner epoch
-
-The selected ET4000AX backend records a checked owner read of CR31
+**v0297 (observe CR31 within the current physical owner epoch):** The selected ET4000AX backend records a checked owner read of CR31
 and verifies subsequent reads and same-value writes. It adds no
 startup probe or restore write. Native desktop and DOS handback
 remain pending. See [implementation notes](docs/v0297-owner-cr31.md)
 and [native test procedure](handoff/HANDOFF-v0297.md).
 
-### v0298 — sequencer control writes
-
-The ET4000AX owner verifies exact SR06 and SR07 repeats against
+**v0298 (sequencer control writes):** The ET4000AX owner verifies exact SR06 and SR07 repeats against
 the saved inventory. Traced builds also report blocked standard
 reset, clock and Misc requests. Native desktop and DOS handback
 remain pending. See [diagnostics](docs/v0298-sequencer-controls.md)
 and [native test procedure](handoff/HANDOFF-v0298.md).
 
-### v0299 — physical CRTC control writes
-
-The ET4000AX owner uses one lookup for the saved indexed register
+**v0299 (physical CRTC control writes):** The ET4000AX owner uses one lookup for the saved indexed register
 inventory. It verifies exact repeats across CR32–CR37 and refuses
 alternate read-modify-write mode at owner-map initialization.
 Native desktop and DOS return remain pending. See
 [implementation notes](docs/v0299-owner-crtc-controls.md) and
 [native test procedure](handoff/HANDOFF-v0299.md).
 
-### v0300 — scanout changes during Windows startup
-
-The ET4000AX backend tracks verified changes to the display and cursor
+**v0300 (scanout changes during Windows startup):** The ET4000AX backend tracks verified changes to the display and cursor
 start address bits and the high vertical scanout bits, and can replay
 them during blanked context restore. The traced system-only VDD can
 capture owner I/O, page refusal and shutdown results to a host file on
@@ -1210,201 +990,119 @@ and normal DOS return remain unverified. See the
 [one-boot procedure](handoff/HANDOFF-v0300.md) and
 [technical notes](docs/v0300-scanout-and-startup-trace.md).
 
-### v0301 — sequencer reset during stock VGA startup
-
-The native COM2 trace shows that page admission was blocked during
+**v0301 (sequencer reset during stock VGA startup):** The native COM2 trace shows that page admission was blocked during
 sequencer reset before the first unsupported CR3F write. PALVCTX
 can reproduce the reset prefix in DOS and check banked VRAM, latches,
 extension registers and palette access. The next run uses
 [the DOS test procedure](handoff/HANDOFF-v0301.md). See
 [the captured sequence and test scope](docs/v0301-reset-qualification.md).
 
-### v0302 — corrected ET4000AX latch measurement
-
-The v0301 DOS probe stopped before reset in both starting modes.
+**v0302 (corrected ET4000AX latch measurement):** The v0301 DOS probe stopped before reset in both starting modes.
 PALVCTX RESET now uses the existing banked mode-1 latch snapshot
 and runs the full VRAM comparisons independently. See the
 [one-command DOS test](handoff/HANDOFF-v0302.md) and
 [native findings](docs/v0302-reset-latch-witness.md).
 
-### v0303 — qualified owner reset and CR3F repeat
-
-The v0302 native DOS run retained 1 MiB of VRAM and the four latch
+**v0303 (qualified owner reset and CR3F repeat):** The v0302 native DOS run retained 1 MiB of VRAM and the four latch
 bytes in both tested modes. The system-only VDD now verifies the
 measured reset sequence with pages closed, checks the live pipeline
 on release, and verifies the subsequent CR3F zero repeat. Follow the
 [Windows test procedure](handoff/HANDOFF-v0303.md) and see the
 [native measurements and qualification limits](docs/v0303-qualified-owner-reset.md).
 
-### v0304 — extended attribute writes during display startup
-
-The v0303 status card identifies an AC16 data OUT. The v0304 overlay
+**v0304 (extended attribute writes during display startup):** The v0303 status card identifies an AC16 data OUT. The v0304 overlay
 pairs an extended DOS qualification with the updated system-only VDD,
 covering the observed AC16 and AC17 zero repeats and subsequent KEY sequence.
 See the [test procedure](handoff/HANDOFF-v0304.md) and
 [measurements and VDD behavior](docs/v0304-owner-attribute-repeats.md).
 
-### v0305 — protected-mode display initialization
-
-The system-only Win3.1 VDD now accepts the VGA display driver's address
+**v0305 (protected-mode display initialization):** The system-only Win3.1 VDD now accepts the VGA display driver's address
 notification. Native v0304 passed DOS qualification and reached the PM
 interface during Windows startup. Follow the [v0305 desktop and exit
 test](handoff/HANDOFF-v0305.md).
 
-### v0306 — DOS handback after the first Enhanced-mode desktop
-
-v0305 launched Program Manager and returned far enough to run DOS VER. The
+**v0306 (DOS handback after the first Enhanced-mode desktop):** v0305 launched Program Manager and returned far enough to run DOS VER. The
 VM subsequently rebooted. v0306 qualifies the observed text-mode reset in
 the system-only VDD and adds a DOS measurement for this direction of travel.
 See the [evidence](docs/v0306-desktop-and-text-return.md) and the
 [native procedure](handoff/HANDOFF-v0306.md).
 
-### v0307 — text attributes and font access during DOS handback
-
-The native v0306 text reset completed. Windows then requested a font
+**v0307 (text attributes and font access during DOS handback):** The native v0306 text reset completed. Windows then requested a font
 page after writing the extended text attributes and selecting plane 2.
 v0307 handles this sequence in the system-only AX backend. See the
 [trace analysis](docs/v0307-text-attributes-and-font-access.md) and
 [native test](handoff/HANDOFF-v0307.md).
 
-### v0308 — B800 text-page refusal
-
-The v0307 DOS font test passed. The pre-mouse screenshot records a later
+**v0308 (B800 text-page refusal):** The v0307 DOS font test passed. The pre-mouse screenshot records a later
 B800 page refusal. See the [decoder](docs/v0308-b800-refusal.md) and
 [Windows test](handoff/HANDOFF-v0308.md).
 
-### v0309 — screen blanking during text handback
-
-The v0308 register snapshot identified SR01 bit 5 as the sole mismatch
+**v0309 (screen blanking during text handback):** The v0308 register snapshot identified SR01 bit 5 as the sole mismatch
 on a B800 text-page demand. v0309 handles that display state in the
 qualified system-only text decoder. See the [evidence](docs/v0309-blanked-text-handback.md)
 and the [native exit test](handoff/HANDOFF-v0309.md).
 
-### v0310 — system-only native handback checkpoint
-
-Two v0309 Enhanced sessions returned to responsive DOS, including one with
+**v0310 (system-only native handback checkpoint):** Two v0309 Enhanced sessions returned to responsive DOS, including one with
 a group opened by mouse. See the [native results](docs/v0310-system-only-handback.md).
 
-### v0311 — Windows 3.1 update notification contract
+**v0311 (Windows 3.1 update notification contract):** The VGA keyboard hook and virtual mouse driver request an early per-VM display change check. See the [caller contract](docs/v0311-check-update-soon.md) and [handoff](handoff/HANDOFF-v0311.md).
 
-The VGA keyboard hook and virtual mouse driver request an early per-VM display change check. See the [caller contract](docs/v0311-check-update-soon.md) and [handoff](handoff/HANDOFF-v0311.md).
+**v0312 (retail Check_Update_Soon comparison):** The supplied Windows 3.1 executable confirms both input hooks and the deferred display check. See the [retail evidence](docs/v0312-retail-update-soon.md).
 
-### v0312 — retail Check_Update_Soon comparison
+**v0313 (full-screen update hints):** The system-only lab implements the full-screen return for Windows 3.1 Check_Update_Soon. See the [v0313 handoff](handoff/HANDOFF-v0313.md).
 
-The supplied Windows 3.1 executable confirms both input hooks and the deferred display check. See the [retail evidence](docs/v0312-retail-update-soon.md).
+**v0314 (windowed DOS change-check scheduling):** Repeated input hints share a per-VM deadline. Timeout and keyboard polling issue one change check. See the [qualification and build commands](handoff/HANDOFF-v0314.md).
 
-### v0313 — full-screen update hints
+**v0315 (windowed DOS text updates):** Deferred change checks now compare the private 80×25 text page against its last acknowledged frame. The [v0315 handoff](handoff/HANDOFF-v0315.md) gives the supported layout and build commands.
 
-The system-only lab implements the full-screen return for Windows 3.1 Check_Update_Soon. See the [v0313 handoff](handoff/HANDOFF-v0313.md).
+**v0316 (Windows 3.1 display event test):** The shared display-event transport can be tested in a real DOS window with PALDISP.386 and PALDISP.EXE. See the [build and VM instructions](handoff/HANDOFF-v0316.md).
 
-### v0314 — windowed DOS change-check scheduling
+**v0317 (native DOS VM timeout):** The v0316 DOS-window event received a matched shell acknowledgment. The [v0317 test](handoff/HANDOFF-v0317.md) places a five-millisecond VM execution timer before that delivery and reports both observations.
 
-Repeated input hints share a per-VM deadline. Timeout and keyboard polling issue one change check. See the [qualification and build commands](handoff/HANDOFF-v0314.md).
+**v0318 (DOS keyboard-status poll test):** The v0317 DOS window displayed the timer and completion PASS. The [v0318 handoff](handoff/HANDOFF-v0318.md) gives the focused fourth-poll test and an explicit DOS report path.
 
-### v0315 windowed DOS text updates
+**v0319 (ordinary windowed display checks):** The [v0319 handoff](handoff/HANDOFF-v0319.md) records the native fourth-poll pass and the shared session test for DOS screen changes without input.
 
-Deferred change checks now compare the private 80×25 text page against its last acknowledged frame. The [v0315 handoff](handoff/HANDOFF-v0315.md) gives the supported layout and build commands.
+**v0320 (native VM timers for windowed updates):** The resident session adapter binds ordinary and early deadlines to the Windows VM timer. The [v0320 handoff](handoff/HANDOFF-v0320.md) gives the two-file installation and a DOS-window test of concurrent deadlines.
 
-### v0316 Windows 3.1 display event test
+**v0321 (DOS guest video backing):** The [v0321 handoff](handoff/HANDOFF-v0321.md) covers recovery after Windows fails to release a guest video allocation.
 
-The shared display-event transport can be tested in a real DOS window with PALDISP.386 and PALDISP.EXE. See the [build and VM instructions](handoff/HANDOFF-v0316.md).
+**v0322 (private guest bindings):** The [v0322 handoff](handoff/HANDOFF-v0322.md) covers resident VGA and ET4000AX guest preparation and timing refresh.
 
-### v0317 native DOS VM timeout
+**v0323 (DOS guest BIOS video data):** The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and verified video data initialization before guest publication.
 
-The v0316 DOS-window event received a matched shell acknowledgment. The [v0317 test](handoff/HANDOFF-v0317.md) places a five-millisecond VM execution timer before that delivery and reports both observations.
+**v0324 (DOS guest BIOS page observation):** [PALDISP /BDA](handoff/HANDOFF-v0324.md) checks guest and system page-zero mappings during initialization and at the DOS prompt.
 
-### v0318 DOS keyboard-status poll test
+**v0326 (BIOS page comparison):** [PALDISP /BDA](handoff/HANDOFF-v0326.md) records system, guest and current low page-zero mappings independently.
 
-The v0317 DOS window displayed the timer and completion PASS. The [v0318 handoff](handoff/HANDOFF-v0318.md) gives the focused fourth-poll test and an explicit DOS report path.
+**v0327 (locked system BIOS page):** [PALDISP /BDA](handoff/HANDOFF-v0327.md) compares a locked system page reference with live guest and system mappings.
 
-### v0319 ordinary windowed display checks
+**v0328 (BIOS instance switching):** [Retail VMM and VDDVGA findings](handoff/HANDOFF-v0328.md) and the corresponding PALDISP /BDA observation.
 
-The [v0319 handoff](handoff/HANDOFF-v0319.md) records the native fourth-poll pass and the shared session test for DOS screen changes without input.
+**v0329 (BIOS instance registration):** [Device_Init registration and focused build](handoff/HANDOFF-v0329.md) for guest-capable Windows 3.1 sessions.
 
-### v0320 native VM timers for windowed updates
+**v0330 (Switched BIOS data):** [Guest initialization and host checks](handoff/HANDOFF-v0330.md) for the two BIOS video ranges.
 
-The resident session adapter binds ordinary and early deadlines to the Windows VM timer. The [v0320 handoff](handoff/HANDOFF-v0320.md) gives the two-file installation and a DOS-window test of concurrent deadlines.
+**v0331 (DOS cursor isolation):** [Two-window stock VGA observation](handoff/HANDOFF-v0331.md) using PALDISP /A and /B.
 
-### v0321 DOS guest video backing
+**v0332 (DOS cursor at guest startup):** [Observe a newly created DOS window](handoff/HANDOFF-v0332.md) with PALDISP /NEW. Reports reuse PALDISP.TXT.
 
-The [v0321 handoff](handoff/HANDOFF-v0321.md) covers recovery after Windows fails to release a guest video allocation.
+**v0333 (Second BIOS video range):** [Observe the seven bytes at 0484h across DOS startup](handoff/HANDOFF-v0333.md) with PALDISP /NEW.
 
-### v0322 private guest bindings
+**v0334 (Consolidated Windows 3.1 BIOS diagnostic):** [Run PALDISP /ALL](handoff/HANDOFF-v0334.md) once to collect startup mappings, timer and display results, inactive VM metadata, four BIOS ranges and the cursor control in PALDISP.TXT.
 
-The [v0322 handoff](handoff/HANDOFF-v0322.md) covers resident VGA and ET4000AX guest preparation and timing refresh.
+**v0335 (Resident guest BIOS safeguards):** [Startup mapping, scheduler, roster and BIOS checks](handoff/HANDOFF-v0335.md) for guest-capable Windows 3.1 sessions. The selected lab platform remains system-only.
 
-### v0323 DOS guest BIOS video data
+**v0336 (Guest lifecycle):** [Guest admission and teardown checks](handoff/HANDOFF-v0336.md) validate the VM roster before guest allocation and during lifecycle notifications.
 
-The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and verified video data initialization before guest publication.
+**v0337 (Windows 3.1 VM lifecycle observation):** [Collect two guest lifetimes](handoff/HANDOFF-v0337.md) with one PALDISP /LIFE report.
 
-### v0324 DOS guest BIOS page observation
+**v0338 (Windows 3.1 early resume):** [Handle VM_Resume before critical initialization](handoff/HANDOFF-v0338.md) and replay the native lifetime sequence on both modeled boards.
 
-[PALDISP /BDA](handoff/HANDOFF-v0324.md) checks guest and system page-zero mappings during initialization and at the DOS prompt.
+**v0339 (Private DOS guest lab):** [Build the separate one-guest raw image](handoff/HANDOFF-v0339.md) and run its host integration check. The image cannot yet run DOS applications.
 
-### v0326 BIOS page comparison
+**v0340 (Guarded private text access):** [Exercise B800 byte reads and writes with a simulated VMM](handoff/HANDOFF-v0340.md). Native guest retirement remains disabled.
 
-[PALDISP /BDA](handoff/HANDOFF-v0326.md) records system, guest and current low page-zero mappings independently.
+**v0341 (Private guest Get_ModTime):** [Check the last video write time with a simulated system clock](handoff/HANDOFF-v0341.md). Native clock integration is pending.
 
-### v0327 locked system BIOS page
-
-[PALDISP /BDA](handoff/HANDOFF-v0327.md) compares a locked system page reference with live guest and system mappings.
-
-### v0328 BIOS instance switching
-
-[Retail VMM and VDDVGA findings](handoff/HANDOFF-v0328.md) and the corresponding PALDISP /BDA observation.
-
-### v0329 BIOS instance registration
-
-[Device_Init registration and focused build](handoff/HANDOFF-v0329.md) for guest-capable Windows 3.1 sessions.
-
-### v0330 Switched BIOS data
-
-[Guest initialization and host checks](handoff/HANDOFF-v0330.md) for the two BIOS video ranges.
-
-### v0331 DOS cursor isolation
-
-[Two-window stock VGA observation](handoff/HANDOFF-v0331.md) using PALDISP /A and /B.
-
-### v0332 DOS cursor at guest startup
-
-[Observe a newly created DOS window](handoff/HANDOFF-v0332.md) with PALDISP /NEW. Reports reuse PALDISP.TXT.
-
-### v0333 Second BIOS video range
-
-[Observe the seven bytes at 0484h across DOS startup](handoff/HANDOFF-v0333.md) with PALDISP /NEW.
-
-### v0334 Consolidated Windows 3.1 BIOS diagnostic
-
-[Run PALDISP /ALL](handoff/HANDOFF-v0334.md) once to collect startup mappings, timer and display results, inactive VM metadata, four BIOS ranges and the cursor control in PALDISP.TXT.
-
-### v0335 Resident guest BIOS safeguards
-
-[Startup mapping, scheduler, roster and BIOS checks](handoff/HANDOFF-v0335.md) for guest-capable Windows 3.1 sessions. The selected lab platform remains system-only.
-
-### v0336 Guest lifecycle
-
-[Guest admission and teardown checks](handoff/HANDOFF-v0336.md) validate the VM roster before guest allocation and during lifecycle notifications.
-
-### v0337 Windows 3.1 VM lifecycle observation
-
-[Collect two guest lifetimes](handoff/HANDOFF-v0337.md) with one PALDISP /LIFE report.
-
-### v0338 Windows 3.1 early resume
-
-[Handle VM_Resume before critical initialization](handoff/HANDOFF-v0338.md) and replay the native lifetime sequence on both modeled boards.
-
-### v0339 Private DOS guest lab
-
-[Build the separate one-guest raw image](handoff/HANDOFF-v0339.md) and run its host integration check. The image cannot yet run DOS applications.
-
-### v0340 Guarded private text access
-
-[Exercise B800 byte reads and writes with a simulated VMM](handoff/HANDOFF-v0340.md). Native guest retirement remains disabled.
-
-### v0341 Private guest Get_ModTime
-
-[Check the last video write time with a simulated system clock](handoff/HANDOFF-v0341.md). Native clock integration is pending.
-
-### v0342 Private guest system clock
-
-[Build the raw private guest with the resident VMM clock](handoff/HANDOFF-v0342.md). The system-only build excludes this wrapper.
+**v0342 (Private guest system clock):** [Build the raw private guest with the resident VMM clock](handoff/HANDOFF-v0342.md). The system-only build excludes this wrapper.
