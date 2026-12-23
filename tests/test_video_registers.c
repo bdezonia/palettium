@@ -7161,7 +7161,11 @@ static rg_u8 sys_bda[4096],sys_bda_expected[4096];
 static unsigned sys_bda_bad,sys_bda_stores;
 static int sys_pte(unsigned long a,unsigned long *v)
 {
-    if(private_case && switched_active) return life_pte(a,v);
+    if(private_case && switched_active) {
+        if(a>=LIFE_HIGH+4096UL && a<LIFE_HIGH+0x100000UL)
+            a=NV_HIGH+(a-LIFE_HIGH);
+        return life_pte(a,v);
+    }
     if(a<4096UL || (a>=NV_HIGH && a<NV_HIGH+4096UL)) {
         *v=(a>=NV_HIGH && sys_bda_bad==1?0x11000UL:0x10000UL)|7UL;
         return 1;
@@ -7170,7 +7174,11 @@ static int sys_pte(unsigned long a,unsigned long *v)
 }
 static rg_u8 sys_read(unsigned long a)
 {
-    if(private_case && switched_active) return life_read(a);
+    if(private_case && switched_active) {
+        if(a>=LIFE_HIGH+4096UL && a<LIFE_HIGH+0x100000UL)
+            a=NV_HIGH+(a-LIFE_HIGH);
+        return life_read(a);
+    }
     if(a<4096UL) return sys_bda[a];
     if(a>=NV_HIGH && a<NV_HIGH+4096UL) {
         a-=NV_HIGH;
@@ -7188,9 +7196,58 @@ static void sys_write(unsigned long a,unsigned long v)
         for(i=0;i<4u;++i) sys_bda[a+i]=(rg_u8)(v>>(8u*i));
         return;
     }
-    pm_write(a,v);
+    if(private_case && switched_active) nv_write(a,v);
+    else pm_write(a,v);
 }
-static const PAL_Win31V86Io sys_io={nv_current,nv_locate,sys_pte,sys_read,sys_write};
+static unsigned long sys_locate(unsigned long vm,unsigned long *high)
+{
+    unsigned long frame=nv_locate(vm,high);
+    if(private_case && switched_active) *high=LIFE_HIGH;
+    return frame;
+}
+static const PAL_Win31V86Io sys_io={nv_current,sys_locate,sys_pte,sys_read,sys_write};
+static unsigned private_checks;
+static int private_instruction(RG_VideoVmRef ref,unsigned long page)
+{
+    ++private_checks;
+    return page==0xb8UL && nv_scope(0,ref);
+}
+static void private_text_access(RG_VideoVmRef ref)
+{
+    RG_V86Frame f;
+    unsigned long maps=route_maps,writes=m.aperture_writes,reads=m.aperture_reads;
+    PAL_Win31VddRuntime *r=private_platform.desktop.runtime;
+    RG_VideoVmRef stale=ref;
+    ++stale.generation;
+    nv_init(ref,&f);
+    nv_use_route=1;
+    nv_store(nv_seg[RG_V86_DS],0xa5a5b800UL);
+    nv_code.bytes[2]=2; nv_code.bytes[3]=0;
+    assert(!private_platform.instruction_scope);
+    private_checks=0;
+    assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,101,0xb8,0));
+    assert(!r->config.retire_scope(r->config.cookie,ref));
+    private_platform.instruction_scope=private_instruction;
+    assert(!r->config.retire_scope(r->config.cookie,stale));
+    nv_scope_ok=0;
+    assert(!r->config.retire_scope(r->config.cookie,ref));
+    assert(private_checks==1 && !nv_stores);
+    nv_scope_ok=1;
+    assert(pal_win31_vdd_ingress_leave(PAL_VDD_INGRESS_PAGE));
+    assert(!r->config.retire_scope(r->config.cookie,ref));
+    private_checks=0;
+    assert(pal_vdd_page_resolve_native(0xb8,101));
+    assert(nv_stores==1 && nv_get(0x24)==f.ip+5 && private_checks>1);
+    nv_store(0x24,f.ip);
+    nv_code.bytes[0]=0xa0; nv_code.bytes[1]=2; nv_code.bytes[2]=0;
+    nv_code.size=3;
+    assert(pal_vdd_page_resolve_native(0xb8,101));
+    assert(nv_stores==3 && nv_get(0x24)==f.ip+3 &&
+           nv_get(0x1c)==((f.gpr[0]&~255UL)|0x57UL));
+    assert(route_maps==maps && m.aperture_writes==writes && m.aperture_reads==reads);
+    private_platform.instruction_scope=0;
+    nv_use_route=0;
+}
 static int sys_provider(PAL_VddSelectedConfig *cfg)
 {
     if(private_case)
@@ -7378,6 +7435,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 acc=0;
                 assert(pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_IN,0x3cc));
                 assert(rg_video_map_guest(&r->map,g->storage.entry.ref));
+                private_text_access(g->storage.entry.ref);
                 switched_active=0; nv_vm=vap_current=100;
                 assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
                 assert(sys_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
@@ -7399,8 +7457,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
         assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
-        puts(et?"PASS: ET4000AX private guest platform, veto, reuse, I/O, lifecycle and exit":
-                "PASS: VGA private guest platform, veto, reuse, I/O, lifecycle and exit");
+        puts(et?"PASS: ET4000AX private guest platform, guarded B800 MOV, I/O, lifecycle and exit":
+                "PASS: VGA private guest platform, guarded B800 MOV, I/O, lifecycle and exit");
         return;
     }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&

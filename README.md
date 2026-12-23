@@ -1406,3 +1406,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0339 Private DOS guest lab
 
 [Build the separate one-guest raw image](handoff/HANDOFF-v0339.md) and run its host integration check. The image cannot yet run DOS applications.
+
+## v0340 Guarded private text access
+
+[Exercise B800 byte reads and writes with a simulated VMM](handoff/HANDOFF-v0340.md). Native guest retirement remains disabled.

@@ -456,9 +456,24 @@ static const PAL_Win31GuestBinding *private_lookup(void *cookie,RG_VideoVmRef re
 
 static int private_retire(void *cookie,RG_VideoVmRef ref)
 {
-    /* No native debugger/interrupt-shadow proof yet. */
-    (void)cookie; (void)ref;
-    return 0;
+    /* desktop is the first member of the private platform. */
+    PAL_VddPrivatePlatform *lab=cookie;
+    PAL_VddSystemPlatform *p=&lab->desktop;
+    PAL_Win31VddRuntime *r=p->runtime;
+    const PAL_VddIngress *in=pal_win31_vdd_ingress_current();
+    PAL_VddGuestRecord *g=&lab->guest;
+    unsigned long high=0;
+    if(!lab->instruction_scope || in->kind!=PAL_VDD_INGRESS_PAGE ||
+       in->b<0xb8UL || in->b>0xbfUL || p->terminating || r->session.closing ||
+       ref.handle==r->native.system || !private_scope(p,ref.handle) ||
+       r->config.client->current()!=ref.handle ||
+       !g->initialized || g->terminating || g->presentation!=PAL_VDD_WINDOWED ||
+       g->storage.entry.state!=RG_VM_RUNNABLE ||
+       private_lookup(p,ref)!=&g->binding || !rg_video_map_guest(&r->map,ref) ||
+       !pal_win31_vdd_roster_matches(&r->fence,ref.handle) ||
+       !r->config.client->locate(ref.handle,&high) || !high ||
+       high!=r->session.config.vm_high(ref.handle)) return 0;
+    return lab->instruction_scope(ref,in->b);
 }
 
 int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime *r,

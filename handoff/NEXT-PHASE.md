@@ -1,3 +1,7 @@
+# v0340 Guarded private text access
+
+Read [v0340](HANDOFF-v0340.md) before qualifying native fault provenance.
+
 # v0339 — Private guest platform
 
 Read [v0339](HANDOFF-v0339.md) before implementing private page retirement.

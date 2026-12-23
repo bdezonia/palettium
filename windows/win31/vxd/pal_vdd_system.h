@@ -44,6 +44,10 @@ typedef struct PAL_VddPrivatePlatform {
     PAL_VddGuestRecord guest;
     PAL_VgaTextSeed seed;
     PAL_VddTextPair frames;
+    /* Pure, resident proof of a synchronous guest instruction fault,
+     * with no debug or interrupt shadow to reproduce. Null in raw images.
+     * Rechecked through publication, including after IP changes. */
+    int (*instruction_scope)(RG_VideoVmRef,unsigned long page);
 } PAL_VddPrivatePlatform;
 int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *,PAL_Win31VddRuntime *,
     const PAL_VddSystemBoard *,const PAL_Win31PageServices *,
