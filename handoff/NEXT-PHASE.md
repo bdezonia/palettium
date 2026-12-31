@@ -1,3 +1,7 @@
+# v0359 Protocol check and repeated blocks
+
+Read [v0359](HANDOFF-v0359.md) before selecting a native transport.
+
 # v0358 Changed text blocks
 
 Read [v0358](HANDOFF-v0358.md) before working on the matched provider.

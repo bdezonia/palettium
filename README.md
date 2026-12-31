@@ -1478,3 +1478,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0358 Incremental DOS text transfer
 
 [Reuse unchanged blocks from the previous frame](handoff/HANDOFF-v0358.md).
+
+## v0359 Private grabber protocol negotiation
+
+[Check the reader and VDD versions and reuse repeated screen data](handoff/HANDOFF-v0359.md).

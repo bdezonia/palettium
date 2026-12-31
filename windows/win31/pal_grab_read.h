@@ -19,8 +19,13 @@ typedef struct PAL_GrabImage {
 typedef struct PAL_GrabReader {
     PAL_GrabImage image[2];
     unsigned visible,busy;
+    PAL_GrabExchange endpoint;
+    void *cookie;
 } PAL_GrabReader;
 const PAL_GrabImage *pal_grab_current(const PAL_GrabReader *);
+/* Bind only an independently selected Palettium endpoint. Binding
+ * invalidates all cached frames, including on failed negotiation. */
+int pal_grab_connect(PAL_GrabReader *,PAL_GrabExchange,void *);
 int pal_grab_read(PAL_GrabReader *,PAL_GrabExchange,void *,unsigned long vm,
                   unsigned long generation,unsigned repaint);
 #endif
