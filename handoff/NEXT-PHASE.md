@@ -1,3 +1,7 @@
+# v0352 Grabber stack evidence
+
+Read [v0352](HANDOFF-v0352.md). Compare the retail 3.10 report before writing any callback signatures.
+
 # v0351 VGA.3GR exports recorded
 
 Read [v0351](HANDOFF-v0351.md) before investigating the paint parameters.

@@ -1454,3 +1454,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0351 Win16 viewer margins and blink repaint
 
 [Recorded Windows 3.1 VGA grabber exports](docs/v0351-vga-grabber-exports.txt).
+
+## v0352 Win16 grabber calling conventions
+
+[Inspect NE exports and far returns on Linux](handoff/HANDOFF-v0352.md).

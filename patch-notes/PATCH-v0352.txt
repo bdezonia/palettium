@@ -1,0 +1,7 @@
+Apply over v0351. Viewer border and blinking passed on the native VM. Preserve the VM configuration and PALVDBG.386. No build or installation.
+
+Copy C:\WINDOWS\SYSTEM\VGA.3GR from the VM to ~/dev/palettium/tests/exes/VGA.3GR on Linux. Keep the binary local. Run from the source root with Python 3 and GNU binutils.
+
+    python3 tools/win31_grab_abi.py tests/exes/VGA.3GR > tests/exes/paldisp.txt
+
+Return paldisp.txt. No VM rerun.
