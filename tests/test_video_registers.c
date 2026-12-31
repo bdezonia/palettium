@@ -7308,6 +7308,45 @@ static void private_text_access(RG_VideoVmRef ref)
     private_platform.undebugged_status=0;
     nv_use_route=0;
 }
+static void private_ram_page(PAL_VddSession *s,PAL_VddGuestRecord *g)
+{
+    static PAL_VddTextBaseline base;
+    static rg_u8 ram[4096],original[MAX_VRAM];
+    static PAL_VddTextFrame frame;
+    RG_VideoVmRef ref=g->storage.entry.ref,stale=ref;
+    PAL_VgaLatchImage latch=g->storage.image.latches;
+    rg_offset capacity=g->storage.store.capacity,plane=capacity/4UL;
+    unsigned i,ticks=private_ticks;
+    unsigned long maps=route_maps,writes=m.aperture_writes,reads=m.aperture_reads;
+    ++stale.generation;
+    memset(&base,0,sizeof(base));
+    memcpy(original,life_memory,capacity);
+    assert(!pal_win31_vdd_text_export(s,stale,&base,ram));
+    assert(pal_win31_vdd_text_export(s,ref,&base,ram));
+    assert(!pal_win31_vdd_text_export(s,ref,&base,ram));
+    assert(pal_win31_vdd_text_commit(s,ref,&base,ram) && private_ticks==ticks);
+    for(i=0;i<sizeof(ram);++i) {
+        rg_offset off=(i&1u)*plane+(i&~1u);
+        assert(ram[i]==original[off]);
+        ram[i]^=(rg_u8)(1u+i%255u);
+    }
+    assert(!pal_win31_vdd_text_commit(s,stale,&base,ram));
+    g->storage.image.regs.seq[2]^=1;
+    assert(!pal_win31_vdd_text_commit(s,ref,&base,ram));
+    g->storage.image.regs.seq[2]^=1;
+    life_memory[plane+4094]^=1;
+    assert(!pal_win31_vdd_text_commit(s,ref,&base,ram));
+    life_memory[plane+4094]^=1;
+    assert(!memcmp(original,life_memory,capacity) && private_ticks==ticks);
+    assert(pal_win31_vdd_text_commit(s,ref,&base,ram) && private_ticks==ticks+1);
+    for(i=0;i<sizeof(ram);++i) original[(i&1u)*plane+(i&~1u)]=ram[i];
+    assert(!memcmp(original,life_memory,capacity));
+    assert(pal_win31_vdd_capture_text(s,g,&frame) && !memcmp(frame.cells,ram,4000));
+    assert(pal_win31_vdd_text_commit(s,ref,&base,ram) && private_ticks==ticks+1);
+    assert(!memcmp(&latch,&g->storage.image.latches,sizeof(latch)));
+    assert(route_maps==maps && m.aperture_reads==reads && m.aperture_writes==writes);
+    private_time(private_now);
+}
 static int sys_provider(PAL_VddSelectedConfig *cfg)
 {
     if(private_case)
@@ -7506,6 +7545,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 private_time(0);
                 assert(private_ticks==2);
                 private_text_access(g->storage.entry.ref);
+                private_ram_page(&r->session,g);
                 switched_active=0; nv_vm=vap_current=100;
                 assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
                 assert(sys_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
@@ -7527,8 +7567,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
         assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
-        puts(et?"PASS: ET4000AX private guest platform, V86 context checks, guarded B800 MOV, Get_ModTime, lifecycle and exit":
-                "PASS: VGA private guest platform, V86 context checks, guarded B800 MOV, Get_ModTime, lifecycle and exit");
+        puts(et?"PASS: ET4000AX private guest platform, 4096-byte B800 RAM round trip, guarded MOV, Get_ModTime, lifecycle and exit":
+                "PASS: VGA private guest platform, 4096-byte B800 RAM round trip, guarded MOV, Get_ModTime, lifecycle and exit");
         return;
     }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&

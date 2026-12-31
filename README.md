@@ -1426,3 +1426,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0344 Private guest V86 context checks
 
 [Apply the v0343 observations to private guest fault checks](handoff/HANDOFF-v0344.md). The native lab remains link-only.
+
+## v0345 Private text page transfer
+
+[Round-trip the first 4 KiB of B800 through guest RAM](handoff/HANDOFF-v0345.md). Native mappings remain disabled.

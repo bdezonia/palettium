@@ -139,6 +139,15 @@ int pal_win31_vdd_update_hint(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_update_timeout(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket);
 int pal_win31_vdd_update_poll(PAL_VddSession *,RG_VideoVmRef,unsigned ah);
 int pal_win31_vdd_queue_frame(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,int boosted);
+/* Caller owns a disjoint 4096-byte RAM page and zeroed baseline.
+ * Serialize against all writers. Seed before exposure and revoke every
+ * writable alias before commit. These helpers do not install mappings. */
+typedef struct PAL_VddTextBaseline {
+    RG_VideoVmRef ref;
+    rg_u8 bytes[4096];
+} PAL_VddTextBaseline;
+int pal_win31_vdd_text_export(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,rg_u8 *);
+int pal_win31_vdd_text_commit(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,const rg_u8 *);
 int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);
 int pal_win31_vdd_display_complete(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
                                    int delivered);

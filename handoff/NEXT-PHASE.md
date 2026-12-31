@@ -1,3 +1,7 @@
+# v0345 Private text page transfer
+
+Read [v0345](HANDOFF-v0345.md) before adding mapping and revocation.
+
 # v0344 Private guest V86 context checks
 
 Read [v0344](HANDOFF-v0344.md) before changing guest memory access.

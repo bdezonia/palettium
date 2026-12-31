@@ -16,15 +16,12 @@ static int same_layout(const PAL_VgaRegisterState *r,const PAL_VgaRegisterState 
            !memcmp(r->crtc+16,seed->crtc+16,9);
 }
 
-int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTextFrame *f)
+static int text_ready(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
     PAL_VgaVmStorage *v=&g->storage;
     const PAL_VgaTextSeed *seed=s->config.seed;
     const PAL_VgaRegisterState *r=&v->image.regs;
     const RG_VideoStore *store=&v->store;
-    rg_offset plane=store->capacity/4UL;
-    rg_u8 bytes[80];
-    unsigned p,i,j;
     if(!seed->valid || seed->binding!=v->binding || v->image.binding!=v->binding ||
        v->image.store!=store || v->guest.memory.image!=&v->image ||
        rg_video_map_guest(&s->runtime->map,v->entry.ref)!=&v->slot ||
@@ -35,6 +32,79 @@ int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTe
            !v->guest.ops->text_layout_matches(v->image.extra,seed->extra)) return 0;
     } else if(v->image.extra || seed->extra) return 0;
 
+    return 1;
+}
+
+static PAL_VgaVmStorage *page_guest(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
+    if(!g || s->closing || !s->runtime->config.private_lab ||
+       !g->initialized || g->terminating || g->presentation!=PAL_VDD_WINDOWED ||
+       g->storage.entry.state!=RG_VM_RUNNABLE ||
+       pal_win31_vdd_session_lookup(s,ref)!=&g->binding || !text_ready(s,g)) return 0;
+    return &g->storage;
+}
+
+/* Transfer just the even rows of planes 0 and 1. In compare mode
+ * check the entire prior image before permitting a single write. */
+static int page_matches(const RG_VideoStore *store,const rg_u8 *expected,rg_u8 *out)
+{
+    unsigned p,i,j;
+    rg_u8 block[128];
+    for(p=0;p<2;++p)
+        for(i=0;i<4096u;i+=sizeof(block)) {
+            if(!store->read(store->cookie,p*(store->capacity/4UL)+i,block,sizeof(block)))
+                return 0;
+            for(j=0;j<sizeof(block);j+=2) {
+                if(expected && expected[i+j+p]!=block[j]) return 0;
+                if(out) out[i+j+p]=block[j];
+            }
+        }
+    return 1;
+}
+int pal_win31_vdd_text_export(PAL_VddSession *s,RG_VideoVmRef ref,
+                              PAL_VddTextBaseline *base,rg_u8 *ram)
+{
+    PAL_VgaVmStorage *v;
+    if(!base || !ram || base->ref.handle || base->ref.generation ||
+       !(v=page_guest(s,ref)) || !page_matches(&v->store,0,base->bytes)) return 0;
+    memcpy(ram,base->bytes,sizeof(base->bytes));
+    base->ref=ref;
+    return 1;
+}
+int pal_win31_vdd_text_commit(PAL_VddSession *s,RG_VideoVmRef ref,
+                              PAL_VddTextBaseline *base,const rg_u8 *ram)
+{
+    PAL_VgaVmStorage *v;
+    unsigned i;
+    if(!base || !ram || base->ref.handle!=ref.handle ||
+       base->ref.generation!=ref.generation || !(v=page_guest(s,ref)) ||
+       !page_matches(&v->store,base->bytes,0)) return 0;
+    if(!memcmp(ram,base->bytes,sizeof(base->bytes))) return 1;
+    /* Use the board's actual byte route. Batch the modification notice
+     * until the complete page has been verified. Never retry partial I/O. */
+    for(i=0;i<sizeof(base->bytes);++i)
+        if(ram[i]!=base->bytes[i] &&
+           pal_vga_guest_memory_write(&v->guest.memory,0xb8000UL+i,ram[i])!=PAL_VGA_GUEST_OK)
+            goto failed;
+    if(!page_matches(&v->store,ram,0)) goto failed;
+    memcpy(base->bytes,ram,sizeof(base->bytes));
+    if(v->guest.written) v->guest.written(v->guest.written_cookie);
+    return 1;
+failed:
+    (void)pal_vga_guest_memory_fault(&v->guest.memory);
+    return 0;
+}
+
+int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTextFrame *f)
+{
+    PAL_VgaVmStorage *v=&g->storage;
+    const PAL_VgaRegisterState *r=&v->image.regs;
+    const RG_VideoStore *store=&v->store;
+    rg_offset plane=store->capacity/4UL;
+    rg_u8 bytes[80];
+    unsigned p,i,j;
+    if(!text_ready(s,g)) return 0;
     /* The qualified odd/even layout places both planes' visible bytes
      * at even offsets. Direct backing reads leave VGA latches untouched. */
     for(p=0;p<2;++p)
