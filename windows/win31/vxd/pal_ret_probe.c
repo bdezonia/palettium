@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #ifdef __WATCOMC__
-typedef char state_size[sizeof(PAL_RetProbe)==176?1:-1];
+typedef char state_size[sizeof(PAL_RetProbe)==240?1:-1];
 typedef char frame_size[(sizeof(PAL_QueryFrame)==32 &&
     offsetof(PAL_QueryFrame,eax)==28 && offsetof(PAL_QueryFrame,edi)==0)?1:-1];
 #endif
@@ -106,6 +106,17 @@ static int guest_claim(PAL_RetProbe *p,unsigned long vm)
     p->observed|=PAL_R_OB_GUEST;
     return 1;
 }
+/* Diagnostic only. Raw VMCB status and time are observations, never
+ * evidence that arbitrary guest instructions may be retired. */
+static int sample(PAL_RetProbe *p,unsigned long vm,unsigned n)
+{
+    unsigned long *s=p->context[n];
+    s[0]=pal_ret_native_status(vm);
+    s[1]=pal_guest_system_ms();
+    s[2]=pal_ret_native_reentry();
+    s[3]=0x10000UL|pal_ret_native_debug();
+    return s[0]!=0xffffffffUL && !s[2] && s[3]==0x10000UL;
+}
 static int arm(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned ip,unsigned cs)
 {
     RG_V86Frame f;
@@ -117,6 +128,7 @@ static int arm(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned ip,uns
     if(!client(p,vm,cf) || !snapshot(p,&f)) {
         refused(p,PAL_R_REASON_CLIENT); return 0;
     }
+    if(!sample(p,vm,0)) { refused(p,PAL_R_REASON_CONTEXT); return 0; }
     if(f.seg[RG_V86_CS]!=cs) {
         p->client.detail=PAL_R_CL_CS; refused(p,PAL_R_REASON_CLIENT); return 0;
     }
@@ -179,6 +191,9 @@ int PAL_LIFE_CALL pal_ret_fault(PAL_RetProbe *p,unsigned long page,unsigned long
     if(p->state!=PAL_R_ARMED || p->steps>=2 || !closed(p) ||
        !snapshot(p,&f)) {
         refused(p,PAL_R_REASON_EVENT); p->busy=0; return 0;
+    }
+    if(!sample(p,vm,(unsigned)p->steps+1u)) {
+        refused(p,PAL_R_REASON_CONTEXT); p->busy=0; return 0;
     }
     flags=f.flags;
     if(p->faults==1) p->first_flags=flags;
@@ -390,6 +405,16 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
     if(cmd==PAL_R_ARM) {
         armed=(unsigned)arm(p,vm,pal_ret_native_frame_address(q),low(q->esi),low(q->edi));
     } else {
+        if(cmd>=PAL_R_CONTEXT && cmd<PAL_R_CONTEXT+8u) {
+            const unsigned long *s;
+            if(low(q->esi)!=PAL_R_VERSION || low(q->edi)!=PAL_R_DI ||
+               !vm || vm!=p->guest || !p->live) return 0;
+            s=&p->context[(cmd-PAL_R_CONTEXT)/2u][(cmd&1u)*2u];
+            put(&q->eax,PAL_R_REPLY); put(&q->ebx,PAL_R_VERSION);
+            put(&q->ecx,low(s[0])); put(&q->edx,low(s[0]>>16));
+            put(&q->esi,low(s[1])); put(&q->edi,low(s[1]>>16));
+            return 1;
+        }
         if((cmd!=PAL_R_QUERY && cmd!=PAL_R_FINISH && cmd!=PAL_R_FLAGS &&
             cmd!=PAL_R_DIAG && cmd!=PAL_R_CLAIMS && cmd!=PAL_R_EARLY &&
             cmd!=PAL_R_AINFO && cmd!=PAL_R_AADDR && cmd!=PAL_R_CINFO &&
@@ -451,7 +476,8 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
             return 1;
         }
         if(cmd==PAL_R_FINISH && vm==p->guest && p->live && p->state==PAL_R_ARMED) {
-            if(p->steps==2 && p->faults==2 && p->value==0x5a &&
+            if(!sample(p,vm,3)) refused(p,PAL_R_REASON_CONTEXT);
+            else if(p->steps==2 && p->faults==2 && p->value==0x5a &&
                client(p,vm,pal_ret_native_frame_address(q)) && closed(p) &&
                pte(p->backing,PTE_RW,&backing_pte) &&
                (backing_pte&PTE_FRAME)==p->pfn && pal_ret_native_read(p->backing+PAL_R_OFFSET)==0x39 && map_back(p))

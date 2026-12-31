@@ -88,6 +88,30 @@ static void client_report(FILE *f)
                 (unsigned)r.x.dx,(unsigned)r.x.cx,(unsigned)r.x.di,(unsigned)r.x.si);
 }
 
+static int context_report(FILE *f)
+{
+    static const char *name[4]={"ARM","WRITE","READ","FINISH"};
+    unsigned i;
+    unsigned long tick,previous=0,cb,reentry;
+    int ok=1;
+    union REGS r;
+    for(i=0;i<4u;++i) {
+        if(!query(PAL_R_CONTEXT+2u*i,&r)) return 0;
+        cb=((unsigned long)r.x.dx<<16)|r.x.cx;
+        tick=((unsigned long)r.x.di<<16)|r.x.si;
+        if(!query(PAL_R_CONTEXT+2u*i+1u,&r)) return 0;
+        reentry=((unsigned long)r.x.dx<<16)|r.x.cx;
+        if(r.x.di!=1u) {
+            fprintf(f,"%s unavailable\n",name[i]); ok=0; continue;
+        }
+        fprintf(f,"%s CB0=%08lX ms=%08lX reentry=%lu debugger=%u\n",
+                name[i],cb,tick,reentry,(unsigned)r.x.si);
+        if(cb==0xffffffffUL || reentry || r.x.si ||
+           (i && ((tick-previous)&0xffffffffUL)>0x7fffffffUL)) ok=0;
+        previous=tick;
+    }
+    return ok;
+}
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -100,7 +124,7 @@ int main(int argc,char **argv)
     if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0273 isolated V86 retirement test\n",f);
+    fputs("Palettium v0343 isolated V86 retirement test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {
@@ -125,6 +149,9 @@ int main(int argc,char **argv)
                         (unsigned)r.x.dx,(unsigned)r.x.cx,
                         (unsigned)r.x.di,(unsigned)r.x.si);
             client_report(f);
+            if(!context_report(f) && !rc) {
+                status="INCOMPLETE: CHECK V86 CONTEXT REPORT"; rc=1;
+            }
         }
     }
     fprintf(f,"Result: %s\n",status);

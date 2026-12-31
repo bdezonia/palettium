@@ -60,6 +60,11 @@ int pal_ret_native_assign(void) {
     assigned=1; return 1;
 }
 int pal_ret_native_hook(void) { assert(vm_services && assigned && !hook); hook=1; return 1; }
+static unsigned long debug_seen,reentry_seen,clock_ms;
+unsigned long pal_ret_native_status(unsigned long vm) { assert(vm==current); return 0x43210001UL; }
+unsigned long pal_ret_native_reentry(void) { return reentry_seen; }
+unsigned long pal_ret_native_debug(void) { return debug_seen; }
+unsigned long pal_guest_system_ms(void) { return ++clock_ms; }
 unsigned long pal_ret_native_current(void) {
     assert(vm_services); ++current_queries; return current;
 }
@@ -149,6 +154,7 @@ static void reset(void)
     bad_code_alias=bad_close=bad_map=bad_store=bad_nul=0;
     late_global_lost=late_system_lost=late_conflict=guest_lost=fail_guest=0;
     fail_global=fail_system=fail_pte=fail_assigned=assign_partial=0;
+    debug_seen=reentry_seen=clock_ms=0;
     vm_services=queries=pte_queries=current_queries=0;
     silent_global=silent_pte=silent_readback=silent_guest=0;
     init_pte=0; current=SYS; mapping=0; access=0; client_address=FRAME; last_store=0;
@@ -220,6 +226,11 @@ static void retire_success(void)
            ((q.edx<<16)|q.ecx)==frame_pte && ((q.edi<<16)|q.esi)==frame_pte);
     assert(issue(PAL_R_CCODE)==(CODE&0xffffUL) &&
            ((q.edx<<16)|q.ecx)==CODE && ((q.edi<<16)|q.esi)==CPF);
+    assert(issue(PAL_R_CONTEXT)==1 && q.edx==0x4321 && q.esi==1);
+    assert(issue(PAL_R_CONTEXT+2)==1 && q.esi==2);
+    assert(issue(PAL_R_CONTEXT+4)==1 && q.esi==3);
+    assert(issue(PAL_R_CONTEXT+6)==1 && q.esi==4);
+    assert(issue(PAL_R_CONTEXT+7)==0 && !q.edx && !q.esi && q.edi==1);
     assert(issue(PAL_R_FLAGS)==0x202 && q.edx==2 && q.esi==0x202 && q.edi==2);
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && maps==2);
     assert(pal_ret_control(&p,PAL_VM_NOT_EXECUTABLE,VM,0)==PAL_Q_OK && mapping==NUL && !p.mapped);
@@ -237,6 +248,10 @@ static void refusals(void)
     assert(issue(PAL_R_QUERY)==PAL_R_UNAVAILABLE && !maps);
     assert(issue(PAL_R_DIAG)==PAL_R_PF_GLOBAL_CLAIM && q.edx==0x47fu);
     assert(issue(PAL_R_CLAIMS)==0 && q.edx==1 && q.esi==0 && q.edi==1);
+    setup(); debug_seen=1;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && !maps && p.reason==PAL_R_REASON_CONTEXT);
+    setup(); reentry_seen=1;
+    assert(issue(PAL_R_ARM)==PAL_R_REFUSED && !maps && p.reason==PAL_R_REASON_CONTEXT);
     setup(); bad_code_alias=1;
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && !maps && p.reason==PAL_R_REASON_CODE);
     setup(); code[5]^=1;

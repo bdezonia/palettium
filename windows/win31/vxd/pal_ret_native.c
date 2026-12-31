@@ -17,6 +17,11 @@ void PAL_LIFE_CALL pal_ret_native_write32(unsigned long a,unsigned long v)
 {
     *(volatile unsigned long *)a=v;
 }
+unsigned long PAL_LIFE_CALL pal_ret_native_status(unsigned long vm)
+{
+    if(!vm || (vm&3UL) || vm!=pal_ret_native_current()) return 0xffffffffUL;
+    return *(const volatile unsigned long *)vm;
+}
 /* VM handle from the current VM service, not a guest-provided address.
  * Callers validate the returned frame extent and high alias before use. */
 unsigned long PAL_LIFE_CALL pal_ret_native_client(unsigned long vm,unsigned long *high)

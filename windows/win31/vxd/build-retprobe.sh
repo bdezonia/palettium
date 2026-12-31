@@ -11,6 +11,7 @@ done
 wasm -q -fo=build/vxd/palrtent.obj windows/win31/vxd/palret.asm
 wasm -q -fo=build/vxd/palrtsvc.obj windows/win31/vxd/palretsvc.asm
 wasm -q -fo=build/vxd/palrtmem.obj windows/win31/vxd/palmemsvc.asm
+wasm -q -fo=build/vxd/palrtclk.obj windows/win31/vxd/palclock.asm
 flags='-3 -mf -ecc -ei -zp4 -zc -s -zl -zq -os -i=include -i=windows/win31/vxd'
 wcc386 $flags -fo=build/vxd/palrtcore.obj windows/win31/vxd/pal_ret_probe.c
 wcc386 $flags -fo=build/vxd/palrtclt.obj windows/win31/vxd/pal_v86_client.c

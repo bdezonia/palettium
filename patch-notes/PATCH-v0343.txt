@@ -1,0 +1,1 @@
+Apply over v0342. Rebuild both PALRET files. Disposable VM only. See handoff/HANDOFF-v0343.md.

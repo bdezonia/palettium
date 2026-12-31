@@ -64,9 +64,20 @@ int int86(int number,union REGS *in,union REGS *out)
     } else if(queries==11) {
         assert(cmd==PAL_R_CPTE && runs==1);
         out->x.cx=0xa007; out->x.dx=0xf; out->x.si=0xa007; out->x.di=0xf;
-    } else {
+    } else if(queries==12) {
         assert(queries==12 && cmd==PAL_R_CCODE && runs==1);
         out->x.cx=0x100; out->x.dx=2; out->x.si=0xd000; out->x.di=0x2c;
+    } else {
+        assert(queries<=20 && cmd==PAL_R_CONTEXT+queries-13 && runs==1);
+        if(cmd&1u) {
+            out->x.cx=out->x.dx=0;
+            out->x.si=!strcmp(m,"debug") && queries==16;
+            out->x.di=1;
+        } else {
+            out->x.cx=1; out->x.dx=0x4321;
+            out->x.si=queries==13?0xffff:0;
+            out->x.di=queries==13?0xffff:0;
+        }
     }
     return 0;
 }

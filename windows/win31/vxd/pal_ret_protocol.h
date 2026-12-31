@@ -60,7 +60,9 @@ enum {
     PAL_R_AS_CODE_ALIAS, PAL_R_AS_CODE_PFN, PAL_R_AS_CODE_BYTES,
     PAL_R_AS_GUEST, PAL_R_AS_MAPPING, PAL_R_AS_CLOSURE, PAL_R_AS_ARMED
 };
-#define PAL_R_VERSION 0x0273u
+/* Two query pairs per sample, ARM/write/read/FINISH. */
+#define PAL_R_CONTEXT 0x5800u
+#define PAL_R_VERSION 0x0343u
 #define PAL_R_DI 0xa96du
 #define PAL_R_REPLY 0x5254u
 #define PAL_R_PAGE 0xd0UL

@@ -9,13 +9,16 @@ exe=Path('tests/exes/palret-dos-mock').resolve()
 with tempfile.TemporaryDirectory() as d:
     report=Path(d)/'PALRET.TXT'
     for mode,rc,executed in (
-        ('pass',0,True),('badreg',1,True),('duplicate',1,True),
+        ('pass',0,True),('debug',1,True),('badreg',1,True),('duplicate',1,True),
         ('refused',2,False),('alloc',2,False),('wrong',2,False),('dos',2,False)):
         r=subprocess.run([str(exe),str(report)],env={**os.environ,'PAL_RET_MOCK':mode})
         txt=report.read_text()
         assert r.returncode==rc
         assert ('Client DX:AX=' in txt)==executed
         if executed:
+            assert 'ARM CB0=43210001 ms=FFFFFFFF' in txt
+            assert 'FINISH CB0=43210001 ms=00000000 reentry=0 debugger=0' in txt
+            if mode=='debug': assert 'INCOMPLETE: CHECK V86 CONTEXT REPORT' in txt
             assert 'Fault flags first=00030202 last=00030202' in txt
             assert 'Allocation detail=1 (eligible) pages_low=0001 PTE=001A0007' in txt
             assert 'Client detail=1 (eligible) ARM stage=9 callback=00500000' in txt

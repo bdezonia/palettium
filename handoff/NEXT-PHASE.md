@@ -1,3 +1,7 @@
+# v0343 Controlled V86 page faults
+
+Read [v0343](HANDOFF-v0343.md) and compare all four PALRET samples before changing guest policy.
+
 # v0342 Private guest system clock
 
 Read [v0342](HANDOFF-v0342.md) and [v0340](HANDOFF-v0340.md) before continuing V86 fault qualification.

@@ -19,12 +19,18 @@ typedef struct PAL_RetProbe {
     unsigned long alloc_detail,alloc_linear,alloc_checked,alloc_count,alloc_pte;
     PAL_Win31V86Client client;
     unsigned long arm_stage;
+    unsigned long context[4][4]; /* CB word 0, tick, reentry, debugger+valid */
 } PAL_RetProbe;
 
 enum { PAL_R_REASON_NONE=0, PAL_R_REASON_RESERVATION, PAL_R_REASON_ALLOC,
        PAL_R_REASON_CLIENT, PAL_R_REASON_CODE, PAL_R_REASON_MAP,
        PAL_R_REASON_CLOSE, PAL_R_REASON_EVENT, PAL_R_REASON_DECODE,
-       PAL_R_REASON_PUBLISH, PAL_R_REASON_FINISH, PAL_R_REASON_TEARDOWN };
+       PAL_R_REASON_PUBLISH, PAL_R_REASON_FINISH, PAL_R_REASON_TEARDOWN,
+       PAL_R_REASON_CONTEXT };
+unsigned long PAL_LIFE_CALL pal_ret_native_status(unsigned long);
+unsigned long PAL_LIFE_CALL pal_ret_native_reentry(void);
+unsigned long PAL_LIFE_CALL pal_ret_native_debug(void);
+unsigned long PAL_LIFE_CALL pal_guest_system_ms(void);
 
 int PAL_LIFE_CALL pal_ret_control(PAL_RetProbe *,unsigned long,unsigned long,unsigned long);
 int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *,unsigned long,PAL_QueryFrame *);

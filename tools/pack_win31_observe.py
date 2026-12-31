@@ -27,7 +27,7 @@ MEMORY=Profile(b'PALMERAW',b'PALMEM',b'Palettium v0237 private page probe',164,T
 BACKING=Profile(b'PALBKRAW',b'PALBACK',b'Palettium v0238 VM backing probe',3544,True)
 PORT=Profile(b'PALPORAW',b'PALPORT',b'Palettium v0245 isolated port probe',60,False)
 MAPPING=Profile(b'PALMPRAW',b'PALMAP',b'Palettium v0246 isolated page map probe',92,True)
-RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0273 isolated V86 retirement probe',176,True)
+RETIREMENT=Profile(b'PALRTRAW',b'PALRET',b'Palettium v0343 isolated V86 retirement probe',240,True)
 DISPLAY=Profile(b'PALDSRAW',b'PALDISP',b'Palettium v0337 VM lifetime observation',544,False)
 MAX_PAGES=16
 Parts=namedtuple("Parts","payload ddb_off control fixes code_size")
@@ -277,9 +277,14 @@ def audit_retirement_services(code):
         re.escape(bytes.fromhex('8b442428 c1e80c 8b4c242c'))+push(0)+re.escape(b'\x51')+push(1)+re.escape(b'\x50')+service(0x61)+add(16),
         re.escape(bytes.fromhex('8b442428 8b4c242c'))+push(0)+push(0)+push(1)+push(0xd0)+re.escape(b'\x51\x50')+service(0x5d)+add(24),
         re.escape(bytes.fromhex('8b5c2428'))+push(0)+push(7)+push(0)+push(-8)+push(1)+push(0xd0)+re.escape(b'\x53')+service(0x60)+add(28),
-        service(0x6a),
+        service(0x6a), service(0xcf),
+        service(0xc1)+re.escape(bytes.fromhex('0f95c0 0fb6c0')),
     )
     spans=[]
+    reentry=start+service(6)+re.escape(bytes.fromhex('894c241c 619dc3'))
+    m=list(re.finditer(reentry,code))
+    need(len(m)==1,'missing/ambiguous reentry shim')
+    spans.append(m[0].span())
     for i,body in enumerate(patterns):
         matches=list(re.finditer(start+body+tail,code,re.DOTALL))
         need(len(matches)==1,'missing/ambiguous retirement shim %d'%i)
