@@ -104,24 +104,24 @@ int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTe
     rg_offset plane=store->capacity/4UL;
     rg_u8 bytes[80];
     unsigned p,i,j;
-    if(!text_ready(s,g)) return 0;
-    /* The qualified odd/even layout places both planes' visible bytes
-     * at even offsets. Direct backing reads leave VGA latches untouched. */
-    for(p=0;p<2;++p)
-        for(i=0;i<sizeof(f->cells);i+=sizeof(bytes)) {
-            if(!store->read(store->cookie,p*plane+i,bytes,sizeof(bytes))) return 0;
-            for(j=0;j<sizeof(bytes);j+=2) f->cells[i+j+p]=bytes[j];
-        }
-    /* A timer may sample the active page without changing mappings.
-     * The guest cannot execute during this serialized capture. */
-    if(s->config.text_page) {
-        PAL_TextLease *l=s->config.text_page;
-        if(l->failed || l->busy) return 0;
-        if(l->open) {
-            if(l->ref.handle!=v->entry.ref.handle ||
-               l->ref.generation!=v->entry.ref.generation) return 0;
-            memcpy(f->cells,l->ram,sizeof(f->cells));
-        }
+    PAL_TextLease *l=s->config.text_page;
+    if(!text_ready(s,g) || (l && (l->failed || l->busy))) return 0;
+    if(l && l->open) {
+        /* Freeze the guest's visible bytes once. The planes are stale
+         * while mapped, and shell acknowledgement can arrive later. */
+        if(!l->linked || !l->ram || !l->handle ||
+           l->ref.handle!=v->entry.ref.handle ||
+           l->ref.generation!=v->entry.ref.generation ||
+           l->base.ref.handle!=l->ref.handle ||
+           l->base.ref.generation!=l->ref.generation) return 0;
+        memcpy(f->cells,l->ram,sizeof(f->cells));
+    } else {
+        /* Unmapped text uses alternating character and attribute planes. */
+        for(p=0;p<2;++p)
+            for(i=0;i<sizeof(f->cells);i+=sizeof(bytes)) {
+                if(!store->read(store->cookie,p*plane+i,bytes,sizeof(bytes))) return 0;
+                for(j=0;j<sizeof(bytes);j+=2) f->cells[i+j+p]=bytes[j];
+            }
     }
     for(i=0;i<256;++i)
         if(!store->read(store->cookie,2*plane+i*32UL,f->glyph[i],16)) return 0;

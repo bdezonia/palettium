@@ -1,3 +1,7 @@
+# v0348 Mapped display delivery
+
+Read [v0348](HANDOFF-v0348.md) before investigating the frozen frame and grabber handoff.
+
 # v0347 Isolated page retries
 
 Read [v0347](HANDOFF-v0347.md) and review both mapping cycles and teardown.

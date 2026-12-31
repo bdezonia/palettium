@@ -6249,11 +6249,12 @@ static PAL_VddTextPair text_pair;
 static unsigned update_frames;
 static unsigned long frame_ticket;
 static PAL_VddTextFrame delivered_frame;
+static PAL_VddGuestRecord *queue_guest=&life_guest;
 static unsigned long queued_post,sent_post;
 static unsigned use_shell,send_ok;
 void PAL_LIFE_CALL pal_display_queue(unsigned long vm,unsigned long ticket)
 {
-    assert(vm==100 && ticket && life_guest.display_ticket==ticket);
+    assert(vm==100 && ticket && queue_guest->display_ticket==ticket);
     queued_post=ticket;
 }
 int PAL_LIFE_CALL pal_display_send(unsigned long vm,unsigned long ticket,unsigned long boost)
@@ -7151,7 +7152,8 @@ static unsigned long b8_map(unsigned long h,unsigned long vm)
     if(h==b8_nul()) {
         assert(private_platform.guest.storage.entry.state==RG_VM_STOPPED);
         ++b8_detached;
-        route_pte[1][24]=0x81007UL;
+        assert(pal_win31_vdd_ingress_current()->a==PAL_VM_NOT_EXECUTABLE);
+        route_pte[1][24]=b8_fail==3?0x640007UL:0x81007UL;
     } else {
         assert(h==0x6000UL && vap_current==101 && !b8_detached);
         ++b8_maps;
@@ -7180,6 +7182,7 @@ static unsigned long private_alloc(void *cookie,unsigned long count,rg_u8 **ptr)
 static int private_free(void *cookie,unsigned long h)
 {
     if(h==0x6000UL) {
+        assert(pal_win31_vdd_ingress_current()->a==PAL_VM_DESTROY);
         assert(b8_detached==1 && !(route_pte[1][24]&7UL));
         ++b8_free; return 1;
     }
@@ -7338,6 +7341,46 @@ static void private_text_access(RG_VideoVmRef ref)
     private_platform.instruction_scope=0;
     private_platform.undebugged_status=0;
     nv_use_route=0;
+}
+static int mapped_read(void *cookie,rg_offset off,rg_u8 *out,unsigned n)
+{
+    /* The mapped timer must skip stale plane 0/1 and still get fonts. */
+    assert(off>=private_platform.guest.storage.store.capacity/2UL);
+    return native_backing_read(cookie,off,out,n);
+}
+static void mapped_delivery(PAL_VddGuestRecord *g)
+{
+    unsigned long early=g->update_ticket,next;
+    unsigned i;
+    queue_guest=g; send_ok=1; sent_post=queued_post=0;
+    native_backing_read=g->storage.store.read;
+    g->storage.store.read=mapped_read;
+    for(i=0;i<4;++i) pal_poll_observe(101,1);
+    assert(early && queued_post==early && g->display_ticket==early && !g->update_timer);
+    assert(!memcmp(g->text->frame[0].cells,b8_ram,4000));
+    b8_ram[3999]^=0x11;
+    assert(g->text->frame[0].cells[3999]!=b8_ram[3999]);
+    switched_active=0; nv_vm=vap_current=100;
+    pal_display_event_native(100,early); pal_display_done_native(early,1);
+    assert(sent_post==early && g->acknowledged==1 && g->update_timer==24);
+    switched_active=1; nv_vm=vap_current=101;
+    next=g->update_ticket;
+    pal_timer_expired(next,101);
+    assert(next!=early && queued_post==next && g->display_ticket==next);
+    assert(!memcmp(g->text->frame[1].cells,b8_ram,4000));
+    switched_active=0; nv_vm=vap_current=100;
+    pal_display_event_native(100,next); pal_display_done_native(early,1);
+    assert(g->display_ticket==next && g->acknowledged==1);
+    pal_display_done_native(next,1);
+    switched_active=1; nv_vm=vap_current=101;
+    assert(g->acknowledged==2 && g->update_timer==24);
+    /* Tail-only changes persist in RAM but do not dirty visible cells. */
+    b8_ram[4095]^=1;
+    pal_timer_expired(g->update_ticket,101);
+    assert(!g->display_ticket && queued_post==next && g->update_timer==24);
+    assert(!b8_closed && b8_maps==1 && !vm_irq_depth);
+    g->storage.store.read=native_backing_read;
+    queue_guest=&life_guest;
 }
 static void private_ram_page(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
@@ -7595,8 +7638,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 assert(pal_vdd_page_resolve_native(0xb8,101));
                 assert(r->page->completion==PAL_WIN31_PAGE_TEXT_RAM && b8_maps==1);
                 b8_ram[0]=0x50; b8_ram[1]=0x1e;
-                assert(pal_win31_vdd_capture_text(&r->session,g,&g->text->frame[0]));
-                assert(!memcmp(g->text->frame[0].cells,b8_ram,4000));
+                mapped_delivery(g);
                 acc=0x0f;
                 if(b8_fail==2) {
                     assert(!pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_OUT,0x3d4));
@@ -7623,7 +7665,16 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
             }
             switched_active=0; nv_vm=vap_current=100;
+            if(i && b8_fail==3) {
+                assert(sys_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_FATAL);
+                assert(r->failed && private_platform.text_page.failed &&
+                       private_platform.text_page.linked && !b8_free);
+                puts("PASS: NUL remap retained the old frame, B800 RAM quarantined");
+                route_mode=bus_model=0; fence_reset(); return;
+            }
             assert(sys_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
+            assert(!b8_free && b8_detached==i && !private_platform.text_page.linked);
+            assert(!i || private_platform.text_page.handle==0x6000UL);
             assert(sys_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
             route_single=1;
             assert(b8_free==i && b8_detached==i && b8_closed==4*i);
@@ -7635,8 +7686,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
         assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
-        puts(et?"PASS: ET4000AX private guest platform, B800 mapping, capture, port closure, revoke, lifecycle and exit":
-                "PASS: VGA private guest platform, B800 mapping, capture, port closure, revoke, lifecycle and exit");
+        puts(et?"PASS: ET4000AX private guest platform, mapped display delivery, stale callback, detach then free":
+                "PASS: VGA private guest platform, mapped display delivery, stale callback, detach then free");
         return;
     }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
@@ -7919,6 +7970,11 @@ int main(int argc,char **argv)
     if(argc==2 && !strcmp(argv[1],"--private-bad-frame")) {
         private_case=1; b8_fail=1;
         system_platform_test(1,0,0,0);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--private-bad-detach")) {
+        private_case=1; b8_fail=3;
+        system_platform_test(4,1,0,0);
         return 0;
     }
     if(argc==2 && !strcmp(argv[1],"--private-bad-close")) {

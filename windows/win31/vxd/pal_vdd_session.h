@@ -162,6 +162,7 @@ typedef struct PAL_TextLease {
 int pal_text_reserve(PAL_VddSession *,RG_VideoVmRef);
 int pal_text_map(void *,RG_VideoVmRef);
 int pal_text_close(PAL_VddSession *);
+int pal_text_detach(PAL_VddSession *,RG_VideoVmRef);
 int pal_text_release(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_text_export(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,rg_u8 *);
 int pal_win31_vdd_text_commit(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,const rg_u8 *);

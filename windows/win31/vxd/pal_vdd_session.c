@@ -480,7 +480,7 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
             return PAL_VDD_CONTROL_OK;
         break;
     case PAL_VM_NOT_EXECUTABLE:
-        return stop(s,g,0) && pal_text_release(s,v->ref)?
+        return stop(s,g,0) && pal_text_detach(s,v->ref)?
                PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     case PAL_VM_DESTROY:
         if(!stop(s,g,0) || !pal_text_release(s,v->ref)) break;

@@ -51,6 +51,8 @@ int pal_text_reserve(PAL_VddSession *s,RG_VideoVmRef ref)
     l->ram=0;
     l->handle=a->allocate(a->cookie,1,&l->ram);
     if(!l->handle) return 0;
+    /* Never expose or release the VMM's shared NUL handle as our own. */
+    if(l->handle==l->nul()) return lost(s);
     if(!l->ram || !(l->pfn=l->frame(l->ram)) || (l->pfn&4095UL) ||
        l->pfn<0x100000UL || l->pfn>=0xfffff000UL) return 0;
     return 1;
@@ -87,15 +89,17 @@ int pal_text_close(PAL_VddSession *s)
     l->open=l->busy=0;
     return 1;
 }
-int pal_text_release(PAL_VddSession *s,RG_VideoVmRef ref)
+int pal_text_detach(PAL_VddSession *s,RG_VideoVmRef ref)
 {
     PAL_TextLease *l=s->config.text_page;
-    PAL_Win31PageServices *a=&s->runtime->config.allocation;
     PAL_VddGuestRecord *g;
     unsigned long nul,pte;
+    const PAL_VddIngress *in=pal_win31_vdd_ingress_current();
     if(!l || !l->handle) return 1;
     g=pal_win31_vdd_session_find(s,ref);
-    if(l->busy || l->failed || l->open || !same(l->ref,ref) || !g ||
+    if(in->kind!=PAL_VDD_INGRESS_CONTROL || in->a!=PAL_VM_NOT_EXECUTABLE ||
+       in->b!=ref.handle || in->poisoned ||
+       l->busy || l->failed || l->open || !same(l->ref,ref) || !g ||
        g->storage.entry.state!=RG_VM_STOPPED) return 0;
     l->busy=1;
     /* Closing access bits alone does not remove the VMM reference.
@@ -109,6 +113,26 @@ int pal_text_release(PAL_VddSession *s,RG_VideoVmRef ref)
            !stable(s,l) || !aliases(l,0)) return lost(s);
         l->linked=0;
     }
+    l->busy=0;
+    return 1;
+}
+
+/* Match the observed PALRET sequence. An absent stop notification must
+ * never cause a late remap during Destroy_VM. A never-mapped lease can
+ * be freed directly, including after a vetoed VM_Init. */
+int pal_text_release(PAL_VddSession *s,RG_VideoVmRef ref)
+{
+    PAL_TextLease *l=s->config.text_page;
+    PAL_Win31PageServices *a=&s->runtime->config.allocation;
+    PAL_VddGuestRecord *g;
+    const PAL_VddIngress *in=pal_win31_vdd_ingress_current();
+    if(!l || !l->handle) return 1;
+    g=pal_win31_vdd_session_find(s,ref);
+    if(!g || !same(l->ref,ref) || g->storage.entry.state!=RG_VM_STOPPED ||
+       in->kind!=PAL_VDD_INGRESS_CONTROL || in->a!=PAL_VM_DESTROY ||
+       in->b!=ref.handle || in->poisoned || l->busy || l->failed ||
+       l->open || l->linked) return 0;
+    l->busy=1;
     if(!a->release(a->cookie,l->handle)) return lost(s);
     l->ram=0; l->handle=l->pfn=l->high=0;
     l->ref.handle=l->ref.generation=0; l->busy=0;
