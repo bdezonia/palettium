@@ -1486,3 +1486,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0360 Win16 local register bridge
 
 [Build the viewer and test the six-register transfer](handoff/HANDOFF-v0360.md).
+
+## v0361 Standalone PM provider
+
+[Check the private ID and transfer a synthetic frame from PALPM.386](handoff/HANDOFF-v0361.md).

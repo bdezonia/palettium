@@ -1,13 +1,13 @@
 ; SPDX-License-Identifier: Apache-2.0
-; Win16 16:16 register exchange. The only call target is our local test
-; procedure in this code segment. No external entry address is accepted.
+; Win16 16:16 exchange. Zero selects the original local test.
+; Nonzero is reserved for the preflighted standalone PALPM lab.
 .386
 PALGRPM_CODE segment word public use16 'CODE'
 assume cs:PALGRPM_CODE
 extrn _pal_grab_simulate:far
 public _pal_grab_loop
 
-; unsigned far cdecl pal_grab_loop(PAL_GrabRegs far *packet)
+; unsigned far cdecl pal_grab_loop(PAL_GrabRegs far *packet, unsigned long target)
 _pal_grab_loop proc far
     push bp
     mov bp,sp
@@ -19,8 +19,13 @@ _pal_grab_loop proc far
     push gs
     ; BP-8 is saved EAX. BP-48 is a private 16:16 call target.
     sub sp,4
+    mov eax,[bp+10]
+    mov [bp-48],eax
+    test eax,eax
+    jnz short target_ready
     mov word ptr [bp-48],offset local_receiver
     mov word ptr [bp-46],cs
+target_ready:
     cld
     les si,dword ptr [bp+6]
     mov eax,es:[si]

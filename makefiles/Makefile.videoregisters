@@ -57,3 +57,11 @@ grab-read: private-page
 	mkdir -p build/win31
 	wcc -bt=windows -ms -zWs -zq -fo=build/win31/grbread.obj windows/win31/pal_grab_read.c
 	test -s build/win31/grbread.obj
+
+.PHONY: grab-provider pm-image
+grab-provider: grab-calls pm-image
+pm-image:
+	mkdir -p build/vxd
+	$(CC) $(CFLAGS) tools/palpm_frame.c -o build/vxd/pmframe
+	build/vxd/pmframe > build/vxd/pmframe.bin
+	python3 tools/build_palpm.py

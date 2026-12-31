@@ -1,0 +1,11 @@
+Apply over v0360. Build with Open Watcom on PATH and GNU binutils.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-provider
+
+Test on a disposable copy of the working 86Box snapshot. Copy tests/exes/PALGRAB.EXE and build/vxd/PALPM.386 to writable A:. Leave PALRET, memory exclusions, VGA.3GR and all existing display settings unchanged.
+
+1. Before adding the driver run A:\PALGRAB.EXE /CHECK via Program Manager. Proceed only on PASS 7E51 empty. Keep A:\PALDISP.TXT on this floppy. If occupied, stop and send the report.
+2. Exit Windows. From DOS copy A:\PALPM.386 C:\WINDOWS\SYSTEM\PALPM.386 and add one line Device=PALPM.386 in the existing [386Enh] section of C:\WINDOWS\SYSTEM.INI. Make no other driver changes.
+3. Restart Windows Enhanced. Run A:\PALGRAB.EXE /PM from Program Manager. Expect the PALPM.386 transfer title, bars, blinking and scrolling. Close the window and send A:\PALDISP.TXT. Running the EXE without arguments is the local control and overwrites the report.
+4. If Windows cannot start, remove only Device=PALPM.386 from DOS or restore the snapshot. The preflight is consumed by /PM. For a fresh test after a failed transfer start with the pre-install snapshot.

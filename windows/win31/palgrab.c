@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <i86.h>
 #include <string.h>
+#include "pal_grab_sample.h"
 
 const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *,unsigned *);
 static PAL_VddTextFrame frame;
@@ -12,35 +13,65 @@ static PAL_GrabView view;
 static int reported;
 static const char report[]="A:\\PALDISP.TXT";
 
-/* Address inventory only. The lookup result cannot enter the test bridge. */
-static int start_test(void)
+#define LAB_ID 0x7e51u
+#define EMPTY_MARK "PALGRAB v0361 PRECHECK 7E51 EMPTY\n"
+const PAL_VddTextFrame *pal_grab_remote(const PAL_VddTextFrame *,unsigned long,unsigned *);
+
+static unsigned long lookup_api(unsigned id)
 {
     union REGS in,out;
     struct SREGS seg;
-    unsigned stage;
+    memset(&in,0,sizeof(in)); memset(&out,0,sizeof(out));
+    segread(&seg);
+    in.w.ax=0x1684; in.w.bx=id; seg.es=0;
+    int86x(0x2f,&in,&out,&seg);
+    return ((unsigned long)seg.es<<16)|out.w.di;
+}
+
+static int preflight(void)
+{
+    unsigned long vdd=lookup_api(10),lab=lookup_api(LAB_ID);
     FILE *f=fopen(report,"w");
+    int ok=(vdd>>16) && !lab && !lookup_api(LAB_ID);
     if(!f) return 0;
-    fputs("PALGRAB v0360 Win16 local PM bridge\n",f);
-    if((GetWinFlags()&0x31UL)!=0x21UL) {
-        fputs("Need Windows 3.1 Enhanced mode\n",f);
+    fputs(ok?EMPTY_MARK:"STOP: private ID occupied or missing VDD\n",f);
+    fprintf(f,"VDD %08lX PALPM %08lX (neither called)\n",vdd,lab);
+    return !fclose(f) && ok;
+}
+
+static int start_test(int remote)
+{
+    unsigned stage;
+    unsigned long vdd,lab=0;
+    char line[80];
+    FILE *f;
+    if(remote) {
+        f=fopen(report,"r");
+        if(!f) return 0;
+        stage=fgets(line,sizeof(line),f)!=0 && !strcmp(line,EMPTY_MARK);
+        fclose(f);
+        if(!stage) return 0;
+    }
+    vdd=lookup_api(10);
+    if(remote) lab=lookup_api(LAB_ID);
+    f=fopen(report,"w");
+    if(!f) return 0;
+    fprintf(f,"PALGRAB v0361 %s\nVDD %08lX (not called) PALPM %08lX\n",
+            remote?"PALPM":"local",vdd,lab);
+    if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
+                  lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
+        fputs("STOP: absent, unstable or aliased entry\n",f);
         fclose(f);
         return 0;
     }
-    fputs("Lookup only, external calls disabled\n",f);
-    if(fclose(f)) return 0;
-    memset(&in,0,sizeof(in)); memset(&out,0,sizeof(out));
-    segread(&seg);
-    in.w.ax=0x1684; in.w.bx=10; seg.es=0;
-    int86x(0x2f,&in,&out,&seg);
-    f=fopen(report,"a");
-    if(!f) return 0;
-    fprintf(f,"VDD ES:DI=%04X:%04X (not called)\n",(unsigned)seg.es,(unsigned)out.w.di);
     if(fclose(f)) return 0;
     view.frame=pal_grab_roundtrip(&frame,&stage);
+    if(view.frame && remote) view.frame=pal_grab_remote(&frame,lab,&stage);
     f=fopen(report,"a");
     if(!f) return 0;
-    if(view.frame) fputs("PASS: local carry, protocol, 8889 bytes and cached read\n",f);
-    else fprintf(f,"FAIL: local bridge stage %u\n",stage);
+    if(view.frame) fprintf(f,"PASS: %s carry, protocol, 8889 bytes and cached read\n",
+                           remote?"PALPM.386":"local");
+    else fprintf(f,"FAIL: bridge stage %u\n",stage);
     if(fclose(f)) return 0;
     return view.frame!=0;
 }
@@ -132,43 +163,6 @@ static void record(int rows)
     }
     if(fclose(out)) MessageBox(0,"Report write failed","PALGRAB",MB_OK);
 }
-static void sample(void)
-{
-    static const unsigned char letters[4][7]={
-        {30,17,17,30,16,16,16},{14,17,17,31,17,17,17},
-        {16,16,16,16,16,16,31},{31,4,4,4,4,4,4}};
-    static const char label[]="PALETTIUM";
-    static const unsigned char extra[4][7]={
-        {31,16,16,30,16,16,31},{14,4,4,4,4,4,14},
-        {17,17,17,17,17,17,14},{17,27,21,21,17,17,17}};
-    unsigned i,j;
-    frame.pel_mask=255; frame.planes=15; frame.mode=8;
-    memset(frame.glyph[219],255,16);
-    for(i=0;i<16;++i) {
-        frame.palette[i]=(unsigned char)i;
-        for(j=0;j<3;++j)
-            frame.dac[i][j]=(unsigned char)(((i&(4u>>j))?42:0)+(i>=8?21:0));
-        if(i==6) frame.dac[i][1]=21;
-        for(j=0;j<4;++j) {
-            frame.cells[2*(3*80+6+4*i+j)]=219;
-            frame.cells[2*(3*80+6+4*i+j)+1]=(unsigned char)i;
-        }
-    }
-    for(i=0;i<8;++i)
-        for(j=0;j<14;++j)
-            frame.glyph[(unsigned)"PALTEIUM"[i]][j+1]=(unsigned char)
-                ((i<4?letters[i][j/2]:extra[i-4][j/2])<<2);
-    for(i=0;i<9;++i) {
-        frame.cells[2*(7*80+33+i)]=(unsigned char)label[i];
-        frame.cells[2*(7*80+33+i)+1]=0x1f;
-        frame.cells[2*(10*80+33+i)]=(unsigned char)label[i];
-        frame.cells[2*(10*80+33+i)+1]=0x8e;
-    }
-    i=7*80+42;
-    frame.cells[2*i+1]=15;
-    frame.cursor[0]=13; frame.cursor[1]=15;
-    frame.cursor[2]=(unsigned char)(i>>8); frame.cursor[3]=(unsigned char)i;
-}
 static unsigned scroll_y;
 
 static void set_field(unsigned offset,unsigned value)
@@ -227,10 +221,19 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     WNDCLASS wc;
     MSG msg;
     HWND win;
-    (void)line; (void)show;
-    if(prev) return 1;
-    sample();
-    if(!start_test()) {
+    int remote;
+    (void)show;
+    if(prev || (GetWinFlags()&0x31UL)!=0x21UL) return 1;
+    while(*line==' ') ++line;
+    if(!lstrcmpi(line,"/CHECK")) {
+        if(preflight()) MessageBox(0,"PASS: 7E51 empty. Keep PALDISP.TXT.","PALGRAB",MB_OK);
+        else MessageBox(0,"STOP: Check PALDISP.TXT. Do not install PALPM.","PALGRAB",MB_OK);
+        return 0;
+    }
+    remote=!lstrcmpi(line,"/PM");
+    if(*line && !remote) return 1;
+    sample(&frame);
+    if(!start_test(remote)) {
         MessageBox(0,"Check Enhanced mode and writable A:\\PALDISP.TXT for results.","PALGRAB",MB_OK);
         return 4;
     }
@@ -248,7 +251,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="PalGrab";
     if(!RegisterClass(&wc)) return 2;
-    win=CreateWindow("PalGrab","Palettium - local PM transfer (Up / Down)",WS_CAPTION|WS_SYSMENU,
+    win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,
                      8,12,616,280,NULL,NULL,inst,NULL);
     if(!win) return 3;
     ShowWindow(win,SW_SHOWNORMAL); UpdateWindow(win);

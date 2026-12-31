@@ -1,3 +1,7 @@
+# v0361 Standalone PM provider
+
+Read [v0361](HANDOFF-v0361.md) before running the separate VxD.
+
 # v0360 Win16 local register bridge
 
 Read [v0360](HANDOFF-v0360.md) before selecting a live VDD endpoint.

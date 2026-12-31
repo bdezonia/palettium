@@ -17,7 +17,8 @@ typedef char packet_size_check[(sizeof(PAL_GrabRegs)==24)?1:-1];
 static PAL_GrabReader reader;
 static const PAL_VddTextFrame *source;
 static unsigned calls;
-unsigned PM_CALL pal_grab_loop(PAL_GrabRegs PM_FAR *);
+unsigned PM_CALL pal_grab_loop(PAL_GrabRegs PM_FAR *,unsigned long);
+static unsigned long lab_entry;
 
 unsigned PM_CALL pal_grab_simulate(PAL_GrabRegs PM_FAR *a)
 {
@@ -53,7 +54,9 @@ unsigned PM_CALL pal_grab_simulate(PAL_GrabRegs PM_FAR *a)
 
 static int exchange(void *cookie,PAL_GrabRegs *packet)
 {
-    return cookie==&reader && pal_grab_loop(packet)==1;
+    if(cookie!=&reader) return 0;
+    if(lab_entry) ++calls;
+    return pal_grab_loop(packet,lab_entry)==1;
 }
 
 /* Return the actual received frame only after all checks succeed. */
@@ -61,11 +64,11 @@ const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *input,unsigne
 {
     const PAL_GrabImage *image;
     PAL_GrabRegs denied,before;
-    source=input; calls=0;
+    lab_entry=0; source=input; calls=0;
     *stage=1;
     memset(&denied,0xa5,sizeof(denied));
     before=denied;
-    if(pal_grab_loop(&denied) || calls!=1 || memcmp(&denied,&before,sizeof(before))) goto fail;
+    if(pal_grab_loop(&denied,0) || calls!=1 || memcmp(&denied,&before,sizeof(before))) goto fail;
     *stage=2;
     if(!pal_grab_connect(&reader,exchange,&reader) || calls!=2) goto fail;
     *stage=3;
@@ -82,5 +85,38 @@ const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *input,unsigne
     return &image->frame;
 fail:
     source=0;
+    return 0;
+}
+
+/* Connect to the dedicated provider before exercising its refusal path.
+ * Do not substitute the ordinary 000A VDD or the paint structure entry. */
+const PAL_VddTextFrame *pal_grab_remote(const PAL_VddTextFrame *input,
+                                        unsigned long entry,unsigned *stage)
+{
+    PAL_GrabRegs bad,before;
+    const PAL_GrabImage *image;
+    *stage=6;
+    if(!(entry>>16)) return 0;
+    lab_entry=entry; calls=0;
+    if(!pal_grab_connect(&reader,exchange,&reader) || calls!=1) goto failed;
+    *stage=7;
+    bad.ax=PAL_PM_GRAB_READ; bad.bx=TEST_VM; bad.cx=TEST_GEN;
+    bad.dx=TEST_TICKET; bad.si=PAL_GRAB_BYTES; bad.di=0;
+    before=bad;
+    if(exchange(&reader,&bad) || calls!=2 || memcmp(&bad,&before,sizeof(bad))) goto failed;
+    *stage=8;
+    if(!pal_grab_read(&reader,exchange,&reader,TEST_VM,TEST_GEN,0) || calls!=375) goto failed;
+    *stage=9;
+    image=pal_grab_current(&reader);
+    if(!image || image->ticket!=TEST_TICKET || image->generation!=TEST_GEN ||
+       image->vm!=TEST_VM || memcmp(&image->frame,input,sizeof(*input))) goto failed;
+    *stage=10;
+    if(!pal_grab_read(&reader,exchange,&reader,TEST_VM,TEST_GEN,0) ||
+       calls!=376 || pal_grab_current(&reader)!=image) goto failed;
+    lab_entry=0;
+    *stage=0;
+    return &image->frame;
+failed:
+    lab_entry=0;
     return 0;
 }
