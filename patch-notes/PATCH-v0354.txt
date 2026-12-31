@@ -1,0 +1,5 @@
+Apply over v0353. The viewer binary is unchanged. From the source root run
+
+    python3 tools/check_grab_calls.py tests/exes/PALGRAB.EXE
+
+If rebuilding, use make -f makefiles/Makefile.videoregisters grab-calls instead. On PASS continue the v0353 viewer test. On failure keep the EXE and report the output. No driver changes.

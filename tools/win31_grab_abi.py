@@ -81,7 +81,7 @@ def read_ne(data):
     return desc, exports, segments
 
 
-def inspect(path, start):
+def decode(path, start):
     # Decode from each real entry. Follow direct branches, fall through calls,
     # never scan raw bytes for CA/CB or infer return sizes from adjacent code.
     listing = subprocess.check_output([
@@ -95,16 +95,34 @@ def inspect(path, start):
             continue
         pc = int(cols[0].strip()[:-1],16)
         code[pc] = (pc+len(cols[1].split()), cols[2].strip())
+    return code
+
+
+def inspect(path, start):
+    size = path.stat().st_size
+    code = decode(path, start)
+    extra = 0
+    errors = []
     seen, pops, far, args, fields = set(), set(), set(), set(), set()
     todo = [start]
-    incomplete = False
     while todo:
         pc = todo.pop()
         if pc in seen:
             continue
         seen.add(pc)
-        if pc not in code or len(seen)>4096:
-            incomplete = True
+        # Optimizers can branch to an earlier common epilogue. Start a
+        # fresh decode at the actual target, never at a guessed boundary.
+        if len(seen)>4096:
+            errors.append('instruction limit')
+            break
+        if pc not in code and 0 <= pc < size and extra < 32:
+            extra += 1
+            for addr, decoded in decode(path, pc).items():
+                if addr in code:
+                    break
+                code[addr] = decoded
+        if pc not in code:
+            errors.append('unresolved target %#x' % pc)
             continue
         after, ins = code[pc]
         op, _, rest = ins.partition(' ')
@@ -113,13 +131,13 @@ def inspect(path, start):
             pops.add(int(rest or '0',0))
             continue
         if op in ('ret','iret','(bad)','hlt','.byte','ljmp') or not op:
-            incomplete = True
+            errors.append('%#x %s' % (pc, ins))
             continue
         if op.startswith(('j','loop')):
             if re.fullmatch('0x[0-9a-f]+',rest):
                 todo.append(int(rest,16))
             else:
-                incomplete = True
+                errors.append('%#x %s' % (pc, ins))
             if op == 'jmp':
                 continue
         todo.append(after)
@@ -134,7 +152,8 @@ def inspect(path, start):
     def fmt(values):
         return ','.join(map(str,sorted(values))) or '-'
     return ('pop='+fmt(pops)+' BP+='+fmt(args)+' farBP+='+fmt(far)+
-            (' partial' if incomplete or len(pops)!=1 else ''),fmt(fields))
+            (' partial' if errors or len(pops)!=1 else '')+
+            (' ['+', '.join(errors[:3])+']' if errors else ''),fmt(fields))
 
 
 def main(path):

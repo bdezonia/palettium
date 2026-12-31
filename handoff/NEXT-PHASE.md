@@ -1,3 +1,7 @@
+# v0354 Shared Win16 returns
+
+Read [v0354](HANDOFF-v0354.md) and [v0353](HANDOFF-v0353.md) before continuing.
+
 # v0353 Win16 callback viewer
 
 Read [v0353](HANDOFF-v0353.md) before wiring the native paint context.
