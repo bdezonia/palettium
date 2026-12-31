@@ -44,6 +44,7 @@ typedef struct PAL_VddPrivatePlatform {
     PAL_VddGuestRecord guest;
     PAL_VgaTextSeed seed;
     PAL_VddTextPair frames;
+    PAL_TextLease text_page;
     /* Resident, non-yielding 32-bit system timer. No VM execution ticks. */
     unsigned long (PAL_LIFE_CALL *system_ms)(void);
     RG_VideoVmRef modified_ref;

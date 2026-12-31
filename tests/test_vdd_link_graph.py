@@ -26,7 +26,7 @@ asmfiles=[vxd+x for x in ("palvddentry.asm","palvressvc.asm","palvfence.asm",
                            "palvswitch.asm","palvpost.asm","palvtimer.asm","palvbus.asm","palvpublic.asm","palvinst.asm","palmemsvc.asm")]
 import sys
 sys.path.insert(0,str(root/"tools"))
-from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, GUEST_CLOCK, ET_BOARD, VGA_BOARD
+from build_win31_vdd_raw import resident_sources, plan, LAB_UPDATE, GUEST_CLOCK, GUEST_PAGE, ET_BOARD, VGA_BOARD
 assert set(resident_sources("et4k"))==set(sources+asmfiles)-{VGA_BOARD}
 assert set(resident_sources("vga"))=={x for x in sources+asmfiles if not x.startswith("hardware/tseng/") and x!=ET_BOARD}
 for board in ("vga","et4k"):
@@ -36,7 +36,7 @@ for board in ("vga","et4k"):
     assert all("-dPAL_PRIVATE_GUEST_LAB" in cmd for cmd,_ in guest if cmd[0]=="wcc386")
     commands,raw,rsp,link=plan(board,LAB_UPDATE)
     assert len(commands)==len(resident_sources(board))+1
-    assert [cmd[-1] for cmd,_ in guest]==[cmd[-1] for cmd,_ in commands]+[GUEST_CLOCK]
+    assert [cmd[-1] for cmd,_ in guest]==[cmd[-1] for cmd,_ in commands]+[GUEST_CLOCK,GUEST_PAGE]
     assert "file "+guest[-1][1]+"\n" in glink and GUEST_CLOCK not in resident_sources(board)
     assert all("/vdd-raw/"+board+"/" in obj for _,obj in commands)
     assert len({obj for _,obj in commands})==len(commands)
@@ -108,6 +108,14 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     assert (tmp/"clock.bin").read_bytes()==bytes.fromhex(
         "9c60fc cd20 cf000100 8944241c 619dc3 "
         "9c60fc cd20 c1000100 0f95c0 0fb6c0 8944241c 619dc3")
+    page=tmp/"page.o"
+    (tmp/"page.s").write_text(translate(root/GUEST_PAGE))
+    subprocess.run(["as","--32","-o",str(page),str(tmp/"page.s")],check=True)
+    subprocess.run(["objcopy","-O","binary","-j",".text",str(page),str(tmp/"page.bin")],check=True)
+    assert (tmp/"page.bin").read_bytes()==bytes.fromhex(
+        "9c60fc 8b442428 8b4c242c 6a00 6a00 6a01 68b8000000 5150 cd205d000100 83c418 8944241c 619dc3 "
+        "9c60fc 8b5c2428 6a00 6a07 6a00 6af8 6a01 68b8000000 53 cd2060000100 83c41c 8944241c 619dc3 "
+        "9c60fc cd206a000100 8944241c 619dc3")
     def undefined_names(path):
         return {line.split()[-1] for line in subprocess.check_output(["nm","-u",str(path)],text=True).splitlines()}
     for board in ("VGA","ET4K"):
@@ -116,13 +124,13 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
             defines=["-DPAL_VDD_BOARD_"+board]+(["-DPAL_PRIVATE_GUEST_LAB"] if private else [])
             subprocess.run(cc+opts+defines+["-c",vxd+"pal_vdd_platform_native.c","-o",str(platform)],cwd=root,check=True)
             names=undefined_names(platform)
-            services={"_pal_guest_system_ms","_pal_ret_native_debug"}
+            services={"_pal_guest_system_ms","_pal_ret_native_debug","_pal_b8_map","_pal_b8_close","_pal_b8_nul"}
             assert names & services == (services if private else set())
             if private:
                 pair=tmp/"clock-platform.o"
-                subprocess.run(["ld","-m","elf_i386","-r","-o",str(pair),str(platform),str(clock)],check=True)
+                subprocess.run(["ld","-m","elf_i386","-r","-o",str(pair),str(platform),str(clock),str(page)],check=True)
                 assert undefined_names(pair)==names-services
-    print("PASS: VMM 00CFh clock and 00C1h debugger bytes, VGA and ET4000AX private linkage, system-only isolation")
+    print("PASS: B800 map/close/NUL, clock and debugger bytes, VGA and ET4000AX private linkage, system-only isolation")
     if sys.argv[1:] in (["--clock-only"],["--private-only"]):
         raise SystemExit
     asm_objects=[]

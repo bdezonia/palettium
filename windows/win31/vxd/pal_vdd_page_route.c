@@ -13,6 +13,7 @@ int pal_win31_vdd_page_route_bind(PAL_Win31VddPageRoute *p,
        !context || !context->fence || context->fence->registry!=map->registry ||
        !lookup || !client || !client->current || !client->locate ||
        !client->pte || !client->read || !client->write32 || !scope) return 0;
+    p->map_text=0; p->text_cookie=0;
     p->map=map; p->context=context; p->fence=context->fence;
     p->lookup=lookup; p->lookup_cookie=lookup_cookie;
     p->client=client; p->retire_scope=scope; p->retire_cookie=scope_cookie;
@@ -100,6 +101,11 @@ int pal_win31_vdd_page_route_resolve(PAL_Win31VddPageRoute *p,
                 if(!ok) p->failure=PAL_PAGE_FAIL_RETIRE;
             } else p->failure=PAL_PAGE_FAIL_ADMISSION;
         }
+    } else if(p->completion==PAL_WIN31_PAGE_NEEDS_DECODE && page==0xb8UL && p->map_text) {
+        attempted=1;
+        ok=p->map_text(p->text_cookie,p->active);
+        p->completion=ok?PAL_WIN31_PAGE_TEXT_RAM:PAL_WIN31_PAGE_TERMINAL;
+        if(!ok) p->failure=PAL_PAGE_FAIL_FENCE;
     } else if(p->completion==PAL_WIN31_PAGE_NEEDS_DECODE &&
               p->client && p->lookup && p->retire_scope) {
         p->completion=pal_win31_page_native_instruction(p->map,p->lookup,

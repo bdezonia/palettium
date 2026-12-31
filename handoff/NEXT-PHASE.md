@@ -1,3 +1,7 @@
+# v0346 Private B800 RAM mapping
+
+Read [v0346](HANDOFF-v0346.md) before planning native mapping validation.
+
 # v0345 Private text page transfer
 
 Read [v0345](HANDOFF-v0345.md) before adding mapping and revocation.

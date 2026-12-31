@@ -112,6 +112,17 @@ int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTe
             if(!store->read(store->cookie,p*plane+i,bytes,sizeof(bytes))) return 0;
             for(j=0;j<sizeof(bytes);j+=2) f->cells[i+j+p]=bytes[j];
         }
+    /* A timer may sample the active page without changing mappings.
+     * The guest cannot execute during this serialized capture. */
+    if(s->config.text_page) {
+        PAL_TextLease *l=s->config.text_page;
+        if(l->failed || l->busy) return 0;
+        if(l->open) {
+            if(l->ref.handle!=v->entry.ref.handle ||
+               l->ref.generation!=v->entry.ref.generation) return 0;
+            memcpy(f->cells,l->ram,sizeof(f->cells));
+        }
+    }
     for(i=0;i<256;++i)
         if(!store->read(store->cookie,2*plane+i*32UL,f->glyph[i],16)) return 0;
     memcpy(f->dac,r->dac,sizeof(f->dac));

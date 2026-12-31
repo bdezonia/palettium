@@ -7141,11 +7141,37 @@ static void session_tests(unsigned pages,int et,int no_seed)
  * board factories. Only machine/VMM services are mocked. */
 static PAL_VddPrivatePlatform private_platform;
 static int private_case;
+static rg_u8 b8_ram[4096];
+static unsigned b8_maps,b8_closed,b8_free,b8_detached,b8_fail;
+static unsigned long b8_frame(rg_u8 *p) { assert(p==b8_ram); return 0x640000UL; }
+static unsigned long b8_nul(void) { return 0x9000UL; }
+static unsigned long b8_map(unsigned long h,unsigned long vm)
+{
+    assert(vm==101 && !b8_free && !(route_pte[1][24]&7UL));
+    if(h==b8_nul()) {
+        assert(private_platform.guest.storage.entry.state==RG_VM_STOPPED);
+        ++b8_detached;
+        route_pte[1][24]=0x81007UL;
+    } else {
+        assert(h==0x6000UL && vap_current==101 && !b8_detached);
+        ++b8_maps;
+        route_pte[1][24]=b8_fail==1?0x641007UL:0x640067UL;
+    }
+    return 1;
+}
+static unsigned long b8_close(unsigned long vm)
+{
+    assert(vm==101 && (route_pte[1][24]&7UL));
+    ++b8_closed;
+    if(b8_fail!=2) route_pte[1][24]&=~7UL;
+    return 1;
+}
 static PAL_VddSystemPlatform sys_platform;
 static unsigned long private_alloc(void *cookie,unsigned long count,rg_u8 **ptr)
 {
     RuntimeFixture *t=cookie;
     if(!t->allocs) return runtime_alloc(cookie,count,ptr);
+    if(count==1) { *ptr=b8_ram; return 0x6000UL; }
     assert(count*4096UL==t->pages*PAL_VGA_MEMORY_BYTES);
     ++life_allocs; *ptr=life_memory;
     memset(*ptr,0,count*4096UL);
@@ -7153,6 +7179,10 @@ static unsigned long private_alloc(void *cookie,unsigned long count,rg_u8 **ptr)
 }
 static int private_free(void *cookie,unsigned long h)
 {
+    if(h==0x6000UL) {
+        assert(b8_detached==1 && !(route_pte[1][24]&7UL));
+        ++b8_free; return 1;
+    }
     return h==0x2000UL?life_release(cookie,h):runtime_free(cookie,h);
 }
 static PAL_VddSystemBoard sys_board;
@@ -7161,6 +7191,7 @@ static rg_u8 sys_bda[4096],sys_bda_expected[4096];
 static unsigned sys_bda_bad,sys_bda_stores;
 static int sys_pte(unsigned long a,unsigned long *v)
 {
+    if(private_case && a==LIFE_HIGH+0xb8000UL) { *v=route_pte[1][24]; return 1; }
     if(private_case && switched_active) {
         if(a>=LIFE_HIGH+4096UL && a<LIFE_HIGH+0x100000UL)
             a=NV_HIGH+(a-LIFE_HIGH);
@@ -7506,6 +7537,11 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         memset(&private_platform,0,sizeof(private_platform));
         private_ticks=0; private_now=0xffffffffUL;
         private_platform.system_ms=private_clock;
+        b8_maps=b8_closed=b8_free=b8_detached=0;
+        private_platform.text_page.map=b8_map;
+        private_platform.text_page.close=b8_close;
+        private_platform.text_page.nul=b8_nul;
+        private_platform.text_page.frame=b8_frame;
         sys_pages.allocate=private_alloc; sys_pages.release=private_free;
         life_allocs=life_frees=life_free_failures=life_stores=0;
         instance_calls=instance_fail=0;
@@ -7544,13 +7580,44 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 private_now=17;
                 private_time(0);
                 assert(private_ticks==2);
+                /* Exercise the separate instruction path first. */
+                assert(r->page->map_text==pal_text_map);
+                r->page->map_text=0;
                 private_text_access(g->storage.entry.ref);
+                r->page->map_text=pal_text_map;
                 private_ram_page(&r->session,g);
+                if(b8_fail==1) {
+                    assert(!pal_vdd_page_resolve_native(0xb8,101));
+                    assert(r->failed && private_platform.text_page.failed && !b8_free);
+                    puts("PASS: wrong B800 PFN quarantined with RAM retained");
+                    route_mode=bus_model=0; fence_reset(); return;
+                }
+                assert(pal_vdd_page_resolve_native(0xb8,101));
+                assert(r->page->completion==PAL_WIN31_PAGE_TEXT_RAM && b8_maps==1);
+                b8_ram[0]=0x50; b8_ram[1]=0x1e;
+                assert(pal_win31_vdd_capture_text(&r->session,g,&g->text->frame[0]));
+                assert(!memcmp(g->text->frame[0].cells,b8_ram,4000));
+                acc=0x0f;
+                if(b8_fail==2) {
+                    assert(!pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_OUT,0x3d4));
+                    assert(r->failed && private_platform.text_page.failed && !b8_free);
+                    puts("PASS: B800 closure readback failure blocks port and release");
+                    route_mode=bus_model=0; fence_reset(); return;
+                }
+                assert(pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_OUT,0x3d4));
+                assert(b8_closed==1 && life_memory[0]==0x50 &&
+                       life_memory[g->storage.store.capacity/4UL]==0x1e);
+                assert(pal_vdd_page_resolve_native(0xb8,101) && b8_ram[0]==0x50);
+                b8_ram[4094]=0x47;
                 switched_active=0; nv_vm=vap_current=100;
                 assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
+                assert(b8_closed==2 && life_memory[4094]==0x47 && !b8_free);
                 assert(sys_entry(PAL_VM_RESUME,101)==PAL_VDD_CONTROL_OK);
                 switched_active=1; nv_vm=vap_current=101;
+                assert(pal_vdd_page_resolve_native(0xb8,101) && b8_ram[4094]==0x47);
+                b8_ram[2]=0x52;
                 assert(sys_entry(PAL_VM_TERMINATE,101)==PAL_VDD_CONTROL_OK);
+                assert(b8_closed==3 && life_memory[2]==0x52 && !b8_free);
                 assert(!g->update_timer && !g->update_ticket);
                 switched_active=0; nv_vm=vap_current=100;
                 assert(sys_entry(PAL_VM_SUSPEND,101)==PAL_VDD_CONTROL_OK);
@@ -7559,6 +7626,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
             assert(sys_entry(PAL_VM_NOT_EXECUTABLE,101)==PAL_VDD_CONTROL_OK);
             assert(sys_entry(PAL_VM_DESTROY,101)==PAL_VDD_CONTROL_OK);
             route_single=1;
+            assert(b8_free==i && b8_detached==i && b8_closed==4*i);
             assert(life_frees==i+1 && !g->storage.phase &&
                    rg_video_map_physical(&r->map,r->system.entry.ref));
         }
@@ -7567,8 +7635,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
         assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
-        puts(et?"PASS: ET4000AX private guest platform, 4096-byte B800 RAM round trip, guarded MOV, Get_ModTime, lifecycle and exit":
-                "PASS: VGA private guest platform, 4096-byte B800 RAM round trip, guarded MOV, Get_ModTime, lifecycle and exit");
+        puts(et?"PASS: ET4000AX private guest platform, B800 mapping, capture, port closure, revoke, lifecycle and exit":
+                "PASS: VGA private guest platform, B800 mapping, capture, port closure, revoke, lifecycle and exit");
         return;
     }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&
@@ -7848,6 +7916,16 @@ int main(int argc,char **argv)
     /* Real native board factories bind one resident instance per
      * process/session. Run alternate initial states in fresh processes
      * rather than adding a reset backdoor to production bindings. */
+    if(argc==2 && !strcmp(argv[1],"--private-bad-frame")) {
+        private_case=1; b8_fail=1;
+        system_platform_test(1,0,0,0);
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"--private-bad-close")) {
+        private_case=1; b8_fail=2;
+        system_platform_test(4,1,0,0);
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"--private-platform")) {
         private_case=1;
         system_platform_test(1,0,0,0); system_platform_test(4,1,0,0);

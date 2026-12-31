@@ -1,0 +1,1 @@
+Apply over v0345. Private B800 mapping and revocation. No installation. See handoff/HANDOFF-v0346.md.

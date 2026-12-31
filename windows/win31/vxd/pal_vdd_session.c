@@ -41,6 +41,9 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
        (c->verify_instances && (c->instance_owned || !c->vm_high)) ||
        (c->instance_owned && !c->vm_high) || !c->guest_prepare || !c->refresh ||
        (!!c->seed_extra!=!!c->seed_copy)) return 0;
+    if(c->text_page && (c->count!=1 || !c->vm_high ||
+       !c->text_page->map || !c->text_page->close || !c->text_page->frame ||
+       !c->text_page->nul || c->text_page->handle)) return 0;
     if((c->ordinary_ms && !c->updates) ||
        (!c->ordinary_ms && c->updates==&pal_vdd_vm_updates)) return 0;
     if(c->updates && (!c->updates->arm || !c->updates->cancel || !c->updates->check))
@@ -355,6 +358,7 @@ static int stop(PAL_VddSession *s,PAL_VddGuestRecord *g,int suspend)
 {
     PAL_Win31VddRuntime *r=s->runtime;
     RG_VideoVmRef ref=g->storage.entry.ref;
+    if(!pal_text_close(s)) return 0;
     /* Cancel exact voluntary selection if this lifetime is halted.
      * Other latest targets survive; a canceled ticket cannot act. */
     pal_win31_vdd_update_cancel(s,g);
@@ -443,6 +447,7 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     case PAL_VM_CRITICAL_INIT: return critical(s,g);
     case PAL_VM_INIT:
         if(!g->critical || g->initialized || v->state!=RG_VM_RUNNABLE) break;
+        if(!pal_text_reserve(s,v->ref)) return PAL_VDD_CONTROL_VETO;
         g->initialized=1;
         if(pal_win31_vdd_update_ordinary(s,g)) return PAL_VDD_CONTROL_OK;
         g->initialized=0;
@@ -450,6 +455,7 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
     case PAL_VM_TERMINATE:
         /* Real mode cleanup can still execute after this notification. */
         if(!g->critical || v->state==RG_VM_STOPPED) break;
+        if(!pal_text_close(s)) return PAL_VDD_CONTROL_FATAL;
         g->terminating=1;
         pal_win31_vdd_update_cancel(s,g);
         return PAL_VDD_CONTROL_OK;
@@ -474,9 +480,10 @@ unsigned pal_win31_vdd_session_control(PAL_VddSession *s,const PAL_VddControlFra
             return PAL_VDD_CONTROL_OK;
         break;
     case PAL_VM_NOT_EXECUTABLE:
-        return stop(s,g,0)?PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
+        return stop(s,g,0) && pal_text_release(s,v->ref)?
+               PAL_VDD_CONTROL_OK:PAL_VDD_CONTROL_FATAL;
     case PAL_VM_DESTROY:
-        if(!stop(s,g,0)) break;
+        if(!stop(s,g,0) || !pal_text_release(s,v->ref)) break;
         pal_vga_guest_vm_unbind(&g->storage.guest);
         metadata_clear(g);
         rc=pal_vga_vm_storage_destroy(&g->storage,v->ref);

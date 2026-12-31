@@ -13,6 +13,7 @@ static int fence(void *cookie)
     PAL_Win31VddRuntime *r=cookie;
     PAL_VddFenceReport report;
     PAL_TRACE(0x42u,0);
+    if(!pal_text_close(&r->session)) return 0;
     if(pal_win31_vdd_fence_v86(&r->fence,&report)!=PAL_VDD_FENCE_V86_CLOSED) {
         PAL_TRACE(0x42u,report.result);
         if(report.page) PAL_TRACE(0x4au,report.page);
@@ -82,7 +83,8 @@ static int current_io(void *cookie,unsigned long vm)
            r->control->stage==PAL_VDD_START_SYSTEM && !r->control->busy &&
            !r->page->busy && !r->switcher->busy &&
            !pal_vdd_sched_reentry() && pal_vdd_sched_current()==vm &&
-           r->config.io_scope(r->config.cookie,vm);
+           r->config.io_scope(r->config.cookie,vm) &&
+           pal_text_close(&r->session);
 }
 static int retire(void *cookie,RG_VideoVmRef ref)
 {
@@ -143,6 +145,9 @@ static int system_init(PAL_Win31VddRuntime *r)
     if(!rg_video_transition_bind(&r->transition,&r->map,&r->producer) ||
        !pal_win31_vdd_page_route_bind(r->page,&r->map,&r->context,
                        lookup,r,r->config.client,retire,r)) return 0;
+    if(r->config.private_lab && r->session.config.text_page) {
+        r->page->map_text=pal_text_map; r->page->text_cookie=&r->session;
+    }
     r->switcher->control=r->control; r->switcher->transition=&r->transition;
     r->switcher->scope=switch_scope;
     r->switcher->routes=transition_routes; r->switcher->cookie=r;
@@ -248,6 +253,7 @@ int pal_win31_vdd_runtime_bind(PAL_Win31VddRuntime *r,
        !cfg->session->verify_instances || cfg->session->count!=1)) return 0;
     if(cfg->session) {
         unsigned i;
+        if(cfg->session->text_page && !cfg->private_lab) return 0;
         if(cfg->session->seed_extra && cfg->session->seed_extra==cfg->system_extra)
             return 0;
         if(!cfg->session->records || (!!cfg->system_extra!=!!cfg->session->seed_extra))

@@ -134,6 +134,7 @@ static int execute(PAL_VddPublicContext *p,PAL_Win31VddService service,PAL_VddCo
     case PAL_VDD_SET_HCUR_TRACK:
         *track=1; return 1;
     case PAL_VDD_GET_MOD_TIME:
+        if(g && !pal_text_close(&r->session)) return 0;
         a=0;
         /* The provider must write an exact timer value on success;
          * all 32-bit values (including zero and wrap) are valid. */

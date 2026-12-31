@@ -11,6 +11,7 @@ windows/win31/vxd/pal_vdd_public.c
 windows/win31/vxd/pal_vdd_session.c
 windows/win31/vxd/pal_vdd_update.c
 windows/win31/vxd/pal_vdd_text.c
+windows/win31/vxd/pal_vdd_text_page.c
 windows/win31/vxd/pal_display_post.c
 windows/win31/vxd/pal_vdd_delivery.c
 windows/win31/vxd/pal_vdd_runtime.c

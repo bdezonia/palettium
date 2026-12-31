@@ -74,7 +74,9 @@ extern const PAL_VddUpdateOps pal_vdd_vm_updates;
  * guest_prepare binds/rebases a real private model after publication;
  * refresh rechecks/rebases it when its saved snapshot changes.
  */
+struct PAL_TextLease;
 typedef struct PAL_VddSessionConfig {
+    struct PAL_TextLease *text_page; /* optional private guest only */
     PAL_VddGuestRecord *records;
     unsigned count;
     PAL_VgaTextSeed *seed;
@@ -146,6 +148,21 @@ typedef struct PAL_VddTextBaseline {
     RG_VideoVmRef ref;
     rg_u8 bytes[4096];
 } PAL_VddTextBaseline;
+typedef struct PAL_TextLease {
+    unsigned long (PAL_LIFE_CALL *map)(unsigned long,unsigned long);
+    unsigned long (PAL_LIFE_CALL *close)(unsigned long);
+    unsigned long (PAL_LIFE_CALL *nul)(void);
+    unsigned long (*frame)(rg_u8 *);
+    PAL_VddTextBaseline base;
+    RG_VideoVmRef ref;
+    rg_u8 *ram;
+    unsigned long handle,pfn,high;
+    unsigned open,linked,busy,failed;
+} PAL_TextLease;
+int pal_text_reserve(PAL_VddSession *,RG_VideoVmRef);
+int pal_text_map(void *,RG_VideoVmRef);
+int pal_text_close(PAL_VddSession *);
+int pal_text_release(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_text_export(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,rg_u8 *);
 int pal_win31_vdd_text_commit(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,const rg_u8 *);
 int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);

@@ -1430,3 +1430,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0345 Private text page transfer
 
 [Round-trip the first 4 KiB of B800 through guest RAM](handoff/HANDOFF-v0345.md). Native mappings remain disabled.
+
+## v0346 Private B800 RAM mapping
+
+[Build the first private text-page mapping and test revocation](handoff/HANDOFF-v0346.md). Raw guest lab only.

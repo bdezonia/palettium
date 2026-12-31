@@ -27,6 +27,8 @@ typedef struct PAL_Win31VddPageRoute {
     const PAL_Win31V86Io *client;
     PAL_Win31PageScope retire_scope;
     void *retire_cookie;
+    int (*map_text)(void *,RG_VideoVmRef);
+    void *text_cookie;
     PAL_VddFenceReport report;
     PAL_VgaOwnerAdmission admission;
     PAL_Win31PageResult completion;

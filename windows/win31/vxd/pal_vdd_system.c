@@ -530,6 +530,7 @@ int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime
     p=&lab->desktop;
     if(!pal_win31_vdd_system_config(p,r,b,pages,client,grab_address,out)) return 0;
     s=&lab->session;
+    if(lab->text_page.map) s->text_page=&lab->text_page;
     s->cookie=p; s->scope=private_control; s->startup_bios=private_seed;
     s->records=&lab->guest; s->count=1; s->seed=&lab->seed;
     s->seed_copy=b->seed_copy; s->seed_extra=b->seed_extra;

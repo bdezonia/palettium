@@ -15,7 +15,8 @@ typedef enum PAL_Win31PageResult {
     PAL_WIN31_PAGE_IMAGE_FAULT,
     PAL_WIN31_PAGE_RETIRED, /* normalized instruction completion only */
     PAL_WIN31_PAGE_NATIVE_RETIRED, /* actual checked native frame published */
-    PAL_WIN31_PAGE_TERMINAL /* event attempted or native publication uncertain */
+    PAL_WIN31_PAGE_TERMINAL, /* event attempted or native publication uncertain */
+    PAL_WIN31_PAGE_TEXT_RAM /* retry original instruction on private RAM */
 } PAL_Win31PageResult;
 
 /* Hook_V86_Page supplies PAGE NUMBER and VM handle, not byte offset,

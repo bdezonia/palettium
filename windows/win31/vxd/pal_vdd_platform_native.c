@@ -11,6 +11,18 @@ static PAL_VddPrivatePlatform platform;
 extern unsigned long PAL_LIFE_CALL pal_guest_system_ms(void);
 extern unsigned long PAL_LIFE_CALL pal_ret_native_debug(void);
 
+extern unsigned long PAL_LIFE_CALL pal_b8_map(unsigned long,unsigned long);
+extern unsigned long PAL_LIFE_CALL pal_b8_close(unsigned long);
+extern unsigned long PAL_LIFE_CALL pal_b8_nul(void);
+static unsigned long ram_frame(rg_u8 *ram)
+{
+    unsigned long linear=(unsigned long)ram,pte;
+    if(linear<0x100000UL || (linear&4095UL) ||
+       !pal_win31_v86_pte(&pal_win31_v86_native_io,linear,&pte) ||
+       (pte&3UL)!=3UL) return 0;
+    return pte&0xfffff000UL;
+}
+
 /* Only the registry-checked, scheduled guest can reach this observer.
  * Recheck ownership around the VMM call before reading the control block. */
 static int native_status(unsigned long vm,unsigned long *status)
@@ -41,6 +53,10 @@ int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
     (void)cfg; return 0;
 #endif
 #ifdef PAL_PRIVATE_GUEST_LAB
+    platform.text_page.map=pal_b8_map;
+    platform.text_page.close=pal_b8_close;
+    platform.text_page.nul=pal_b8_nul;
+    platform.text_page.frame=ram_frame;
     platform.system_ms=pal_guest_system_ms;
     platform.undebugged_status=native_status;
     return pal_win31_vdd_private_config(&platform,pal_win31_vdd_selected_runtime(),
