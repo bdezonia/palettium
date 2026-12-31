@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* Disposable Win16 viewer. Never load the configured grabber as a DLL. */
-#include "pal_grab_gdi.h"
+#include "pal_grab_calls.h"
 #include <stdio.h>
 #include <string.h>
 
 static PAL_VddTextFrame frame;
 static PAL_GrabBand band;
-static int phase=1,reported;
+static PAL_GrabView view;
+static int reported;
 static const char report[]="A:\\PALDISP.TXT";
 
 static unsigned word_at(const unsigned char *p)
@@ -77,7 +78,7 @@ static void record(int rows)
     unsigned n;
     FILE *in=0,*out=fopen(report,"w");
     if(!out) { MessageBox(0,"Cannot write A:\\PALDISP.TXT","PALGRAB",MB_OK); return; }
-    fprintf(out,"PALGRAB v0351 synthetic GDI rows %d/16\n",rows);
+    fprintf(out,"PALGRAB v0353 synthetic GDI rows %d/16\n",rows);
     n=GetPrivateProfileString("boot","386grabber","",file,sizeof(file),"SYSTEM.INI");
     fprintf(out,"[boot] 386grabber=%s\n",file);
     if(n && n<sizeof(file)-1) {
@@ -145,22 +146,28 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
         first=ps.rcPaint.top/16;
         last=(ps.rcPaint.bottom+15)/16;
         if(last>16) last=16;
-        if(first<last)
-            rows=pal_grab_paint(dc,-16,first*16,&frame,first,last-first,phase,phase,&band);
+        if(first<last && !view.busy) {
+            view.dc=dc; view.first=first; view.count=last-first;
+            view.y=first*16; view.rows=0;
+            if(GetDisplayUpd(&view,0,0,0) && first<=7 && last>10)
+                UpdateScreen(&view,0,0,0);
+            else PaintScreen(&view);
+            rows=view.rows;
+            view.dc=0;
+        }
         EndPaint(win,&ps);
         if(!reported && !first && last==16) { reported=1; record(rows); }
         return 0;
     }
     if(msg==WM_TIMER) {
         /* Only the underline and the blinking label change. */
-        phase=!phase;
-        SetRect(&dirty,42*8-16,7*16,43*8-16,8*16);
-        InvalidateRect(win,&dirty,FALSE);
-        SetRect(&dirty,33*8-16,10*16,42*8-16,11*16);
+        view.wanted_phase=!view.wanted_phase;
+        if(++view.wanted==view.shown) ++view.wanted;
+        SetRect(&dirty,33*8-16,7*16,43*8-16,11*16);
         InvalidateRect(win,&dirty,FALSE);
         return 0;
     }
-    if(msg==WM_DESTROY) { KillTimer(win,1); PostQuitMessage(0); return 0; }
+    if(msg==WM_DESTROY) { KillTimer(win,1); pal_grab_bind(0); PostQuitMessage(0); return 0; }
     return DefWindowProc(win,msg,wp,lp);
 }
 int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
@@ -171,6 +178,9 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     (void)line; (void)show;
     if(prev) return 1;
     sample();
+    view.frame=&frame; view.work=&band; view.x=-16;
+    view.phase=view.wanted_phase=1;
+    pal_grab_bind(&view);
     memset(&wc,0,sizeof(wc));
     wc.lpfnWndProc=viewer; wc.hInstance=inst; wc.hCursor=LoadCursor(NULL,IDC_ARROW);
     /* Client height depends on caption metrics. Clear exposed margins
@@ -178,7 +188,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="PalGrab";
     if(!RegisterClass(&wc)) return 2;
-    win=CreateWindow("PalGrab","Palettium - GDI text sample",WS_CAPTION|WS_SYSMENU,
+    win=CreateWindow("PalGrab","Palettium - callback sample",WS_CAPTION|WS_SYSMENU,
                      8,12,616,280,NULL,NULL,inst,NULL);
     if(!win) return 3;
     ShowWindow(win,SW_SHOWNORMAL); UpdateWindow(win);

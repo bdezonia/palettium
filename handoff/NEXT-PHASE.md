@@ -1,3 +1,7 @@
+# v0353 Win16 callback viewer
+
+Read [v0353](HANDOFF-v0353.md) before wiring the native paint context.
+
 # v0352 Grabber stack evidence
 
 Read [v0352](HANDOFF-v0352.md). Compare the retail 3.10 report before writing any callback signatures.

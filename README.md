@@ -1458,3 +1458,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0352 Win16 grabber calling conventions
 
 [Inspect NE exports and far returns on Linux](handoff/HANDOFF-v0352.md).
+
+## v0353 Win16 callback viewer
+
+[Build and verify the three viewer callbacks](handoff/HANDOFF-v0353.md).
