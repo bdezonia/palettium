@@ -1490,3 +1490,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0361 Standalone PM provider
 
 [Check the private ID and transfer a synthetic frame from PALPM.386](handoff/HANDOFF-v0361.md).
+
+## v0362 DOS text snapshot
+
+[Pass a windowed DOS screen through PALPM to PALGRAB](handoff/HANDOFF-v0362.md).

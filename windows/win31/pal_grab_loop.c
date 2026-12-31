@@ -120,3 +120,30 @@ failed:
     lab_entry=0;
     return 0;
 }
+
+#include "pal_grab_check.h"
+const PAL_VddTextFrame *pal_grab_dos(unsigned long entry,unsigned long expected,
+                                     unsigned *stage)
+{
+    PAL_GrabRegs a;
+    const PAL_GrabImage *image;
+    *stage=11;
+    if(!(entry>>16)) return 0;
+    lab_entry=entry; calls=0;
+    if(!pal_grab_connect(&reader,exchange,&reader)) goto failed;
+    *stage=12;
+    a.ax=PAL_PM_GRAB_QUERY; a.bx=a.cx=a.dx=a.di=0; a.si=3;
+    if(!exchange(&reader,&a) || a.ax!=PAL_PM_GRAB_REPLY || a.bx!=0x444f5331UL ||
+       a.cx!=1 || !a.dx || a.si!=PAL_GRAB_BYTES || a.di) goto failed;
+    *stage=13;
+    if(!pal_grab_read(&reader,exchange,&reader,a.bx,a.cx,0)) goto failed;
+    *stage=14;
+    image=pal_grab_current(&reader);
+    if(!image || image->ticket!=a.dx || pal_frame_check(&image->frame)!=expected) goto failed;
+    lab_entry=0;
+    *stage=0;
+    return &image->frame;
+failed:
+    lab_entry=0;
+    return 0;
+}

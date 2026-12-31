@@ -1,0 +1,88 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#include <dos.h>
+#include <i86.h>
+#include <stdio.h>
+#include <string.h>
+#include "../windows/win31/pal_grab_text.h"
+#include "../windows/win31/pal_grab_check.h"
+
+static PAL_VddTextFrame snap;
+extern unsigned long __far __cdecl pal_snap_font(void);
+extern unsigned __far __cdecl pal_snap_send(unsigned long,unsigned,unsigned,unsigned,unsigned);
+
+static unsigned long endpoint(unsigned id)
+{
+    union REGS in,out;
+    struct SREGS seg;
+    memset(&in,0,sizeof(in)); memset(&out,0,sizeof(out));
+    segread(&seg);
+    in.x.ax=0x1684; in.x.bx=id; seg.es=0;
+    int86x(0x2f,&in,&out,&seg);
+    return ((unsigned long)seg.es<<16)|out.x.di;
+}
+
+static int capture(void)
+{
+    volatile unsigned char __far *b=MK_FP(0x40,0);
+    volatile unsigned char __far *v=MK_FP(0xb800,0);
+    const unsigned char __far *font;
+    unsigned long addr;
+    unsigned i,j,position;
+    if(b[0x49]!=3 || b[0x4a]!=80 || b[0x4b] || b[0x62] || b[0x84]!=24 ||
+       b[0x4e] || b[0x4f] || b[0x85]!=16) return 0;
+    addr=pal_snap_font();
+    if(!(addr>>16) || (unsigned)addr>0xf000u) return 0;
+    font=MK_FP((unsigned)(addr>>16),(unsigned)addr);
+    for(i=0;i<256;++i)
+        for(j=0;j<16;++j) snap.glyph[i][j]=font[i*16+j];
+    if(!memcmp(snap.glyph['A'],snap.glyph[' '],16)) return 0;
+    /* Use the ordinary VGA color defaults. Do not read DAC ports. */
+    snap.pel_mask=255; snap.planes=15; snap.mode=8;
+    for(i=0;i<16;++i) {
+        snap.palette[i]=(unsigned char)i;
+        for(j=0;j<3;++j)
+            snap.dac[i][j]=(unsigned char)(((i&(4u>>j))?42:0)+(i>=8?21:0));
+    }
+    snap.dac[6][1]=21;
+    for(i=0;i<4000;++i) snap.cells[i]=v[i];
+    position=b[0x51]*80u+b[0x50];
+    snap.cursor[0]=b[0x61]; snap.cursor[1]=b[0x60];
+    snap.cursor[2]=(unsigned char)(position>>8); snap.cursor[3]=(unsigned char)position;
+    for(i=0;i<4000;++i) if(snap.cells[i]!=v[i]) return 0;
+    return b[0x49]==3 && !b[0x62] && position==b[0x51]*80u+b[0x50];
+}
+
+static unsigned pair(unsigned i)
+{
+    const unsigned char *p=(const unsigned char *)&snap;
+    unsigned result=0;
+    if(i<sizeof(snap)) result=p[i];
+    if(i+1<sizeof(snap)) result|=(unsigned)p[i+1]<<8;
+    return result;
+}
+
+int pal_snapshot(void)
+{
+    unsigned long entry=endpoint(0x7e51);
+    unsigned i;
+    FILE *f;
+    if(!(entry>>16) || entry==endpoint(10) || entry!=endpoint(0x7e51) ||
+       pal_snap_send(entry,0xffffu,0,0,0)!=0x3652u) {
+        puts("STOP: PALPM v0362 V86 entry unavailable"); return 1;
+    }
+    puts("PALETTIUM v0362 - DOS window snapshot");
+    fflush(stdout);
+    if(!capture()) {
+        puts("STOP: need stable VGA 80x25 mode 3 page zero and BIOS 8x16 font"); return 2;
+    }
+    for(i=0;i<sizeof(snap);i+=6)
+        if(pal_snap_send(entry,i,pair(i),pair(i+2),pair(i+4))!=0x3652u) {
+            printf("STOP: PALPM refused byte %u\n",i); return 3;
+        }
+    f=fopen("A:\\PALDISP.TXT","w");
+    if(!f) { puts("Cannot write A:\\PALDISP.TXT"); return 4; }
+    i=fprintf(f,"PALDISP v0362 DOS %08lX\n",pal_frame_check(&snap))>0;
+    if(fclose(f) || !i) { puts("Report write failed"); return 4; }
+    puts("PASS: DOS snapshot sent. Run A:\\PALGRAB.EXE /DOS in Program Manager.");
+    return 0;
+}

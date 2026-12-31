@@ -10,11 +10,12 @@ const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *,unsigned *);
 static PAL_VddTextFrame frame;
 static PAL_GrabBand band;
 static PAL_GrabView view;
-static int reported;
+static int reported,dos_view;
+const PAL_VddTextFrame *pal_grab_dos(unsigned long,unsigned long,unsigned *);
 static const char report[]="A:\\PALDISP.TXT";
 
 #define LAB_ID 0x7e51u
-#define EMPTY_MARK "PALGRAB v0361 PRECHECK 7E51 EMPTY\n"
+#define EMPTY_MARK "PALGRAB v0362 PRECHECK 7E51 EMPTY\n"
 const PAL_VddTextFrame *pal_grab_remote(const PAL_VddTextFrame *,unsigned long,unsigned *);
 
 static unsigned long lookup_api(unsigned id)
@@ -42,21 +43,23 @@ static int preflight(void)
 static int start_test(int remote)
 {
     unsigned stage;
-    unsigned long vdd,lab=0;
+    unsigned long vdd,lab=0,expected=0;
     char line[80];
     FILE *f;
     if(remote) {
         f=fopen(report,"r");
         if(!f) return 0;
-        stage=fgets(line,sizeof(line),f)!=0 && !strcmp(line,EMPTY_MARK);
+        stage=fgets(line,sizeof(line),f)!=0;
+        if(stage && dos_view) stage=sscanf(line,"PALDISP v0362 DOS %8lX",&expected)==1;
+        else if(stage) stage=!strcmp(line,EMPTY_MARK);
         fclose(f);
         if(!stage) return 0;
     }
     vdd=lookup_api(10);
     if(remote) lab=lookup_api(LAB_ID);
-    f=fopen(report,"w");
+    f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0361 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0362 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -66,10 +69,12 @@ static int start_test(int remote)
     }
     if(fclose(f)) return 0;
     view.frame=pal_grab_roundtrip(&frame,&stage);
-    if(view.frame && remote) view.frame=pal_grab_remote(&frame,lab,&stage);
+    if(view.frame && dos_view) view.frame=pal_grab_dos(lab,expected,&stage);
+    else if(view.frame && remote) view.frame=pal_grab_remote(&frame,lab,&stage);
     f=fopen(report,"a");
     if(!f) return 0;
-    if(view.frame) fprintf(f,"PASS: %s carry, protocol, 8889 bytes and cached read\n",
+    if(view.frame && dos_view) fprintf(f,"PASS: DOS snapshot 8889 bytes match %08lX\n",expected);
+    else if(view.frame) fprintf(f,"PASS: %s carry, protocol, 8889 bytes and cached read\n",
                            remote?"PALPM.386":"local");
     else fprintf(f,"FAIL: bridge stage %u\n",stage);
     if(fclose(f)) return 0;
@@ -143,7 +148,8 @@ static void record(int rows)
     unsigned n;
     FILE *in=0,*out=fopen(report,"a");
     if(!out) { MessageBox(0,"Cannot write A:\\PALDISP.TXT","PALGRAB",MB_OK); return; }
-    fprintf(out,"Received frame GDI rows %d/16\n",rows);
+    fprintf(out,"Received frame GDI rows %d/%u\n",rows,view.height_rows);
+    if(dos_view) { fclose(out); return; }
     n=GetPrivateProfileString("boot","386grabber","",file,sizeof(file),"SYSTEM.INI");
     fprintf(out,"[boot] 386grabber=%s\n",file);
     if(n && n<sizeof(file)-1) {
@@ -187,8 +193,8 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
             set_field(PAL_EP_BOTTOM,ps.rcPaint.bottom);
             set_field(PAL_EP_Y,scroll_y);
             view.rows=0;
-            if(GetDisplayUpd(view.prefix,0,0,0) &&
-               ps.rcPaint.top<=7*16-(int)scroll_y && ps.rcPaint.bottom>=11*16-(int)scroll_y)
+            if(GetDisplayUpd(view.prefix,0,0,0) && (dos_view || (
+               ps.rcPaint.top<=7*16-(int)scroll_y && ps.rcPaint.bottom>=11*16-(int)scroll_y)))
                 UpdateScreen(view.prefix,0,0,0);
             else PaintScreen(view.prefix);
             rows=view.rows;
@@ -200,7 +206,7 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
         }
         return 0;
     }
-    if(msg==WM_KEYDOWN && (wp==VK_DOWN || wp==VK_UP)) {
+    if(!dos_view && msg==WM_KEYDOWN && (wp==VK_DOWN || wp==VK_UP)) {
         scroll_y=wp==VK_DOWN?16:0;
         InvalidateRect(win,NULL,TRUE);
         return 0;
@@ -209,7 +215,8 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
         /* Only the underline and the blinking label change. */
         view.wanted_phase=!view.wanted_phase;
         if(++view.wanted==view.shown) ++view.wanted;
-        SetRect(&dirty,33*8-16,7*16-(int)scroll_y,43*8-16,11*16-(int)scroll_y);
+        if(dos_view) GetClientRect(win,&dirty);
+        else SetRect(&dirty,33*8-16,7*16-(int)scroll_y,43*8-16,11*16-(int)scroll_y);
         InvalidateRect(win,&dirty,FALSE);
         return 0;
     }
@@ -222,6 +229,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     MSG msg;
     HWND win;
     int remote;
+    RECT bounds;
     (void)show;
     if(prev || (GetWinFlags()&0x31UL)!=0x21UL) return 1;
     while(*line==' ') ++line;
@@ -230,18 +238,19 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
         else MessageBox(0,"STOP: Check PALDISP.TXT. Do not install PALPM.","PALGRAB",MB_OK);
         return 0;
     }
-    remote=!lstrcmpi(line,"/PM");
+    dos_view=!lstrcmpi(line,"/DOS");
+    remote=dos_view || !lstrcmpi(line,"/PM");
     if(*line && !remote) return 1;
     sample(&frame);
     if(!start_test(remote)) {
         MessageBox(0,"Check Enhanced mode and writable A:\\PALDISP.TXT for results.","PALGRAB",MB_OK);
         return 4;
     }
-    view.work=&band; view.height_rows=16;
-    view.vm=0x87654321UL;
+    view.work=&band; view.height_rows=dos_view?25:16;
+    view.vm=dos_view?0x444f5331UL:0x87654321UL;
     set_field(PAL_EP_VM,(unsigned)view.vm);
     set_field(PAL_EP_VM+2,(unsigned)(view.vm>>16));
-    set_field(PAL_EP_X,16);
+    set_field(PAL_EP_X,dos_view?0:16);
     view.phase=view.wanted_phase=1;
     pal_grab_bind(&view);
     memset(&wc,0,sizeof(wc));
@@ -251,11 +260,17 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="PalGrab";
     if(!RegisterClass(&wc)) return 2;
-    win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,
+    if(dos_view) {
+        SetRect(&bounds,0,0,640,400);
+        AdjustWindowRect(&bounds,WS_CAPTION|WS_SYSMENU,FALSE);
+        win=CreateWindow("PalGrab","Palettium - DOS window snapshot",WS_CAPTION|WS_SYSMENU,
+                         bounds.left,8,bounds.right-bounds.left,bounds.bottom-bounds.top,
+                         NULL,NULL,inst,NULL);
+    } else win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,
                      8,12,616,280,NULL,NULL,inst,NULL);
     if(!win) return 3;
     ShowWindow(win,SW_SHOWNORMAL); UpdateWindow(win);
-    SetTimer(win,1,600,NULL);
+    if(!dos_view) SetTimer(win,1,600,NULL);
     while(GetMessage(&msg,NULL,0,0)>0) { TranslateMessage(&msg); DispatchMessage(&msg); }
     return 0;
 }

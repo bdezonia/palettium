@@ -1,3 +1,7 @@
+# v0362 DOS text snapshot
+
+Read [v0362](HANDOFF-v0362.md) for the cooperative V86 to Win16 test.
+
 # v0361 Standalone PM provider
 
 Read [v0361](HANDOFF-v0361.md) before running the separate VxD.

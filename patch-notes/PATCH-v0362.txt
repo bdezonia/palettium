@@ -1,0 +1,18 @@
+Apply over v0361 with the previously verified PALPM configuration. Use the existing disposable lab. No changes to SYSTEM.INI, PALRET, EMM exclusions, the display driver or the stock grabber.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-dos
+
+Put build/vxd/PALPM.386, build/dos/PALDISP.EXE and tests/exes/PALGRAB.EXE on writable A:. Exit Windows completely. Preserve a copy of the working v0361 PALPM.386 on the host or use the existing snapshot. At real DOS run
+
+    COPY A:\PALPM.386 C:\WINDOWS\SYSTEM\PALPM.386
+    WIN /3
+
+In a windowed MS-DOS Prompt in Windows run
+
+    CLS
+    ECHO HELLO FROM MY DOS WINDOW
+    VER
+    A:\PALDISP.EXE /SNAP
+
+On PASS leave the DOS window open, switch to Program Manager and run A:\PALGRAB.EXE /DOS. Expect the echo, DOS version and snapshot banner. The DOS PASS line comes after capture and should be absent from the snapshot. Return A:\PALDISP.TXT and any visible discrepancy. If the sender stops, report the exact message instead. No /CHECK or /PM rerun. Do not install PALGRAW.386.

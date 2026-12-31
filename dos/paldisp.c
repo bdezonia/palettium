@@ -561,6 +561,10 @@ int main(int argc,char **argv)
 {
     FILE *f;
     int passed;
+#ifdef PAL_CAPTURE
+    extern int pal_snapshot(void);
+    if(argc==2 && !stricmp(argv[1],"/SNAP")) return pal_snapshot();
+#endif
 #if defined(__WATCOMC__) || defined(PAL_SWITCH_MODEL)
     if(argc==2 && (!strcmp(argv[1],"/LIFE") || !strcmp(argv[1],"/life"))) return trace_report();
     if(argc==2 && (!strcmp(argv[1],"/ALL") || !strcmp(argv[1],"/all") || !strcmp(argv[1],"/NEW") || !strcmp(argv[1],"/new"))) return creation_report();
