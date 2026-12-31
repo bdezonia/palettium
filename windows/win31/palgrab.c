@@ -13,6 +13,9 @@ static PAL_GrabView view;
 static int reported,dos_view,refreshing,posted;
 static unsigned long verified_entry,visible_ticket;
 static unsigned captures;
+static unsigned activations,focuses,checks,keys,post_failures,failures,last_error;
+static unsigned long first_ticket,last_seen,first_check,last_check;
+static int first_rows=-1,refresh_rows=-1,announced;
 #define PAL_REFRESH (WM_USER+36)
 unsigned long pal_grab_dos_ticket(unsigned long);
 unsigned long pal_grab_dos_verified(void);
@@ -20,7 +23,7 @@ const PAL_VddTextFrame *pal_grab_dos(unsigned long,unsigned long,unsigned *);
 static const char report[]="A:\\PALDISP.TXT";
 
 #define LAB_ID 0x7e51u
-#define EMPTY_MARK "PALGRAB v0363 PRECHECK 7E51 EMPTY\n"
+#define EMPTY_MARK "PALGRAB v0364 PRECHECK 7E51 EMPTY\n"
 const PAL_VddTextFrame *pal_grab_remote(const PAL_VddTextFrame *,unsigned long,unsigned *);
 
 static unsigned long lookup_api(unsigned id)
@@ -64,7 +67,7 @@ static int start_test(int remote)
     if(remote) lab=lookup_api(LAB_ID);
     f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0363 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0364 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -82,6 +85,8 @@ static int start_test(int remote)
             verified_entry=lab;
             visible_ticket=pal_grab_dos_verified();
             captures=1;
+            first_ticket=last_seen=visible_ticket;
+            first_check=last_check=expected;
         }
     }
     else if(view.frame && remote) view.frame=pal_grab_remote(&frame,lab,&stage);
@@ -191,61 +196,78 @@ static void set_field(unsigned offset,unsigned value)
     view.prefix[offset+1]=(unsigned char)(value>>8);
 }
 
-/* DOS overwrites the checksum report on each /SNAP. Read it only
- * after a new resident ticket is visible, never on a timer. */
+/* The DOS helper replaces the report. Retain the entire session summary
+ * here so a later /SNAP cannot erase the first capture's evidence. */
+static int session_report(const char *event)
+{
+    FILE *f=fopen(report,"a");
+    int ok;
+    if(!f) return 0;
+    ok=fprintf(f,"PALGRAB v0364 %s captures=%u first=%lu visible=%lu observed=%lu\n"
+                 "checksums=%08lX/%08lX first_rows=%d refresh_rows=%d\n"
+                 "activate=%u focus=%u checks=%u F5=%u post_fail=%u failures=%u last_error=%u\n",
+               event,captures,first_ticket,visible_ticket,last_seen,
+               first_check,last_check,first_rows,refresh_rows,
+               activations,focuses,checks,keys,post_failures,failures,last_error)>0;
+    return !fclose(f) && ok;
+}
+
 static void refresh_dos(HWND win)
 {
     const PAL_VddTextFrame *next;
     unsigned long ticket,expected,vdd;
-    unsigned stage;
+    unsigned stage=1;
     char line[96];
-    int written=0;
     FILE *f;
     if(!verified_entry || view.busy || refreshing) return;
     refreshing=1;
+    ++checks;
     vdd=lookup_api(10);
     if(!(vdd>>16) || vdd==verified_entry || lookup_api(LAB_ID)!=verified_entry)
         goto keep;
-    ticket=pal_grab_dos_ticket(verified_entry);
+    stage=2;
+    last_seen=ticket=pal_grab_dos_ticket(verified_entry);
     if(!ticket) goto keep;
-    if(ticket==visible_ticket) goto unchanged;
+    if(ticket==visible_ticket) goto finish;
+    stage=3;
     f=fopen(report,"r");
     if(!f) goto keep;
-    stage=fgets(line,sizeof(line),f)!=0 &&
-          sscanf(line,"PALDISP v0362 DOS %8lX",&expected)==1;
+    if(!fgets(line,sizeof(line),f) ||
+       sscanf(line,"PALDISP v0362 DOS %8lX",&expected)!=1) {
+        fclose(f); stage=4; goto keep;
+    }
     fclose(f);
-    if(!stage) goto keep;
     next=pal_grab_dos(verified_entry,expected,&stage);
-    if(!next || ticket!=pal_grab_dos_verified() ||
-       ticket!=pal_grab_dos_ticket(verified_entry)) goto keep;
-    /* GDI always sees a complete window-owned frame, even if a later
-     * transfer restarts the reader or fails the checksum. */
+    if(!next) goto keep;
+    stage=5;
+    if(ticket!=pal_grab_dos_verified() || ticket!=pal_grab_dos_ticket(verified_entry)) goto keep;
     memcpy(&frame,next,sizeof(frame));
     visible_ticket=ticket;
+    last_check=expected;
     ++captures;
     if(++view.wanted==view.shown) ++view.wanted;
     view.wanted_phase=1;
     view.rows=0;
     InvalidateRect(win,NULL,FALSE);
     UpdateWindow(win);
-    f=fopen(report,"a");
-    if(f) {
-        written=fprintf(f,"PALGRAB v0363 verified capture %u ticket %lu check %08lX rows %d/25\n",
-                captures,ticket,expected,view.rows)>0;
-        if(fclose(f)) written=0;
-    }
-    if(!written) {
-        SetWindowText(win,"Palettium - updated, report write failed");
-        refreshing=0;
-        return;
-    }
-unchanged:
-    sprintf(line,"Palettium - DOS capture %u (F5 refresh)",captures);
+    refresh_rows=view.rows;
+    sprintf(line,"PALGRAB - VIEW ONLY - capture %u",captures);
     SetWindowText(win,line);
-    refreshing=0;
-    return;
+    if(!session_report("verified")) SetWindowText(win,"PALGRAB - report write failed");
+    if(!announced) {
+        announced=1;
+        MessageBox(win,"Second DOS capture received and verified.\n"
+                       "Click OK, then close this viewer with Alt+F4.",
+                   "PALGRAB - refresh verified",MB_OK);
+    }
+    goto finish;
 keep:
-    SetWindowText(win,"Palettium - previous capture retained (F5 retry)");
+    ++failures;
+    last_error=stage;
+    sprintf(line,"PALGRAB - previous image retained (stage %u)",stage);
+    SetWindowText(win,line);
+    session_report("retained");
+finish:
     refreshing=0;
 }
 
@@ -255,8 +277,23 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
     HDC dc;
     RECT dirty;
     int rows=0;
-    if(dos_view && ((msg==WM_ACTIVATE && wp) || (msg==WM_KEYDOWN && wp==VK_F5))) {
-        if(!posted && !refreshing) posted=PostMessage(win,PAL_REFRESH,0,0)!=0;
+    if(dos_view && msg==WM_CLOSE) {
+        if(refreshing) return 0;
+        refreshing=1;
+        if(!session_report("closed"))
+            MessageBox(win,"Cannot append A:\\PALDISP.TXT","PALGRAB",MB_OK);
+        DestroyWindow(win);
+        return 0;
+    }
+    if(dos_view && ((msg==WM_ACTIVATE && wp) || msg==WM_SETFOCUS ||
+                    (msg==WM_KEYDOWN && wp==VK_F5))) {
+        if(msg==WM_ACTIVATE) ++activations;
+        else if(msg==WM_SETFOCUS) ++focuses;
+        else ++keys;
+        if(!posted && !refreshing) {
+            posted=PostMessage(win,PAL_REFRESH,0,0)!=0;
+            if(!posted) ++post_failures;
+        }
         if(msg==WM_KEYDOWN) return 0;
     }
     if(msg==PAL_REFRESH) {
@@ -283,7 +320,7 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
         }
         EndPaint(win,&ps);
         if(!reported && !ps.rcPaint.top && ps.rcPaint.bottom>=256) {
-            reported=1; record(rows);
+            reported=1; first_rows=rows; record(rows);
         }
         return 0;
     }
@@ -344,7 +381,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     if(dos_view) {
         SetRect(&bounds,0,0,640,400);
         AdjustWindowRect(&bounds,WS_CAPTION|WS_SYSMENU,FALSE);
-        win=CreateWindow("PalGrab","Palettium - DOS capture 1 (F5 refresh)",WS_CAPTION|WS_SYSMENU,
+        win=CreateWindow("PalGrab","PALGRAB - VIEW ONLY - capture 1",WS_CAPTION|WS_SYSMENU,
                          bounds.left,8,bounds.right-bounds.left,bounds.bottom-bounds.top,
                          NULL,NULL,inst,NULL);
     } else win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,

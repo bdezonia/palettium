@@ -1498,3 +1498,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0363 Refresh an open DOS viewer
 
 [Verify successive snapshots without closing the viewer](handoff/HANDOFF-v0363.md).
+
+## v0364 DOS viewer diagnostics
+
+[Record both captures and viewer activation](handoff/HANDOFF-v0364.md).

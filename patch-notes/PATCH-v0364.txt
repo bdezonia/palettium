@@ -1,0 +1,6 @@
+Apply over v0363. Keep PALPM.386 and the v0362 DOS sender in place.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-calls
+
+Close the old viewer and replace only A:\PALGRAB.EXE. In the real MS-DOS Prompt run A:\PALDISP.EXE /SNAP. Run A:\PALGRAB.EXE /DOS from Program Manager. Leave the PALGRAB VIEW ONLY window open. Switch to MS-DOS Prompt, run ECHO SECOND and A:\PALDISP.EXE /SNAP. Wait for PASS. Switch back to PALGRAB. Dismiss any dialog and close PALGRAB with Alt+F4 even if no dialog appeared. Return A:\PALDISP.TXT. No F5 or screenshot required.
