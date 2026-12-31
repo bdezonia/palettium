@@ -2,13 +2,14 @@
 #ifndef PAL_GRAB_CALLS_H
 #define PAL_GRAB_CALLS_H
 #include "pal_grab_gdi.h"
+#include "pal_grab_prefix.h"
 
 /* Viewer-owned context only. Never cast a Windows EXTPAINTSTRUC to this.
  * The last six argument bytes are opaque Win16 stack slots. */
 typedef struct PAL_GrabView {
-    HDC dc;
-    int x,y;
-    unsigned first,count;
+    unsigned char prefix[PAL_EP_BYTES];
+    unsigned long vm;
+    unsigned height_rows;
     const PAL_VddTextFrame *frame;
     PAL_GrabBand *work;
     unsigned shown,wanted;

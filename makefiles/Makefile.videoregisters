@@ -35,9 +35,17 @@ private-page: tests/exes/video-registers-test
 .PHONY: grab-view
 grab-view:
 	mkdir -p tests/exes
-	cd tests/exes && wcl -bt=windows -ms -zWs -zq -l=windows -fe=PALGRAB.EXE ../../windows/win31/palgrab.c ../../windows/win31/pal_grab_text.c ../../windows/win31/pal_grab_gdi.c ../../windows/win31/pal_grab_calls.c
+	cd tests/exes && wcl -bt=windows -ms -zWs -zq -l=windows -fe=PALGRAB.EXE ../../windows/win31/palgrab.c ../../windows/win31/pal_grab_text.c ../../windows/win31/pal_grab_gdi.c ../../windows/win31/pal_grab_calls.c ../../windows/win31/pal_grab_prefix.c
 	test -s tests/exes/PALGRAB.EXE
 
 .PHONY: grab-calls
 grab-calls: grab-view
 	python3 tools/check_grab_calls.py tests/exes/PALGRAB.EXE
+
+.PHONY: grab-context
+grab-context: grab-calls tests/exes/grab-prefix
+	./tests/exes/grab-prefix
+
+tests/exes/grab-prefix: tests/test_grab_prefix.c windows/win31/pal_grab_prefix.c windows/win31/pal_grab_prefix.h
+	mkdir -p tests/exes
+	$(CC) $(CFLAGS) -Iwindows/win31 tests/test_grab_prefix.c windows/win31/pal_grab_prefix.c -o $@

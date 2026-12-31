@@ -1462,3 +1462,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0353 Win16 callback viewer
 
 [Build and verify the three viewer callbacks](handoff/HANDOFF-v0353.md).
+
+## v0355 Windows 3.1 paint context
+
+[Exercise the observed paint fields and scrolling](handoff/HANDOFF-v0355.md).
