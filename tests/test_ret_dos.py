@@ -9,7 +9,7 @@ exe=Path('tests/exes/palret-dos-mock').resolve()
 with tempfile.TemporaryDirectory() as d:
     report=Path(d)/'PALRET.TXT'
     for mode,rc,executed in (
-        ('pass',0,True),('debug',1,True),('badreg',1,True),('duplicate',1,True),
+        ('pass',0,True),('lost',1,True),('debug',1,True),('badreg',1,True),('duplicate',1,True),
         ('refused',2,False),('alloc',2,False),('wrong',2,False),('dos',2,False)):
         r=subprocess.run([str(exe),str(report)],env={**os.environ,'PAL_RET_MOCK':mode})
         txt=report.read_text()
@@ -26,6 +26,13 @@ with tempfile.TemporaryDirectory() as d:
             assert 'ARM code=00020100 PFN=002CD000' in txt
             assert 'Critical_Init pre_C0_DF=00000000 post_C0_DF=00010000' in txt
             assert 'Reservation detail=1 (eligible) observed=1FFF system_D0_PTE=000D0001' in txt
+        if mode=='pass':
+            assert 'Prior page retained across remap' in txt
+            for end,code in [('retained',1),('pass',0)]:
+                r=subprocess.run([str(exe),'/END',str(report)],env={**os.environ,'PAL_RET_MOCK':end})
+                assert r.returncode==code and report.read_text().startswith(txt)
+            assert 'NUL mapped, closed and RAM freed' in report.read_text()
+        if mode=='lost': assert 'Remap mismatch offset=0FFF' in txt
         if mode=='refused':
             assert 'Reservation detail=4 (early global claim set) observed=047F' in txt
             assert 'Device_Init global_C0_DF=00010000 system_C0_DF=00010000' in txt

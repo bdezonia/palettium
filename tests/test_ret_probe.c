@@ -105,7 +105,7 @@ int pal_ret_native_map(unsigned long block,unsigned long vm)
 }
 int pal_ret_native_close(unsigned long vm)
 {
-    assert(vm==VM && mapping==BLOCK); ++closes;
+    assert(vm==VM && (mapping==BLOCK || mapping==NUL)); ++closes;
     access=bad_close?1:0; return 1;
 }
 unsigned long pal_ret_native_nul(void) { return NUL; }
@@ -233,9 +233,26 @@ static void retire_success(void)
     assert(issue(PAL_R_CONTEXT+7)==0 && !q.edx && !q.esi && q.edi==1);
     assert(issue(PAL_R_FLAGS)==0x202 && q.edx==2 && q.esi==0x202 && q.edi==2);
     assert(issue(PAL_R_ARM)==PAL_R_REFUSED && maps==2);
+    assert(issue(PAL_R_DIRECT)==PAL_R_WAIT && !access);
+    {
+        unsigned n,i;
+        for(n=1;n<=2;++n) {
+            assert(issue(PAL_R_ARM)==PAL_R_ARMED);
+            at_fault(0); memcpy(expected,frame,sizeof(frame));
+            assert(pal_ret_fault(&p,PAL_R_PAGE,VM) && p.state==PAL_R_OPEN);
+            assert(access==7 && stores==3 && !memcmp(expected,frame,sizeof(frame)));
+            for(i=0;i<4096;++i) back[i]=(unsigned char)PAL_R_PATTERN(i,n);
+            assert(issue(PAL_R_CHECK)==(n==1?PAL_R_WAIT:PAL_R_DONE));
+            assert(!access && q.edx==n && q.esi==n+2 && !q.edi);
+        }
+    }
+    assert(issue(PAL_R_END)==PAL_R_REFUSED && !free_count);
     assert(pal_ret_control(&p,PAL_VM_NOT_EXECUTABLE,VM,0)==PAL_Q_OK && mapping==NUL && !p.mapped);
     assert(pal_ret_control(&p,PAL_VM_DESTROY,VM,0)==PAL_Q_OK && free_count==1);
     assert(pal_ret_control(&p,PAL_VM_CREATE,3,0)==PAL_Q_OK && allocs==1);
+    current=3;
+    assert(issue(PAL_R_END)==PAL_R_DONE && q.edi==3 && q.esi==4 && !access);
+    puts("PASS: two direct fault retries preserve client frame, page closure, NUL and free confirmed");
     puts("PASS: one-shot D0 reservation, exact frame/byte MOV retirement, closed aliases, sentinel evidence, fallback unchanged, revoke and free");
 }
 static void refusals(void)

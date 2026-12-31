@@ -5,9 +5,21 @@
 #include <dos.h>
 #include "../windows/win31/vxd/pal_ret_protocol.h"
 static unsigned queries,runs;
+static unsigned char page[4096];
+void *mock_dos_fp(unsigned seg,unsigned offset)
+{
+    assert(seg==PAL_R_SEG && !offset && runs>=2);
+    return page;
+}
 unsigned long pal_ret_run(void)
 {
     const char *m=getenv("PAL_RET_MOCK");
+    if(runs) {
+        assert((runs==1 && queries==21) || (runs==2 && queries==22));
+        page[PAL_R_OFFSET]=0x5a;
+        if(runs==2 && !strcmp(m,"lost")) page[4095]^=1;
+        ++runs; return 0x12365a7bUL;
+    }
     assert(queries==6 && !runs && strcmp(m,"refused") && strcmp(m,"wrong") && strcmp(m,"dos"));
     ++runs;
     return !strcmp(m,"badreg")?0x1236127bUL:0x12365a7bUL;
@@ -22,7 +34,18 @@ int int86(int number,union REGS *in,union REGS *out)
            in->x.si==PAL_R_VERSION && in->x.di==PAL_R_DI);
     ++queries;
     out->x.ax=PAL_R_REPLY; out->x.bx=!strcmp(m,"wrong")?0:PAL_R_VERSION;
-    if(queries==1) {
+    if(cmd==PAL_R_END) {
+        assert(queries==1);
+        out->x.cx=PAL_R_DONE; out->x.dx=2; out->x.si=4;
+        out->x.di=!strcmp(m,"retained")?2:3;
+    } else if(queries==21) {
+        assert(cmd==PAL_R_DIRECT && runs==1);
+        out->x.cx=PAL_R_WAIT; out->x.dx=0; out->x.si=2;
+    } else if(queries==22 || queries==23) {
+        assert(cmd==PAL_R_CHECK && runs==queries-20);
+        out->x.cx=runs==2?PAL_R_WAIT:PAL_R_DONE;
+        out->x.dx=runs-1; out->x.si=runs+1; out->x.di=0;
+    } else if(queries==1) {
         assert(cmd==PAL_R_QUERY && !runs);
         out->x.cx=(!strcmp(m,"refused") || !strcmp(m,"alloc"))?PAL_R_UNAVAILABLE:PAL_R_READY;
     } else if(queries==2) {

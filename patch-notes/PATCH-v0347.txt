@@ -1,0 +1,1 @@
+Apply over v0346. Rebuild both PALRET components. See handoff/HANDOFF-v0347.md.

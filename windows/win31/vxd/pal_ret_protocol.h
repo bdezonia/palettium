@@ -62,7 +62,15 @@ enum {
 };
 /* Two query pairs per sample, ARM/write/read/FINISH. */
 #define PAL_R_CONTEXT 0x5800u
-#define PAL_R_VERSION 0x0343u
+#define PAL_R_VERSION 0x0347u
+#define PAL_R_DIRECT 0x5840u
+#define PAL_R_CHECK 0x5841u
+#define PAL_R_END 0x5842u
+#define PAL_R_WAIT 7u
+#define PAL_R_OPEN 8u
+#define PAL_R_DONE 9u
+#define PAL_R_RETRY 10u
+#define PAL_R_PATTERN(i,n) (((i)*37u+((i)>>8)+((n)==1u?0x31u:0x97u))&255u)
 #define PAL_R_DI 0xa96du
 #define PAL_R_REPLY 0x5254u
 #define PAL_R_PAGE 0xd0UL

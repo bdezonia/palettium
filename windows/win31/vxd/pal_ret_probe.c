@@ -3,7 +3,7 @@
 #include <stddef.h>
 
 #ifdef __WATCOMC__
-typedef char state_size[sizeof(PAL_RetProbe)==240?1:-1];
+typedef char state_size[sizeof(PAL_RetProbe)==252?1:-1];
 typedef char frame_size[(sizeof(PAL_QueryFrame)==32 &&
     offsetof(PAL_QueryFrame,eax)==28 && offsetof(PAL_QueryFrame,edi)==0)?1:-1];
 #endif
@@ -121,6 +121,14 @@ static int arm(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned ip,uns
 {
     RG_V86Frame f;
     unsigned long code=(unsigned long)cs*16UL+ip;
+    if(p->state==PAL_R_WAIT && p->live && !p->closing && !p->busy &&
+       vm==p->guest && p->cycles<2 && cf && cs==p->code_cs && ip==p->code_ip &&
+       client(p,vm,cf) && snapshot(p,&f) && f.seg[RG_V86_CS]==cs &&
+       (f.flags&0x30100UL)==0x20000UL && code_ok(p) && closed(p) &&
+       !pal_ret_native_reentry() && !pal_ret_native_debug()) {
+        p->state=PAL_R_RETRY;
+        return 1;
+    }
     if(p->state!=PAL_R_READY || !p->live || p->closing ||
        vm!=p->guest || !p->block) return 0;
     p->arm_stage=PAL_R_AS_CLIENT;
@@ -188,6 +196,17 @@ int PAL_LIFE_CALL pal_ret_fault(PAL_RetProbe *p,unsigned long page,unsigned long
        !p->live || p->closing || p->busy || pal_ret_native_current()!=vm ||
        !p->block || !p->client.high) return 0;
     p->busy=1; ++p->faults;
+    /* The same known write now retries on allocated RAM. Never advance
+     * IP or publish any client register for a native mapping retry. */
+    if(p->state==PAL_R_RETRY && p->steps==2 && p->cycles<2 &&
+       p->faults==3+p->cycles && closed(p) && snapshot(p,&f) &&
+       (f.flags&0x20100UL)==0x20000UL &&
+       f.seg[RG_V86_CS]==p->code_cs && f.ip==p->code_ip &&
+       f.seg[RG_V86_ES]==PAL_R_SEG && (f.gpr[RG_V86_AX]&0xffffUL)==0x127bUL &&
+       (f.gpr[RG_V86_DX]&0xffffUL)==0x1234UL && code_ok(p) &&
+       !pal_ret_native_debug() && !pal_ret_native_reentry() && map_back(p)) {
+        p->state=PAL_R_OPEN; p->busy=0; return 1;
+    }
     if(p->state!=PAL_R_ARMED || p->steps>=2 || !closed(p) ||
        !snapshot(p,&f)) {
         refused(p,PAL_R_REASON_EVENT); p->busy=0; return 0;
@@ -381,15 +400,53 @@ int PAL_LIFE_CALL pal_ret_control(PAL_RetProbe *p,unsigned long msg,
                  !(low_entry&1UL) || (low_entry&PTE_FRAME)!=(entry&PTE_FRAME)))) {
                 refused(p,PAL_R_REASON_TEARDOWN); return PAL_Q_OK;
             }
-            p->mapped=0;
+            p->detach=1;
+            if(!pal_ret_native_close(vm) ||
+               !observe_pte(p->client.high+PAL_R_LINEAR,&entry) || (entry&PTE_ACCESS) ||
+               (pal_ret_native_current()==vm &&
+                (!observe_pte(PAL_R_LINEAR,&low_entry) || (low_entry&PTE_ACCESS)))) {
+                refused(p,PAL_R_REASON_TEARDOWN); return PAL_Q_OK;
+            }
+            p->detach=2; p->mapped=0;
         }
     }
     if(msg==PAL_VM_DESTROY && !p->live && !p->mapped && p->block) {
-        if(pal_mem_native_free(NULL,p->block)) p->block=0;
+        if(pal_mem_native_free(NULL,p->block)) {
+            p->block=0;
+            if(p->detach==2) p->detach=3;
+        }
         else refused(p,PAL_R_REASON_TEARDOWN);
         /* Never reuse guest or rearm this one-shot session. */
     }
     return PAL_Q_OK;
+}
+/* Each pass starts with a verified closure. Check the entire private
+ * backing after the client writes, while both aliases are closed. */
+static int direct(PAL_RetProbe *p,unsigned long vm,unsigned long cf,unsigned cmd)
+{
+    unsigned long entry,frame;
+    unsigned i;
+    if(!vm || vm!=p->guest || p->busy || !p->live || p->closing || !cf ||
+       !p->mapped || !p->block || p->cycles>=2 ||
+       !client(p,vm,cf) || pal_ret_native_reentry() || pal_ret_native_debug() ||
+       !pte(p->backing,PTE_RW,&entry) || (entry&PTE_FRAME)!=p->pfn ||
+       !aliases(p,PAL_R_LINEAR,PTE_ACCESS,&frame) || frame!=p->pfn) return 0;
+    if(cmd==PAL_R_DIRECT) {
+        if(p->state!=PAL_R_PASS || p->faults!=2 || p->cycles) return 0;
+    } else if(p->state!=PAL_R_OPEN || p->faults!=3+p->cycles) return 0;
+    if(!pal_ret_native_close(vm) || !closed(p)) {
+        refused(p,PAL_R_REASON_CLOSE); return 0;
+    }
+    if(cmd==PAL_R_CHECK) {
+        for(i=0;i<4096u;++i)
+            if(pal_ret_native_read(p->backing+i)!=PAL_R_PATTERN(i,p->cycles+1)) {
+                p->offset_error=i+1u;
+                refused(p,PAL_R_REASON_EVENT); return 0;
+            }
+        ++p->cycles;
+    }
+    p->state=p->cycles==2?PAL_R_DONE:PAL_R_WAIT;
+    return 1;
 }
 static unsigned low(unsigned long v) { return (unsigned)(v&0xffffUL); }
 static void put(unsigned long *r,unsigned v) { *r=(*r&~0xffffUL)|(v&0xffffu); }
@@ -405,6 +462,23 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
     if(cmd==PAL_R_ARM) {
         armed=(unsigned)arm(p,vm,pal_ret_native_frame_address(q),low(q->esi),low(q->edi));
     } else {
+        if(cmd==PAL_R_DIRECT || cmd==PAL_R_CHECK || cmd==PAL_R_END) {
+            unsigned good;
+            if(low(q->esi)!=PAL_R_VERSION || low(q->edi)!=PAL_R_DI ||
+               !vm || vm==p->system || vm!=pal_ret_native_current() || p->closing) return 0;
+            if(cmd==PAL_R_END)
+                good=p->state==PAL_R_DONE && p->cycles==2 && p->faults==4 &&
+                     p->detach==3 && !p->live && !p->block && !p->mapped;
+            else {
+                if(vm!=p->guest || !p->live) return 0;
+                good=direct(p,vm,pal_ret_native_frame_address(q),cmd);
+            }
+            put(&q->eax,PAL_R_REPLY); put(&q->ebx,PAL_R_VERSION);
+            put(&q->ecx,good?low(p->state):PAL_R_REFUSED);
+            put(&q->edx,low(p->cycles)); put(&q->esi,low(p->faults));
+            put(&q->edi,cmd==PAL_R_END?low(p->detach):low(p->offset_error));
+            return 1;
+        }
         if(cmd>=PAL_R_CONTEXT && cmd<PAL_R_CONTEXT+8u) {
             const unsigned long *s;
             if(low(q->esi)!=PAL_R_VERSION || low(q->edi)!=PAL_R_DI ||
@@ -486,7 +560,7 @@ int PAL_LIFE_CALL pal_ret_reply(PAL_RetProbe *p,unsigned long vm,PAL_QueryFrame 
         }
     }
     put(&q->eax,PAL_R_REPLY); put(&q->ebx,PAL_R_VERSION);
-    put(&q->ecx,cmd==PAL_R_ARM && !armed?PAL_R_REFUSED:
+    put(&q->ecx,cmd==PAL_R_ARM?(armed?PAL_R_ARMED:PAL_R_REFUSED):
          (vm==p->guest && p->live?low(p->state):PAL_R_UNAVAILABLE));
     put(&q->edx,(unsigned)(p->reason|(p->steps<<8)));
     put(&q->esi,low(p->first_flags>>16));

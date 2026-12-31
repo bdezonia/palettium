@@ -19,6 +19,7 @@ typedef struct PAL_RetProbe {
     unsigned long alloc_detail,alloc_linear,alloc_checked,alloc_count,alloc_pte;
     PAL_Win31V86Client client;
     unsigned long arm_stage;
+    unsigned long cycles,detach,offset_error;
     unsigned long context[4][4]; /* CB word 0, tick, reentry, debugger+valid */
 } PAL_RetProbe;
 

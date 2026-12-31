@@ -1,3 +1,7 @@
+# v0347 Isolated page retries
+
+Read [v0347](HANDOFF-v0347.md) and review both mapping cycles and teardown.
+
 # v0346 Private B800 RAM mapping
 
 Read [v0346](HANDOFF-v0346.md) before planning native mapping validation.

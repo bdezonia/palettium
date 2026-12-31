@@ -1434,3 +1434,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0346 Private B800 RAM mapping
 
 [Build the first private text-page mapping and test revocation](handoff/HANDOFF-v0346.md). Raw guest lab only.
+
+## v0347 Native mapping diagnostic
+
+[Run two isolated RAM mapping cycles and collect teardown in one Windows session](handoff/HANDOFF-v0347.md).

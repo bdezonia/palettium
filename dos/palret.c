@@ -112,6 +112,64 @@ static int context_report(FILE *f)
     }
     return ok;
 }
+static int cycles(FILE *f)
+{
+    union REGS r;
+    volatile unsigned char __far *page;
+    unsigned n,i;
+    unsigned long result;
+    if(!query(PAL_R_DIRECT,&r) || r.x.cx!=PAL_R_WAIT || r.x.dx || r.x.si!=2)
+        return 0;
+    for(n=1;n<=2;++n) {
+        fprintf(f,"Cycle %u closed, requesting fault retry\n",n);
+        if(fflush(f)) return 0;
+        result=pal_ret_run();
+        fprintf(f,"Cycle %u retry DX:AX=%08lX\n",n,result);
+        if(result!=0x12365a7bUL) return 0;
+        page=(volatile unsigned char __far *)MK_FP(PAL_R_SEG,0);
+        if(n==2) {
+            for(i=0;i<4096u;++i)
+                if(page[i]!=(i==PAL_R_OFFSET?0x5au:PAL_R_PATTERN(i,1u))) {
+                    fprintf(f,"Remap mismatch offset=%04X\n",i); return 0;
+                }
+            fputs("Prior page retained across remap\n",f);
+        }
+        for(i=0;i<4096u;++i) page[i]=(unsigned char)PAL_R_PATTERN(i,n);
+        for(i=0;i<4096u;++i)
+            if(page[i]!=PAL_R_PATTERN(i,n)) {
+                fprintf(f,"Readback mismatch offset=%04X\n",i); return 0;
+            }
+        if(!query(PAL_R_CHECK,&r)) return 0;
+        fprintf(f,"Cycle %u state=%u completed=%u faults=%u bad_offset_plus_one=%u\n",
+                n,(unsigned)r.x.cx,(unsigned)r.x.dx,(unsigned)r.x.si,(unsigned)r.x.di);
+        if(r.x.cx!=(n==1?PAL_R_WAIT:PAL_R_DONE) || r.x.dx!=n ||
+           r.x.si!=n+2u || r.x.di) return 0;
+    }
+    return 1;
+}
+
+static int teardown(const char *path)
+{
+    union REGS r;
+    FILE *f;
+    char line[96];
+    int ok;
+    f=fopen(path,"r");
+    if(!f) return 3;
+    ok=fgets(line,sizeof(line),f)!=NULL && strstr(line,"Palettium v0347 ")==line;
+    fclose(f);
+    if(!ok || !query(PAL_R_END,&r)) { puts("Missing v0347 report or VxD"); return 2; }
+    f=fopen(path,"a");
+    if(!f) return 3;
+    fprintf(f,"Teardown state=%u completed=%u faults=%u detach=%u\n",
+            (unsigned)r.x.cx,(unsigned)r.x.dx,(unsigned)r.x.si,(unsigned)r.x.di);
+    ok=r.x.cx==PAL_R_DONE && r.x.dx==2 && r.x.si==4 && r.x.di==3;
+    fprintf(f,"Teardown: %s\n",ok?"PASS: NUL mapped, closed and RAM freed":"INCOMPLETE");
+    if(ferror(f)) { fclose(f); return 3; }
+    if(fclose(f)) return 3;
+    puts(ok?"PASS: MAPPING AND TEARDOWN":"INCOMPLETE: SEND PALRET.TXT");
+    return ok?0:1;
+}
 int main(int argc,char **argv)
 {
     union REGS r;
@@ -121,10 +179,12 @@ int main(int argc,char **argv)
     const char *status="NO RESPONSE / NOT ENHANCED MODE";
     unsigned probe_state;
     int rc=2,ready;
-    if(argc>2) { puts("Usage: PALRET [report.txt]"); return 3; }
+    if(argc>=2 && (!strcmp(argv[1],"/END") || !strcmp(argv[1],"/end")))
+        return argc>3?3:teardown(argc==3?argv[2]:"PALRET.TXT");
+    if(argc>2) { puts("Usage: PALRET [/END] [report.txt]"); return 3; }
     f=fopen(path,"w");
     if(!f) { puts("Cannot create report"); return 3; }
-    fputs("Palettium v0343 isolated V86 retirement test\n",f);
+    fputs("Palettium v0347 isolated V86 mapping test\n",f);
     memset(&r,0,sizeof(r)); r.x.ax=0x1600; int86(0x2f,&r,&r);
     fprintf(f,"Enhanced detection AX=%04X\n",(unsigned)r.x.ax);
     if(r.h.al==3 && r.h.ah>=10) {
@@ -151,6 +211,10 @@ int main(int argc,char **argv)
             client_report(f);
             if(!context_report(f) && !rc) {
                 status="INCOMPLETE: CHECK V86 CONTEXT REPORT"; rc=1;
+            }
+            if(!rc) {
+                if(cycles(f)) status="PASS: TWO RAM CYCLES - EXIT AND RUN PALRET /END";
+                else { status="INCOMPLETE: RAM MAPPING"; rc=1; }
             }
         }
     }
