@@ -1446,3 +1446,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0349 DOS window text rendering
 
 [Copy a frozen frame and render packed DIB rows](handoff/HANDOFF-v0349.md). Host coverage only.
+
+## v0350 Win16 DOS text viewer
+
+[Build PALGRAB.EXE and inspect the configured grabber](handoff/HANDOFF-v0350.md).

@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Disposable Win16 viewer. Never load the configured grabber as a DLL. */
+#include "pal_grab_gdi.h"
+#include <stdio.h>
+#include <string.h>
+
+static PAL_VddTextFrame frame;
+static PAL_GrabBand band;
+static int phase=1,reported;
+static const char report[]="A:\\PALDISP.TXT";
+
+static unsigned word_at(const unsigned char *p)
+{
+    return p[0]|((unsigned)p[1]<<8);
+}
+static unsigned long long_at(const unsigned char *p)
+{
+    return word_at(p)|((unsigned long)word_at(p+2)<<16);
+}
+static int names(FILE *in,FILE *out,unsigned long at,unsigned long size)
+{
+    char name[256];
+    unsigned char ord[2];
+    int n;
+    unsigned i;
+    if(!size) return 1;
+    if(at>0x7fffffffUL || fseek(in,(long)at,SEEK_SET)) return 0;
+    for(i=0;i<512 && size;++i) {
+        n=fgetc(in);
+        if(!n) return 1;
+        if(n<0 || size<(unsigned)n+3u || fread(name,1,n,in)!=(unsigned)n ||
+           fread(ord,1,2,in)!=2) return 0;
+        name[n]=0;
+        fprintf(out,"%u %s\n",word_at(ord),name);
+        size-=(unsigned)n+3u;
+    }
+    return 0;
+}
+static int inventory(FILE *in,FILE *out)
+{
+    unsigned char h[64],b[6];
+    unsigned long ne;
+    unsigned ordinal=1,left,n,type,len,res,mod,flags;
+    if(fread(h,1,64,in)!=64 || memcmp(h,"MZ",2)) return 0;
+    ne=long_at(h+60);
+    if(ne>0x7ffe0000UL || fseek(in,(long)ne,SEEK_SET) ||
+       fread(h,1,64,in)!=64 || memcmp(h,"NE",2)) return 0;
+    res=word_at(h+38); mod=word_at(h+40);
+    if(mod<res || res<64) return 0;
+    fputs("Resident names (0 = module)\n",out);
+    if(!names(in,out,ne+res,mod-res)) return 0;
+    fputs("Nonresident names (0 = description)\n",out);
+    if(!names(in,out,long_at(h+44),word_at(h+32))) return 0;
+    fputs("Exported ordinals including unnamed entries\n",out);
+    left=word_at(h+6);
+    if(fseek(in,(long)(ne+word_at(h+4)),SEEK_SET)) return 0;
+    while(left) {
+        if(fread(b,1,1,in)!=1) return 0;
+        n=b[0];
+        if(!n) return 1;
+        if(left<2 || fread(b,1,1,in)!=1 || ordinal+n>4096) return 0;
+        type=b[0]; left-=2;
+        if(!type) { ordinal+=n; continue; }
+        len=type==255?6:3;
+        while(n--) {
+            if(left<len || fread(b,1,len,in)!=len) return 0;
+            flags=b[0];
+            if(flags&1) fprintf(out,"%u flags=%02X\n",ordinal,flags);
+            ++ordinal; left-=len;
+        }
+    }
+    return 0;
+}
+static void record(int rows)
+{
+    char file[128],path[260];
+    unsigned n;
+    FILE *in=0,*out=fopen(report,"w");
+    if(!out) { MessageBox(0,"Cannot write A:\\PALDISP.TXT","PALGRAB",MB_OK); return; }
+    fprintf(out,"PALGRAB v0350 synthetic GDI rows %d/16\n",rows);
+    n=GetPrivateProfileString("boot","386grabber","",file,sizeof(file),"SYSTEM.INI");
+    fprintf(out,"[boot] 386grabber=%s\n",file);
+    if(n && n<sizeof(file)-1) {
+        if(strpbrk(file,"\\/:")) strcpy(path,file);
+        else {
+            n=GetSystemDirectory(path,sizeof(path));
+            if(!n || n>=sizeof(path)-strlen(file)-1) path[0]=0;
+            else { strcat(path,"\\"); strcat(path,file); }
+        }
+        fprintf(out,"File %s\n",path);
+        if(*path) in=fopen(path,"rb");
+    }
+    if(!in) fputs("Configured file unavailable\n",out);
+    else {
+        if(!inventory(in,out)) fputs("Incomplete NE metadata\n",out);
+        fclose(in);
+    }
+    if(fclose(out)) MessageBox(0,"Report write failed","PALGRAB",MB_OK);
+}
+static void sample(void)
+{
+    static const unsigned char letters[4][7]={
+        {30,17,17,30,16,16,16},{14,17,17,31,17,17,17},
+        {16,16,16,16,16,16,31},{31,4,4,4,4,4,4}};
+    static const char label[]="PALETTIUM";
+    static const unsigned char extra[4][7]={
+        {31,16,16,30,16,16,31},{14,4,4,4,4,4,14},
+        {17,17,17,17,17,17,14},{17,27,21,21,17,17,17}};
+    unsigned i,j;
+    frame.pel_mask=255; frame.planes=15; frame.mode=8;
+    memset(frame.glyph[219],255,16);
+    for(i=0;i<16;++i) {
+        frame.palette[i]=(unsigned char)i;
+        for(j=0;j<3;++j)
+            frame.dac[i][j]=(unsigned char)(((i&(4u>>j))?42:0)+(i>=8?21:0));
+        if(i==6) frame.dac[i][1]=21;
+        for(j=0;j<4;++j) {
+            frame.cells[2*(3*80+6+4*i+j)]=219;
+            frame.cells[2*(3*80+6+4*i+j)+1]=(unsigned char)i;
+        }
+    }
+    for(i=0;i<8;++i)
+        for(j=0;j<14;++j)
+            frame.glyph[(unsigned)"PALTEIUM"[i]][j+1]=(unsigned char)
+                ((i<4?letters[i][j/2]:extra[i-4][j/2])<<2);
+    for(i=0;i<9;++i) {
+        frame.cells[2*(7*80+33+i)]=(unsigned char)label[i];
+        frame.cells[2*(7*80+33+i)+1]=0x1f;
+        frame.cells[2*(10*80+33+i)]=(unsigned char)label[i];
+        frame.cells[2*(10*80+33+i)+1]=0x8e;
+    }
+    i=7*80+42;
+    frame.cells[2*i+1]=15;
+    frame.cursor[0]=13; frame.cursor[1]=15;
+    frame.cursor[2]=(unsigned char)(i>>8); frame.cursor[3]=(unsigned char)i;
+}
+LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
+{
+    PAINTSTRUCT ps;
+    HDC dc;
+    int rows;
+    if(msg==WM_PAINT) {
+        dc=BeginPaint(win,&ps);
+        rows=pal_grab_paint(dc,-16,0,&frame,0,16,phase,phase,&band);
+        EndPaint(win,&ps);
+        if(!reported) { reported=1; record(rows); }
+        return 0;
+    }
+    if(msg==WM_TIMER) { phase=!phase; InvalidateRect(win,NULL,FALSE); return 0; }
+    if(msg==WM_DESTROY) { KillTimer(win,1); PostQuitMessage(0); return 0; }
+    return DefWindowProc(win,msg,wp,lp);
+}
+int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
+{
+    WNDCLASS wc;
+    MSG msg;
+    HWND win;
+    (void)line; (void)show;
+    if(prev) return 1;
+    sample();
+    memset(&wc,0,sizeof(wc));
+    wc.lpfnWndProc=viewer; wc.hInstance=inst; wc.hCursor=LoadCursor(NULL,IDC_ARROW);
+    wc.lpszClassName="PalGrab";
+    if(!RegisterClass(&wc)) return 2;
+    win=CreateWindow("PalGrab","Palettium - GDI text sample",WS_CAPTION|WS_SYSMENU,
+                     8,12,616,280,NULL,NULL,inst,NULL);
+    if(!win) return 3;
+    ShowWindow(win,SW_SHOWNORMAL); UpdateWindow(win);
+    SetTimer(win,1,600,NULL);
+    while(GetMessage(&msg,NULL,0,0)>0) { TranslateMessage(&msg); DispatchMessage(&msg); }
+    return 0;
+}

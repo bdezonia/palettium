@@ -1,3 +1,7 @@
+# v0350 Win16 GDI viewer
+
+Read [v0350](HANDOFF-v0350.md). Inspect the viewer report before choosing grabber exports.
+
 # v0349 Frozen text rendering
 
 Read [v0349](HANDOFF-v0349.md) before connecting the Win16 grabber.

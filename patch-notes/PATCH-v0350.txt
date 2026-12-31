@@ -1,0 +1,6 @@
+Apply over v0349. Keep PALRET and PALVDBG.386 unchanged.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-view
+
+Copy tests/exes/PALGRAB.EXE to a writable A: floppy. Start Windows 3.1 Enhanced mode. In Program Manager choose File > Run and enter A:\PALGRAB.EXE. The first paint replaces A:\PALDISP.TXT. Look for color bars, steady white PALETTIUM on blue, a blinking underline cursor and a blinking yellow PALETTIUM. Cover and uncover the window, close it and return the report and any visual issues. Do not install a driver.
