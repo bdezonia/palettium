@@ -1450,3 +1450,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0350 Win16 DOS text viewer
 
 [Build PALGRAB.EXE and inspect the configured grabber](handoff/HANDOFF-v0350.md).
+
+## v0351 Win16 viewer margins and blink repaint
+
+[Recorded Windows 3.1 VGA grabber exports](docs/v0351-vga-grabber-exports.txt).

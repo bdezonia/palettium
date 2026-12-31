@@ -1,3 +1,7 @@
+# v0351 VGA.3GR exports recorded
+
+Read [v0351](HANDOFF-v0351.md) before investigating the paint parameters.
+
 # v0350 Win16 GDI viewer
 
 Read [v0350](HANDOFF-v0350.md). Inspect the viewer report before choosing grabber exports.

@@ -77,7 +77,7 @@ static void record(int rows)
     unsigned n;
     FILE *in=0,*out=fopen(report,"w");
     if(!out) { MessageBox(0,"Cannot write A:\\PALDISP.TXT","PALGRAB",MB_OK); return; }
-    fprintf(out,"PALGRAB v0350 synthetic GDI rows %d/16\n",rows);
+    fprintf(out,"PALGRAB v0351 synthetic GDI rows %d/16\n",rows);
     n=GetPrivateProfileString("boot","386grabber","",file,sizeof(file),"SYSTEM.INI");
     fprintf(out,"[boot] 386grabber=%s\n",file);
     if(n && n<sizeof(file)-1) {
@@ -138,15 +138,28 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
 {
     PAINTSTRUCT ps;
     HDC dc;
-    int rows;
+    RECT dirty;
+    int rows=0,first,last;
     if(msg==WM_PAINT) {
         dc=BeginPaint(win,&ps);
-        rows=pal_grab_paint(dc,-16,0,&frame,0,16,phase,phase,&band);
+        first=ps.rcPaint.top/16;
+        last=(ps.rcPaint.bottom+15)/16;
+        if(last>16) last=16;
+        if(first<last)
+            rows=pal_grab_paint(dc,-16,first*16,&frame,first,last-first,phase,phase,&band);
         EndPaint(win,&ps);
-        if(!reported) { reported=1; record(rows); }
+        if(!reported && !first && last==16) { reported=1; record(rows); }
         return 0;
     }
-    if(msg==WM_TIMER) { phase=!phase; InvalidateRect(win,NULL,FALSE); return 0; }
+    if(msg==WM_TIMER) {
+        /* Only the underline and the blinking label change. */
+        phase=!phase;
+        SetRect(&dirty,42*8-16,7*16,43*8-16,8*16);
+        InvalidateRect(win,&dirty,FALSE);
+        SetRect(&dirty,33*8-16,10*16,42*8-16,11*16);
+        InvalidateRect(win,&dirty,FALSE);
+        return 0;
+    }
     if(msg==WM_DESTROY) { KillTimer(win,1); PostQuitMessage(0); return 0; }
     return DefWindowProc(win,msg,wp,lp);
 }
@@ -160,6 +173,9 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     sample();
     memset(&wc,0,sizeof(wc));
     wc.lpfnWndProc=viewer; wc.hInstance=inst; wc.hCursor=LoadCursor(NULL,IDC_ARROW);
+    /* Client height depends on caption metrics. Clear exposed margins
+     * even when the update lies entirely below the 256-pixel sample. */
+    wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="PalGrab";
     if(!RegisterClass(&wc)) return 2;
     win=CreateWindow("PalGrab","Palettium - GDI text sample",WS_CAPTION|WS_SYSMENU,

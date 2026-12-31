@@ -1,0 +1,6 @@
+Apply over v0350. No driver or configuration changes.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-view
+
+Replace A:\PALGRAB.EXE with tests/exes/PALGRAB.EXE. Run from Program Manager in Enhanced mode. Cover and uncover the lower edge. The black area should extend to the border and both blinking elements should still work. The viewer reuses A:\PALDISP.TXT.
