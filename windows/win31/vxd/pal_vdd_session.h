@@ -162,6 +162,8 @@ int pal_text_release(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_text_export(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,rg_u8 *);
 int pal_win31_vdd_text_commit(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,const rg_u8 *);
 /* Serialized resident caller only. Destination is separate trusted RAM. */
+int pal_win31_vdd_text_slice(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
+                            unsigned offset,unsigned count,rg_u8 *out);
 int pal_win31_vdd_copy_text(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
                             PAL_VddTextFrame *out);
 int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);

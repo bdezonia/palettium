@@ -1,0 +1,7 @@
+Apply over v0355. The v0355 Windows viewer passed. Keep PALRET, PALVDBG.386 and VGA.3GR unchanged.
+
+    cd ~/dev/palettium
+    make -s -f makefiles/Makefile.videoregisters private-page
+    python3 tools/build_win31_vdd_raw.py --board et4k --private-guest-lab
+
+Do not install build/vdd-guest/et4k/PALGRAW.386. No VM run.

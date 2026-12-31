@@ -7378,6 +7378,16 @@ static void grab_pixels(PAL_VddTextFrame *f)
     f->hidden=1;
     assert(!pal_grab_line(f,0,1,1,line,320));
 }
+static int grab_pm(PAL_VddSession *s,unsigned long op,RG_VideoVmRef ref,
+                   unsigned long version,unsigned long ticket,unsigned long offset)
+{
+    pm_frame(s->runtime);
+    nv_store(0x1c,op); nv_store(0x10,ref.handle); nv_store(0x18,version);
+    nv_store(0x14,ticket); nv_store(4,offset); nv_store(0,0);
+    assert(pal_vdd_pm_dispatch_native(100,NV_FRAME));
+    return !(nv_get(0x2c)&1);
+}
+
 static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
 {
     static PAL_VddTextFrame copy;
@@ -7394,8 +7404,18 @@ static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
     assert(g->text->frame[0].cells[3999]!=b8_ram[3999]);
     switched_active=0; nv_vm=vap_current=100;
     assert(!pal_win31_vdd_copy_text(s,ref,early,&copy));
+    assert(!grab_pm(s,PAL_PM_GRAB_QUERY,ref,0,0,0));
     pal_display_event_native(100,early);
+    assert(grab_pm(s,PAL_PM_GRAB_QUERY,ref,0,0,0));
+    assert(nv_get(0x1c)==PAL_PM_GRAB_REPLY && nv_get(0x18)==ref.generation &&
+           nv_get(0x14)==early && nv_get(4)==sizeof(copy));
+    assert(!grab_pm(s,PAL_PM_GRAB_QUERY,ref,0,0,1));
+    assert(grab_pm(s,PAL_PM_GRAB_READ,ref,ref.generation,early,0));
+    assert((nv_get(0x1c)&65535UL)==0x1e50UL);
+    assert(!grab_pm(s,PAL_PM_GRAB_READ,ref,ref.generation,early,1));
+    assert(!grab_pm(s,PAL_PM_GRAB_READ,ref,ref.generation,early,0xffffffffUL));
     ++stale.generation;
+    assert(!grab_pm(s,PAL_PM_GRAB_READ,ref,stale.generation,early,0));
     assert(!pal_win31_vdd_copy_text(s,stale,early,&copy));
     assert(pal_win31_vdd_copy_text(s,ref,early,&copy));
     assert(copy.cells[3999]!=b8_ram[3999]);
@@ -7417,6 +7437,10 @@ static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
     pal_display_done_native(next,1);
     assert(!pal_win31_vdd_copy_text(s,ref,early,&copy));
     assert(pal_win31_vdd_copy_text(s,ref,next,&copy));
+    assert(!grab_pm(s,PAL_PM_GRAB_READ,ref,ref.generation,early,0));
+    assert(grab_pm(s,PAL_PM_GRAB_QUERY,ref,0,0,1) && nv_get(0x14)==next);
+    assert(grab_pm(s,PAL_PM_GRAB_READ,ref,ref.generation,next,sizeof(copy)/24*24));
+    assert(!nv_get(0) && !nv_get(4));
     switched_active=1; nv_vm=vap_current=101;
     assert(g->acknowledged==2 && g->update_timer==24);
     /* Tail-only changes persist in RAM but do not dirty visible cells. */

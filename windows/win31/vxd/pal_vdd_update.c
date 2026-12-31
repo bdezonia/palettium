@@ -192,16 +192,17 @@ void pal_win31_vdd_session_close_updates(PAL_VddSession *s)
 /* Accept a sent update or the last successful paint for a repaint.
  * A queued replacement cannot displace the previous successful frame.
  * No borrowed pointer escapes and reading never completes a post. */
-int pal_win31_vdd_copy_text(PAL_VddSession *s,RG_VideoVmRef ref,
-                            unsigned long ticket,PAL_VddTextFrame *out)
+int pal_win31_vdd_text_slice(PAL_VddSession *s,RG_VideoVmRef ref,
+                            unsigned long ticket,unsigned offset,unsigned count,rg_u8 *out)
 {
     PAL_VddGuestRecord *g;
     unsigned index;
-    if(!s || !s->runtime || !ticket || !out) return 0;
+    if(!s || !s->runtime || !ticket || !out || !count ||
+       offset>=sizeof(PAL_VddTextFrame) || count>sizeof(PAL_VddTextFrame)-offset) return 0;
     g=pal_win31_vdd_session_find(s,ref);
     if(!eligible(s,g) || !g->critical || !g->text || g->acknowledged>2 ||
        rg_video_map_guest(&s->runtime->map,ref)!=&g->storage.slot ||
-       out==&g->text->frame[0] || out==&g->text->frame[1]) return 0;
+       out==(rg_u8 *)&g->text->frame[0] || out==(rg_u8 *)&g->text->frame[1]) return 0;
     if(g->acknowledged && ticket==g->acknowledged_ticket)
         index=g->acknowledged-1;
     else if(g->display_ticket==ticket && g->post.stage==PAL_POST_SENT &&
@@ -209,6 +210,12 @@ int pal_win31_vdd_copy_text(PAL_VddSession *s,RG_VideoVmRef ref,
             g->post.system==s->runtime->native.system)
         index=target(g);
     else return 0;
-    memcpy(out,&g->text->frame[index],sizeof(*out));
+    memcpy(out,(const rg_u8 *)&g->text->frame[index]+offset,count);
     return 1;
+}
+
+int pal_win31_vdd_copy_text(PAL_VddSession *s,RG_VideoVmRef ref,
+                            unsigned long ticket,PAL_VddTextFrame *out)
+{
+    return pal_win31_vdd_text_slice(s,ref,ticket,0,sizeof(*out),(rg_u8 *)out);
 }

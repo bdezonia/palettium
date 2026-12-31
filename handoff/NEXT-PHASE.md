@@ -1,3 +1,7 @@
+# v0356 Private frame queries
+
+Read [v0356](HANDOFF-v0356.md) before developing the matched Win16 reader.
+
 # v0355 Paint context
 
 Read [v0355](HANDOFF-v0355.md) before connecting the VDD transport.

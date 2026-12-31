@@ -376,12 +376,69 @@ static int private_control(void *cookie,const PAL_VddControlFrame *f)
            pal_vdd_os_system()==p->runtime->native.system;
 }
 
+static int private_pm_scope(void *cookie,unsigned long vm,unsigned long frame)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
+    if(g->kind!=PAL_VDD_INGRESS_PM || g->a!=vm || g->b!=frame) return 0;
+    if(!p->runtime->system.entry.next &&
+       p->runtime->registry.head==&p->runtime->system.entry) return pm_scope(cookie,vm,frame);
+    return pal_win31_vdd_roster_matches(&p->runtime->fence,vm);
+}
+
+/* No guest pointers. Resolve each read against the frozen version again.
+ * CF is ordinary unavailability, not a failed register publication. */
+static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmReply *reply)
+{
+    PAL_VddSystemPlatform *p=cookie;
+    PAL_Win31VddRuntime *r=p->runtime;
+    const unsigned long *a=req->gpr;
+    const RG_VideoVm *vm;
+    PAL_VddGuestRecord *g;
+    unsigned long ticket,offset=a[PAL_PM_ESI];
+    rg_u8 bytes[24];
+    unsigned n,i;
+    if(a[PAL_PM_EAX]!=PAL_PM_GRAB_QUERY && a[PAL_PM_EAX]!=PAL_PM_GRAB_READ)
+        return display_request(cookie,req,reply);
+    if(!r->config.private_lab || p->terminating || p->exited || p->rejected) return 0;
+    reply->mask=PAL_PM_CF; reply->carry=1;
+    vm=rg_video_vm_find(&r->registry,a[PAL_PM_EBX]);
+    if(!vm || vm==&r->system.entry || a[PAL_PM_EDI] ||
+       !(g=pal_win31_vdd_session_find(&r->session,vm->ref))) return 1;
+    if(a[PAL_PM_EAX]==PAL_PM_GRAB_QUERY) {
+        if(offset>1 || a[PAL_PM_ECX] || a[PAL_PM_EDX]) return 1;
+        ticket=offset?g->acknowledged_ticket:g->display_ticket;
+        if(!pal_win31_vdd_text_slice(&r->session,vm->ref,ticket,0,1,bytes)) return 1;
+        reply->gpr[PAL_PM_EAX]=PAL_PM_GRAB_REPLY;
+        reply->gpr[PAL_PM_ECX]=vm->ref.generation;
+        reply->gpr[PAL_PM_EDX]=ticket;
+        reply->gpr[PAL_PM_ESI]=sizeof(PAL_VddTextFrame);
+        reply->mask|=0x1du;
+    } else {
+        if(a[PAL_PM_ECX]!=vm->ref.generation || offset>=sizeof(PAL_VddTextFrame) ||
+           offset%sizeof(bytes)) return 1;
+        n=sizeof(PAL_VddTextFrame)-(unsigned)offset;
+        if(n>sizeof(bytes)) n=sizeof(bytes);
+        if(!pal_win31_vdd_text_slice(&r->session,vm->ref,a[PAL_PM_EDX],
+                                     (unsigned)offset,n,bytes)) return 1;
+        /* The dispatcher zeroes the reply, including tail padding. */
+        for(i=0;i<n;++i) reply->gpr[i/4]|=(unsigned long)bytes[i]<<((i%4)*8);
+        reply->mask|=0x3fu;
+    }
+    reply->carry=0;
+    return 1;
+}
+
 static int private_scope(void *cookie,unsigned long vm)
 {
     PAL_VddSystemPlatform *p=cookie;
     const PAL_VddIngress *g=pal_win31_vdd_ingress_current();
     if(g->kind==PAL_VDD_INGRESS_CONTROL && g->a>=PAL_VM_CREATE && g->a<=PAL_VM_RESUME)
         return vm==pal_vdd_sched_current() && private_control(p,g->frame);
+    if(g->kind==PAL_VDD_INGRESS_PM)
+        return !g->poisoned && !p->exited && !p->terminating && !p->rejected &&
+               vm==g->a && vm==p->runtime->native.system && vm==pal_vdd_sched_current() &&
+               !pal_vdd_sched_reentry();
     if(g->kind==PAL_VDD_INGRESS_PUBLIC && !g->poisoned && g->frame &&
        g->frame->ebx==g->b && !p->exited && !p->terminating)
         return vm && vm==pal_vdd_sched_current() && !pal_vdd_sched_reentry();
@@ -538,6 +595,7 @@ int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime
     s->vm_high=vm_high; s->verify_instances=1;
     s->guest_prepare=private_prepare; s->refresh=pal_win31_vdd_guest_refresh;
     s->updates=&pal_vdd_vm_updates; s->ordinary_ms=40;
+    out->pm.scope=private_pm_scope; out->pm.request=private_request;
     out->public_services.scope=private_public;
     out->public_services.vm_policy=private_policy;
     if(lab->system_ms) out->public_services.mod_time=private_mod_time;
