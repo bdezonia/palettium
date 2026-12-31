@@ -1470,3 +1470,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0356 Private DOS text transfer
 
 [Query and read a frozen frame through the private PM lab](handoff/HANDOFF-v0356.md).
+
+## v0357 DOS text frame receiver
+
+[Read a complete frame and retain the last good image on failure](handoff/HANDOFF-v0357.md).

@@ -10,10 +10,7 @@
  * A function requiring a guest buffer must independently qualify it. */
 enum { PAL_PM_EAX, PAL_PM_EBX, PAL_PM_ECX, PAL_PM_EDX,
        PAL_PM_ESI, PAL_PM_EDI, PAL_PM_GPRS };
-/* Matched private guest lab only. Never send to a stock VDD. */
-#define PAL_PM_GRAB_QUERY 0x50470101UL
-#define PAL_PM_GRAB_READ  0x50470102UL
-#define PAL_PM_GRAB_REPLY 0x50470100UL
+#include "../pal_grab_wire.h"
 #define PAL_PM_CF 0x40u
 typedef struct PAL_VddPmRequest {
     unsigned long gpr[PAL_PM_GPRS],ip,cs,flags,sp,ss;

@@ -396,7 +396,7 @@ static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmRep
     const RG_VideoVm *vm;
     PAL_VddGuestRecord *g;
     unsigned long ticket,offset=a[PAL_PM_ESI];
-    rg_u8 bytes[24];
+    rg_u8 bytes[PAL_GRAB_BLOCK];
     unsigned n,i;
     if(a[PAL_PM_EAX]!=PAL_PM_GRAB_QUERY && a[PAL_PM_EAX]!=PAL_PM_GRAB_READ)
         return display_request(cookie,req,reply);
