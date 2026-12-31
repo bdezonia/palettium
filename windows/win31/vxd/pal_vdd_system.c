@@ -496,8 +496,8 @@ static int private_retire(void *cookie,RG_VideoVmRef ref)
     PAL_Win31VddRuntime *r=p->runtime;
     const PAL_VddIngress *in=pal_win31_vdd_ingress_current();
     PAL_VddGuestRecord *g=&lab->guest;
-    unsigned long high=0;
-    if(!lab->instruction_scope || in->kind!=PAL_VDD_INGRESS_PAGE ||
+    unsigned long high=0,status=0xffffffffUL;
+    if(!lab->undebugged_status || in->kind!=PAL_VDD_INGRESS_PAGE ||
        in->b<0xb8UL || in->b>0xbfUL || p->terminating || r->session.closing ||
        ref.handle==r->native.system || !private_scope(p,ref.handle) ||
        r->config.client->current()!=ref.handle ||
@@ -507,7 +507,12 @@ static int private_retire(void *cookie,RG_VideoVmRef ref)
        !pal_win31_vdd_roster_matches(&r->fence,ref.handle) ||
        !r->config.client->locate(ref.handle,&high) || !high ||
        high!=r->session.config.vm_high(ref.handle)) return 0;
-    return lab->instruction_scope(ref,in->b);
+    /* Exact v0343 lab observation only. Do not assign meanings to
+     * individual bits or infer the instruction's origin from this value. */
+    if(!lab->undebugged_status(ref.handle,&status) || status!=0x4000UL ||
+       !private_scope(p,ref.handle) || r->config.client->current()!=ref.handle)
+        return 0;
+    return lab->instruction_scope && lab->instruction_scope(ref,in->b);
 }
 
 int pal_win31_vdd_private_config(PAL_VddPrivatePlatform *lab,PAL_Win31VddRuntime *r,

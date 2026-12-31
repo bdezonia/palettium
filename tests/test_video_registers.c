@@ -7218,7 +7218,21 @@ static void private_time(unsigned long expected)
     before.eax=expected;
     assert(!memcmp(&before,&f,sizeof(f)) && ticks==private_ticks);
 }
-static unsigned private_checks;
+static unsigned private_checks,private_debug,private_samples,private_change;
+static unsigned long private_cb;
+static int private_vm_status(unsigned long vm,unsigned long *status)
+{
+    assert(vm==101 && nv_vm==vm && !fence_reentry);
+    ++private_samples;
+    if(private_debug) return 0;
+    *status=(private_change && private_change==private_samples)?0x4001UL:private_cb;
+    return 1;
+}
+static PAL_Win31PageResult private_attempt(PAL_Win31VddRuntime *r,RG_VideoVmRef ref)
+{
+    return pal_win31_page_native_instruction(&r->map,r->config.lookup,
+        r->config.cookie,ref,0xb8,r->config.client,r->config.retire_scope,r->config.cookie,0);
+}
 static int private_instruction(RG_VideoVmRef ref,unsigned long page)
 {
     ++private_checks;
@@ -7238,8 +7252,35 @@ static void private_text_access(RG_VideoVmRef ref)
     assert(!private_platform.instruction_scope);
     private_checks=0;
     assert(pal_win31_vdd_ingress_enter(PAL_VDD_INGRESS_PAGE,101,0xb8,0));
-    assert(!r->config.retire_scope(r->config.cookie,ref));
+    private_cb=0x4000UL;
+    private_debug=private_change=private_samples=0;
+    private_platform.undebugged_status=private_vm_status;
+    /* A v0343 match alone must never retire the guest instruction. */
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED && private_samples==1);
     private_platform.instruction_scope=private_instruction;
+    private_platform.undebugged_status=0;
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED);
+    private_platform.undebugged_status=private_vm_status;
+    private_debug=1;
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED);
+    private_debug=0; fence_reentry=1;
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED);
+    fence_reentry=0; private_cb=0x4001UL;
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED);
+    assert(!private_checks);
+    private_cb=0x4000UL;
+    private_samples=0; private_change=2;
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_DENIED && private_samples==2);
+    private_change=0;
+    nv_store(0x2c,0x23346UL);
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_BAD_FRAME);
+    nv_store(0x2c,0x33246UL);
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_BAD_FRAME);
+    nv_store(0x2c,0x3246UL);
+    assert(private_attempt(r,ref)==PAL_WIN31_PAGE_BAD_FRAME);
+    assert(!nv_stores && private_ticks==2 && nv_get(0x24)==f.ip);
+    nv_store(0x2c,0x23246UL);
+    private_checks=0;
     assert(!r->config.retire_scope(r->config.cookie,stale));
     nv_scope_ok=0;
     assert(!r->config.retire_scope(r->config.cookie,ref));
@@ -7254,6 +7295,7 @@ static void private_text_access(RG_VideoVmRef ref)
     private_now=900;
     private_time(17);
     nv_store(0x24,f.ip);
+    nv_store(0x2c,0x23206UL);
     nv_code.bytes[0]=0xa0; nv_code.bytes[1]=2; nv_code.bytes[2]=0;
     nv_code.size=3;
     assert(pal_vdd_page_resolve_native(0xb8,101));
@@ -7263,6 +7305,7 @@ static void private_text_access(RG_VideoVmRef ref)
     private_time(17);
     assert(private_ticks==3);
     private_platform.instruction_scope=0;
+    private_platform.undebugged_status=0;
     nv_use_route=0;
 }
 static int sys_provider(PAL_VddSelectedConfig *cfg)
@@ -7484,8 +7527,8 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
         assert(private_platform.desktop.restored && t->free_count==1 && !r->registry.head);
         assert(sys_entry(PAL_VM_SYS_CRITICAL_EXIT,0)==PAL_VDD_CONTROL_OK);
         route_mode=bus_model=0; fence_reset();
-        puts(et?"PASS: ET4000AX private guest platform, guarded B800 MOV, Get_ModTime, lifecycle and exit":
-                "PASS: VGA private guest platform, guarded B800 MOV, Get_ModTime, lifecycle and exit");
+        puts(et?"PASS: ET4000AX private guest platform, V86 context checks, guarded B800 MOV, Get_ModTime, lifecycle and exit":
+                "PASS: VGA private guest platform, V86 context checks, guarded B800 MOV, Get_ModTime, lifecycle and exit");
         return;
     }
     assert(sys_entry(PAL_VM_SYS_CRITICAL_INIT,0)==PAL_VDD_CONTROL_OK &&

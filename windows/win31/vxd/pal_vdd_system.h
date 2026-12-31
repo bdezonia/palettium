@@ -48,6 +48,9 @@ typedef struct PAL_VddPrivatePlatform {
     unsigned long (PAL_LIFE_CALL *system_ms)(void);
     RG_VideoVmRef modified_ref;
     unsigned long modified_ms;
+    /* Read the current VM status only outside reentry and VMM debugging.
+     * A mismatch vetoes the fault. A match alone cannot authorize it. */
+    int (*undebugged_status)(unsigned long vm,unsigned long *status);
     /* Pure, resident proof of a synchronous guest instruction fault,
      * with no debug or interrupt shadow to reproduce. Null in raw images.
      * Rechecked through publication, including after IP changes. */

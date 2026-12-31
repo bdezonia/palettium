@@ -144,19 +144,5 @@ _pal_ret_native_reentry proc near
     popfd
     ret
 _pal_ret_native_reentry endp
-public _pal_ret_native_debug
-_pal_ret_native_debug proc near
-    pushfd
-    pushad
-    cld
-    int 20h
-    dd 000100c1h
-    setnz al
-    movzx eax,al
-    mov [esp+28],eax
-    popad
-    popfd
-    ret
-_pal_ret_native_debug endp
 _LTEXT ends
 end

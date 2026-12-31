@@ -9,6 +9,18 @@
 #ifdef PAL_PRIVATE_GUEST_LAB
 static PAL_VddPrivatePlatform platform;
 extern unsigned long PAL_LIFE_CALL pal_guest_system_ms(void);
+extern unsigned long PAL_LIFE_CALL pal_ret_native_debug(void);
+
+/* Only the registry-checked, scheduled guest can reach this observer.
+ * Recheck ownership around the VMM call before reading the control block. */
+static int native_status(unsigned long vm,unsigned long *status)
+{
+    if(!vm || (vm&3UL) || vm>0xfffffff3UL || pal_vdd_sched_reentry() ||
+       vm!=pal_vdd_sched_current() || pal_ret_native_debug() ||
+       pal_vdd_sched_reentry() || vm!=pal_vdd_sched_current()) return 0;
+    *status=*(const volatile unsigned long *)vm;
+    return 1;
+}
 #else
 static PAL_VddSystemPlatform platform;
 #endif
@@ -30,6 +42,7 @@ int pal_vdd_platform_config(PAL_VddSelectedConfig *cfg)
 #endif
 #ifdef PAL_PRIVATE_GUEST_LAB
     platform.system_ms=pal_guest_system_ms;
+    platform.undebugged_status=native_status;
     return pal_win31_vdd_private_config(&platform,pal_win31_vdd_selected_runtime(),
         &board,&pal_win31_vdd_native_pages,&pal_win31_v86_native_io,
         pal_vdd_lab_grab_address(),pal_win31_v86_vm_high,cfg);

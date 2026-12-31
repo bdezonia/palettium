@@ -1,3 +1,7 @@
+# v0344 Private guest V86 context checks
+
+Read [v0344](HANDOFF-v0344.md) before changing guest memory access.
+
 # v0343 Controlled V86 page faults
 
 Read [v0343](HANDOFF-v0343.md) and compare all four PALRET samples before changing guest policy.

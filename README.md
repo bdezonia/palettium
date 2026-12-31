@@ -1422,3 +1422,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0343 Controlled V86 page faults
 
 [Collect four execution context samples in one isolated PALRET run](handoff/HANDOFF-v0343.md). The private guest driver remains link-only.
+
+## v0344 Private guest V86 context checks
+
+[Apply the v0343 observations to private guest fault checks](handoff/HANDOFF-v0344.md). The native lab remains link-only.

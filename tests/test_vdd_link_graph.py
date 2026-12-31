@@ -77,7 +77,7 @@ def translate(file):
         elif re.fullmatch(r"\w+:",line): out.append(line)
         elif m:=re.fullmatch(r"db '([^']+)'",line): out.append('.ascii "'+m[1]+'"')
         else:
-            assert re.fullmatch(r"(dd|dw|db|pushfd|pushad|cli|cld|mov|movzx|push|pop|call|add|test|jz|jnz|jb|jc|ja|cmp|je|jmp|popad|popfd|clc|ret|stc|jne|lea|xor|int|shr|setc|setnc|in|out|rep)( .+)?",line),line
+            assert re.fullmatch(r"(dd|dw|db|pushfd|pushad|cli|cld|mov|movzx|push|pop|call|add|test|jz|jnz|jb|jc|ja|cmp|je|jmp|popad|popfd|clc|ret|stc|jne|lea|xor|int|shr|setc|setnc|setnz|in|out|rep)( .+)?",line),line
             line=re.sub(r"\b([0-9][0-9a-fA-F]*)h\b",r"0x\1",line)
             line=re.sub(r"^dd offset flat:",".long ",line)
             line=re.sub(r"^dd ",".long ",line); line=re.sub(r"^dw ",".short ",line); line=re.sub(r"^db ",".byte ",line)
@@ -105,7 +105,9 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
     (tmp/"clock.s").write_text(translate(root/GUEST_CLOCK))
     subprocess.run(["as","--32","-o",str(clock),str(tmp/"clock.s")],check=True)
     subprocess.run(["objcopy","-O","binary","-j",".text",str(clock),str(tmp/"clock.bin")],check=True)
-    assert (tmp/"clock.bin").read_bytes()==bytes.fromhex("9c60fc cd20 cf000100 8944241c 619dc3")
+    assert (tmp/"clock.bin").read_bytes()==bytes.fromhex(
+        "9c60fc cd20 cf000100 8944241c 619dc3 "
+        "9c60fc cd20 c1000100 0f95c0 0fb6c0 8944241c 619dc3")
     def undefined_names(path):
         return {line.split()[-1] for line in subprocess.check_output(["nm","-u",str(path)],text=True).splitlines()}
     for board in ("VGA","ET4K"):
@@ -114,13 +116,14 @@ with tempfile.TemporaryDirectory(prefix="pal-vdd-graph-") as tmp:
             defines=["-DPAL_VDD_BOARD_"+board]+(["-DPAL_PRIVATE_GUEST_LAB"] if private else [])
             subprocess.run(cc+opts+defines+["-c",vxd+"pal_vdd_platform_native.c","-o",str(platform)],cwd=root,check=True)
             names=undefined_names(platform)
-            assert ("_pal_guest_system_ms" in names)==private
+            services={"_pal_guest_system_ms","_pal_ret_native_debug"}
+            assert names & services == (services if private else set())
             if private:
                 pair=tmp/"clock-platform.o"
                 subprocess.run(["ld","-m","elf_i386","-r","-o",str(pair),str(platform),str(clock)],check=True)
-                assert undefined_names(pair)==names-{"_pal_guest_system_ms"}
-    print("PASS: VMM 00CFh clock bytes, VGA and ET4000AX private linkage, system-only isolation")
-    if sys.argv[1:]==["--clock-only"]:
+                assert undefined_names(pair)==names-services
+    print("PASS: VMM 00CFh clock and 00C1h debugger bytes, VGA and ET4000AX private linkage, system-only isolation")
+    if sys.argv[1:] in (["--clock-only"],["--private-only"]):
         raise SystemExit
     asm_objects=[]
     for i,source in enumerate(asmfiles+[LAB_UPDATE]):
