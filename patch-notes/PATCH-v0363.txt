@@ -1,0 +1,6 @@
+Apply over v0362. Keep the installed PALPM.386 and the existing v0362 PALDISP.EXE. No configuration changes or reboot.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-calls
+
+Close the old viewer and replace only A:\PALGRAB.EXE with tests/exes/PALGRAB.EXE. In a windowed Windows DOS prompt run ECHO FIRST and A:\PALDISP.EXE /SNAP. In Program Manager run A:\PALGRAB.EXE /DOS. Leave the viewer open. Alt+Tab back to the same prompt and run ECHO SECOND and A:\PALDISP.EXE /SNAP. Wait for PASS and Alt+Tab back to the viewer. It should show SECOND and capture 2. Press F5 once without a new snapshot. The count should stay at 2. Send A:\PALDISP.TXT and note whether refresh was automatic.

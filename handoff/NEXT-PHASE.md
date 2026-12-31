@@ -1,3 +1,7 @@
+# v0363 Refresh on activation
+
+Read [v0363](HANDOFF-v0363.md) for the viewer-only update.
+
 # v0362 DOS text snapshot
 
 Read [v0362](HANDOFF-v0362.md) for the cooperative V86 to Win16 test.

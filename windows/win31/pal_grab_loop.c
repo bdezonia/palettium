@@ -122,6 +122,25 @@ failed:
 }
 
 #include "pal_grab_check.h"
+/* Only a peer that passed the full DOS exchange is eligible for a probe.
+ * Never retain a pointer to the reader's slots in the display window. */
+static unsigned long dos_peer,dos_ticket;
+
+unsigned long pal_grab_dos_ticket(unsigned long entry)
+{
+    PAL_GrabRegs a;
+    if(!entry || entry!=dos_peer || lab_entry || reader.busy) return 0;
+    a.ax=PAL_PM_GRAB_QUERY; a.bx=a.cx=a.dx=a.di=0; a.si=3;
+    if(pal_grab_loop(&a,entry)!=1 || a.ax!=PAL_PM_GRAB_REPLY ||
+       a.bx!=0x444f5331UL || a.cx!=1 || a.si!=PAL_GRAB_BYTES || a.di) return 0;
+    return a.dx;
+}
+
+unsigned long pal_grab_dos_verified(void)
+{
+    return dos_ticket;
+}
+
 const PAL_VddTextFrame *pal_grab_dos(unsigned long entry,unsigned long expected,
                                      unsigned *stage)
 {
@@ -140,6 +159,8 @@ const PAL_VddTextFrame *pal_grab_dos(unsigned long entry,unsigned long expected,
     *stage=14;
     image=pal_grab_current(&reader);
     if(!image || image->ticket!=a.dx || pal_frame_check(&image->frame)!=expected) goto failed;
+    dos_peer=entry;
+    dos_ticket=a.dx;
     lab_entry=0;
     *stage=0;
     return &image->frame;

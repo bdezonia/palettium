@@ -1494,3 +1494,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0362 DOS text snapshot
 
 [Pass a windowed DOS screen through PALPM to PALGRAB](handoff/HANDOFF-v0362.md).
+
+## v0363 Refresh an open DOS viewer
+
+[Verify successive snapshots without closing the viewer](handoff/HANDOFF-v0363.md).

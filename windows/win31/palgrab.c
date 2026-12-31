@@ -10,12 +10,17 @@ const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *,unsigned *);
 static PAL_VddTextFrame frame;
 static PAL_GrabBand band;
 static PAL_GrabView view;
-static int reported,dos_view;
+static int reported,dos_view,refreshing,posted;
+static unsigned long verified_entry,visible_ticket;
+static unsigned captures;
+#define PAL_REFRESH (WM_USER+36)
+unsigned long pal_grab_dos_ticket(unsigned long);
+unsigned long pal_grab_dos_verified(void);
 const PAL_VddTextFrame *pal_grab_dos(unsigned long,unsigned long,unsigned *);
 static const char report[]="A:\\PALDISP.TXT";
 
 #define LAB_ID 0x7e51u
-#define EMPTY_MARK "PALGRAB v0362 PRECHECK 7E51 EMPTY\n"
+#define EMPTY_MARK "PALGRAB v0363 PRECHECK 7E51 EMPTY\n"
 const PAL_VddTextFrame *pal_grab_remote(const PAL_VddTextFrame *,unsigned long,unsigned *);
 
 static unsigned long lookup_api(unsigned id)
@@ -59,7 +64,7 @@ static int start_test(int remote)
     if(remote) lab=lookup_api(LAB_ID);
     f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0362 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0363 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -69,7 +74,16 @@ static int start_test(int remote)
     }
     if(fclose(f)) return 0;
     view.frame=pal_grab_roundtrip(&frame,&stage);
-    if(view.frame && dos_view) view.frame=pal_grab_dos(lab,expected,&stage);
+    if(view.frame && dos_view) {
+        view.frame=pal_grab_dos(lab,expected,&stage);
+        if(view.frame) {
+            memcpy(&frame,view.frame,sizeof(frame));
+            view.frame=&frame;
+            verified_entry=lab;
+            visible_ticket=pal_grab_dos_verified();
+            captures=1;
+        }
+    }
     else if(view.frame && remote) view.frame=pal_grab_remote(&frame,lab,&stage);
     f=fopen(report,"a");
     if(!f) return 0;
@@ -177,12 +191,79 @@ static void set_field(unsigned offset,unsigned value)
     view.prefix[offset+1]=(unsigned char)(value>>8);
 }
 
+/* DOS overwrites the checksum report on each /SNAP. Read it only
+ * after a new resident ticket is visible, never on a timer. */
+static void refresh_dos(HWND win)
+{
+    const PAL_VddTextFrame *next;
+    unsigned long ticket,expected,vdd;
+    unsigned stage;
+    char line[96];
+    int written=0;
+    FILE *f;
+    if(!verified_entry || view.busy || refreshing) return;
+    refreshing=1;
+    vdd=lookup_api(10);
+    if(!(vdd>>16) || vdd==verified_entry || lookup_api(LAB_ID)!=verified_entry)
+        goto keep;
+    ticket=pal_grab_dos_ticket(verified_entry);
+    if(!ticket) goto keep;
+    if(ticket==visible_ticket) goto unchanged;
+    f=fopen(report,"r");
+    if(!f) goto keep;
+    stage=fgets(line,sizeof(line),f)!=0 &&
+          sscanf(line,"PALDISP v0362 DOS %8lX",&expected)==1;
+    fclose(f);
+    if(!stage) goto keep;
+    next=pal_grab_dos(verified_entry,expected,&stage);
+    if(!next || ticket!=pal_grab_dos_verified() ||
+       ticket!=pal_grab_dos_ticket(verified_entry)) goto keep;
+    /* GDI always sees a complete window-owned frame, even if a later
+     * transfer restarts the reader or fails the checksum. */
+    memcpy(&frame,next,sizeof(frame));
+    visible_ticket=ticket;
+    ++captures;
+    if(++view.wanted==view.shown) ++view.wanted;
+    view.wanted_phase=1;
+    view.rows=0;
+    InvalidateRect(win,NULL,FALSE);
+    UpdateWindow(win);
+    f=fopen(report,"a");
+    if(f) {
+        written=fprintf(f,"PALGRAB v0363 verified capture %u ticket %lu check %08lX rows %d/25\n",
+                captures,ticket,expected,view.rows)>0;
+        if(fclose(f)) written=0;
+    }
+    if(!written) {
+        SetWindowText(win,"Palettium - updated, report write failed");
+        refreshing=0;
+        return;
+    }
+unchanged:
+    sprintf(line,"Palettium - DOS capture %u (F5 refresh)",captures);
+    SetWindowText(win,line);
+    refreshing=0;
+    return;
+keep:
+    SetWindowText(win,"Palettium - previous capture retained (F5 retry)");
+    refreshing=0;
+}
+
 LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
 {
     PAINTSTRUCT ps;
     HDC dc;
     RECT dirty;
     int rows=0;
+    if(dos_view && ((msg==WM_ACTIVATE && wp) || (msg==WM_KEYDOWN && wp==VK_F5))) {
+        if(!posted && !refreshing) posted=PostMessage(win,PAL_REFRESH,0,0)!=0;
+        if(msg==WM_KEYDOWN) return 0;
+    }
+    if(msg==PAL_REFRESH) {
+        posted=0;
+        if(dos_view && !IsIconic(win)) refresh_dos(win);
+        return 0;
+    }
     if(msg==WM_PAINT) {
         dc=BeginPaint(win,&ps);
         if(!view.busy) {
@@ -263,7 +344,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     if(dos_view) {
         SetRect(&bounds,0,0,640,400);
         AdjustWindowRect(&bounds,WS_CAPTION|WS_SYSMENU,FALSE);
-        win=CreateWindow("PalGrab","Palettium - DOS window snapshot",WS_CAPTION|WS_SYSMENU,
+        win=CreateWindow("PalGrab","Palettium - DOS capture 1 (F5 refresh)",WS_CAPTION|WS_SYSMENU,
                          bounds.left,8,bounds.right-bounds.left,bounds.bottom-bounds.top,
                          NULL,NULL,inst,NULL);
     } else win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,
