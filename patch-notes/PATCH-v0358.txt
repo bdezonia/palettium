@@ -1,0 +1,7 @@
+Apply over v0357. In the Open Watcom environment run
+
+    cd ~/dev/palettium
+    make -s -f makefiles/Makefile.videoregisters grab-read
+    python3 tools/build_win31_vdd_raw.py --board et4k --private-guest-lab
+
+No installation. Keep PALRET, PALVDBG.386 and VGA.3GR unchanged. Do not install build/vdd-guest/et4k/PALGRAW.386.

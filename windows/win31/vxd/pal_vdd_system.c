@@ -386,6 +386,31 @@ static int private_pm_scope(void *cookie,unsigned long vm,unsigned long frame)
     return pal_win31_vdd_roster_matches(&p->runtime->fence,vm);
 }
 
+/* One bit per block, low bit first. Both source versions must be
+ * independently readable in this serialized request. */
+static int private_changes(PAL_VddSession *s,PAL_VddGuestRecord *g,RG_VideoVmRef ref,
+                           unsigned long base,unsigned long ticket,unsigned first,
+                           PAL_VddPmReply *reply)
+{
+    const rg_u8 *old,*now;
+    rg_u8 probe;
+    unsigned i,pos,n;
+    if(!g->acknowledged || base!=g->acknowledged_ticket || ticket!=g->display_ticket ||
+       base==ticket || !pal_win31_vdd_text_slice(s,ref,base,0,1,&probe) ||
+       !pal_win31_vdd_text_slice(s,ref,ticket,0,1,&probe)) return 0;
+    old=(const rg_u8 *)&g->text->frame[g->acknowledged-1];
+    now=(const rg_u8 *)&g->text->frame[2-g->acknowledged];
+    for(i=0;i<PAL_GRAB_MAP_BITS;++i) {
+        pos=(first+i)*PAL_GRAB_BLOCK;
+        if(pos>=sizeof(PAL_VddTextFrame)) break;
+        n=sizeof(PAL_VddTextFrame)-pos;
+        if(n>PAL_GRAB_BLOCK) n=PAL_GRAB_BLOCK;
+        if(memcmp(old+pos,now+pos,n))
+            reply->gpr[i/32]|=1UL<<(i%32);
+    }
+    return 1;
+}
+
 /* No guest pointers. Resolve each read against the frozen version again.
  * CF is ordinary unavailability, not a failed register publication. */
 static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmReply *reply)
@@ -398,7 +423,8 @@ static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmRep
     unsigned long ticket,offset=a[PAL_PM_ESI];
     rg_u8 bytes[PAL_GRAB_BLOCK];
     unsigned n,i;
-    if(a[PAL_PM_EAX]!=PAL_PM_GRAB_QUERY && a[PAL_PM_EAX]!=PAL_PM_GRAB_READ)
+    if(a[PAL_PM_EAX]!=PAL_PM_GRAB_QUERY && a[PAL_PM_EAX]!=PAL_PM_GRAB_READ &&
+       a[PAL_PM_EAX]!=PAL_PM_GRAB_MAP0 && a[PAL_PM_EAX]!=PAL_PM_GRAB_MAP1)
         return display_request(cookie,req,reply);
     if(!r->config.private_lab || p->terminating || p->exited || p->rejected) return 0;
     reply->mask=PAL_PM_CF; reply->carry=1;
@@ -406,7 +432,7 @@ static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmRep
     if(!vm || vm==&r->system.entry || a[PAL_PM_EDI] ||
        !(g=pal_win31_vdd_session_find(&r->session,vm->ref))) return 1;
     if(a[PAL_PM_EAX]==PAL_PM_GRAB_QUERY) {
-        if(offset>1 || a[PAL_PM_ECX] || a[PAL_PM_EDX]) return 1;
+        if(offset>1 || a[PAL_PM_ECX] || (offset && a[PAL_PM_EDX])) return 1;
         ticket=offset?g->acknowledged_ticket:g->display_ticket;
         if(!pal_win31_vdd_text_slice(&r->session,vm->ref,ticket,0,1,bytes)) return 1;
         reply->gpr[PAL_PM_EAX]=PAL_PM_GRAB_REPLY;
@@ -414,6 +440,16 @@ static int private_request(void *cookie,const PAL_VddPmRequest *req,PAL_VddPmRep
         reply->gpr[PAL_PM_EDX]=ticket;
         reply->gpr[PAL_PM_ESI]=sizeof(PAL_VddTextFrame);
         reply->mask|=0x1du;
+        /* An exact baseline echo enables maps. A miss selects a full read. */
+        if(a[PAL_PM_EDX] && g->acknowledged && a[PAL_PM_EDX]==g->acknowledged_ticket) {
+            reply->gpr[PAL_PM_EDI]=g->acknowledged_ticket;
+            reply->mask|=1u<<PAL_PM_EDI;
+        }
+    } else if(a[PAL_PM_EAX]!=PAL_PM_GRAB_READ) {
+        if(a[PAL_PM_ECX]!=vm->ref.generation ||
+           !private_changes(&r->session,g,vm->ref,offset,a[PAL_PM_EDX],
+                            a[PAL_PM_EAX]==PAL_PM_GRAB_MAP0?0:PAL_GRAB_MAP_BITS,reply)) return 1;
+        reply->mask|=0x3fu;
     } else {
         if(a[PAL_PM_ECX]!=vm->ref.generation || offset>=sizeof(PAL_VddTextFrame) ||
            offset%sizeof(bytes)) return 1;

@@ -7399,11 +7399,16 @@ static int grab_exchange(void *cookie,PAL_GrabRegs *a)
     ++grab_calls;
     ref.handle=a->bx; ref.generation=a->cx;
     assert(!a->di);
+    if(grab_fault==4 && op==PAL_PM_GRAB_MAP1) return 0;
+    if(grab_fault==5 && op==PAL_PM_GRAB_MAP1) ++off;
+    if(grab_fault==6 && op==PAL_PM_GRAB_READ) return 0;
     if(op==PAL_PM_GRAB_READ && off==4080) {
         assert(!pal_grab_read(&grab_reader,grab_exchange,s,a->bx,a->cx,0));
         if(grab_fault==1) return 0;
         if(grab_fault==2) pal_display_done_native(a->dx,1);
     }
+    /* For the v0357 full-copy fault cases, simulate a missed baseline. */
+    if(grab_fault>=1 && grab_fault<=3 && op==PAL_PM_GRAB_QUERY && a->dx) ++a->dx;
     if(!grab_pm(s,op,ref,a->cx,a->dx,off)) return 0;
     a->ax=nv_get(0x1c); a->bx=nv_get(0x10); a->cx=nv_get(0x18);
     a->dx=nv_get(0x14); a->si=nv_get(4); a->di=nv_get(0);
@@ -7416,7 +7421,7 @@ static int grab_transfer(PAL_VddSession *s,RG_VideoVmRef ref,unsigned repaint,un
     return pal_grab_read(&grab_reader,grab_exchange,s,ref.handle,ref.generation,repaint);
 }
 
-static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
+static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g,int cursor_change)
 {
     static PAL_VddTextFrame copy;
     const PAL_GrabImage *shown;
@@ -7460,6 +7465,8 @@ static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
     pal_display_done_native(early,1);
     assert(sent_post==early && g->acknowledged==1 && g->update_timer==24);
     switched_active=1; nv_vm=vap_current=101;
+    /* Cursor address is in the final partial block of the second map. */
+    if(cursor_change) g->storage.image.regs.crtc[15]^=1;
     next=g->update_ticket;
     pal_timer_expired(next,101);
     assert(next!=early && queued_post==next && g->display_ticket==next);
@@ -7470,6 +7477,17 @@ static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
     assert(pal_win31_vdd_copy_text(s,ref,early,&copy) && copy.cells[1]==0x1e);
     assert(copy.cells[3999]!=b8_ram[3999]);
     assert(pal_win31_vdd_copy_text(s,ref,next,&copy) && copy.cells[3999]==b8_ram[3999]);
+    assert(grab_transfer(s,ref,1,0) && grab_calls==1);
+    assert(!grab_transfer(s,ref,0,4) && grab_calls==3);
+    assert(!grab_transfer(s,ref,0,5) && grab_calls==3);
+    assert(!grab_transfer(s,ref,0,6) && grab_calls==4);
+    assert(pal_grab_current(&grab_reader)==shown && shown->ticket==early);
+    assert(grab_transfer(s,ref,0,0) && grab_calls==(cursor_change?6u:5u));
+    assert(!memcmp(&pal_grab_current(&grab_reader)->frame,&copy,sizeof(copy)));
+    assert(grab_transfer(s,ref,0,0) && grab_calls==1);
+    /* Restore the previous presentation for the interrupted full transfers. */
+    assert(grab_transfer(s,ref,1,0) && grab_calls==373);
+    shown=pal_grab_current(&grab_reader);
     assert(!grab_transfer(s,ref,0,1) && grab_calls==172);
     assert(!grab_transfer(s,ref,0,3) && grab_calls==372);
     /* The sent frame remains readable after completion, but it is no
@@ -7753,7 +7771,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 assert(pal_vdd_page_resolve_native(0xb8,101));
                 assert(r->page->completion==PAL_WIN31_PAGE_TEXT_RAM && b8_maps==1);
                 b8_ram[0]=0x50; b8_ram[1]=0x1e;
-                mapped_delivery(&r->session,g);
+                mapped_delivery(&r->session,g,et);
                 acc=0x0f;
                 if(b8_fail==2) {
                     assert(!pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_OUT,0x3d4));

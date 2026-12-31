@@ -1474,3 +1474,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0357 DOS text frame receiver
 
 [Read a complete frame and retain the last good image on failure](handoff/HANDOFF-v0357.md).
+
+## v0358 Incremental DOS text transfer
+
+[Reuse unchanged blocks from the previous frame](handoff/HANDOFF-v0358.md).
