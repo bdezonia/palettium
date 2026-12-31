@@ -1,3 +1,7 @@
+# v0349 Frozen text rendering
+
+Read [v0349](HANDOFF-v0349.md) before connecting the Win16 grabber.
+
 # v0348 Mapped display delivery
 
 Read [v0348](HANDOFF-v0348.md) before investigating the frozen frame and grabber handoff.

@@ -7348,8 +7348,40 @@ static int mapped_read(void *cookie,rg_offset off,rg_u8 *out,unsigned n)
     assert(off>=private_platform.guest.storage.store.capacity/2UL);
     return native_backing_read(cookie,off,out,n);
 }
-static void mapped_delivery(PAL_VddGuestRecord *g)
+static void grab_pixels(PAL_VddTextFrame *f)
 {
+    unsigned char line[321],colors[65];
+    unsigned y;
+    line[320]=colors[64]=91;
+    assert(f->cells[0]==0x50 && f->cells[1]==0x1e);
+    for(y=0;y<400;++y) assert(pal_grab_line(f,y,1,1,line,320));
+    assert(!pal_grab_line(f,400,1,1,line,320));
+    assert(!pal_grab_line(f,0,1,1,line,319));
+    f->glyph[0x50][0]=0x81;
+    f->cells[1]=0x9e;
+    f->mode=0;
+    assert(pal_grab_line(f,0,0,0,line,320) && line[0]==0xe9 && line[3]==0x9e);
+    f->mode=8;
+    assert(pal_grab_line(f,0,0,0,line,320) && line[0]==0x11);
+    assert(pal_grab_line(f,0,1,0,line,320) && line[0]==0xe1);
+    memset(f->cursor,0,4);
+    assert(pal_grab_line(f,0,0,1,line,320) && line[3]==0xee);
+    f->cursor[0]=32;
+    assert(pal_grab_line(f,0,0,1,line,320) && line[3]==0x11);
+    f->planes=7; f->mode=128; f->palette[6]=0x32;
+    f->select_color=5; f->pel_mask=0xef;
+    f->dac[0x42][0]=63; f->dac[0x42][1]=32; f->dac[0x42][2]=0;
+    assert(!pal_grab_colors(f,colors,63));
+    assert(pal_grab_colors(f,colors,64));
+    assert(!colors[56] && colors[57]==130 && colors[58]==255 && !colors[59]);
+    assert(line[320]==91 && colors[64]==91);
+    f->hidden=1;
+    assert(!pal_grab_line(f,0,1,1,line,320));
+}
+static void mapped_delivery(PAL_VddSession *s,PAL_VddGuestRecord *g)
+{
+    static PAL_VddTextFrame copy;
+    RG_VideoVmRef ref=g->storage.entry.ref,stale=ref;
     unsigned long early=g->update_ticket,next;
     unsigned i;
     queue_guest=g; send_ok=1; sent_post=queued_post=0;
@@ -7361,7 +7393,15 @@ static void mapped_delivery(PAL_VddGuestRecord *g)
     b8_ram[3999]^=0x11;
     assert(g->text->frame[0].cells[3999]!=b8_ram[3999]);
     switched_active=0; nv_vm=vap_current=100;
-    pal_display_event_native(100,early); pal_display_done_native(early,1);
+    assert(!pal_win31_vdd_copy_text(s,ref,early,&copy));
+    pal_display_event_native(100,early);
+    ++stale.generation;
+    assert(!pal_win31_vdd_copy_text(s,stale,early,&copy));
+    assert(pal_win31_vdd_copy_text(s,ref,early,&copy));
+    assert(copy.cells[3999]!=b8_ram[3999]);
+    grab_pixels(&copy);
+    assert(!g->acknowledged && g->display_ticket==early);
+    pal_display_done_native(early,1);
     assert(sent_post==early && g->acknowledged==1 && g->update_timer==24);
     switched_active=1; nv_vm=vap_current=101;
     next=g->update_ticket;
@@ -7371,7 +7411,12 @@ static void mapped_delivery(PAL_VddGuestRecord *g)
     switched_active=0; nv_vm=vap_current=100;
     pal_display_event_native(100,next); pal_display_done_native(early,1);
     assert(g->display_ticket==next && g->acknowledged==1);
+    assert(pal_win31_vdd_copy_text(s,ref,early,&copy) && copy.cells[1]==0x1e);
+    assert(copy.cells[3999]!=b8_ram[3999]);
+    assert(pal_win31_vdd_copy_text(s,ref,next,&copy) && copy.cells[3999]==b8_ram[3999]);
     pal_display_done_native(next,1);
+    assert(!pal_win31_vdd_copy_text(s,ref,early,&copy));
+    assert(pal_win31_vdd_copy_text(s,ref,next,&copy));
     switched_active=1; nv_vm=vap_current=101;
     assert(g->acknowledged==2 && g->update_timer==24);
     /* Tail-only changes persist in RAM but do not dirty visible cells. */
@@ -7638,7 +7683,7 @@ static void system_platform_test(unsigned pages,int et,int splash,int mutate)
                 assert(pal_vdd_page_resolve_native(0xb8,101));
                 assert(r->page->completion==PAL_WIN31_PAGE_TEXT_RAM && b8_maps==1);
                 b8_ram[0]=0x50; b8_ram[1]=0x1e;
-                mapped_delivery(g);
+                mapped_delivery(&r->session,g);
                 acc=0x0f;
                 if(b8_fail==2) {
                     assert(!pal_vdd_io_dispatch_native(&acc,101,PAL_WIN31_IO_BYTE_OUT,0x3d4));

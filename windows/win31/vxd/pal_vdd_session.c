@@ -52,7 +52,7 @@ int pal_win31_vdd_session_bind(PAL_VddSession *s,PAL_Win31VddRuntime *r,
         PAL_VddGuestRecord *g=&c->records[i];
         if(g->storage.phase || g->pages.handle || g->binding.guest ||
            g->critical || g->initialized || g->terminating || g->update_timer ||
-           g->update_ticket || g->checking_ticket || g->polls_left || g->display_ticket || g->acknowledged ||
+           g->update_ticket || g->checking_ticket || g->polls_left || g->display_ticket || g->acknowledged_ticket || g->acknowledged ||
            (c->updates && !g->text) ||
            (!!g->extra!=!!c->seed_extra) || (g->extra && g->extra==c->seed_extra))
             return 0;

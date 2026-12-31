@@ -14,12 +14,7 @@ typedef enum PAL_VddPresentation {
     PAL_VDD_PRESENTATION_UNKNOWN=0, PAL_VDD_FULLSCREEN, PAL_VDD_WINDOWED
 } PAL_VddPresentation;
 
-/* Page zero of the qualified firmware 80x25 color text mode. All fields
- * are bytes, including the paired character/attribute stream. */
-typedef struct PAL_VddTextFrame {
-    rg_u8 cells[4000],glyph[256][16],dac[256][3],palette[16];
-    rg_u8 cursor[4],hidden,pel_mask;
-} PAL_VddTextFrame;
+#include "../pal_grab_text.h"
 typedef struct PAL_VddTextPair {
     PAL_VddTextFrame frame[2];
 } PAL_VddTextPair;
@@ -36,7 +31,7 @@ typedef struct PAL_VddGuestRecord {
     unsigned polls_left;
     PAL_VddTextPair *text; /* disjoint provider-owned resident workspace per guest */
     unsigned acknowledged; /* 0 = none, otherwise frame index + 1 */
-    unsigned long display_ticket;
+    unsigned long display_ticket,acknowledged_ticket;
     PAL_DisplayPost post;
 } PAL_VddGuestRecord;
 
@@ -166,6 +161,9 @@ int pal_text_detach(PAL_VddSession *,RG_VideoVmRef);
 int pal_text_release(PAL_VddSession *,RG_VideoVmRef);
 int pal_win31_vdd_text_export(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,rg_u8 *);
 int pal_win31_vdd_text_commit(PAL_VddSession *,RG_VideoVmRef,PAL_VddTextBaseline *,const rg_u8 *);
+/* Serialized resident caller only. Destination is separate trusted RAM. */
+int pal_win31_vdd_copy_text(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
+                            PAL_VddTextFrame *out);
 int pal_win31_vdd_capture_text(PAL_VddSession *,PAL_VddGuestRecord *,PAL_VddTextFrame *);
 int pal_win31_vdd_display_complete(PAL_VddSession *,RG_VideoVmRef,unsigned long ticket,
                                    int delivered);

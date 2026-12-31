@@ -1,0 +1,7 @@
+Apply over v0348. Keep the current PALRET setup and tested PALVDBG.386 unchanged.
+
+    cd ~/dev/palettium
+    make -s -f makefiles/Makefile.videoregisters private-page
+    python3 tools/build_win31_vdd_raw.py --board et4k --private-guest-lab
+
+The result build/vdd-guest/et4k/PALGRAW.386 is a raw link only. Do not install. No Windows test this round.

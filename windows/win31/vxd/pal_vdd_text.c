@@ -127,6 +127,9 @@ int pal_win31_vdd_capture_text(PAL_VddSession *s,PAL_VddGuestRecord *g,PAL_VddTe
         if(!store->read(store->cookie,2*plane+i*32UL,f->glyph[i],16)) return 0;
     memcpy(f->dac,r->dac,sizeof(f->dac));
     memcpy(f->palette,r->attr,sizeof(f->palette));
+    f->mode=r->attr[16];
+    f->planes=r->attr[18];
+    f->select_color=r->attr[20];
     f->pel_mask=r->pel_mask;
     f->hidden=g->hidden!=0;
     f->cursor[0]=r->crtc[10]; f->cursor[1]=r->crtc[11];

@@ -1442,3 +1442,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0348 Mapped display updates and teardown
 
 [Exercise mapped text through display acknowledgment and two-stage teardown](handoff/HANDOFF-v0348.md). The guest image remains a raw link.
+
+## v0349 DOS window text rendering
+
+[Copy a frozen frame and render packed DIB rows](handoff/HANDOFF-v0349.md). Host coverage only.

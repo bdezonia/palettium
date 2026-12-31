@@ -85,6 +85,7 @@ void pal_win31_vdd_update_cancel(PAL_VddSession *s,PAL_VddGuestRecord *g)
     g->display_ticket=0;
     g->post.stage=PAL_POST_IDLE;
     g->acknowledged=0;
+    g->acknowledged_ticket=0;
     deadline_unlock(s,flags);
 }
 
@@ -98,7 +99,10 @@ int pal_win31_vdd_display_complete(PAL_VddSession *s,RG_VideoVmRef ref,
 {
     PAL_VddGuestRecord *g=pal_win31_vdd_session_find(s,ref);
     if(!ticket || !g || g->display_ticket!=ticket) return 0;
-    if(delivered) g->acknowledged=target(g)+1;
+    if(delivered) {
+        g->acknowledged=target(g)+1;
+        g->acknowledged_ticket=ticket;
+    }
     g->display_ticket=0;
     g->post.stage=PAL_POST_IDLE;
     return pal_win31_vdd_update_ordinary(s,g);
@@ -183,4 +187,28 @@ void pal_win31_vdd_session_close_updates(PAL_VddSession *s)
     s->closing=1;
     for(i=0;i<s->config.count;++i)
         pal_win31_vdd_update_cancel(s,&s->config.records[i]);
+}
+
+/* Accept a sent update or the last successful paint for a repaint.
+ * A queued replacement cannot displace the previous successful frame.
+ * No borrowed pointer escapes and reading never completes a post. */
+int pal_win31_vdd_copy_text(PAL_VddSession *s,RG_VideoVmRef ref,
+                            unsigned long ticket,PAL_VddTextFrame *out)
+{
+    PAL_VddGuestRecord *g;
+    unsigned index;
+    if(!s || !s->runtime || !ticket || !out) return 0;
+    g=pal_win31_vdd_session_find(s,ref);
+    if(!eligible(s,g) || !g->critical || !g->text || g->acknowledged>2 ||
+       rg_video_map_guest(&s->runtime->map,ref)!=&g->storage.slot ||
+       out==&g->text->frame[0] || out==&g->text->frame[1]) return 0;
+    if(g->acknowledged && ticket==g->acknowledged_ticket)
+        index=g->acknowledged-1;
+    else if(g->display_ticket==ticket && g->post.stage==PAL_POST_SENT &&
+            g->post.ticket==ticket && g->post.guest==ref.handle &&
+            g->post.system==s->runtime->native.system)
+        index=target(g);
+    else return 0;
+    memcpy(out,&g->text->frame[index],sizeof(*out));
+    return 1;
 }
