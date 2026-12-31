@@ -2,14 +2,48 @@
 /* Disposable Win16 viewer. Never load the configured grabber as a DLL. */
 #include "pal_grab_calls.h"
 #include <stdio.h>
+#include <i86.h>
 #include <string.h>
 
+const PAL_VddTextFrame *pal_grab_roundtrip(const PAL_VddTextFrame *,unsigned *);
 static PAL_VddTextFrame frame;
 static PAL_GrabBand band;
 static PAL_GrabView view;
 static int reported;
 static const char report[]="A:\\PALDISP.TXT";
 
+/* Address inventory only. The lookup result cannot enter the test bridge. */
+static int start_test(void)
+{
+    union REGS in,out;
+    struct SREGS seg;
+    unsigned stage;
+    FILE *f=fopen(report,"w");
+    if(!f) return 0;
+    fputs("PALGRAB v0360 Win16 local PM bridge\n",f);
+    if((GetWinFlags()&0x31UL)!=0x21UL) {
+        fputs("Need Windows 3.1 Enhanced mode\n",f);
+        fclose(f);
+        return 0;
+    }
+    fputs("Lookup only, external calls disabled\n",f);
+    if(fclose(f)) return 0;
+    memset(&in,0,sizeof(in)); memset(&out,0,sizeof(out));
+    segread(&seg);
+    in.w.ax=0x1684; in.w.bx=10; seg.es=0;
+    int86x(0x2f,&in,&out,&seg);
+    f=fopen(report,"a");
+    if(!f) return 0;
+    fprintf(f,"VDD ES:DI=%04X:%04X (not called)\n",(unsigned)seg.es,(unsigned)out.w.di);
+    if(fclose(f)) return 0;
+    view.frame=pal_grab_roundtrip(&frame,&stage);
+    f=fopen(report,"a");
+    if(!f) return 0;
+    if(view.frame) fputs("PASS: local carry, protocol, 8889 bytes and cached read\n",f);
+    else fprintf(f,"FAIL: local bridge stage %u\n",stage);
+    if(fclose(f)) return 0;
+    return view.frame!=0;
+}
 static unsigned word_at(const unsigned char *p)
 {
     return p[0]|((unsigned)p[1]<<8);
@@ -76,9 +110,9 @@ static void record(int rows)
 {
     char file[128],path[260];
     unsigned n;
-    FILE *in=0,*out=fopen(report,"w");
+    FILE *in=0,*out=fopen(report,"a");
     if(!out) { MessageBox(0,"Cannot write A:\\PALDISP.TXT","PALGRAB",MB_OK); return; }
-    fprintf(out,"PALGRAB v0355 synthetic GDI rows %d/16\n",rows);
+    fprintf(out,"Received frame GDI rows %d/16\n",rows);
     n=GetPrivateProfileString("boot","386grabber","",file,sizeof(file),"SYSTEM.INI");
     fprintf(out,"[boot] 386grabber=%s\n",file);
     if(n && n<sizeof(file)-1) {
@@ -196,7 +230,11 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     (void)line; (void)show;
     if(prev) return 1;
     sample();
-    view.frame=&frame; view.work=&band; view.height_rows=16;
+    if(!start_test()) {
+        MessageBox(0,"Check Enhanced mode and writable A:\\PALDISP.TXT for results.","PALGRAB",MB_OK);
+        return 4;
+    }
+    view.work=&band; view.height_rows=16;
     view.vm=0x87654321UL;
     set_field(PAL_EP_VM,(unsigned)view.vm);
     set_field(PAL_EP_VM+2,(unsigned)(view.vm>>16));
@@ -210,7 +248,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     wc.hbrBackground=(HBRUSH)GetStockObject(BLACK_BRUSH);
     wc.lpszClassName="PalGrab";
     if(!RegisterClass(&wc)) return 2;
-    win=CreateWindow("PalGrab","Palettium - paint context (Up / Down)",WS_CAPTION|WS_SYSMENU,
+    win=CreateWindow("PalGrab","Palettium - local PM transfer (Up / Down)",WS_CAPTION|WS_SYSMENU,
                      8,12,616,280,NULL,NULL,inst,NULL);
     if(!win) return 3;
     ShowWindow(win,SW_SHOWNORMAL); UpdateWindow(win);

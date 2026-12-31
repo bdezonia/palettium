@@ -1,3 +1,7 @@
+# v0360 Win16 local register bridge
+
+Read [v0360](HANDOFF-v0360.md) before selecting a live VDD endpoint.
+
 # v0359 Protocol check and repeated blocks
 
 Read [v0359](HANDOFF-v0359.md) before selecting a native transport.

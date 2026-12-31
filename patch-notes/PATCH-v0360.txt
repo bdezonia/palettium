@@ -1,0 +1,6 @@
+Apply over v0359. Keep PALRET, PALVDBG.386 and VGA.3GR unchanged.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-calls
+
+On PASS replace A:\PALGRAB.EXE with tests/exes/PALGRAB.EXE. Run A:\PALGRAB.EXE via Program Manager in Windows 3.1 Enhanced mode with a writable floppy. Check the local PM transfer title, color bars, blinking and Down/Up scrolling. Close and return A:\PALDISP.TXT. The test overwrites this report.

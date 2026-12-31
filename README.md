@@ -1482,3 +1482,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0359 Private grabber protocol negotiation
 
 [Check the reader and VDD versions and reuse repeated screen data](handoff/HANDOFF-v0359.md).
+
+## v0360 Win16 local register bridge
+
+[Build the viewer and test the six-register transfer](handoff/HANDOFF-v0360.md).
