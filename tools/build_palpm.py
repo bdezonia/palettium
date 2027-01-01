@@ -24,15 +24,15 @@ def build():
         code=raw.read_bytes()
     frame=Path('build/vxd/pmframe.bin').read_bytes()
     need(len(frame)==8889 and frame[1186:1204:2]==b'PALETTIUM','bad sample')
-    need(len(code)<PAGE and code[16:18]==b'\xf8\xc3' and code[32:35]==b'\x9c\x60\xfc'
-         and code[1024:1027]==b'\x9c\x60\xfc' and code.endswith(b'\x61\x9d\xc3'),'bad provider entries')
+    need(len(code)<PAGE and code[16]==0xe9 and 21+struct.unpack_from("<i",code,17)[0]==1536 and code[32:35]==b'\x9c\x60\xfc'
+         and code[1024:1027]==b'\x9c\x60\xfc' and code.endswith(b'\xc3'),'bad provider entries')
     table=bytearray(ddb(PROFILE.name,16,0x80000000))
     struct.pack_into('<H',table,6,ID)
     struct.pack_into('<II',table,28,1024,32)
     need(PAGE+len(table)==4152,'unexpected DDB layout')
     payload=code.ljust(PAGE,b'\0')+table+frame+bytes(15)
     need(len(payload)<=13312,'sample overlaps slot')
-    payload=payload.ljust(13312+16+8904,b'\0')
+    payload=payload.ljust(13312+8976+4000,b'\0')
     fixes=[(PAGE+24,16),(PAGE+28,1024),(PAGE+32,32)]
     stub=bytearray(LE)
     stub[:2]=b'MZ'
@@ -43,7 +43,7 @@ def build():
     image=emit(stub,Parts(payload,PAGE,16,fixes,len(code)),PROFILE,device_id=ID)
     h=header(image,device_id=ID)
     obj=struct.unpack_from('<6I',image,LE+h(0x40))
-    need(obj==(len(payload),0,0x2045,1,6,0),'bad object')
+    need(obj==(len(payload),0,0x2045,1,7,0),'bad object')
     need(records(image,h,[obj])==[(0,p,7,0,t) for p,t in fixes],'bad PM relocations')
     need(take(image,h(0x80),len(payload))==payload,'changed resident data')
     need(take(image,LE+h(0x5c),11)==struct.pack('<BBHBI',1,3,1,3,PAGE)+bytes(2),'bad export')

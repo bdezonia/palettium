@@ -90,6 +90,32 @@ static void hold_frame(void)
     while(time(NULL)-start<2) int86(0x2f,&in,&out);
 }
 
+/* No DOS observer in this path. After arming, the workload touches
+ * only the text row and BIOS clock until all three labels are gone. */
+static int auto_run(unsigned long entry,unsigned long seed)
+{
+    FILE *out;
+    unsigned arm,stop=0,stats[4],i;
+    int workload=-1,ok;
+    if(entry!=endpoint(0x7e51) || entry==endpoint(10)) return 5;
+    arm=pal_snap_send(entry,0xfff0u,(unsigned)seed,(unsigned)(seed>>16),0);
+    if(arm==0x3701u) {
+        workload=pal_spin(1);
+        stop=pal_snap_send(entry,0xfff1u,0,0,0);
+    }
+    for(i=0;i<4;++i) stats[i]=pal_snap_send(entry,0xfff2u+i,0,0,0);
+    out=fopen("A:\\PALDISP.TXT","a");
+    if(!out) { puts("Cannot append PALDISP.TXT"); return 4; }
+    ok=fprintf(out,"DOS AUTO arm=%04X work=%d stop=%04X fires=%u events=%u changes=%u stage=%u\n",
+               arm,workload,stop,stats[0],stats[1],stats[2],stats[3])>0;
+    if(fclose(out) || !ok) return 4;
+    if(workload || stop!=0x3702u || stats[3] || stats[2]<3) {
+        puts("INCOMPLETE - close PALGRAB and return PALDISP.TXT"); return 5;
+    }
+    puts("AUTO DONE - close PALGRAB with Alt+F4.");
+    return 0;
+}
+
 int pal_snapshot(int live)
 {
     unsigned long entry=endpoint(0x7e51);
@@ -100,7 +126,8 @@ int pal_snapshot(int live)
        pal_snap_send(entry,0xffffu,0,0,0)!=0x3652u) {
         puts("STOP: PALPM v0362 V86 entry unavailable"); return 1;
     }
-    if(live==4) puts("TICK - start PALGRAB /TICK, return here and press SPACE.");
+    if(live==5) puts("AUTO - start PALGRAB /AUTO. Return here and press SPACE. Wait for DONE.");
+    else if(live==4) puts("TICK - start PALGRAB /TICK, return here and press SPACE.");
     else if(live==3) puts("BUSY - start PALGRAB /BUSY, return here and press SPACE.");
     else if(live==2) puts("WATCH - start PALGRAB /WATCH. Type EXIT in the child to finish.");
     else if(live) puts("LIVE READY - start PALGRAB /LIVE, then return here and press SPACE.");
@@ -113,13 +140,14 @@ int pal_snapshot(int live)
     seed=pal_frame_check(&snap);
     f=fopen("A:\\PALDISP.TXT","w");
     if(!f) { puts("Cannot write A:\\PALDISP.TXT"); return 4; }
-    i=fprintf(f,live==4?"PALDISP v0369 TICK %08lX\n":live==3?"PALDISP v0368 BUSY %08lX\n":live==2?"PALDISP v0366 WATCH %08lX\n":live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
+    i=fprintf(f,live==5?"PALDISP v0370 AUTO %08lX\n":live==4?"PALDISP v0369 TICK %08lX\n":live==3?"PALDISP v0368 BUSY %08lX\n":live==2?"PALDISP v0366 WATCH %08lX\n":live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
     if(fclose(f) || !i) { puts("Report write failed"); return 4; }
     if(live) {
         int key;
-        puts("Waiting for SPACE (Esc cancels).");
+        if(live!=5) puts("Waiting for SPACE (Esc cancels).");
         do { key=getch(); } while(key!=27 && key!=' ');
         if(key==27) return 1;
+        if(live==5) return auto_run(entry,seed);
         if(live>=2) return watch_shell(entry,seed,live-2);
         for(i=1;i<=PAL_LIVE_COUNT;++i) {
             printf("PAL LIVE %02u / 10%s\n",i,i==PAL_LIVE_COUNT?" - COMPLETE":"");

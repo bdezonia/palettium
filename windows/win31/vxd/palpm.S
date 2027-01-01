@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0
- * PALPM standalone Win3.1 lab. No hooks, I/O or guest pointers.
+ * PALPM standalone Win3.1 lab. Opt-in VM timer, no guest-supplied pointers.
  * EBP is the VMM-provided client register frame. One opt-in DOS snapshot.
  * The packer places the sample at page 1 immediately after the DDB. */
 .intel_syntax noprefix
@@ -11,10 +11,11 @@
 .equ TICKET, 8
 .equ READY, 12
 .equ DATA, 16
+.equ SOURCE,8920
+.equ VM,8924
 .org 16
 control:
-    clc
-    ret
+    jmp auto_control
 .org 32
 api:
     pushfd
@@ -175,6 +176,10 @@ v86_api:
     movzx ecx,WORD PTR [ebp+24]
     cmp ecx,0xffff
     je hello
+    cmp ecx,0xfff0
+    jae auto_cmd
+    cmp DWORD PTR [esi+VM],0
+    jne v86_done
     cmp ecx,8886
     ja v86_done
     test ecx,ecx
@@ -183,6 +188,7 @@ v86_api:
     je v86_done
     mov DWORD PTR [esi+READY],0
     inc DWORD PTR [esi+TICKET]
+    mov DWORD PTR [esi+SOURCE],0
     mov [esi+OWNER],ebx
     mov DWORD PTR [esi+NEXT],0
 continuation:
@@ -202,6 +208,7 @@ continuation:
     add DWORD PTR [esi+NEXT],6
     jmp hello
 publish:
+    mov [esi+SOURCE],ebx
     mov DWORD PTR [esi+OWNER],0
     mov DWORD PTR [esi+NEXT],0
     mov DWORD PTR [esi+READY],1
@@ -211,3 +218,5 @@ v86_done:
     popad
     popfd
     ret
+
+.include "windows/win31/vxd/palauto.inc"

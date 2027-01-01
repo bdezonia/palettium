@@ -1520,3 +1520,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0369 Timer capture
 
 [Check direct text writes without keyboard calls](handoff/HANDOFF-v0369.md).
+
+## v0370 VxD text observation
+
+[Run the PALPM VM timer experiment](handoff/HANDOFF-v0370.md).

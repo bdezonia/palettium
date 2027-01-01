@@ -1,3 +1,7 @@
+# v0370 PALPM text observation
+
+Read [v0370](HANDOFF-v0370.md). Check mapping qualification and VM event delivery before expanding capture.
+
 # v0369 Timer capture
 
 Read [v0369](HANDOFF-v0369.md). Verify the three transient rows without DOS idle or keyboard polling.

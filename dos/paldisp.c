@@ -564,6 +564,7 @@ int main(int argc,char **argv)
 #ifdef PAL_CAPTURE
     extern int pal_snapshot(int);
     extern int pal_spin(int);
+    if(argc==2 && !stricmp(argv[1],"/AUTO")) return pal_snapshot(5);
     if(argc==2 && !stricmp(argv[1],"/TICK")) return pal_snapshot(4);
     if(argc==2 && !stricmp(argv[1],"/COMPUTE")) return pal_spin(1);
     if(argc==2 && !stricmp(argv[1],"/SPIN")) return pal_spin(0);

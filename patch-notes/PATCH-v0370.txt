@@ -1,0 +1,11 @@
+Apply over v0369. Use the existing disposable stock-VDD 86Box snapshot with PALPM.386 already configured on ID 7E51. Save a rollback snapshot before replacing PALPM. Use non-sensitive text and one windowed DOS prompt. Do not switch to full screen.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-dos
+
+Copy build/vxd/PALPM.386, build/dos/PALDISP.EXE and tests/exes/PALGRAB.EXE to writable A:. Exit Windows completely. From real DOS run
+
+    COPY A:\PALPM.386 C:\WINDOWS\SYSTEM\PALPM.386
+    WIN /3
+
+No SYSTEM.INI changes. Keep PALVDBG.386 and the configured display driver and grabber unchanged. In a windowed MS-DOS Prompt run CLS then A:\PALDISP /AUTO. At the AUTO message leave DOS waiting, switch to Program Manager and run A:\PALGRAB.EXE /AUTO. Return to the real DOS prompt and press Space once. Leave it active until AUTO DONE or INCOMPLETE (about 18 seconds if armed). Wait two seconds and close PALGRAB with Alt+F4. Return A:\PALDISP.TXT even on refusal. Esc before Space cancels the run. Revert the snapshot if startup or operation fails.
