@@ -1,0 +1,10 @@
+PALDISP v0370 AUTO CF2D3162
+PALGRAB v0370 PALPM
+VDD 003B0370 (not called) PALPM 003B0380
+PASS: DOS snapshot 8889 bytes match CF2D3162
+Received frame GDI rows 25/25
+DOS AUTO arm=3701 work=0 stop=3702 fires=38 events=38 changes=3 stage=0
+PALGRAB v0370 closed captures=4 first=1 visible=4 observed=4
+checksums=CF2D3162/73821727 first_rows=25 refresh_rows=14
+activate=0 focus=0 checks=129 F5=0 post_fail=0 failures=0 last_error=0
+AUTO ticks=129 accepted=3 background=3 painted=3 baseline=0 markers=3 transient=7 ordered=3 empty=0
