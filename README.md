@@ -1516,3 +1516,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0368 BIOS keyboard polling
 
 [Run the automatic direct text test](handoff/HANDOFF-v0368.md).
+
+## v0369 Timer capture
+
+[Check direct text writes without keyboard calls](handoff/HANDOFF-v0369.md).

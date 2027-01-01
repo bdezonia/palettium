@@ -1,3 +1,7 @@
+# v0369 Timer capture
+
+Read [v0369](HANDOFF-v0369.md). Verify the three transient rows without DOS idle or keyboard polling.
+
 # v0368 BIOS status polling
 
 Read [v0368](HANDOFF-v0368.md). Verify transient direct text output in the foreground and background delivery. Pure computation without keyboard polls remains open.

@@ -30,6 +30,8 @@ _pal_watch_start proc far
     mov cs:our_ds,ds
     cmp ax,28h
     je select_vector
+    cmp ax,1ch
+    je select_vector
     cmp ax,16h
     jne start_failed
 select_vector:
@@ -149,7 +151,11 @@ sample_now:
     push gs
     mov ds,cs:our_ds
     cld
+    ; Never open an interrupt window inside the timer chain.
+    cmp cs:vector_no,1ch
+    je invoke_observer
     sti
+invoke_observer:
     call _pal_watch_idle
     cli
     pop gs

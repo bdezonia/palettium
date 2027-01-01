@@ -563,8 +563,10 @@ int main(int argc,char **argv)
     int passed;
 #ifdef PAL_CAPTURE
     extern int pal_snapshot(int);
-    extern int pal_spin(void);
-    if(argc==2 && !stricmp(argv[1],"/SPIN")) return pal_spin();
+    extern int pal_spin(int);
+    if(argc==2 && !stricmp(argv[1],"/TICK")) return pal_snapshot(4);
+    if(argc==2 && !stricmp(argv[1],"/COMPUTE")) return pal_spin(1);
+    if(argc==2 && !stricmp(argv[1],"/SPIN")) return pal_spin(0);
     if(argc==2 && !stricmp(argv[1],"/BUSY")) return pal_snapshot(3);
     if(argc==2 && !stricmp(argv[1],"/WATCH")) return pal_snapshot(2);
     if(argc==2 && !stricmp(argv[1],"/LIVE")) return pal_snapshot(1);

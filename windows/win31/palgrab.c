@@ -6,7 +6,7 @@
 #include <string.h>
 #include "pal_grab_sample.h"
 #include "pal_grab_check.h"
-static int live,watch,spin_test;
+static int live,watch,spin_test,tick_test;
 static unsigned spin_steps,spin_mask;
 static unsigned marker_mask,marker_before;
 static unsigned char marker_upper(unsigned char ch)
@@ -101,7 +101,7 @@ static int start_test(int remote)
         f=fopen(report,"r");
         if(!f) return 0;
         stage=fgets(line,sizeof(line),f)!=0;
-        if(stage && dos_view) stage=sscanf(line,spin_test?"PALDISP v0368 BUSY %8lX":watch?"PALDISP v0366 WATCH %8lX":live?"PALDISP v0365 LIVE %8lX":"PALDISP v0362 DOS %8lX",&expected)==1;
+        if(stage && dos_view) stage=sscanf(line,tick_test?"PALDISP v0369 TICK %8lX":spin_test?"PALDISP v0368 BUSY %8lX":watch?"PALDISP v0366 WATCH %8lX":live?"PALDISP v0365 LIVE %8lX":"PALDISP v0362 DOS %8lX",&expected)==1;
         else if(stage) stage=!strcmp(line,EMPTY_MARK);
         fclose(f);
         if(!stage) return 0;
@@ -110,7 +110,7 @@ static int start_test(int remote)
     if(remote) lab=lookup_api(LAB_ID);
     f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0368 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0369 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -247,15 +247,15 @@ static int session_report(const char *event)
     FILE *f=fopen(report,"a");
     int ok;
     if(!f) return 0;
-    ok=fprintf(f,"PALGRAB v0368 %s captures=%u first=%lu visible=%lu observed=%lu\n"
+    ok=fprintf(f,"PALGRAB v0369 %s captures=%u first=%lu visible=%lu observed=%lu\n"
                  "checksums=%08lX/%08lX first_rows=%d refresh_rows=%d\n"
                  "activate=%u focus=%u checks=%u F5=%u post_fail=%u failures=%u last_error=%u\n",
                event,captures,first_ticket,visible_ticket,last_seen,
                first_check,last_check,first_rows,refresh_rows,
                activations,focuses,checks,keys,post_failures,failures,last_error)>0;
     if(spin_test && ok)
-        ok=fprintf(f,"BUSY ticks=%u accepted=%u background=%u painted=%u baseline=%u markers=%u transient=%u ordered=%u empty=%u\n",
-                   ticks,captures-1,background,painted,marker_before,marker_mask,spin_mask,spin_steps,empty_polls)>0;
+        ok=fprintf(f,"%s ticks=%u accepted=%u background=%u painted=%u baseline=%u markers=%u transient=%u ordered=%u empty=%u\n",
+                   tick_test?"TICK":"BUSY",ticks,captures-1,background,painted,marker_before,marker_mask,spin_mask,spin_steps,empty_polls)>0;
     else if(watch && ok)
         ok=fprintf(f,"WATCH ticks=%u accepted=%u background=%u last=%u empty=%u painted=%u baseline=%u markers=%u\n",
                    ticks,captures-1,background,sequence,empty_polls,painted,marker_before,marker_mask)>0;
@@ -318,7 +318,7 @@ static void refresh_dos(HWND win)
         if(seq<=16) seen_mask|=1u<<(seq-1);
         if(GetActiveWindow()!=win) ++background;
         if(refresh_rows>0) ++painted;
-        if(spin_test) sprintf(line,"PALGRAB - BUSY - verified %u of 3",spin_steps);
+        if(spin_test) sprintf(line,"PALGRAB - %s - verified %u of 3",tick_test?"TICK":"BUSY",spin_steps);
         else if(watch) sprintf(line,"PALGRAB - WATCH - change %u - received %u",seq,captures-1);
         else sprintf(line,"PALGRAB - LIVE - frame %u/10 - received %u",seq,captures-1);
         SetWindowText(win,line);
@@ -437,7 +437,8 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
         else MessageBox(0,"STOP: Check PALDISP.TXT. Do not install PALPM.","PALGRAB",MB_OK);
         return 0;
     }
-    spin_test=!lstrcmpi(line,"/BUSY");
+    tick_test=!lstrcmpi(line,"/TICK");
+    spin_test=tick_test || !lstrcmpi(line,"/BUSY");
     watch=spin_test || !lstrcmpi(line,"/WATCH");
     live=watch || !lstrcmpi(line,"/LIVE");
     dos_view=live || !lstrcmpi(line,"/DOS");
@@ -465,7 +466,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     if(dos_view) {
         SetRect(&bounds,0,0,640,400);
         AdjustWindowRect(&bounds,WS_CAPTION|WS_SYSMENU,FALSE);
-        win=CreateWindow("PalGrab",spin_test?"PALGRAB - BUSY - waiting for DOS":watch?"PALGRAB - WATCH - waiting for DOS":live?"PALGRAB - LIVE - waiting for DOS":"PALGRAB - VIEW ONLY - capture 1",WS_CAPTION|WS_SYSMENU,
+        win=CreateWindow("PalGrab",tick_test?"PALGRAB - TICK - waiting for DOS":spin_test?"PALGRAB - BUSY - waiting for DOS":watch?"PALGRAB - WATCH - waiting for DOS":live?"PALGRAB - LIVE - waiting for DOS":"PALGRAB - VIEW ONLY - capture 1",WS_CAPTION|WS_SYSMENU,
                          bounds.left,8,bounds.right-bounds.left,bounds.bottom-bounds.top,
                          NULL,NULL,inst,NULL);
     } else win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,
