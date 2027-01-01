@@ -1,3 +1,7 @@
+# v0366 DOS idle observation
+
+Read [v0366](HANDOFF-v0366.md). Confirm idle delivery and marker output before choosing a capture source for busy applications.
+
 # v0365 Timed cooperative DOS updates
 
 Read [v0365](HANDOFF-v0365.md). Check foreground DOS and background Win16 delivery before moving to automatic capture.

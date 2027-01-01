@@ -70,5 +70,7 @@ pm-image:
 grab-dos: grab-provider
 	mkdir -p build/dos
 	wasm -q -fo=build/dos/snapapi.obj dos/palsnap.asm
-	cd build/dos && wcl -bt=dos -ml -zq -dPAL_CAPTURE -fe=PALDISP.EXE ../../dos/paldisp.c ../../dos/palsnap.c snapapi.obj
+	wasm -q -fo=build/dos/watch.obj dos/palwatch.asm
+	cd build/dos && wcc -bt=dos -ml -zq -zu -s -dPAL_CAPTURE -fo=palsnap.obj ../../dos/palsnap.c
+	cd build/dos && wcl -bt=dos -ml -zq -dPAL_CAPTURE -fe=PALDISP.EXE ../../dos/paldisp.c palsnap.obj snapapi.obj watch.obj
 	test -s build/dos/PALDISP.EXE

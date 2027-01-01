@@ -563,6 +563,7 @@ int main(int argc,char **argv)
     int passed;
 #ifdef PAL_CAPTURE
     extern int pal_snapshot(int);
+    if(argc==2 && !stricmp(argv[1],"/WATCH")) return pal_snapshot(2);
     if(argc==2 && !stricmp(argv[1],"/LIVE")) return pal_snapshot(1);
     if(argc==2 && !stricmp(argv[1],"/SNAP")) return pal_snapshot(0);
 #endif

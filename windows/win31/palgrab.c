@@ -6,7 +6,22 @@
 #include <string.h>
 #include "pal_grab_sample.h"
 #include "pal_grab_check.h"
-static int live;
+static int live,watch;
+static unsigned marker_mask,marker_before;
+static unsigned watch_markers(const PAL_VddTextFrame *f)
+{
+    unsigned r,c,mask=0;
+    const char *token;
+    for(r=0;r<25;++r) {
+        const unsigned char *row=f->cells+r*160;
+        token=row[0]=='A'?"ALPHA366":"BRAVO366";
+        for(c=0;c<8 && row[c*2]==(unsigned char)token[c];++c) {}
+        if(c<8) continue;
+        for(;c<80 && row[c*2]==' ';++c) {}
+        if(c==80) mask|=token[0]=='A'?1u:2u;
+    }
+    return mask;
+}
 static unsigned sequence,seen_mask,empty_polls,ticks,background,painted;
 const PAL_VddTextFrame *pal_grab_receive(unsigned long,unsigned long,unsigned *,unsigned *);
 
@@ -62,7 +77,7 @@ static int start_test(int remote)
         f=fopen(report,"r");
         if(!f) return 0;
         stage=fgets(line,sizeof(line),f)!=0;
-        if(stage && dos_view) stage=sscanf(line,live?"PALDISP v0365 LIVE %8lX":"PALDISP v0362 DOS %8lX",&expected)==1;
+        if(stage && dos_view) stage=sscanf(line,watch?"PALDISP v0366 WATCH %8lX":live?"PALDISP v0365 LIVE %8lX":"PALDISP v0362 DOS %8lX",&expected)==1;
         else if(stage) stage=!strcmp(line,EMPTY_MARK);
         fclose(f);
         if(!stage) return 0;
@@ -71,7 +86,7 @@ static int start_test(int remote)
     if(remote) lab=lookup_api(LAB_ID);
     f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0365 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0366 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -86,6 +101,7 @@ static int start_test(int remote)
         if(view.frame) {
             memcpy(&frame,view.frame,sizeof(frame));
             view.frame=&frame;
+            if(watch) marker_before=watch_markers(&frame);
             verified_entry=lab;
             visible_ticket=pal_grab_dos_verified();
             captures=1;
@@ -207,13 +223,16 @@ static int session_report(const char *event)
     FILE *f=fopen(report,"a");
     int ok;
     if(!f) return 0;
-    ok=fprintf(f,"PALGRAB v0365 %s captures=%u first=%lu visible=%lu observed=%lu\n"
+    ok=fprintf(f,"PALGRAB v0366 %s captures=%u first=%lu visible=%lu observed=%lu\n"
                  "checksums=%08lX/%08lX first_rows=%d refresh_rows=%d\n"
                  "activate=%u focus=%u checks=%u F5=%u post_fail=%u failures=%u last_error=%u\n",
                event,captures,first_ticket,visible_ticket,last_seen,
                first_check,last_check,first_rows,refresh_rows,
                activations,focuses,checks,keys,post_failures,failures,last_error)>0;
-    if(live && ok)
+    if(watch && ok)
+        ok=fprintf(f,"WATCH ticks=%u accepted=%u background=%u last=%u empty=%u painted=%u baseline=%u markers=%u\n",
+                   ticks,captures-1,background,sequence,empty_polls,painted,marker_before,marker_mask)>0;
+    else if(live && ok)
         ok=fprintf(f,"LIVE ticks=%u accepted=%u background=%u last=%u mask=%03X empty=%u painted=%u\n",
                    ticks,captures-1,background,sequence,seen_mask,empty_polls,painted)>0;
     return !fclose(f) && ok;
@@ -239,7 +258,7 @@ static void refresh_dos(HWND win)
     if(ticket==visible_ticket) goto finish;
     if(live) {
         next=pal_grab_receive(verified_entry,first_check,&seq,&stage);
-        if(next && seq<=sequence) { stage=6; goto keep; }
+        if(next && (seq<=sequence || (!watch && seq>10))) { stage=6; goto keep; }
         expected=next?pal_frame_check(next):0;
     } else {
         stage=3;
@@ -266,13 +285,15 @@ static void refresh_dos(HWND win)
     UpdateWindow(win);
     refresh_rows=view.rows;
     if(live) {
+        if(watch) marker_mask|=watch_markers(&frame);
         sequence=seq;
-        seen_mask|=1u<<(seq-1);
+        if(seq<=16) seen_mask|=1u<<(seq-1);
         if(GetActiveWindow()!=win) ++background;
         if(refresh_rows>0) ++painted;
-        sprintf(line,"PALGRAB - LIVE - frame %u/10 - received %u",seq,captures-1);
+        if(watch) sprintf(line,"PALGRAB - WATCH - change %u - received %u",seq,captures-1);
+        else sprintf(line,"PALGRAB - LIVE - frame %u/10 - received %u",seq,captures-1);
         SetWindowText(win,line);
-        if(seq==10) KillTimer(win,1);
+        if(!watch && seq==10) KillTimer(win,1);
         goto finish;
     }
     sprintf(line,"PALGRAB - VIEW ONLY - capture %u",captures);
@@ -354,7 +375,7 @@ LONG FAR PASCAL __export viewer(HWND win,UINT msg,WPARAM wp,LPARAM lp)
         return 0;
     }
     if(live && msg==WM_TIMER) {
-        if(wp==1 && sequence<10 && !IsIconic(win)) {
+        if(wp==1 && (watch || sequence<10) && !IsIconic(win)) {
             ++ticks;
             refresh_dos(win);
         }
@@ -387,7 +408,8 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
         else MessageBox(0,"STOP: Check PALDISP.TXT. Do not install PALPM.","PALGRAB",MB_OK);
         return 0;
     }
-    live=!lstrcmpi(line,"/LIVE");
+    watch=!lstrcmpi(line,"/WATCH");
+    live=watch || !lstrcmpi(line,"/LIVE");
     dos_view=live || !lstrcmpi(line,"/DOS");
     remote=dos_view || !lstrcmpi(line,"/PM");
     if(*line && !remote) return 1;
@@ -413,7 +435,7 @@ int PASCAL WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR line,int show)
     if(dos_view) {
         SetRect(&bounds,0,0,640,400);
         AdjustWindowRect(&bounds,WS_CAPTION|WS_SYSMENU,FALSE);
-        win=CreateWindow("PalGrab",live?"PALGRAB - LIVE - waiting for DOS":"PALGRAB - VIEW ONLY - capture 1",WS_CAPTION|WS_SYSMENU,
+        win=CreateWindow("PalGrab",watch?"PALGRAB - WATCH - waiting for DOS":live?"PALGRAB - LIVE - waiting for DOS":"PALGRAB - VIEW ONLY - capture 1",WS_CAPTION|WS_SYSMENU,
                          bounds.left,8,bounds.right-bounds.left,bounds.bottom-bounds.top,
                          NULL,NULL,inst,NULL);
     } else win=CreateWindow("PalGrab",remote?"Palettium - PALPM.386 transfer":"Palettium - local PM transfer",WS_CAPTION|WS_SYSMENU,

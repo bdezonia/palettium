@@ -1506,3 +1506,7 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0365 Live DOS test
 
 [Run ten timed DOS updates with the existing PALPM provider](handoff/HANDOFF-v0365.md).
+
+## v0366 DOS idle observation
+
+[Watch a child command prompt with the existing PALPM provider](handoff/HANDOFF-v0366.md).

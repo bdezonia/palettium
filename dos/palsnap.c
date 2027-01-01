@@ -65,14 +65,21 @@ static unsigned pair(unsigned i)
 #include <time.h>
 #include "../windows/win31/pal_live.h"
 
-static int publish(unsigned long entry)
+static int send_frame(unsigned long entry)
 {
     unsigned i;
-    if(entry!=endpoint(0x7e51) || entry==endpoint(10)) return 0;
+
     for(i=0;i<sizeof(snap);i+=6)
         if(pal_snap_send(entry,i,pair(i),pair(i+2),pair(i+4))!=0x3652u) return 0;
     return 1;
 }
+
+static int publish(unsigned long entry)
+{
+    return entry==endpoint(0x7e51) && entry!=endpoint(10) && send_frame(entry);
+}
+
+#include "palwatch.h"
 
 static void hold_frame(void)
 {
@@ -93,7 +100,8 @@ int pal_snapshot(int live)
        pal_snap_send(entry,0xffffu,0,0,0)!=0x3652u) {
         puts("STOP: PALPM v0362 V86 entry unavailable"); return 1;
     }
-    if(live) puts("LIVE READY - start PALGRAB /LIVE, then return here and press SPACE.");
+    if(live==2) puts("WATCH - start PALGRAB /WATCH. Type EXIT in the child to finish.");
+    else if(live) puts("LIVE READY - start PALGRAB /LIVE, then return here and press SPACE.");
     else puts("PALETTIUM v0362 - DOS window snapshot");
     fflush(stdout);
     if(!capture()) {
@@ -103,13 +111,14 @@ int pal_snapshot(int live)
     seed=pal_frame_check(&snap);
     f=fopen("A:\\PALDISP.TXT","w");
     if(!f) { puts("Cannot write A:\\PALDISP.TXT"); return 4; }
-    i=fprintf(f,live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
+    i=fprintf(f,live==2?"PALDISP v0366 WATCH %08lX\n":live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
     if(fclose(f) || !i) { puts("Report write failed"); return 4; }
     if(live) {
         int key;
         puts("Waiting for SPACE (Esc cancels).");
         do { key=getch(); } while(key!=27 && key!=' ');
         if(key==27) return 1;
+        if(live==2) return watch_shell(entry,seed);
         for(i=1;i<=PAL_LIVE_COUNT;++i) {
             printf("PAL LIVE %02u / 10%s\n",i,i==PAL_LIVE_COUNT?" - COMPLETE":"");
             fflush(stdout);
