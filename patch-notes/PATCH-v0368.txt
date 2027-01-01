@@ -1,0 +1,8 @@
+Apply over v0367 in the existing disposable Windows 3.1 Enhanced mode 86Box lab. Use non-sensitive content.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-dos
+
+Replace build/dos/PALDISP.EXE and tests/exes/PALGRAB.EXE on writable A:. Keep PALPM.386, PALVDBG.386 and SYSTEM.INI unchanged.
+
+In a windowed MS-DOS Prompt run CLS then A:\PALDISP /BUSY. Wait for the SPACE prompt. In Program Manager run A:\PALGRAB.EXE /BUSY. Leave the viewer open and unminimized, switch back to the real MS-DOS Prompt and press Space once. Leave DOS active until BUSY DONE or INCOMPLETE. No commands or EXIT needed. Wait two seconds then close PALGRAB with Alt+F4. Return A:\PALDISP.TXT. Esc before Space cancels the sender. If warned of a changed vector, close that DOS window.

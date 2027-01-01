@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <signal.h>
 
-extern unsigned __far __cdecl pal_watch_start(void);
+extern unsigned __far __cdecl pal_watch_start(unsigned vector);
 extern unsigned __far __cdecl pal_watch_stop(void);
 static unsigned long watch_entry,watch_seed;
 static volatile unsigned watch_sent,watch_error,watch_samples,watch_changed;
@@ -50,38 +50,78 @@ void __far __cdecl pal_watch_idle(void)
     watch_changed=0;
 }
 
-static int watch_shell(unsigned long entry,unsigned long seed)
+/* Child workload. No DOS idle, PALPM or parent calls during the test.
+ * The two output strings never coexist on the target row. */
+int pal_spin(void)
+{
+    static const char *labels[]={"alpha366","bravo366","finished"};
+    volatile unsigned char __far *b=MK_FP(0x40,0);
+    volatile unsigned char __far *row=MK_FP(0xb800,20*160);
+    volatile unsigned __far *ticks=MK_FP(0x40,0x6c);
+    unsigned char saved[160];
+    union REGS in,out;
+    unsigned phase,i,begin,prev;
+    unsigned long stalled;
+    int result=0;
+    if(!watch_mode(b)) return 7;
+    memset(&in,0,sizeof(in));
+    for(i=0;i<160;++i) saved[i]=row[i];
+    for(phase=0;phase<3;++phase) {
+        for(i=0;i<80;++i) {
+            row[2*i]=(unsigned char)(i<8?labels[phase][i]:' ');
+            row[2*i+1]=0x1f;
+        }
+        begin=prev=*ticks;
+        stalled=0;
+        while((unsigned)(*ticks-begin)<48u) {
+            in.x.ax=0x0100;
+            int86(0x16,&in,&out);
+            if(*ticks!=prev) { prev=*ticks; stalled=0; }
+            else if(++stalled>=200000UL) { result=8; break; }
+        }
+        if(result) break;
+    }
+    for(i=0;i<160;++i) row[i]=saved[i];
+    return result;
+}
+
+static int watch_shell(unsigned long entry,unsigned long seed,int spin)
 {
     const char *shell=getenv("COMSPEC");
     FILE *out;
     int status=-1,installed=0,ok;
-    if(!shell || !*shell || entry!=endpoint(0x7e51) || entry==endpoint(10)) {
+    if((!spin && (!shell || !*shell)) || entry!=endpoint(0x7e51) || entry==endpoint(10)) {
         puts("STOP: need COMSPEC and the same PALPM entry"); return 5;
     }
-    puts("WATCH child shell. Enter test commands. Type EXIT once to finish.");
+    if(spin) puts("BUSY running - leave DOS active until DONE.");
+    else puts("WATCH child shell. Enter test commands. Type EXIT once to finish.");
     fflush(stdout);
     watch_entry=entry;
     watch_seed=seed;
     signal(SIGINT,SIG_IGN);
-    if(pal_watch_start()) {
+    if(pal_watch_start(spin?0x16u:0x28u)) {
         installed=1;
-        status=spawnl(P_WAIT,shell,shell,(char *)0);
+        if(spin) status=spawnl(P_WAIT,"A:\\PALDISP.EXE","PALDISP.EXE","/SPIN",(char *)0);
+        else status=spawnl(P_WAIT,shell,shell,(char *)0);
         if(!pal_watch_stop()) {
             /* A foreign handler chained above us. Never free its target. */
             unsigned size=*(unsigned __far *)MK_FP(_psp-1,3);
-            puts("STOP: INT 28h changed. Close this DOS window now.");
+            puts("STOP: interrupt vector changed. Close this DOS window now.");
             _dos_keep(6,size);
             return 6;
         }
     }
     out=fopen("A:\\PALDISP.TXT","a");
     if(!out) return 4;
-    ok=fprintf(out,"DOS WATCH installed=%d child=%d idle=%lu samples=%u sent=%u error=%u\n",
+    if(spin) ok=fprintf(out,"DOS BUSY installed=%d child=%d callbacks=%lu samples=%u sent=%u error=%u restored=%d\n",
+               installed,status,watch_calls,watch_samples,watch_sent,watch_error,installed)>0;
+    else ok=fprintf(out,"DOS WATCH installed=%d child=%d idle=%lu samples=%u sent=%u error=%u\n",
                installed,status,watch_calls,watch_samples,watch_sent,watch_error)>0;
     if(fclose(out) || !ok) return 4;
-    if(status<0 || watch_error || !watch_sent) {
+    if(status<0 || (spin && status!=0) || watch_error || !watch_sent) {
         puts("INCOMPLETE - close PALGRAB and return PALDISP.TXT"); return 5;
     }
-    puts("WATCH DONE - switch to PALGRAB and close with Alt+F4.");
+    if(spin) puts("BUSY DONE - switch to PALGRAB and close with Alt+F4.");
+    else puts("WATCH DONE - switch to PALGRAB and close with Alt+F4.");
     return 0;
 }

@@ -1,3 +1,7 @@
+# v0368 BIOS status polling
+
+Read [v0368](HANDOFF-v0368.md). Verify transient direct text output in the foreground and background delivery. Pure computation without keyboard polls remains open.
+
 See [v0367](HANDOFF-v0367.md) for the WATCH marker fix.
 
 # v0366 DOS idle observation

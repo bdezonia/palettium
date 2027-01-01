@@ -100,7 +100,8 @@ int pal_snapshot(int live)
        pal_snap_send(entry,0xffffu,0,0,0)!=0x3652u) {
         puts("STOP: PALPM v0362 V86 entry unavailable"); return 1;
     }
-    if(live==2) puts("WATCH - start PALGRAB /WATCH. Type EXIT in the child to finish.");
+    if(live==3) puts("BUSY - start PALGRAB /BUSY, return here and press SPACE.");
+    else if(live==2) puts("WATCH - start PALGRAB /WATCH. Type EXIT in the child to finish.");
     else if(live) puts("LIVE READY - start PALGRAB /LIVE, then return here and press SPACE.");
     else puts("PALETTIUM v0362 - DOS window snapshot");
     fflush(stdout);
@@ -111,14 +112,14 @@ int pal_snapshot(int live)
     seed=pal_frame_check(&snap);
     f=fopen("A:\\PALDISP.TXT","w");
     if(!f) { puts("Cannot write A:\\PALDISP.TXT"); return 4; }
-    i=fprintf(f,live==2?"PALDISP v0366 WATCH %08lX\n":live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
+    i=fprintf(f,live==3?"PALDISP v0368 BUSY %08lX\n":live==2?"PALDISP v0366 WATCH %08lX\n":live?"PALDISP v0365 LIVE %08lX\n":"PALDISP v0362 DOS %08lX\n",seed)>0;
     if(fclose(f) || !i) { puts("Report write failed"); return 4; }
     if(live) {
         int key;
         puts("Waiting for SPACE (Esc cancels).");
         do { key=getch(); } while(key!=27 && key!=' ');
         if(key==27) return 1;
-        if(live==2) return watch_shell(entry,seed);
+        if(live>=2) return watch_shell(entry,seed,live==3);
         for(i=1;i<=PAL_LIVE_COUNT;++i) {
             printf("PAL LIVE %02u / 10%s\n",i,i==PAL_LIVE_COUNT?" - COMPLETE":"");
             fflush(stdout);
