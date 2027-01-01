@@ -1,3 +1,5 @@
+See [v0367](HANDOFF-v0367.md) for the WATCH marker fix.
+
 # v0366 DOS idle observation
 
 Read [v0366](HANDOFF-v0366.md). Confirm idle delivery and marker output before choosing a capture source for busy applications.

@@ -1510,3 +1510,5 @@ The [v0323 handoff](handoff/HANDOFF-v0323.md) covers private page checks and ver
 ## v0366 DOS idle observation
 
 [Watch a child command prompt with the existing PALPM provider](handoff/HANDOFF-v0366.md).
+
+[v0367 Case-insensitive WATCH output](handoff/HANDOFF-v0367.md)

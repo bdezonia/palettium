@@ -8,14 +8,19 @@
 #include "pal_grab_check.h"
 static int live,watch;
 static unsigned marker_mask,marker_before;
+static unsigned char marker_upper(unsigned char ch)
+{
+    if(ch>='a' && ch<='z') return (unsigned char)(ch-'a'+'A');
+    return ch;
+}
 static unsigned watch_markers(const PAL_VddTextFrame *f)
 {
     unsigned r,c,mask=0;
     const char *token;
     for(r=0;r<25;++r) {
         const unsigned char *row=f->cells+r*160;
-        token=row[0]=='A'?"ALPHA366":"BRAVO366";
-        for(c=0;c<8 && row[c*2]==(unsigned char)token[c];++c) {}
+        token=marker_upper(row[0])=='A'?"ALPHA366":"BRAVO366";
+        for(c=0;c<8 && marker_upper(row[c*2])==(unsigned char)token[c];++c) {}
         if(c<8) continue;
         for(;c<80 && row[c*2]==' ';++c) {}
         if(c==80) mask|=token[0]=='A'?1u:2u;
@@ -86,7 +91,7 @@ static int start_test(int remote)
     if(remote) lab=lookup_api(LAB_ID);
     f=fopen(report,dos_view?"a":"w");
     if(!f) return 0;
-    fprintf(f,"PALGRAB v0366 %s\nVDD %08lX (not called) PALPM %08lX\n",
+    fprintf(f,"PALGRAB v0367 %s\nVDD %08lX (not called) PALPM %08lX\n",
             remote?"PALPM":"local",vdd,lab);
     if(remote && (!(vdd>>16) || !(lab>>16) || lab==vdd ||
                   lab!=lookup_api(LAB_ID) || vdd!=lookup_api(10))) {
@@ -223,7 +228,7 @@ static int session_report(const char *event)
     FILE *f=fopen(report,"a");
     int ok;
     if(!f) return 0;
-    ok=fprintf(f,"PALGRAB v0366 %s captures=%u first=%lu visible=%lu observed=%lu\n"
+    ok=fprintf(f,"PALGRAB v0367 %s captures=%u first=%lu visible=%lu observed=%lu\n"
                  "checksums=%08lX/%08lX first_rows=%d refresh_rows=%d\n"
                  "activate=%u focus=%u checks=%u F5=%u post_fail=%u failures=%u last_error=%u\n",
                event,captures,first_ticket,visible_ticket,last_seen,
