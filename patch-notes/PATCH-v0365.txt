@@ -1,0 +1,8 @@
+Apply over v0364. Use the existing isolated Enhanced mode PALPM machine.
+
+    cd ~/dev/palettium
+    make -f makefiles/Makefile.videoregisters grab-dos
+
+Copy build/dos/PALDISP.EXE and tests/exes/PALGRAB.EXE to writable A:. Leave PALPM.386, PALVDBG.386 and SYSTEM.INI alone.
+
+In one windowed MS-DOS Prompt run A:\PALDISP.EXE /LIVE. Wait for the SPACE prompt. Without pressing Space, switch to Program Manager and run A:\PALGRAB.EXE /LIVE. Leave the viewer open and unminimized. Alt+Tab to the actual DOS prompt and press Space once. Keep DOS active until DONE. Switch to PALGRAB, wait two seconds and close it with Alt+F4. Return A:\PALDISP.TXT even if incomplete. No F5. If the viewer fails to start, Esc cancels the waiting DOS sender.

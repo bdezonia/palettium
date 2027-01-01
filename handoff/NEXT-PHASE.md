@@ -1,3 +1,7 @@
+# v0365 Timed cooperative DOS updates
+
+Read [v0365](HANDOFF-v0365.md). Check foreground DOS and background Win16 delivery before moving to automatic capture.
+
 # v0364 Viewer refresh diagnostics
 
 Read [v0364](HANDOFF-v0364.md) for the viewer-only update.
